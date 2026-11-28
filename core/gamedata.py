@@ -487,7 +487,7 @@ def build(fs, progress=lambda m: None):
         for x in e:
             p = x['params']
             if x['id'] == 1020:
-                cur_c = {'_n': 1}
+                cur_c = {'_n': 1, '_g': p[2] if len(p) > 2 else 0}   # [lots, chest, position group = floor]
                 chest_lots.append(cur_c)
             elif x['id'] == 1050 and cur_c is not None and len(p) > 1:
                 cur_c['_n'] = p[1]          # [min, max] chests of this kind placed in the map (EBOOT 0x4b00e4)
@@ -502,9 +502,16 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 1160:
                 cur_l = None
         # chance that one chest gives the item = sum over lots (lot weight / all lot weights) x (item weight / lot total)
-        best, miss = {}, {}
+        # Chest kinds sharing a position group are alternatives for the same floor (only one applies, by the 405
+        # condition): a run has, per floor, the 1050 count of one kind — 5 floors x 4 = 20 chests in Vellgander,
+        # which matches the game (4 of the 8 rooms of each floor get a chest).
+        best, miss, seen_g = {}, {}, set()
         for cl in chest_lots:
             n_chests = cl.pop('_n')
+            grp = cl.pop('_g')
+            if grp in seen_g:
+                n_chests = 0
+            seen_g.add(grp)
             tot_l = sum(cl.values()) or 1
             got = {}
             for lot_id, lw in cl.items():
