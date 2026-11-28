@@ -401,7 +401,7 @@ def build(fs, progress=lambda m: None):
     for x in e:
         rid, p = x['id'], x['params']
         if rid == 210:
-            tiers[p[0]] = p[1:3]
+            tiers[p[0]] = p[1:7]     # Chromium, Guardian, fire, water, wind, earth material
         elif rid == 610:
             curves.append(p)
         elif rid in (310, 410, 510):
@@ -424,19 +424,16 @@ def build(fs, progress=lambda m: None):
         bon = {r[0]: r for r in blocks.get(it.get(118, [0])[0], [])}
         curve = curves[it[113][0]] if it.get(113) and it[113][0] < len(curves) else []
         m4 = it.get(114, [0, 0, 0, 0])
-        gem = 0 if items[iid]['g'] == 'Equipment' and items[iid]['c'] == 'Weapons' else 1   # Chromium for weapons, Guardian for armor
         levels = []
         for r in mats:
             lv = r[0]
-            need = []
             tier = curve[lv - 1] if lv - 1 < len(curve) else 0
-            if r[1] and tier in tiers:
-                need.append([tiers[tier][gem], r[1]])
-            need += [[m4[i], q] for i, q in enumerate(r[2:6]) if q and i < len(m4) and m4[i] in items]
-            sr = stats.get(lv, [lv, 0, 0])
+            need = [[m4[i], q] for i, q in enumerate(r[2:6]) if q and i < len(m4) and m4[i] in items]
+            sr = stats.get(lv, [lv, 0, 0, 0])
             br = bon.get(lv)
             add = {k: v for k, v in zip(BONUS, br[1:9]) if v} if br else {}
-            levels.append([lv, need, sr[1], sr[2], add])
+            # [level, other materials, ATK/DEF add, MAG/RES add, bonus adds, gem qty, tier, element add]
+            levels.append([lv, need, sr[1], sr[2], add, r[1], tier if tier in tiers else 0, sr[3] if len(sr) > 3 else 0])
         if levels:
             enhance[iid] = levels
 
@@ -532,4 +529,5 @@ def build(fs, progress=lambda m: None):
         enemies=enemies, drops=drops, gather=gather, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()},
         enhance={str(k): v for k, v in enhance.items()},
+        enhance_tiers=tiers,
     )

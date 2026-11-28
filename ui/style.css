@@ -226,3 +226,11 @@ tr.grp img.ii{margin-right:6px;vertical-align:middle}
 .um{margin-top:4px;font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 0}
 .um .msep{color:var(--mute);margin:0 8px}
 .um img.ii{width:18px;height:18px}
+
+.enhh{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.enhh h3{margin-bottom:8px}
+.seg.enh{margin:0 0 8px}
+.seg.enh a{display:inline-flex;align-items:center;padding:4px 10px;font-weight:600}
+.seg.enh img.gi.eff{width:20px;height:20px;margin:0}
+.us.elem{display:inline-flex;align-items:center;gap:2px}
+.us.elem img.gi.eff{width:18px;height:18px;margin:0}

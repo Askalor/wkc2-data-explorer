@@ -157,6 +157,8 @@ document.addEventListener('click', ev => {
   if (s) { const [id, i] = s.dataset.ts.split(':'); const st = TB[id].st; st.d = st.k === +i ? -st.d : 1; st.k = +i; $('#tb-' + id).innerHTML = tableBody(id); return; }
   const ts = ev.target.closest('[data-tsk]');
   if (ts) { const k = ts.dataset.tsk; CLOSED.has(k) ? CLOSED.delete(k) : CLOSED.add(k); const sec = ts.closest('.tsec'); sec.classList.toggle('closed'); ts.querySelector('.caret').textContent = sec.classList.contains('closed') ? '▸' : '▾'; return; }
+  const en = ev.target.closest('[data-enh]');
+  if (en) { ENH_PATH = en.dataset.enh; const y = $('#view').scrollTop; route(); $('#view').scrollTop = y; return; }
   const gm = ev.target.closest('[data-gm]');
   if (gm) { setGroupMode(gm.dataset.gm); return; }
   const g = ev.target.closest('tr[data-tg]');
@@ -357,25 +359,39 @@ const elemHtml = st => (st?.elem || []).map(([n, v, ic]) => `<span class="elem">
 const elemText = st => (st?.elem || []).map(([n, v]) => n + '+' + v).join(' ');
 const effText = st => (st?.eff || []).map(([n]) => n).join(' ');
 const effIcons = st => (st?.eff || []).map(([n, ic]) => gameIcon(ic, n) || `<span class="attr">${esc(n)}</span>`).join('');
-// upgrade levels (+1 … +20): stats after each level and the materials it takes
+// upgrade levels (+1 … +20): stats after each level and the materials it takes.
+// Path: the normal enhancement (ATK/DEF) or one element used from +1 to the end (Likely: an elemental level
+// adds the element value instead of ATK, and uses that element's material in place of the Chromium/Guardian gem).
+const ENH_PATHS = [['base', null], ['Fire', 'ico_attr_f', 2], ['Water', 'ico_attr_i', 3], ['Wind', 'ico_attr_w', 4], ['Earth', 'ico_attr_e', 5]];
+let ENH_PATH = 'base';
 function enhanceBox(id, st) {
   const ups = D.enhance?.[id];
   if (!ups || !st) return '';
-  const armor = 'def' in st;
+  const armor = 'def' in st, path = ENH_PATHS.find(p => p[0] === ENH_PATH) || ENH_PATHS[0];
   const [L1, L2] = armor ? ['DEF', 'RES'] : ['ATK', 'MAG'];
   let a = armor ? st.def : st.atk, b = armor ? st.res : st.mag;
+  let el = path[1] ? ((st.elem || []).find(e => e[0] === path[0])?.[1] || 0) : 0;
   const bon = {...(st.bonus || {})};
   const up = d => d ? ` <span class="upd">+${d}</span>` : '';
-  const line = (d1, d2, add) => `<span class="us">${L1} <b>${a}</b>${up(d1)}</span>` + (b || d2 ? `<span class="us">${L2} <b>${b}</b>${up(d2)}</span>` : '') +
+  const elIcon = path[1] ? gameIcon(path[1], path[0]) : '';
+  const line = (d1, d2, add, de) => `<span class="us">${L1} <b>${a}</b>${up(d1)}</span>` + (b || d2 ? `<span class="us">${L2} <b>${b}</b>${up(d2)}</span>` : '') +
+    (path[1] && (el || de) ? `<span class="us elem">${elIcon}<b>+${el}</b>${up(de)}</span>` : '') +
+    (!path[1] ? elemHtml(st) : (st.elem || []).filter(e => e[0] !== path[0]).map(([n, v, ic]) => `<span class="us elem">${gameIcon(ic, n)}+${v}</span>`).join('')) +
     Object.entries(bon).map(([k, v]) => `<span class="us">${esc(k)}${v > 0 ? '+' : ''}${v}${up(add?.[k])}</span>`).join('');
+  const tabs = `<div class="seg enh">` + ENH_PATHS.map(([p, ic]) => `<a class="${p === path[0] ? 'on' : ''}" data-enh="${p}" title="${p === 'base' ? (armor ? 'Defense' : 'Attack') + ' enhancement' : p + ' enhancement, every level'}">${ic ? gameIcon(ic, p) : L1}</a>`).join('') + `</div>`;
   let h = `<div class="upg"><div class="ur base"><div class="ul">Base</div><div class="ub"><div class="ust">${line()}</div></div></div>`;
-  ups.forEach(([lv, need, d1, d2, add]) => {
-    a += d1; b += d2;
+  ups.forEach(([lv, need, d1, d2, add, gq, tier, de]) => {
+    let dA = d1, dB = d2, dE = 0;
+    if (path[1]) { dA = 0; dB = 0; dE = de; el += de; } else { a += 0; }
+    a += dA; b += dB;
     for (const [k, v] of Object.entries(add || {})) bon[k] = (bon[k] || 0) + v;
-    h += `<div class="ur"><div class="ul">+${lv}</div><div class="ub"><div class="ust">${line(d1, d2, add)}</div>` +
-      `<div class="um">${need.map(([m, q]) => `${ilink(String(m))} <span class="sub">×${q}</span>`).join('<span class="msep">·</span>')}</div></div></div>`;
+    const t = D.enhance_tiers?.[tier];
+    const gem = gq && t ? [[String(path[1] ? t[path[2]] : t[armor ? 1 : 0]), gq]] : [];
+    h += `<div class="ur"><div class="ul">+${lv}</div><div class="ub"><div class="ust">${line(dA, dB, add, dE)}</div>` +
+      `<div class="um">${[...gem, ...need].map(([m, q]) => `${ilink(String(m))} <span class="sub">×${q}</span>`).join('<span class="msep">·</span>')}</div></div></div>`;
   });
-  return `<h3>Enhancement <span class="sub" style="text-transform:none;letter-spacing:0">up to +${ups.length}</span></h3>${h}</div>`;
+  const note = path[1] ? `<p class="sub">Every level enhanced with ${path[0]}: the element value grows instead of ${L1}, and ${path[0]} materials replace the ${armor ? 'Guardian' : 'Chromium'} gems. ${PROV}</p>` : '';
+  return `<div class="enhh"><h3>Enhancement <span class="sub" style="text-transform:none;letter-spacing:0">up to +${ups.length}</span></h3>${tabs}</div>${note}${h}</div>`;
 }
 function statBox(st) {
   if (!st) return '';
