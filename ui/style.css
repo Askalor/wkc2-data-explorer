@@ -204,3 +204,10 @@ tr.grp:hover td{background:#16202f}
 tr.grp .caret{display:inline-block;width:16px;color:var(--mute)}
 tr.grp small{color:var(--mute);font-weight:400;margin-left:6px}
 tr.grp img.ii{margin-right:6px;vertical-align:middle}
+
+/* "Tables" layout: one table per type */
+.tsec{margin:0 0 22px}
+.tsh{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin:0 0 8px;font-size:14px;text-transform:none;letter-spacing:0;color:var(--text)}
+.tsh small{color:var(--mute);font-weight:400}
+.tsh .caret{width:14px;color:var(--mute)}
+.tsec.closed .tsb{display:none}

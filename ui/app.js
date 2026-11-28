@@ -135,6 +135,16 @@ function groupedBody(id, out) {
   return `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="sub">No results.</td></tr>`}</tbody></table>`;
 }
 document.addEventListener('input', ev => {
+  const qm = ev.target.dataset.tqm;
+  if (qm) {
+    let n = 0;
+    qm.split(',').forEach(id => {
+      TB[id].st.q = ev.target.value; $('#tb-' + id).innerHTML = tableBody(id);
+      const hits = $('#tb-' + id).querySelectorAll('tbody tr:not(:has(td.sub))').length; n += hits;
+      $('#tb-' + id).closest('.tsec').style.display = hits ? '' : 'none';
+    });
+    ev.target.parentElement.querySelector('.count').textContent = fmtN(n) + (n === 1 ? ' result' : ' results');
+  }
   const q = ev.target.dataset.tq;
   if (q) { TB[q].st.q = ev.target.value; TB[q].st.lim = TB[q].opt.limit || 300; $('#tb-' + q).innerHTML = tableBody(q); }
 });
@@ -145,6 +155,8 @@ document.addEventListener('change', ev => {
 document.addEventListener('click', ev => {
   const s = ev.target.closest('[data-ts]');
   if (s) { const [id, i] = s.dataset.ts.split(':'); const st = TB[id].st; st.d = st.k === +i ? -st.d : 1; st.k = +i; $('#tb-' + id).innerHTML = tableBody(id); return; }
+  const ts = ev.target.closest('[data-tsk]');
+  if (ts) { const k = ts.dataset.tsk; CLOSED.has(k) ? CLOSED.delete(k) : CLOSED.add(k); const sec = ts.closest('.tsec'); sec.classList.toggle('closed'); ts.querySelector('.caret').textContent = sec.classList.contains('closed') ? '▸' : '▾'; return; }
   const gm = ev.target.closest('[data-gm]');
   if (gm) { setGroupMode(gm.dataset.gm); return; }
   const g = ev.target.closest('tr[data-tg]');
@@ -272,7 +284,7 @@ P.cat = (name, sub, typ) => {
   const tOrder = [...(D.type_order || []).filter(t => types[t]), ...(types.Other ? ['Other'] : [])];
   const typeLevel = tOrder.length > 1 && (sub || order.length <= 1);   // types only below a subcategory (or a category without them)
   const modeSwitch = (typeLevel || (order.length > 1 && !sub)) ?
-    `<div class="seg" title="How to show the item types"><a class="${GROUP_MODE === 'groups' ? 'on' : ''}" data-gm="groups">Groups</a><a class="${GROUP_MODE === 'filters' ? 'on' : ''}" data-gm="filters">Filters</a></div>` : '';
+    `<div class="seg" title="How to show the item types"><a class="${GROUP_MODE === 'groups' ? 'on' : ''}" data-gm="groups">Groups</a><a class="${GROUP_MODE === 'filters' ? 'on' : ''}" data-gm="filters">Filters</a><a class="${GROUP_MODE === 'tables' ? 'on' : ''}" data-gm="tables">Tables</a></div>` : '';
   let chips2 = '';
   if (typeLevel && GROUP_MODE === 'filters') {
     const b2 = base + '/' + (sub ? encodeURIComponent(sub) : '_');
@@ -305,13 +317,26 @@ P.cat = (name, sub, typ) => {
     {l: 'How to Obtain', v: r => itemSources(r.id), h: r => `<span class="sub">${itemSources(r.id) || '—'}</span>`},
   ];
   const heroIcon = (sub && groupIcon(groups[sub], 'big')) || catIcon(c);
-  let group = null;
+  let group = null, tables = '';
+  if (GROUP_MODE === 'tables' && (typeLevel || (order.length > 1 && !sub))) {
+    // one table per type, each with its own header, collapsible; one filter box for all of them
+    const key = typeLevel ? (r => r.t) : (r => r.s), ord = typeLevel ? tOrder : order, ctx = typeLevel ? name + '/' + sub : name;
+    const by = {};
+    rows.forEach(r => (by[key(r)] ||= []).push(r));
+    const ids2 = ord.filter(g => by[g]).map((g, i) => 'cat' + i);
+    tables = `<div class="tools"><input data-tqm="${ids2.join(',')}" placeholder="Filter by name or code…"><span class="count">${fmtN(rows.length)} results</span></div>` +
+      ord.filter(g => by[g]).map((g, i) => {
+        const k = 'T|' + ctx + '|' + g, closed = CLOSED.has(k);
+        return `<section class="tsec${closed ? ' closed' : ''}"><h3 class="tsh" data-tsk="${esc(k)}"><span class="caret">${closed ? '▸' : '▾'}</span>${typeLevel ? '' : groupIcon(by[g].map(r => r.id))}${esc(g)} <small>${fmtN(by[g].length)}</small></h3>` +
+          `<div class="tsb">${table('cat' + i, cols, by[g], {search: false, rowlink: r => '#/item/' + r.id, limit: 5000})}</div></section>`;
+      }).join('');
+  }
   if (GROUP_MODE === 'groups') {
     if (typeLevel) group = {ctx: name + '/' + sub, key: r => r.t, order: tOrder};
     else if (order.length > 1 && !sub) group = {ctx: name, key: r => r.s, order, icon: list => groupIcon(list.map(r => r.id))};
   }
   return page(`<div class="hero"><div class="ic">${heroIcon}</div><div><h1>${esc(sub || name)}</h1><div class="meta">${sub ? esc(name) : esc(c.g)} · ${count(ids.length, 'item', 'items')}</div></div></div>` +
-    `<div class="chiprow">${chips || '<div></div>'}${modeSwitch}</div>` + chips2 + table('cat', cols, rows, {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id, group}));
+    `<div class="chiprow">${chips || '<div></div>'}${modeSwitch}</div>` + chips2 + (tables || table('cat', cols, rows, {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id, group})));
 };
 // ---------- equipment stats (item_weapon rows; see docs/FORMATS.md) ----------
 // Laid out like the game's Information window: page 1 = ATK/MAG + elemental damage + stat bonuses,
