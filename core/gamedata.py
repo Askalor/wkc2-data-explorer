@@ -35,10 +35,17 @@ CAT = {
     'item_dioramaparts': ('Other', 'Georama Parts'),
 }
 
+SHOP_KIND = {1: 'Armory', 2: 'General Store', 4: 'Jeweler', 5: 'Quest Counter'}   # NPC type, by what each shop sells — Likely
 ELEMENTS = ('Fire', 'Earth', 'Wind', 'Water')              # 1203 / 1209 order — Confirmed by weapon names
 DAMAGE = ('Slash', 'Pierce', 'Crush', '?')                 # 1205 — Likely (daggers/spears/bows pierce, maces/staves/hammers crush)
 BONUS = ('HP', 'MP', 'STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX')   # 1202[0:8] — Likely
 EFFECTS = ('Poison', 'Paralysis', 'Sleep', 'Silence')      # 1207 — Confirmed by the "Added Effect" line of 104 descriptions
+EFFECT_ICONS = {'Poison': 'ico_ab_poi', 'Paralysis': 'ico_ab_par', 'Sleep': 'ico_ab_sle', 'Silence': 'ico_ab_sil'}
+ELEMENT_ICONS = {'Fire': 'ico_attr_f', 'Earth': 'ico_attr_e', 'Wind': 'ico_attr_w', 'Water': 'ico_attr_i'}
+# killer family -> icon used by the item descriptions ("Added Effect:[ico_dsta11]Dragon Killer")
+KILLER_ICONS = {1: 'ico_dsta18', 2: 'ico_dsta16', 3: 'ico_dsta09', 4: 'ico_dsta13', 5: 'ico_dsta10', 6: 'ico_dsta12',
+                7: 'ico_dsta11', 8: 'ico_dsta23', 9: 'ico_dsta21', 10: 'ico_dsta22', 11: 'ico_dsta17', 12: 'ico_dsta20',
+                13: 'ico_dsta19'}
 KILLER = {1: 'Human', 2: 'Beast', 3: 'Insect', 4: 'Plant', 5: 'Troll', 6: 'Golem', 7: 'Dragon', 8: 'Elemental',
           9: 'Undead', 10: 'Daemos', 11: 'Lizard', 12: 'Gigas', 13: 'Incorruptus'}   # 1301[4] — Confirmed (descriptions)
 
@@ -63,17 +70,17 @@ def weapon_row(st, rid, p):
     elif rid == 1301:    # [ATK, MAG, ?, ?, killer family]
         st['atk'], st['mag'] = p[0], p[1]
         if KILLER.get(p[4]):
-            st['eff'] = dict(st.get('eff', {}), **{KILLER[p[4]] + ' Killer': 0})
+            st.setdefault('eff', []).append([KILLER[p[4]] + ' Killer', KILLER_ICONS[p[4]]])
     elif rid == 1202:    # [HP, MP, STR, VIT, INT, SPR, AGI, DEX, weight]
         st['bonus'] = named(BONUS, p[:8])
         if weight(p[8]):
             st['wt'] = weight(p[8])
     elif rid == 1203:    # elemental attack [fire, earth, wind, water]
-        st['elem'] = named(ELEMENTS, p)
+        st['elem'] = [[k, v, ELEMENT_ICONS[k]] for k, v in named(ELEMENTS, p).items()]
     elif rid == 1205:    # damage type [slash, pierce, crush, ?]
         st['dmg'] = named(DAMAGE, p)
     elif rid == 1207:    # added effect [poison, paralysis, sleep, silence]
-        st['eff'] = dict(st.get('eff', {}), **named(EFFECTS, p))
+        st.setdefault('eff', []).extend([k, EFFECT_ICONS[k]] for k in named(EFFECTS, p))
 
 
 RX_GRP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+)(?P<b>_boss)?)_ene_grp\.cfg\.bin$')
@@ -140,6 +147,8 @@ def build(fs, progress=lambda m: None):
                 cur['o'] = p[2] if len(p) > 2 else 0   # position in the game's own list
             elif x['id'] == 1210:          # armor body part (2 body, 3 hands, 4 legs, 5 feet)
                 kind[2] = p[0]
+            elif x['id'] == 1104 and len(p) > 3 and p[1]:   # [?, buyable, buy price, sell price, …] — Likely
+                cur['price'] = p[2]
             elif key == 'item_weapon' and x['id'] in WEAPON_ROWS:
                 weapon_row(cur.setdefault('st', {}), x['id'], [i32(v) for v in p])
             elif x['id'] == 1099:
@@ -329,6 +338,83 @@ def build(fs, progress=lambda m: None):
             it['slot_name'] = it['n']
             it['n'] = 'Quest Item Slot %d' % int(it['k'].rsplit('_', 1)[1])
 
+    # ---------------- shops ----------------
+    # /data/rc/shop/shop_<npc>.cfg.bin: 200 [item] followed by 210 [condition] (0 = always, else an encoded
+    # unlock condition). The shop belongs to the NPC with that id in map_<map>_npc 101
+    # [id, ?, nameKey, ?, pack, shop type, …]; the NPC name is in map_<map>_npc_text_en.
+    progress('Reading shops…')
+    npcs = {}
+    for m, (s, e) in game_tables(re.compile(r'^map_(?P<m>\w+?)_npc\.cfg\.bin$')):
+        for x in e:
+            p = x['params']
+            if x['id'] == 101 and len(p) > 5:
+                npcs[s.get(p[0])] = dict(map=m.group('m'), key=p[2], kind=p[5])
+    npc_names = {}
+    for m, (s, e) in game_tables(re.compile(r'^map_\w+?_npc_text_en\.cfg\.bin$'), '/data/rc/pack/text/'):
+        for x in e:
+            if x['id'] == 201 and len(x['params']) >= 4:
+                npc_names[x['params'][0]] = s.get(x['params'][3])
+    shops = {}
+    for path in fs.list('/data/rc/shop/', '.cfg.bin'):
+        sid = os.path.basename(path)[5:-8]
+        s, e = cfg_parse(fs.read(path))
+        npc = npcs.get(sid, {})
+        sh = shops[sid] = dict(map=npc.get('map'), npc=npc_names.get(npc.get('key')), kind=SHOP_KIND.get(npc.get('kind')), it=[])
+        for x in e:
+            if x['id'] == 200 and x['params'][0] in items:
+                sh['it'].append([x['params'][0], 0])
+            elif x['id'] == 210 and sh['it'] and x['types'][0] == 0:
+                sh['it'][-1][1] = 1   # sold only after a condition (not decoded yet)
+
+    # ---------------- treasure chests ----------------
+    # map_<map>_tbox: 300 [chest] … 402 [item, quantity] — Likely
+    chests = []
+    for m, (s, e) in game_tables(re.compile(r'^map_(?P<m>\w+?)_tbox\.cfg\.bin$')):
+        for x in e:
+            p = x['params']
+            if x['id'] == 402 and p and p[0] in items:
+                chests.append([m.group('m'), p[0], p[1] if len(p) > 1 else 1])
+
+    # ---------------- quest rewards ----------------
+    # quest_<q>_result: 410 [rank, …] then 420 [item, weight] — reward lots per result rank (Likely)
+    rewards = {}
+    for m, (s, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_result\.cfg\.bin$')):
+        q = m.group('q')
+        for x in e:
+            p = x['params']
+            if x['id'] == 420 and p and p[0] in items:
+                rewards.setdefault(q, {})
+                rewards[q][p[0]] = max(rewards[q].get(p[0], 0), p[1] if len(p) > 1 else 0)
+    rewards = {q: [[i, w] for i, w in r.items()] for q, r in rewards.items()}
+
+    # ---------------- appraisal ----------------
+    # item_appraise: 220 [group, …] + 240 [result, weight] lots; 320 [unappraised item, …] + 370 [group] — Likely
+    appraise = {}
+    try:
+        s, e = table('/data/rc/pack/game/menu/gd_itemappraise_menu_0_01.hpk', 'item_appraise.cfg.bin')
+    except Exception:
+        e = []
+    lots, grp, src_item = {}, None, None
+    for x in e:
+        p = x['params']
+        if x['id'] == 220:
+            grp = lots.setdefault(p[0], [])
+        elif x['id'] == 240 and grp is not None and p[0] in items:
+            grp.append(p[0])
+        elif x['id'] == 320:
+            src_item = p[0] if p[0] in items else None
+        elif x['id'] == 370 and src_item is not None:
+            appraise.setdefault(src_item, []).append(p[0])
+    appraise = {i: sorted({r for g in gs for r in lots.get(g, [])}) for i, gs in appraise.items()}
+    appraise = {i: r for i, r in appraise.items() if r}
+
+    for sh in shops.values():     # Greede's districts (t04l, t04r) share the town name of t04c
+        m = sh['map']
+        if m and not maps.get(m) and m.startswith('t'):
+            same = [v for k, v in maps.items() if k[:3] == m[:3] and v]
+            if same:
+                maps[m] = same[0]
+
     # ---------------- crafting ----------------
     recipes = []
     s, e = table(SHOP, 'combined_item.cfg.bin')
@@ -368,5 +454,6 @@ def build(fs, progress=lambda m: None):
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
-        enemies=enemies, drops=drops, gather=gather, recipes=recipes,
+        enemies=enemies, drops=drops, gather=gather, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
+        appraise={str(k): v for k, v in appraise.items()},
     )

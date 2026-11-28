@@ -187,14 +187,22 @@ Item fields used:
 ### Weapon stats (`item_weapon`)
 | Row | Fields | Status |
 |---|---|---|
-| `1201` | `[equip mask, ?, skill group?, level, ?, GR]` — level required and Guild Rank required (GR only on level-80 weapons, 22–30) | Likely |
-| `1301` | `[ATK, MAG, ?, ?, killer family]`; killer: 1 Human, 2 Beast, 3 Insect, 4 Plant, 5 Troll, 6 Golem, 7 Dragon, 8 Elemental, 9 Undead, 10 Daemos, 11 Lizard, 12 Gigas, 13 Incorruptus | ATK/MAG Likely; killer Confirmed (matches the "Added Effect: … Killer" line of every description) |
-| `1202` | `[HP, MP, STR, VIT, INT, SPR, AGI, DEX, weight]`; weight 100 = Light, 150 = Medium, 200/250/255 = Heavy | Bonus order Likely; weight Confirmed (matches "Weight:" in every description) |
-| `1203` | elemental value `[Fire, Earth, Wind, Water]` | Likely, strongly supported by names (Flame Saber, Gaia's Maul, Gale Saber, Ice Rod) |
+| `1201` | `[equip mask, ?, skill group?, level, ?, GR]` — level and Guild Rank required (GR only on level-80 weapons, 22–30) | Confirmed (Phoenix Hammer: Lv. 80+ GR 26+ in game) |
+| `1301` | `[ATK, MAG, ?, ?, killer family]`; killer: 1 Human, 2 Beast, 3 Insect, 4 Plant, 5 Troll, 6 Golem, 7 Dragon, 8 Elemental, 9 Undead, 10 Daemos, 11 Lizard, 12 Gigas, 13 Incorruptus | ATK Confirmed (Phoenix Hammer 390); MAG Likely; killer Confirmed (descriptions) |
+| `1202` | `[HP, MP, STR, VIT, INT, SPR, AGI, DEX, weight]`; weight 100 = Light, 150 = Medium, 200/250/255 = Heavy | STR Confirmed (Phoenix Hammer STR+8), other positions Likely; weight Confirmed (descriptions) |
+| `1203` | elemental damage `[Fire, Earth, Wind, Water]`, shown in game as the element icon and `+N` next to ATK | Fire Confirmed (Phoenix Hammer +8); order Likely, strongly supported by names (Gaia's Maul, Gale Saber, Ice Rod) |
 | `1205` | damage type `[Slash, Pierce, Crush, ?]`, value 1–6 | Likely (daggers, spears and bows are Pierce; maces, staves and hammers Crush) |
 | `1207` | added effect `[Poison, Paralysis, Sleep, Silence]` | Confirmed (matches 98 descriptions) |
 | `1209` | `[?, durability?]` | Unknown |
 | `1104` / `1105` | buy/sell flags and prices | Likely |
+
+The game's Information window shows page 1 = level/GR, ATK (+ element), stat bonuses and page 2 = weight and added effects; page 2 is exactly the item description.
+
+### Where items come from
+- Shops: `/data/rc/shop/shop_<npc>.cfg.bin` — `200 [item]`, then `210 [condition]` (0 = always, otherwise an encoded unlock condition, not decoded). The NPC with that id is in `map_<map>_npc 101 [id, ?, nameKey, ?, pack, shop type, …]` (name in `map_<map>_npc_text_en`). Shop type by what each sells: 1 Armory, 2 General Store, 4 Jeweler, 5 Quest Counter — Likely. `sg0001`, `sv0001`, `oruro001` and `t_shop` have no NPC in the maps read.
+- Treasure chests: `map_<map>_tbox 402 [item, quantity]` — Likely.
+- Quest rewards: `quest_<q>_result` (package `gd_game_quest_result_<q>`): `410 [rank, …]` then `420 [item, weight]` — Likely.
+- Appraisal: `item_appraise` (package `gd_itemappraise_menu`): `320 [unappraised item, …]` followed by `370 [lot]`; lots are `220 [lot, …]` followed by `240 [result, weight]` — Likely.
 
 The game's equipment lists are ordered by level, then GR; the app uses the same default order, then the item index `1101[2]`.
 

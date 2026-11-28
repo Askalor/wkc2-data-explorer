@@ -21,7 +21,12 @@ const WEIGHT_NOTE = 'Weight = value from the game table. It looks like a % chanc
 // ======================================================================
 let X = {};
 function buildIndex() {
-  X = {cats: {}, dropBy: {}, gatherAt: {}, madeBy: {}, usedIn: {}, maps: {}, quests: {}};
+  X = {cats: {}, dropBy: {}, gatherAt: {}, madeBy: {}, usedIn: {}, soldAt: {}, maps: {}, quests: {}};
+  for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond]) => (X.soldAt[id] ||= []).push({sid, sh, cond}));
+  X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {};
+  (D.chests || []).forEach(([map, id, n]) => (X.chestIn[id] ||= []).push({map, n}));
+  for (const [q, list] of Object.entries(D.rewards || {})) list.forEach(([id, w]) => (X.rewardOf[id] ||= []).push({q, w}));
+  for (const [src, list] of Object.entries(D.appraise || {})) list.forEach(id => (X.appraisedFrom[id] ||= []).push(src));
   const GROUPS = ['Equipment', 'Consumables', 'Materials', 'Jewels', 'Other'];
   for (const [id, it] of Object.entries(D.items)) {
     if (!it.n) continue;
@@ -212,7 +217,8 @@ function catIcon(c) {
   return k && D.item_icons?.[k] ? `<img class="big" src="${D.item_icons[k]}" alt="">` : icon(CAT_ICON[c.name] || 'box');
 }
 function itemSources(id) {
-  return [X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
+  return [X.soldAt[id] && 'Shop', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
+    X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
 }
 // icon shown for a group of items: the most common game icon among them
 function groupIcon(ids, cls = 'ii') {
@@ -244,37 +250,44 @@ P.cat = (name, sub) => {
   rows.sort(stats ? (a, b) => (reqKey(a.st) - reqKey(b.st)) || (a.o - b.o)
                   : (a, b) => (/^[?(]/.test(a.n) - /^[?(]/.test(b.n)) || a.n.localeCompare(b.n));
   const cols = [
-    {l: 'Name', v: r => r.n, h: r => ilink(r.id)},
+    {l: 'Name', v: r => r.n, s: r => r.n + ' ' + r.k, h: r => ilink(r.id) + ` <code class="code">${esc(r.k)}</code>`},
     ...(order.length > 1 && !sub ? [{l: 'Type', v: r => r.s, h: r => `<span class="sub">${esc(r.s)}</span>`}] : []),
     ...(stats ? [
       {l: 'Level', n: 1, v: r => reqKey(r.st), h: r => r.st ? r.st.lv : ''},
       {l: 'GR', n: 1, v: r => reqKey(r.st), h: r => r.st?.gr || ''},
-      {l: 'ATK', n: 1, v: r => r.st?.atk ?? -1, h: r => r.st?.atk || ''},
+      {l: 'ATK', n: 1, v: r => r.st?.atk ?? -1, s: r => elemText(r.st), h: r => (r.st?.atk || '') + (r.st?.elem?.length ? ' ' + elemHtml(r.st) : '')},
       {l: 'MAG', n: 1, v: r => r.st?.mag ?? -1, h: r => r.st?.mag || ''},
-      {l: 'Attributes', v: r => statText(r.st), h: r => statPills(r.st)},
-    ] : [
-      {l: 'Code', v: r => r.k, h: r => `<code>${esc(r.k)}</code>`},
-    ]),
+      {l: 'Attributes', v: r => bonusText(r.st), h: r => bonusHtml(r.st)},
+      {l: 'Effects', v: r => effText(r.st), h: r => effIcons(r.st)},
+    ] : []),
     {l: 'How to Obtain', v: r => itemSources(r.id), h: r => `<span class="sub">${itemSources(r.id) || '—'}</span>`},
-    ...(stats ? [] : [{l: 'Used in Recipes', n: 1, v: r => (X.usedIn[r.id] || []).length, h: r => (X.usedIn[r.id] || []).length || ''}]),
   ];
   const heroIcon = (sub && groupIcon(groups[sub], 'big')) || catIcon(c);
   return page(`<div class="hero"><div class="ic">${heroIcon}</div><div><h1>${esc(sub || name)}</h1><div class="meta">${sub ? esc(name) : esc(c.g)} · ${count(ids.length, 'item', 'items')}</div></div></div>` +
     chips + table('cat', cols, rows, {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id}));
 };
 // ---------- equipment stats (item_weapon rows; see docs/FORMATS.md) ----------
+// Laid out like the game's Information window: page 1 = ATK/MAG + elemental damage + stat bonuses,
+// page 2 = weight + added effects.
 const reqKey = st => st ? st.lv * 1000 + (st.gr || 0) : 1e9;
-const STAT_GROUPS = [['dmg', 'dmg'], ['elem', 'elem'], ['eff', 'eff'], ['bonus', 'bonus']];
-const statList = st => st ? STAT_GROUPS.flatMap(([k, cls]) => Object.entries(st[k] || {}).map(([n, v]) => ({n, v, cls}))) : [];
-const signed = (k, v) => k === 'bonus' ? (v > 0 ? '+' + v : String(v)) : v ? String(v) : '';
-const statText = st => statList(st).map(x => x.n + ' ' + signed(x.cls, x.v)).join(' ') + (st?.wt ? ' ' + st.wt : '');
-const statPills = st => statList(st).map(x => `<span class="attr ${x.cls}${x.cls === 'bonus' && x.v < 0 ? ' neg' : ''}">${esc(x.n)} ${signed(x.cls, x.v)}</span>`).join(' ');
+const gameIcon = (ic, title) => D.icons?.[ic] ? `<img class="gi eff" src="${D.icons[ic]}" title="${esc(title)}" alt="${esc(title)}">` : '';
+const bonusList = st => Object.entries(st?.bonus || {});
+const bonusText = st => bonusList(st).map(([k, v]) => k + (v > 0 ? '+' : '') + v).join(' ');
+const bonusHtml = st => bonusList(st).map(([k, v]) => `<span class="bon${v < 0 ? ' neg' : ''}">${esc(k)}${v > 0 ? '+' : ''}${v}</span>`).join(' ');
+const elemHtml = st => (st?.elem || []).map(([n, v, ic]) => `<span class="elem">${gameIcon(ic, n)}+${v}</span>`).join(' ');
+const elemText = st => (st?.elem || []).map(([n, v]) => n + '+' + v).join(' ');
+const effText = st => (st?.eff || []).map(([n]) => n).join(' ');
+const effIcons = st => (st?.eff || []).map(([n, ic]) => gameIcon(ic, n) || `<span class="attr">${esc(n)}</span>`).join('');
 function statBox(st) {
   if (!st) return '';
-  const cell = (l, v, tip) => `<div class="stat"><small>${l}${tip ? ' ' + PROV : ''}</small><b>${v}</b></div>`;
-  const grp = (k, l) => Object.keys(st[k] || {}).length ? cell(l, statList({[k]: st[k]}).map(x => `<span class="attr ${x.cls}${x.cls === 'bonus' && x.v < 0 ? ' neg' : ''}">${esc(x.n)} ${signed(x.cls, x.v)}</span>`).join(' '), k === 'dmg' || k === 'bonus' || k === 'elem') : '';
-  return `<div class="stats">${cell('Level', st.lv)}${st.gr ? cell('GR', st.gr) : ''}${cell('ATK', st.atk)}${st.mag ? cell('MAG', st.mag) : ''}` +
-    (st.wt ? cell('Weight', st.wt) : '') + grp('dmg', 'Damage Type') + grp('elem', 'Element') + grp('eff', 'Added Effect') + grp('bonus', 'Stat Bonus') + `</div>`;
+  const row = h => `<div class="irow">${h}</div>`;
+  const p1 = row(`<b>Lv. ${st.lv}+</b>${st.gr ? `<b>GR ${st.gr}+</b>` : ''}`) +
+    row(`ATK <b>${st.atk}</b>${st.mag ? ` &nbsp;MAG <b>${st.mag}</b>` : ''} ${elemHtml(st)}`) +
+    (bonusList(st).length ? row(bonusHtml(st)) : '');
+  const p2 = (st.wt ? row(`Weight: ${esc(st.wt)}`) : '') +
+    (st.eff || []).map(([n, ic]) => row(`Added Effect: ${gameIcon(ic, n)}${esc(n)}`)).join('');
+  return `<div class="info2"><div class="info"><div class="ih">Information <span>1/2</span></div>${p1}</div>` +
+    `<div class="info"><div class="ih">Information <span>2/2</span></div>${p2 || row('<span class="sub">—</span>')}</div></div>`;
 }
 function recipeTable(id, list, hl) {
   return table(id, [
@@ -288,7 +301,8 @@ P.item = id => {
   if (!it) return page('<h1>Item Not Found</h1>');
   crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
   let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div></div>`;
-  if (it.d) h += `<div class="box">${nl(it.d)}</div>`;
+  // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
+  if (it.d && !it.st) h += `<div class="box">${nl(it.d)}</div>`;
   h += statBox(it.st);
   if (it.base) h += `<div class="note">Quest-specific item: it only exists in ${it.qs.map(qlink).join(', ')}. The game stores it in the generic slot ${ilink(it.base)} and gives it this name inside the quest.</div>`;
   if (it.qv) h += `<div class="note">Generic quest item slot. The game's item list calls it “${esc(it.slot_name)}”, but that is only a placeholder: each quest gives it its own name.</div>` +
@@ -312,9 +326,31 @@ P.item = id => {
     {l: 'Where', v: r => r.q || '', h: r => r.q ? qlink(r.q) : tpill('field')},
     {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
   ], ga, {search: false, sort: 1});
+  const so = X.soldAt[id] || [];
+  if (so.length) h += `<h3>Sold At</h3>` + table('isold', [
+    {l: 'Shop', v: r => r.sh.kind || r.sid, h: r => `${esc(r.sh.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
+    {l: 'Merchant', v: r => r.sh.npc || '', h: r => esc(r.sh.npc || '—')},
+    {l: 'Place', v: r => r.sh.map ? mname(r.sh.map) : '', h: r => r.sh.map ? mlink(r.sh.map) : '<span class="sub">—</span>'},
+    {l: 'Price', n: 1, v: r => it.price || 0, h: r => it.price ? fmtN(it.price) + ' G' : ''},
+    {l: 'Availability', v: r => r.cond, h: r => r.cond ? `<span class="sub">After a condition ${PROV}</span>` : 'Always'},
+  ], so, {search: false, sort: 2});
+  const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
+  if (ch.length) h += `<h3>Treasure Chests</h3>` + table('ichest', [
+    {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},
+    {l: 'Quantity', n: 1, v: r => r.n, h: r => r.n},
+  ], ch, {search: false, sort: 0});
+  if (rw.length) h += `<h3>Quest Reward</h3>` + table('ireward', [
+    {l: 'Quest', v: r => qname(r.q), h: r => qlink(r.q)},
+    {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
+  ], rw, {search: false, sort: 1, dir: -1});
+  if (ap.length) h += `<h3>From Appraisal</h3><p class="sub">Appraising one of these unidentified items can give this one.</p>` + ap.map(ilink).join(' · ');
+  if (apTo.length) h += `<h3>Appraisal Results</h3><p class="sub">Take it to an appraiser: it becomes one of these.</p>` + table('iappr', [
+    {l: 'Item', v: r => iname(r.id), h: r => ilink(r.id)},
+    {l: 'Level', n: 1, v: r => reqKey(I(r.id)?.st), h: r => I(r.id)?.st?.lv ?? ''},
+  ], apTo.map(id => ({id: String(id)})), {search: false, sort: 1});
   if (X.madeBy[id]) h += `<h3>How to Craft</h3>` + recipeTable('imade', X.madeBy[id]);
   if (X.usedIn[id]) h += `<h3>Used to Craft</h3>` + recipeTable('iused', X.usedIn[id], id);
-  if (!dr.length && !ga.length && !X.madeBy[id] && !X.usedIn[id]) h += `<div class="note">No source found in the tables read so far (it may come from a shop, chest, quest reward or trade).</div>`;
+  if (!so.length && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id]) h += `<div class="note">No source found in the tables read so far (starting equipment, story events and online-store items are not read yet).</div>`;
   if (dr.length || ga.length) h += `<div class="note">${WEIGHT_NOTE}</div>`;
   return page(h);
 };
