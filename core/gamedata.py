@@ -8,6 +8,7 @@ import re
 
 from .cfg import cfg_parse, crc, val
 from .icons import build_icons, build_item_icons, item_icon_key
+from .subcategories import ORDER as SUB_ORDER, subcategory
 
 TXT = '/data/rc/pack/text/gd_common_text_en_0_29g.hpk'
 WTXT = '/data/rc/pack/text/gd_worldmap_text_en_0_23b.hpk'
@@ -100,6 +101,9 @@ def build(fs, progress=lambda m: None):
                 ic = item_icon_key(*kind)
                 if ic:
                     cur['ic'] = ic
+                sub = subcategory(*kind)
+                if sub:
+                    cur['s'] = sub
                 cur = None
 
     # ---------------- maps ----------------
@@ -263,7 +267,7 @@ def build(fs, progress=lambda m: None):
     item_icons = build_item_icons(fs, {it['ic'] for it in items.values() if it.get('ic')})
 
     return dict(
-        icons=icons, item_icons=item_icons,
+        icons=icons, item_icons=item_icons, sub_order=SUB_ORDER,
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,

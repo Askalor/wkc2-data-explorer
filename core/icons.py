@@ -55,6 +55,11 @@ def build_item_icons(fs, keys, lang='en'):
     out = {}
     for k in keys:
         x, y = map(int, k.split(','))
-        if x + 32 <= tw and y + 32 <= th:
-            out[k] = 'data:image/png;base64,' + base64.b64encode(png(32, 32, crop(tw, rgba, x, y, 32, 32))).decode()
+        if x + 32 > tw or y + 32 > th:
+            continue
+        cell = crop(tw, rgba, x, y, 32, 32)
+        inner = crop(32, cell, 6, 6, 20, 20)   # ignore the frame around the cell
+        if len({inner[i:i + 4] for i in range(0, len(inner), 4)}) < 4:
+            continue   # empty cell in the sheet (the game points a few unused subtypes at blank cells)
+        out[k] = 'data:image/png;base64,' + base64.b64encode(png(32, 32, cell)).decode()
     return out

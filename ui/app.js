@@ -211,20 +211,41 @@ function catIcon(c) {
 function itemSources(id) {
   return [X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
 }
-P.cat = name => {
+// icon shown for a group of items: the most common game icon among them
+function groupIcon(ids, cls = 'ii') {
+  const n = {};
+  ids.forEach(id => { const k = I(id).ic; if (k) n[k] = (n[k] || 0) + 1; });
+  const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+  return k && D.item_icons?.[k] ? `<img class="${cls}" src="${D.item_icons[k]}" alt="">` : '';
+}
+P.cat = (name, sub) => {
   name = decodeURIComponent(name);
+  sub = sub ? decodeURIComponent(sub) : '';
   const c = X.cats[name];
   if (!c) return page('<h1>Category Not Found</h1>');
-  crumbs([['Catalog', '#/'], ['Items', '#/items'], [name, '']]);
-  const rows = c.ids.map(id => ({id, n: iname(id), k: I(id).k}));
+  const base = '#/items/' + encodeURIComponent(name);
+  crumbs([['Catalog', '#/'], ['Items', '#/items'], [name, base], ...(sub ? [[sub, '']] : [])]);
+  // subcategories present in this category, in the order defined by the app
+  const groups = {};
+  c.ids.forEach(id => { const g = I(id).s; if (g) (groups[g] ||= []).push(id); });
+  const order = (D.sub_order || []).filter(g => groups[g]);
+  const ids = sub && groups[sub] ? groups[sub] : c.ids;
+  const chips = order.length > 1 ? `<div class="chips">` +
+    `<a class="chip${!sub ? ' on' : ''}" href="${base}">All <small>${fmtN(c.ids.length)}</small></a>` +
+    order.map(g => `<a class="chip${sub === g ? ' on' : ''}" href="${base}/${encodeURIComponent(g)}">${groupIcon(groups[g])}${esc(g)} <small>${fmtN(groups[g].length)}</small></a>`).join('') +
+    `</div>` : '';
+  const rows = ids.map(id => ({id, n: iname(id), k: I(id).k, s: I(id).s || ''}));
   rows.sort((a, b) => (/^[?(]/.test(a.n) - /^[?(]/.test(b.n)) || a.n.localeCompare(b.n));
-  return page(`<div class="hero"><div class="ic">${catIcon(c)}</div><div><h1>${esc(name)}</h1><div class="meta">${esc(c.g)} · ${count(c.ids.length, 'item', 'items')}</div></div></div>` +
-    table('cat', [
-      {l: 'Name', v: r => r.n, h: r => ilink(r.id)},
-      {l: 'Code', v: r => r.k, h: r => `<code>${esc(r.k)}</code>`},
-      {l: 'How to Obtain', v: r => itemSources(r.id), h: r => `<span class="sub">${itemSources(r.id) || '—'}</span>`},
-      {l: 'Used in Recipes', n: 1, v: r => (X.usedIn[r.id] || []).length, h: r => (X.usedIn[r.id] || []).length || ''},
-    ], rows, {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id}));
+  const cols = [
+    {l: 'Name', v: r => r.n, h: r => ilink(r.id)},
+    ...(order.length > 1 && !sub ? [{l: 'Type', v: r => r.s, h: r => `<span class="sub">${esc(r.s)}</span>`}] : []),
+    {l: 'Code', v: r => r.k, h: r => `<code>${esc(r.k)}</code>`},
+    {l: 'How to Obtain', v: r => itemSources(r.id), h: r => `<span class="sub">${itemSources(r.id) || '—'}</span>`},
+    {l: 'Used in Recipes', n: 1, v: r => (X.usedIn[r.id] || []).length, h: r => (X.usedIn[r.id] || []).length || ''},
+  ];
+  const heroIcon = (sub && groupIcon(groups[sub], 'big')) || catIcon(c);
+  return page(`<div class="hero"><div class="ic">${heroIcon}</div><div><h1>${esc(sub || name)}</h1><div class="meta">${sub ? esc(name) : esc(c.g)} · ${count(ids.length, 'item', 'items')}</div></div></div>` +
+    chips + table('cat', cols, rows, {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id}));
 };
 function recipeTable(id, list, hl) {
   return table(id, [
@@ -236,8 +257,8 @@ function recipeTable(id, list, hl) {
 P.item = id => {
   const it = I(id);
   if (!it) return page('<h1>Item Not Found</h1>');
-  crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], [iname(id), '']]);
-  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div></div>`;
+  crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
+  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div></div>`;
   if (it.d) h += `<div class="box">${nl(it.d)}</div>`;
   const dr = X.dropBy[id] || [];
   if (dr.length) {
@@ -497,7 +518,7 @@ function route() {
   let html;
   try {
     html = !a ? P.home()
-      : a === 'items' ? (b ? P.cat(b) : P.items())
+      : a === 'items' ? (b ? P.cat(b, c) : P.items())
       : a === 'item' ? P.item(b)
       : a === 'enemies' ? P.enemies()
       : a === 'enemy' ? P.enemy(+b, c)
