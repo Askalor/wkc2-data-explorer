@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-28
+
+First release.
+
+### Added
+- Desktop app with its own window (pywebview + WebView2) that reads a *White Knight Chronicles II* game folder.
+- Layered reading of the game packages (`d01h`, `p0101h`, …) with on-demand SDAT decryption — no extraction step.
+- Item catalog grouped by category, with descriptions and sources (drops, gathering, crafting).
+- Enemy pages: levels, locations (field, quest, boss), HP and drop tables per enemy-level bracket.
+- Map pages: field enemies, gathering points and quests; missing map names inferred from quest descriptions.
+- Quest list and quest pages: title, description, objective, enemies and gathering.
+- Crafting recipes with materials, required upgrade level (e.g. *Adamant Greathammer +5*) and cost.
+- Quick search across items, enemies, maps and quests (`Ctrl + K`).
+- Loaded Files page: package layers, swapping a package (e.g. a modified `p0101h`) and the source package of each table.
+- Table inspector for any raw `.cfg.bin` table in the game.
+- Documentation of the game data formats (`docs/FORMATS.md`).
+
+[Unreleased]: https://github.com/__OWNER__/wkc2-data-explorer/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/__OWNER__/wkc2-data-explorer/releases/tag/v0.1.0

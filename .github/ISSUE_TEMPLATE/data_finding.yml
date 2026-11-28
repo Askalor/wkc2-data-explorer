@@ -1,0 +1,33 @@
+name: Game data finding
+description: Record something discovered about the game files (a table, a column, a format).
+labels: [research]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: File / table
+      placeholder: e.g. common_ene_drop.cfg.bin, row 221
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: Finding
+      description: What does the field or structure mean?
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Status
+      options:
+        - Confirmed (verified in data or in-game)
+        - Likely (consistent pattern, not verified)
+        - Unknown (open question)
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: How was it verified? Raw values, in-game screenshots, EBOOT addresses…

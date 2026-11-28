@@ -1,0 +1,127 @@
+"""WKC2 Data Explorer — desktop app.
+
+Opens its own window (pywebview + Windows WebView2), reads the chosen game folder
+and shows the game data in an organized way. No internet access, and no game file is ever changed.
+
+Run:  python main.py          (requires: pip install pywebview cryptography)
+"""
+import json
+import os
+import sys
+import threading
+import traceback
+
+HERE = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+
+from core import __version__                   # noqa: E402
+from core.cfg import cfg_parse, show          # noqa: E402
+from core.gamedata import build                # noqa: E402
+from core.vfs import GameFS, find_usrdir       # noqa: E402
+
+_APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
+CONF_DIR = os.path.join(_APPDATA, 'WKC2DataExplorer')
+OLD_CONF = os.path.join(_APPDATA, 'WKC2Wiki', 'config.json')  # settings saved by 0.1.0 pre-release builds
+CONF = os.path.join(CONF_DIR, 'config.json')
+
+
+def load_conf():
+    for path in (CONF, OLD_CONF):
+        try:
+            return json.load(open(path, encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+    return {}
+
+
+def save_conf(c):
+    os.makedirs(CONF_DIR, exist_ok=True)
+    json.dump(c, open(CONF, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
+class Api:
+    """Functions called by the interface (window.pywebview.api.*)."""
+
+    def __init__(self):
+        self._window = None
+        self._fs = None
+        self._data = None
+        self._state = dict(busy=False, msg='', error=None, ready=False)
+        self._conf = load_conf()
+
+    # ---------- settings ----------
+    def get_config(self):
+        return self._conf
+
+    def app_version(self):
+        return __version__
+
+    def choose_folder(self):
+        import webview
+        start = self._conf.get('folder') or os.path.expanduser('~')
+        r = self._window.create_file_dialog(webview.FOLDER_DIALOG, directory=start)
+        return r[0] if r else None
+
+    def choose_package(self):
+        import webview
+        start = (self._fs and self._fs.usrdir) or self._conf.get('folder') or os.path.expanduser('~')
+        r = self._window.create_file_dialog(webview.OPEN_DIALOG, directory=start,
+                                           file_types=('Game packages (*.psarc;*.sdat)', 'All files (*.*)'))
+        return r[0] if r else None
+
+    def check_folder(self, folder):
+        return bool(folder and os.path.isdir(folder) and find_usrdir(folder))
+
+    # ---------- loading ----------
+    def load(self, folder, overrides=None):
+        if self._state['busy']:
+            return False
+        self._state = dict(busy=True, msg='Opening folder…', error=None, ready=False)
+        threading.Thread(target=self._load, args=(folder, overrides or {}), daemon=True).start()
+        return True
+
+    def _load(self, folder, overrides):
+        def progress(m):
+            self._state['msg'] = m
+        try:
+            if self._fs:
+                self._fs.close()
+            self._fs = GameFS(folder, overrides, progress)
+            self._data = json.dumps(build(self._fs, progress), ensure_ascii=False, separators=(',', ':'))
+            self._conf.update(folder=folder, overrides=overrides)
+            save_conf(self._conf)
+            self._state.update(busy=False, ready=True, msg='')
+        except Exception as e:  # show the error on screen instead of closing
+            traceback.print_exc()
+            self._state.update(busy=False, ready=False, error=str(e))
+
+    def status(self):
+        return self._state
+
+    def get_data(self):
+        return self._data
+
+    # ---------- table inspector ----------
+    def list_tables(self):
+        if not self._fs:
+            return []
+        return [dict(hpk=h, name=n, pkg=p) for h, n, p in self._fs.tables()]
+
+    def dump_table(self, hpk, name):
+        d = self._fs.hpk(hpk)[name] if hpk else self._fs.read(name)
+        s, e = cfg_parse(d)
+        return dict(size=len(d), rows=[[x['id'], [show(t, v, s) for t, v in zip(x['types'], x['params'])], x['types']]
+                                       for x in e])
+
+
+def main():
+    import webview
+    api = Api()
+    w = webview.create_window('WKC2 Data Explorer ' + __version__, os.path.join(HERE, 'ui', 'index.html'), js_api=api,
+                              width=1440, height=900, min_size=(1000, 640), background_color='#0b0d12')
+    api._window = w  # attributes starting with _ are not exposed to the interface
+    webview.start(debug='--debug' in sys.argv)
+
+
+if __name__ == '__main__':
+    main()

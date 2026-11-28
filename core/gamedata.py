@@ -1,0 +1,255 @@
+"""Builds the app data from the game folder (GameFS).
+
+Each block names the table it comes from. Field meanings are in docs/FORMATS.md;
+anything only "likely" is marked that way in the interface too.
+"""
+import os
+import re
+
+from .cfg import cfg_parse, crc, val
+
+TXT = '/data/rc/pack/text/gd_common_text_en_0_29g.hpk'
+WTXT = '/data/rc/pack/text/gd_worldmap_text_en_0_23b.hpk'
+COMMON = '/data/rc/pack/gd_common_0_29g.hpk'
+WORLD = '/data/rc/pack/gd_worldmap_0_23b.hpk'
+QCOMMON = '/data/rc/pack/game/quest/gd_game_quest_common_0_29f.hpk'
+SHOP = '/data/rc/pack/game/menu/gd_combinedshop_menu_0_29e.hpk'
+
+CAT = {
+    'item_weapon': ('Equipment', 'Weapons'),
+    'item_armor_armor': ('Equipment', 'Armor'),
+    'item_armor_shield': ('Equipment', 'Shields'),
+    'item_accessory': ('Equipment', 'Accessories'),
+    'item_consume': ('Consumables', 'Consumables'),
+    'item_material': ('Materials', 'Materials'),
+    'item_jewel_weapon': ('Jewels', 'Weapon Jewels'),
+    'item_jewel_armor_armor': ('Jewels', 'Armor Jewels'),
+    'item_jewel_armor_shield': ('Jewels', 'Shield Jewels'),
+    'item_jewel_accessory': ('Jewels', 'Accessory Jewels'),
+    'item_important': ('Other', 'Key Items'),
+    'item_commerce': ('Other', 'Trade Goods'),
+    'item_sp_parts': ('Other', 'Special Parts'),
+    'item_quest_token': ('Other', 'Quest Tokens'),
+    'item_dioramaparts': ('Other', 'Georama Parts'),
+}
+
+RX_GRP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+)(?P<b>_boss)?)_ene_grp\.cfg\.bin$')
+RX_SP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))_sp_item\.cfg\.bin$')
+RX_DROP = re.compile(r'^quest_(?P<q>q[a-z]+\d+)_[a-z0-9]+(?:_boss)?_ene_drop\.cfg\.bin$')
+
+
+def build(fs, progress=lambda m: None):
+    src = {}   # table -> source package
+
+    def table(hpk, name):
+        src[name] = fs.source(hpk)
+        return cfg_parse(fs.hpk(hpk)[name])
+
+    def game_tables(rx):
+        """walks the tables inside /data/rc/pack/game/**.hpk whose name matches rx"""
+        for p in fs.list('/data/rc/pack/game/', '.hpk'):
+            for nm, d in fs.hpk(p).items():
+                m = rx.match(nm)
+                if m:
+                    yield m, cfg_parse(d)
+
+    # ---------------- text ----------------
+    progress('Reading text…')
+    names, descs = {}, {}
+    for hpk, nm in ((TXT, 'item_text_en.cfg.bin'), (TXT, 'chara_text_en.cfg.bin'), (TXT, 'system_text_en.cfg.bin'),
+                    (TXT, 'quest_common_text_en.cfg.bin'), (WTXT, 'quest_text_en.cfg.bin')):
+        s, e = table(hpk, nm)
+        n_, d_ = names.setdefault(nm, {}), descs.setdefault(nm, {})
+        for x in e:
+            p, t = x['params'], x['types']
+            if x['id'] == 201 and len(p) >= 4:
+                n_[p[0]] = s.get(p[3])
+            elif x['id'] == 101 and len(p) >= 2 and t[1] == 0:
+                d_[p[0]] = s.get(p[1])
+    any_desc = {}
+    for d_ in descs.values():
+        for k, v in d_.items():
+            any_desc.setdefault(k, v)
+
+    # ---------------- items ----------------
+    progress('Reading items…')
+    items = {}
+    for nm in sorted(fs.hpk(COMMON)):
+        key = nm[:-8]
+        if not (key.startswith('item_') and nm.endswith('.cfg.bin')):
+            continue
+        grp, cat = CAT.get(key, ('Other', key))
+        s, e = table(COMMON, nm)
+        cur = None
+        for x in e:
+            p = x['params']
+            if x['id'] == 1000:
+                cur = items[p[0]] = dict(k=s.get(p[2]), n=names['item_text_en.cfg.bin'].get(p[1]), g=grp, c=cat)
+            elif x['id'] == 1102 and cur is not None:
+                cur['d'] = descs['item_text_en.cfg.bin'].get(p[0])
+            elif x['id'] == 1099:
+                cur = None
+
+    # ---------------- maps ----------------
+    maps = {}
+    s, e = table(WORLD, 'world_map.cfg.bin')
+    key = None
+    for x in e:
+        if x['id'] == 411:
+            key = x['params'][0]
+        elif x['id'] == 412:
+            maps[s.get(x['params'][0])] = names['system_text_en.cfg.bin'].get(key)
+
+    # ---------------- quests ----------------
+    quests = {}
+    s, e = table(WORLD, 'quest_summary.cfg.bin')
+    cur = None
+    for x in e:
+        p = x['params']
+        if x['id'] == 300:
+            cur = quests[s.get(p[0])] = dict(order=len(quests))
+        elif x['id'] == 301 and cur is not None:
+            cur['t'] = descs['quest_common_text_en.cfg.bin'].get(p[0])
+            if len(p) > 2:
+                cur['d'] = any_desc.get(p[1])
+                cur['o'] = any_desc.get(p[2])
+        elif x['id'] == 399:
+            cur = None
+
+    # ---------------- characters ----------------
+    base_name = {}
+    s, e = table(COMMON, 'chara_base.cfg.bin')
+    for x in e:
+        if x['id'] == 210:
+            base_name[x['params'][0]] = (s.get(x['params'][2]), names['chara_text_en.cfg.bin'].get(x['params'][1]))
+
+    # ---------------- status ----------------
+    progress('Reading enemies…')
+    stats = {}
+    for _, (s, e) in game_tables(re.compile(r'.*ene_btl_param\.cfg\.bin$')):
+        cur = None
+        for x in e:
+            p = x['params']
+            if x['id'] == 110:
+                cur = stats.setdefault(p[0], {})
+            elif cur is not None and x['id'] == 150 and 'lv' not in cur:
+                cur['lv'] = p[:2]
+            elif cur is not None and x['id'] == 151 and 'raw' not in cur:
+                cur['raw'] = p[:2]
+            elif x['id'] == 149:
+                cur = None
+
+    # ---------------- drops ----------------
+    drops = {}
+
+    def read_drops(e, scope):
+        tab = br = None
+        for x in e:
+            p, t = x['params'], x['types']
+            if x['id'] == 210:
+                tab = drops['%s:%d' % (scope, p[0])] = []
+            elif x['id'] == 220 and tab is not None:
+                br = dict(lv=p[:2], it=[])
+                tab.append(br)
+            elif x['id'] == 221 and br is not None:
+                br['q'] = p[:2]
+            elif x['id'] == 231 and br is not None:
+                br['it'].append([p[0], val(t[1], p[1])])
+
+    read_drops(table(QCOMMON, 'common_ene_drop.cfg.bin')[1], 'c')
+    for m, (s, e) in game_tables(RX_DROP):
+        read_drops(e, m.group('q'))
+
+    def drop_key(q, d):
+        if q and '%s:%d' % (q, d) in drops:
+            return '%s:%d' % (q, d)
+        if 'c:%d' % d in drops:
+            return 'c:%d' % d
+        return None
+
+    # ---------------- enemies (grouped by name, one variant per distinct drop table) ----------------
+    groups = {}
+    for m, (s, e) in game_tables(RX_GRP):
+        if m.group('m'):
+            place = dict(t='field', map=m.group('m'))
+        else:
+            place = dict(t='boss' if m.group('b') else 'quest', map=m.group('qm'), q=m.group('q'))
+        for x in e:
+            if x['id'] != 521 or len(x['params']) < 7:
+                continue
+            p = x['params']
+            base, btl, lvl, dk = p[0], p[2], p[3], drop_key(place.get('q'), p[6])
+            bn = base_name.get(base, (None, None))
+            name = bn[1] or bn[0] or '?'
+            g = groups.setdefault(name, dict(n=name, bases=set(), vars={}))
+            if bn[0]:
+                g['bases'].add(bn[0])
+            sig = repr(drops[dk]) if dk else 'none'
+            v = g['vars'].setdefault(sig, dict(drop=dk, places={}, hp=set()))
+            st = stats.get(btl)
+            if st and 'raw' in st:
+                v['hp'].add(tuple(st['raw']))
+            pk = (place['t'], place['map'], place.get('q', ''))
+            pl = v['places'].setdefault(pk, dict(place, lv=[lvl, lvl]))
+            pl['lv'] = [min(pl['lv'][0], lvl), max(pl['lv'][1], lvl)]
+    enemies = []
+    for g in sorted(groups.values(), key=lambda g: g['n'].lower()):
+        vs = []
+        for v in g['vars'].values():
+            pls = sorted(v['places'].values(), key=lambda p: (p['t'] != 'field', p['lv'][0]))
+            vs.append(dict(drop=v['drop'], places=pls, hp=sorted(v['hp'])))
+        vs.sort(key=lambda v: (v['drop'] is None, min(p['lv'][0] for p in v['places'])))
+        enemies.append(dict(n=g['n'], bases=sorted(g['bases']), vars=vs))
+
+    # ---------------- gathering ----------------
+    progress('Reading gathering and crafting…')
+    gather = []
+    for m, (s, e) in game_tables(RX_SP):
+        mp, q = m.group('m') or m.group('qm'), m.group('q')
+        cur = None
+        for x in e:
+            p, t = x['params'], x['types']
+            if x['id'] == 310:
+                cur = dict(map=mp, q=q, it=[])
+                gather.append(cur)
+            elif x['id'] == 312 and cur is not None:
+                cur['it'].append([p[0], val(t[1], p[1])])
+    gather = [g for g in gather if g['it']]
+
+    # ---------------- crafting ----------------
+    recipes = []
+    s, e = table(SHOP, 'combined_item.cfg.bin')
+    cur = None
+    for x in e:
+        p, t = x['params'], x['types']
+        if x['id'] == 110:
+            cur = dict(mats=[])
+            recipes.append(cur)
+        elif cur is None:
+            continue
+        elif x['id'] == 111:
+            cur['out'] = crc(s.get(p[0], ''))
+            cur['qty'] = p[1]
+        elif x['id'] == 112:
+            cur['cost'] = p[0]
+        elif x['id'] == 113:
+            cur['rank'] = p[0]
+        elif x['id'] == 114:
+            cur['cond'] = 1
+        elif 115 <= x['id'] <= 118 and t and t[0] == 0:
+            # [material, quantity, required upgrade level] — confirmed: Vajra Greathammer needs Adamant Greathammer+5
+            cur['mats'].append([crc(s.get(p[0], '')), p[1], p[2] if len(p) > 2 else 0])
+        elif x['id'] == 119:
+            cur = None
+
+    # ---------------- packages ----------------
+    pkgs = [dict(slot=p['slot'], file=os.path.basename(p['path']), path=p['path'], size=p['size'],
+                 encrypted=p.get('encrypted'), count=p.get('count'), error=p.get('error'),
+                 override=bool(p.get('override'))) for p in fs.packages]
+
+    return dict(
+        game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
+                  usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
+        items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
+        enemies=enemies, drops=drops, gather=gather, recipes=recipes,
+    )

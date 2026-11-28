@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest a new page, data or improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it useful?
+      description: What question about the game would it help answer?
+  - type: textarea
+    id: reference
+    attributes:
+      label: In-game reference
+      description: Screenshots of where this appears in the game help a lot.

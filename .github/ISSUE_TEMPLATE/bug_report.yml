@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in the app does not work or shows wrong data.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Enemies
+        2. Click "Treant"
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown next to the logo in the sidebar (e.g. Data Explorer v0.1.0).
+  - type: input
+    id: game
+    attributes:
+      label: Game version
+      description: Shown in the footer (e.g. BLUS30784 · game v01.01). Mention if any package is swapped or modded.
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or error message

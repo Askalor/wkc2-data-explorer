@@ -1,0 +1,594 @@
+'use strict';
+// WKC2 Data Explorer — interface. Data comes from Python (window.pywebview.api), read from the game folder.
+// Headings use Title Case.
+
+let API = null, D = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+// game text: \n becomes a line break; icon codes such as [ico_dsta12] are removed
+const nl = s => esc(String(s ?? '').replace(/\\n/g, '\n').replace(/\[ico_[a-z0-9_]+\]\s*/gi, ''));
+const lv = a => a[0] === a[1] ? `${a[0]}` : `${a[0]}–${a[1]}`;
+const fmtW = w => String(Math.round(w * 100) / 100);
+const fmtN = n => Number(n).toLocaleString('en-US');
+const fmtSize = b => b > 1 << 30 ? (b / (1 << 30)).toFixed(2) + ' GB' : (b / (1 << 20)).toFixed(1) + ' MB';
+const PROV = '<span class="pill prov" title="Likely interpretation, not yet confirmed in the game code">likely</span>';
+const WEIGHT_NOTE = 'Weight = value from the game table. It looks like a % chance, but this is not confirmed yet.';
+
+// ======================================================================
+// indexes
+// ======================================================================
+let X = {};
+function buildIndex() {
+  X = {cats: {}, dropBy: {}, gatherAt: {}, madeBy: {}, usedIn: {}, maps: {}, quests: {}};
+  const GROUPS = ['Equipment', 'Consumables', 'Materials', 'Jewels', 'Other'];
+  for (const [id, it] of Object.entries(D.items)) {
+    if (!it.n) continue;
+    (X.cats[it.c] ||= {name: it.c, g: it.g, ids: []}).ids.push(id);
+  }
+  const ORDER = Object.keys(CAT_ICON);
+  X.groups = GROUPS.map(g => ({g, cats: Object.values(X.cats).filter(c => c.g === g).sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name))})).filter(x => x.cats.length);
+
+  const mapI = m => (X.maps[m] ||= {code: m, enemies: [], quests: new Set(), gather: {}});
+  const questI = q => (X.quests[q] ||= {code: q, maps: new Set(), enemies: [], gather: {}});
+  D.enemies.forEach((e, ei) => e.vars.forEach((v, vi) => {
+    const t = D.drops[v.drop];
+    if (t) t.forEach(b => b.it.forEach(([id, w]) => (X.dropBy[id] ||= []).push({ei, vi, b, w})));
+    v.places.forEach(p => {
+      const m = mapI(p.map);
+      if (p.t === 'field') m.enemies.push({ei, vi, p});
+      if (p.q) { m.quests.add(p.q); const q = questI(p.q); q.maps.add(p.map); q.enemies.push({ei, vi, p}); }
+    });
+  }));
+  D.gather.forEach(g => {
+    const m = mapI(g.map);
+    const tgt = g.q ? questI(g.q).gather : m.gather;
+    if (g.q) { m.quests.add(g.q); questI(g.q).maps.add(g.map); }
+    g.it.forEach(([id, w]) => {
+      const x = (tgt[id] ||= {n: 0, w: 0}); x.n++; x.w = Math.max(x.w, w);
+      const arr = (X.gatherAt[id] ||= []);
+      const k = g.map + '|' + (g.q || '');
+      const ex = arr.find(a => a.k === k);
+      if (ex) ex.w = Math.max(ex.w, w); else arr.push({k, map: g.map, q: g.q, w});
+    });
+  });
+  // maps without a name in world_map: use the most common "Area:" in that map's quest descriptions
+  X.mapGuess = {};
+  for (const m of Object.values(X.maps)) {
+    if (D.maps[m.code]) continue;
+    const votes = {};
+    m.quests.forEach(q => { const a = /Area: ([^\\\n]+)/.exec(D.quests[q]?.d || ''); if (a) votes[a[1].trim()] = (votes[a[1].trim()] || 0) + 1; });
+    const best = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
+    if (best) X.mapGuess[m.code] = best[0];
+  }
+  D.recipes.forEach((r, ri) => {
+    (X.madeBy[r.out] ||= []).push(ri);
+    r.mats.forEach(([id]) => (X.usedIn[id] ||= []).push(ri));
+  });
+}
+const I = id => D.items[id];
+const iname = id => (I(id) && (I(id).n || I(id).k)) || '#' + id;
+const iicon = id => icon(CAT_ICON[I(id)?.c] || 'box');
+const ilink = id => `<a href="#/item/${id}">${esc(iname(id))}</a>`;
+// recipe material: name, required upgrade level (+N) and quantity
+const plus = n => n ? `<b class="plus">+${n}</b>` : '';
+const matlink = ([id, q, up]) => `${ilink(id)}${plus(up)}${q > 1 ? ' ×' + q : ''}`;
+const mname = m => D.maps[m] || X.mapGuess?.[m] || m.toUpperCase();
+const mlink = m => `<a href="#/map/${m}">${esc(mname(m))}</a>`;
+const qname = q => D.quests[q]?.t || q;
+const qlink = q => `<a href="#/quest/${q}">${esc(qname(q))}</a> <span class="pill">${q}</span>`;
+const elink = (ei, vi) => `<a href="#/enemy/${ei}${vi !== undefined && D.enemies[ei].vars.length > 1 ? '/' + vi : ''}">${esc(D.enemies[ei].n)}</a>` +
+  (vi !== undefined && D.enemies[ei].vars.length > 1 ? ` <span class="pill">Variant ${vi + 1}</span>` : '');
+const TYPE_LABEL = {field: 'Field', quest: 'Quest', boss: 'Boss'};
+const tpill = t => `<span class="pill ${t}">${TYPE_LABEL[t] || t}</span>`;
+
+// ======================================================================
+// generic table (click a header to sort, type to filter)
+// ======================================================================
+const TB = {};
+function table(id, cols, rows, opt = {}) {
+  TB[id] = {cols, rows, opt, st: {k: opt.sort ?? null, d: opt.dir ?? 1, q: '', f: '', lim: opt.limit || 300}};
+  rows.forEach(r => { r._s ??= cols.map(c => c.s ? c.s(r) : (c.v ? c.v(r) : '')).join(' ').toLowerCase(); });
+  const st = TB[id].st;
+  const tools = opt.search === false ? '' : `<div class="tools"><input data-tq="${id}" placeholder="${esc(opt.ph || 'Filter…')}" value="${esc(st.q)}">${
+    opt.filter ? `<select data-tf="${id}">${opt.filter.opts.map(([v, l]) => `<option value="${v}"${st.f === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''
+  }<span class="count" id="tc-${id}"></span></div>`;
+  return `${tools}<div class="tbl" id="tb-${id}">${tableBody(id)}</div>`;
+}
+function tableBody(id) {
+  const {cols, rows, opt, st} = TB[id];
+  let out = rows;
+  if (st.q) { const q = st.q.toLowerCase(); out = out.filter(r => r._s.includes(q)); }
+  if (st.f && opt.filter) out = out.filter(r => opt.filter.fn(r, st.f));
+  if (st.k !== null) {
+    const c = cols[st.k], v = c.v || (() => '');
+    out = [...out].sort((a, b) => { const x = v(a), y = v(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * st.d; });
+  }
+  setTimeout(() => { const e = document.getElementById('tc-' + id); if (e) e.textContent = fmtN(out.length) + (out.length === 1 ? ' result' : ' results'); });
+  const head = cols.map((c, i) => `<th class="${c.n ? 'n ' : ''}${c.v ? 's' : ''}" ${c.v ? `data-ts="${id}:${i}"` : ''}>${esc(c.l)}${st.k === i ? `<span class="ar">${st.d > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
+  const body = out.slice(0, st.lim).map(r => `<tr${opt.rowlink ? ` data-href="${opt.rowlink(r)}" style="cursor:pointer"` : ''}>${cols.map(c => `<td class="${c.n ? 'n' : ''}">${c.h(r)}</td>`).join('')}</tr>`).join('');
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="sub">No results.</td></tr>`}</tbody></table>` +
+    (out.length > st.lim ? `<div class="more"><a data-tm="${id}">Show More (${fmtN(out.length - st.lim)} remaining)</a></div>` : '');
+}
+document.addEventListener('input', ev => {
+  const q = ev.target.dataset.tq;
+  if (q) { TB[q].st.q = ev.target.value; TB[q].st.lim = TB[q].opt.limit || 300; $('#tb-' + q).innerHTML = tableBody(q); }
+});
+document.addEventListener('change', ev => {
+  const f = ev.target.dataset.tf;
+  if (f) { TB[f].st.f = ev.target.value; $('#tb-' + f).innerHTML = tableBody(f); }
+});
+document.addEventListener('click', ev => {
+  const s = ev.target.closest('[data-ts]');
+  if (s) { const [id, i] = s.dataset.ts.split(':'); const st = TB[id].st; st.d = st.k === +i ? -st.d : 1; st.k = +i; $('#tb-' + id).innerHTML = tableBody(id); return; }
+  const m = ev.target.closest('[data-tm]');
+  if (m) { TB[m.dataset.tm].st.lim += 500; $('#tb-' + m.dataset.tm).innerHTML = tableBody(m.dataset.tm); return; }
+  const r = ev.target.closest('tr[data-href]');
+  if (r && !ev.target.closest('a')) location.hash = r.dataset.href;
+});
+
+// ======================================================================
+// sidebar
+// ======================================================================
+const NAV = [
+  {t: 'Catalog', i: 'book', items: [['Items', '#/items'], ['Enemies', '#/enemies']]},
+  {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather']]},
+  {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
+  {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
+  {t: 'Tools', i: 'tool', items: [['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+];
+const navOpen = new Set(['Catalog', 'World']);
+function renderNav() {
+  const h = location.hash || '#/';
+  $('#nav').innerHTML = NAV.map(g => `<div class="grp${navOpen.has(g.t) ? ' open' : ''}"><button data-grp="${esc(g.t)}">${icon(g.i, 'currentColor')}<span>${esc(g.t)}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${ICON_PATHS.chev}</svg></button><ul>${
+    g.items.map(([l, href]) => `<li><a href="${href}" class="${h === href || h.startsWith(href + '/') ? 'on' : ''}">${esc(l)}</a></li>`).join('')}</ul></div>`).join('');
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-grp]');
+  if (b) { const t = b.dataset.grp; navOpen.has(t) ? navOpen.delete(t) : navOpen.add(t); renderNav(); }
+});
+function renderFoot() {
+  const f = $('#foot');
+  if (!D) { f.innerHTML = '<span class="dot off"></span><span>No folder loaded</span>'; return; }
+  const g = D.game, ov = g.packages.some(p => p.override);
+  f.innerHTML = `<span class="dot${ov ? ' warn' : ''}"></span><span>${esc(g.id || '?')} · game v${esc(g.ver || '?')} · ${g.packages.length} packages${ov ? ' · package swapped' : ''}</span>`;
+}
+$('#foot').onclick = () => { if (D) location.hash = '#/tools/files'; };
+
+function crumbs(list) {
+  $('#crumbs').innerHTML = [['Home', '#/'], ...list].map(([l, h], i, a) => i === a.length - 1 ? `<b>${esc(l)}</b>` : `<a href="${h}">${esc(l)}</a>`).join('<i>›</i>');
+}
+
+// ======================================================================
+// pages
+// ======================================================================
+const P = {};
+const page = html => `<div class="page">${html}</div>`;
+const sec = (title, sub, color) => `<div class="sec"><span class="bul" style="${color ? 'background:' + color : ''}"></span><h2>${esc(title)}</h2>${sub ? `<small>${esc(sub)}</small>` : ''}<hr></div>`;
+const card = (href, ic, title, sub) => `<a class="card" href="${href}"><div class="ic">${ic}</div><b>${esc(title)}</b><small>${esc(sub)}</small></a>`;
+const count = (n, one, many) => `${fmtN(n)} ${n === 1 ? one : many}`;
+
+P.home = () => {
+  crumbs([]);
+  const nItems = Object.values(D.items).filter(x => x.n).length;
+  return page(`<h1>${esc(D.game.title || 'White Knight Chronicles II')}</h1><p class="lead">Data read directly from the game files in <code>${esc(D.game.usrdir)}</code>.</p>
+  ${sec('Catalog', '', 'var(--accent)')}<div class="cards">
+    ${card('#/items', icon('sword'), 'Items', count(nItems, 'item', 'items'))}
+    ${card('#/enemies', icon('skull'), 'Enemies', count(D.enemies.length, 'enemy', 'enemies'))}
+  </div>
+  ${sec('World', '', 'var(--green)')}<div class="cards">
+    ${card('#/maps', icon('map'), 'Maps', count(Object.keys(X.maps).length, 'map', 'maps'))}
+    ${card('#/gather', icon('leaf'), 'Gathering Points', count(Object.keys(X.gatherAt).length, 'gatherable item', 'gatherable items'))}
+    ${card('#/quests', icon('scroll'), 'Quests', count(Object.keys(D.quests).length, 'quest', 'quests'))}
+  </div>
+  ${sec('Items & Forge', '', 'var(--gold)')}<div class="cards">
+    ${card('#/craft', icon('hammer'), 'Crafting Recipes', count(D.recipes.length, 'recipe', 'recipes'))}
+  </div>
+  ${sec('Tools', '', 'var(--violet)')}<div class="cards">
+    ${card('#/tools/files', icon('file'), 'Loaded Files', count(D.game.packages.length, 'package', 'packages'))}
+    ${card('#/tools/inspector', icon('table'), 'Table Inspector', 'raw game tables')}
+  </div>`);
+};
+
+// ---------- items ----------
+P.items = () => {
+  crumbs([['Catalog', '#/'], ['Items', '#/items']]);
+  const COL = {Equipment: 'var(--accent)', Consumables: 'var(--green)', Materials: 'var(--teal)', Jewels: 'var(--violet)', Other: 'var(--gold)'};
+  return page(`<h1>Item Categories</h1><p class="lead">Game items organized by type. Click a category to see its items.</p>` +
+    X.groups.map(g => sec(g.g, count(g.cats.length, 'category', 'categories'), COL[g.g]) +
+      `<div class="cards">${g.cats.map(c => card('#/items/' + encodeURIComponent(c.name), icon(CAT_ICON[c.name] || 'box'), c.name, count(c.ids.length, 'item', 'items'))).join('')}</div>`).join(''));
+};
+function itemSources(id) {
+  return [X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
+}
+P.cat = name => {
+  name = decodeURIComponent(name);
+  const c = X.cats[name];
+  if (!c) return page('<h1>Category Not Found</h1>');
+  crumbs([['Catalog', '#/'], ['Items', '#/items'], [name, '']]);
+  const rows = c.ids.map(id => ({id, n: iname(id), k: I(id).k}));
+  rows.sort((a, b) => (/^[?(]/.test(a.n) - /^[?(]/.test(b.n)) || a.n.localeCompare(b.n));
+  return page(`<div class="hero"><div class="ic">${icon(CAT_ICON[name] || 'box')}</div><div><h1>${esc(name)}</h1><div class="meta">${esc(c.g)} · ${count(c.ids.length, 'item', 'items')}</div></div></div>` +
+    table('cat', [
+      {l: 'Name', v: r => r.n, h: r => ilink(r.id)},
+      {l: 'Code', v: r => r.k, h: r => `<code>${esc(r.k)}</code>`},
+      {l: 'How to Obtain', v: r => itemSources(r.id), h: r => `<span class="sub">${itemSources(r.id) || '—'}</span>`},
+      {l: 'Used in Recipes', n: 1, v: r => (X.usedIn[r.id] || []).length, h: r => (X.usedIn[r.id] || []).length || ''},
+    ], rows, {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id}));
+};
+function recipeTable(id, list, hl) {
+  return table(id, [
+    {l: 'Result', v: r => iname(r.out), h: r => `<a href="#/recipe/${r.i}">${esc(iname(r.out))}</a>${r.qty > 1 ? ' ×' + r.qty : ''}`},
+    {l: 'Materials', s: r => r.mats.map(m => iname(m[0])).join(' '), h: r => r.mats.map(m => m[0] == hl ? `<b>${matlink(m)}</b>` : matlink(m)).join(', ')},
+    {l: 'Cost', n: 1, v: r => r.cost, h: r => fmtN(r.cost) + ' G'},
+  ], list.map(i => ({...D.recipes[i], i})), {search: list.length > 12, limit: 100});
+}
+P.item = id => {
+  const it = I(id);
+  if (!it) return page('<h1>Item Not Found</h1>');
+  crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], [iname(id), '']]);
+  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div></div>`;
+  if (it.d) h += `<div class="box">${nl(it.d)}</div>`;
+  const dr = X.dropBy[id] || [];
+  if (dr.length) {
+    const by = {};
+    dr.forEach(d => (by[d.ei + ':' + d.vi] ||= {ei: d.ei, vi: d.vi, br: []}).br.push(d));
+    h += `<h3>Dropped By</h3>` + table('idrop', [
+      {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei, r.vi)},
+      {l: 'Enemy Level → Weight', h: r => r.br.map(d => `Lv ${lv(d.b.lv)}: <b>${fmtW(d.w)}</b>`).join(' · ')},
+      {l: 'Highest Weight', n: 1, v: r => Math.max(...r.br.map(d => d.w)), h: r => fmtW(Math.max(...r.br.map(d => d.w)))},
+    ], Object.values(by), {search: false, sort: 2, dir: -1});
+  }
+  const ga = X.gatherAt[id] || [];
+  if (ga.length) h += `<h3>Gathering</h3>` + table('igather', [
+    {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},
+    {l: 'Where', v: r => r.q || '', h: r => r.q ? qlink(r.q) : tpill('field')},
+    {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
+  ], ga, {search: false, sort: 1});
+  if (X.madeBy[id]) h += `<h3>How to Craft</h3>` + recipeTable('imade', X.madeBy[id]);
+  if (X.usedIn[id]) h += `<h3>Used to Craft</h3>` + recipeTable('iused', X.usedIn[id], id);
+  if (!dr.length && !ga.length && !X.madeBy[id] && !X.usedIn[id]) h += `<div class="note">No source found in the tables read so far (it may come from a shop, chest, quest reward or trade).</div>`;
+  if (dr.length || ga.length) h += `<div class="note">${WEIGHT_NOTE}</div>`;
+  return page(h);
+};
+
+// ---------- enemies ----------
+const eLv = e => { const ps = e.vars.flatMap(v => v.places); return [Math.min(...ps.map(p => p.lv[0])), Math.max(...ps.map(p => p.lv[1]))]; };
+P.enemies = () => {
+  crumbs([['Catalog', '#/'], ['Enemies', '#/enemies']]);
+  const rows = D.enemies.map((e, i) => ({i, e, lv: eLv(e), types: [...new Set(e.vars.flatMap(v => v.places.map(p => p.t)))], np: e.vars.reduce((a, v) => a + v.places.length, 0)}));
+  return page(`<h1>Enemies</h1><p class="lead">Every enemy that appears on maps and in quests, with levels and drop tables.</p>` +
+    table('en', [
+      {l: 'Name', v: r => r.e.n, h: r => `<a href="#/enemy/${r.i}">${esc(r.e.n)}</a>`},
+      {l: 'Level', n: 1, v: r => r.lv[0], h: r => lv(r.lv)},
+      {l: 'Appears In', s: r => r.types.map(t => TYPE_LABEL[t]).join(' '), h: r => r.types.map(tpill).join(' ')},
+      {l: 'Places', n: 1, v: r => r.np, h: r => r.np},
+      {l: 'Drops', v: r => r.e.vars.filter(v => v.drop).length, h: r => { const n = r.e.vars.filter(v => v.drop).length; return n > 1 ? n + ' tables' : n ? 'Yes' : '<span class="sub">—</span>'; }},
+    ], rows, {ph: 'Filter enemies…', rowlink: r => '#/enemy/' + r.i, limit: 400,
+      filter: {opts: [['', 'All'], ['field', 'On the Field'], ['quest', 'In Quests'], ['boss', 'Bosses']], fn: (r, f) => r.types.includes(f)}}));
+};
+function dropTables(t) {
+  return t.map(b => {
+    const mx = Math.max(...b.it.map(x => x[1]));
+    return `<div class="bracket"><div class="bh"><b>Enemy Lv ${lv(b.lv)}</b>${b.q ? `<span>items per drop: ${lv(b.q)} ${PROV}</span>` : ''}</div><div class="tbl"><table><thead><tr><th>Item</th><th class="n">Weight</th></tr></thead><tbody>${
+      b.it.map(([id, w]) => `<tr><td>${ilink(id)}</td><td class="n">${fmtW(w)}<span class="bar" style="width:${Math.max(3, 70 * w / mx)}px"></span></td></tr>`).join('')}</tbody></table></div></div>`;
+  }).join('');
+}
+P.enemy = (i, vsel) => {
+  const e = D.enemies[i];
+  if (!e) return page('<h1>Enemy Not Found</h1>');
+  crumbs([['Catalog', '#/'], ['Enemies', '#/enemies'], [e.n, '']]);
+  const vi = Math.min(+(vsel || 0), e.vars.length - 1), v = e.vars[vi];
+  let h = `<div class="hero"><div class="ic">${icon('skull')}</div><div><h1>${esc(e.n)}</h1><div class="meta"><span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div></div></div>`;
+  if (e.vars.length > 1) {
+    h += `<div class="note">The game uses ${e.vars.length} different setups for this enemy (different places and drops). Pick one:</div>`;
+    h += `<div class="tabs">${e.vars.map((x, k) => `<button class="${k === vi ? 'on' : ''}" onclick="location.hash='#/enemy/${i}/${k}'">Variant ${k + 1} · Lv ${lv([Math.min(...x.places.map(p => p.lv[0])), Math.max(...x.places.map(p => p.lv[1]))])}${x.drop ? '' : ' · No Drops'}</button>`).join('')}</div>`;
+  }
+  if (v.hp.length) h += `<div class="stats">${v.hp.slice(0, 4).map(x => `<div class="stat"><small>HP ${PROV}</small><b>${fmtN(x[0])} – ${fmtN(x[1])}</b></div>`).join('')}</div>`;
+  h += `<div class="cols"><div><h3>Where It Appears</h3>` + table('eplaces', [
+    {l: 'Type', v: r => r.t, h: r => tpill(r.t)},
+    {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},
+    {l: 'Quest', v: r => r.q || '', h: r => r.q ? qlink(r.q) : '—'},
+    {l: 'Level', n: 1, v: r => r.lv[0], h: r => lv(r.lv)},
+  ], v.places, {search: v.places.length > 10, limit: 200}) + `</div><div><h3>Drops by Enemy Level</h3>${
+    v.drop ? dropTables(D.drops[v.drop]) + `<div class="note">Table <code>${esc(v.drop)}</code>. ${WEIGHT_NOTE}</div>`
+      : '<div class="note">No drop table. Common for story enemies and bosses; quest rewards live in another table that is not read yet.</div>'}</div></div>`;
+  return page(h);
+};
+
+// ---------- maps ----------
+P.maps = () => {
+  crumbs([['World', '#/'], ['Maps', '#/maps']]);
+  const all = Object.values(X.maps).sort((a, b) => a.code.localeCompare(b.code));
+  const kind = m => m.code[0] === 't' ? 'Towns' : m.code[0] === 'f' ? 'Fields' : 'Other';
+  return page(`<h1>Maps</h1><p class="lead">Game areas. Each map shows its field enemies, gathering points and the quests that take place there.</p>` +
+    ['Fields', 'Towns', 'Other'].map(k => {
+      const ms = all.filter(m => kind(m) === k);
+      if (!ms.length) return '';
+      return sec(k, count(ms.length, 'map', 'maps'), k === 'Fields' ? 'var(--green)' : k === 'Towns' ? 'var(--gold)' : 'var(--violet)') +
+        `<div class="cards">${ms.map(m => card('#/map/' + m.code, icon(k === 'Towns' ? 'house' : 'map'), mname(m.code), `${m.code.toUpperCase()} · ${count(m.quests.size, 'quest', 'quests')}`)).join('')}</div>`;
+    }).join(''));
+};
+P.map = code => {
+  const m = X.maps[code];
+  if (!m) return page('<h1>Map Not Found</h1>');
+  crumbs([['World', '#/'], ['Maps', '#/maps'], [mname(code), '']]);
+  let h = `<div class="hero"><div class="ic">${icon('map')}</div><div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span><span>${count(m.quests.size, 'quest', 'quests')}</span>${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
+  if (m.enemies.length) h += `<h3>Field Enemies</h3>` + table('menemy', [
+    {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei, r.vi)},
+    {l: 'Level', n: 1, v: r => r.p.lv[0], h: r => lv(r.p.lv)},
+  ], m.enemies, {search: false, sort: 1});
+  const g = Object.entries(m.gather);
+  if (g.length) h += `<h3>Field Gathering</h3>` + table('mgather', [
+    {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
+    {l: 'Tables', n: 1, v: r => r[1].n, h: r => r[1].n},
+    {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
+  ], g, {sort: 2, dir: -1, ph: 'Filter items…'}) + `<div class="note">Each gathering point uses one table; "Tables" is how many of this map's tables include the item. Point positions are not decoded yet.</div>`;
+  if (m.quests.size) h += `<h3>Quests on This Map</h3>` + table('mq', [
+    {l: 'Quest', v: r => qname(r.q), h: r => qlink(r.q)},
+    {l: 'Info', s: r => D.quests[r.q]?.d || '', h: r => `<span class="sub">${nl(D.quests[r.q]?.d || '')}</span>`},
+  ], [...m.quests].sort().map(q => ({q})), {ph: 'Filter quests…'});
+  return page(h);
+};
+
+// ---------- gathering ----------
+P.gather = () => {
+  crumbs([['World', '#/'], ['Gathering Points', '#/gather']]);
+  const rows = Object.entries(X.gatherAt).map(([id, list]) => ({id, list, field: list.filter(x => !x.q), w: Math.max(...list.map(x => x.w))}));
+  return page(`<h1>Gathering Points</h1><p class="lead">Items that can be gathered and the maps where they appear.</p>` + table('ga', [
+    {l: 'Item', v: r => iname(r.id), h: r => ilink(r.id)},
+    {l: 'Category', v: r => I(r.id)?.c || '', h: r => `<span class="sub">${esc(I(r.id)?.c || '')}</span>`},
+    {l: 'Maps (Open Field)', s: r => r.field.map(x => mname(x.map)).join(' '), h: r => r.field.map(x => mlink(x.map)).join(', ') || '<span class="sub">Quests only</span>'},
+    {l: 'Quests', n: 1, v: r => r.list.length - r.field.length, h: r => r.list.length - r.field.length || ''},
+    {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
+  ], rows, {sort: 0, ph: 'Filter by item or map…', rowlink: r => '#/item/' + r.id}));
+};
+
+// ---------- quests ----------
+const QTYPE = {qm: 'Story', qs: 'Guild / Side', qe: 'Online / Event', qf: 'Free', qd: 'Debug', co: 'Debug', du: 'Debug'};
+P.quests = () => {
+  crumbs([['Quests', '#/'], ['Quest List', '#/quests']]);
+  const rows = Object.entries(D.quests).map(([q, x]) => ({q, x, maps: [...(X.quests[q]?.maps || [])], type: QTYPE[q.slice(0, 2)] || q.slice(0, 2)}));
+  return page(`<h1>Quests</h1><p class="lead">Quests registered in the game catalog (quest_summary). The type comes from the code prefix ${PROV}.</p>` + table('qs', [
+    {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
+    {l: 'Title', v: r => r.x.t || '', h: r => `<a href="#/quest/${r.q}">${esc(r.x.t || r.q)}</a>`},
+    {l: 'Type', v: r => r.type, h: r => `<span class="sub">${esc(r.type)}</span>`},
+    {l: 'Maps', s: r => r.maps.map(mname).join(' '), h: r => r.maps.map(mlink).join(', ')},
+    {l: 'Info', s: r => r.x.d || '', h: r => `<span class="sub">${nl(r.x.d || '')}</span>`},
+  ], rows, {sort: 0, ph: 'Filter quests…', rowlink: r => '#/quest/' + r.q, limit: 500,
+    filter: {opts: [['', 'All Types'], ...[...new Set(Object.values(QTYPE))].map(v => [v, v])], fn: (r, f) => r.type === f}}));
+};
+P.quest = q => {
+  const x = D.quests[q] || {}, qi = X.quests[q] || {maps: new Set(), enemies: [], gather: {}};
+  crumbs([['Quests', '#/'], ['Quest List', '#/quests'], [x.t || q, '']]);
+  let h = `<div class="hero"><div class="ic">${icon('scroll')}</div><div><h1>${esc(x.t || q)}</h1><div class="meta"><span>code <code>${q}</code></span>${[...qi.maps].map(mlink).join(' ')}</div></div></div>`;
+  if (x.d) h += `<div class="box">${nl(x.d)}</div>`;
+  if (x.o) h += `<h3>Objective</h3><div class="box">${nl(x.o)}</div>`;
+  if (qi.enemies.length) {
+    const by = {};
+    qi.enemies.forEach(r => { const k = r.ei + ':' + r.vi + ':' + r.p.t; const o = (by[k] ||= {...r, lv: [...r.p.lv]}); o.lv = [Math.min(o.lv[0], r.p.lv[0]), Math.max(o.lv[1], r.p.lv[1])]; });
+    h += `<h3>Enemies</h3>` + table('qe', [
+      {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei, r.vi)},
+      {l: 'Type', v: r => r.p.t, h: r => tpill(r.p.t)},
+      {l: 'Level', n: 1, v: r => r.lv[0], h: r => lv(r.lv)},
+    ], Object.values(by), {search: false, sort: 1, dir: -1});
+  }
+  const g = Object.entries(qi.gather);
+  if (g.length) h += `<h3>Gathering in This Quest</h3>` + table('qg', [
+    {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
+    {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
+  ], g, {search: g.length > 12, sort: 1, dir: -1});
+  h += `<div class="note">Quest rewards are not read yet (gd_game_quest_result tables).</div>`;
+  return page(h);
+};
+
+// ---------- crafting ----------
+P.craft = () => {
+  crumbs([['Items & Forge', '#/'], ['Crafting Recipes', '#/craft']]);
+  const rows = D.recipes.map((r, i) => ({...r, i}));
+  const cats = [...new Set(rows.map(r => I(r.out)?.c).filter(Boolean))].sort();
+  return page(`<h1>Crafting Recipes</h1><p class="lead">Combinations from the crafting shop (combined_item): result, materials and cost. <b class="plus">+N</b> is the upgrade level the material must have.</p>` + table('cr', [
+    {l: 'Result', v: r => iname(r.out), h: r => `<a href="#/recipe/${r.i}">${esc(iname(r.out))}</a>${r.qty > 1 ? ' ×' + r.qty : ''}`},
+    {l: 'Category', v: r => I(r.out)?.c || '', h: r => `<span class="sub">${esc(I(r.out)?.c || '')}</span>`},
+    {l: 'Materials', s: r => r.mats.map(m => iname(m[0])).join(' '), h: r => r.mats.map(matlink).join(', ')},
+    {l: 'Cost', n: 1, v: r => r.cost, h: r => fmtN(r.cost) + ' G'},
+  ], rows, {ph: 'Filter by result or material…', rowlink: r => '#/recipe/' + r.i, limit: 400,
+    filter: {opts: [['', 'All Categories'], ...cats.map(c => [c, c])], fn: (r, f) => I(r.out)?.c === f}}));
+};
+P.recipe = i => {
+  const r = D.recipes[i];
+  if (!r) return page('<h1>Recipe Not Found</h1>');
+  crumbs([['Items & Forge', '#/'], ['Crafting Recipes', '#/craft'], [iname(r.out), '']]);
+  return page(`<div class="hero"><div class="ic">${iicon(r.out)}</div><div><h1>${esc(iname(r.out))}${r.qty > 1 ? ' ×' + r.qty : ''}</h1><div class="meta"><span>Crafting Recipe</span>${r.cond ? '<span class="pill">Has an unlock condition</span>' : ''}</div></div></div>
+  <div class="stats"><div class="stat"><small>Cost</small><b>${fmtN(r.cost)} G</b></div><div class="stat"><small>Value 113 (rank?) ${PROV}</small><b>${r.rank}</b></div></div>
+  <h3>Materials</h3>` + table('rm', [
+    {l: 'Item', h: x => ilink(x[0])},
+    {l: 'Required Upgrade', h: x => x[2] ? plus(x[2]) : '<span class="sub">—</span>'},
+    {l: 'Qty', n: 1, h: x => x[1]},
+    {l: 'How to Obtain', h: x => `<span class="sub">${itemSources(x[0]) || '—'}</span>`},
+  ], r.mats, {search: false}) + `<h3>Result</h3><p>${ilink(r.out)}</p>`);
+};
+
+// ---------- tools ----------
+P.files = () => {
+  crumbs([['Tools', '#/'], ['Loaded Files', '#/tools/files']]);
+  const g = D.game, ov = g.packages.some(p => p.override);
+  let h = `<h1>Loaded Files</h1><p class="lead">Packages read from the game folder, in layers: a file in a higher package replaces the same file in a lower one.</p>
+  <div class="stats"><div class="stat"><small>Game</small><b>${esc(g.id || '?')}</b></div><div class="stat"><small>Version (PARAM.SFO)</small><b>${esc(g.ver || '?')}</b></div><div class="stat"><small>Packages</small><b>${g.packages.length}</b></div></div>
+  <div class="path">${esc(g.usrdir)}</div>
+  <div class="tools"><button class="btn" data-act="folder">${icon('folder', 'currentColor')} Change Game Folder</button>${ov ? `<button class="btn" data-act="reset">Use the Folder's Own Packages</button>` : ''}</div>`;
+  h += `<h3>Packages (Bottom to Top)</h3>` + table('pk', [
+    {l: 'Layer', h: p => `<code>${esc(p.slot)}</code>`},
+    {l: 'File', h: p => `${esc(p.file)}${p.override ? ' <span class="pill prov">swapped</span>' : ''}<div class="sub">${esc(p.path)}</div>`},
+    {l: 'Encrypted', h: p => p.encrypted ? 'Yes (SDAT)' : 'No'},
+    {l: 'Files', n: 1, h: p => p.error ? `<span style="color:var(--red)">${esc(p.error)}</span>` : fmtN(p.count ?? 0)},
+    {l: 'Size', n: 1, h: p => fmtSize(p.size)},
+    {l: '', h: p => `<a data-act="swap" data-slot="${esc(p.slot)}">Swap…</a>`},
+  ], g.packages, {search: false});
+  if (g.alternatives.length) h += `<h3>Alternatives Found in the Backup Folder</h3>` + table('alt', [
+    {l: 'Layer', h: a => `<code>${esc(a.slot)}</code>`}, {l: 'File', h: a => `<span class="sub">${esc(a.path)}</span>`},
+    {l: '', h: a => `<a data-act="usealt" data-slot="${esc(a.slot)}" data-path="${esc(a.path)}">Use This</a>`},
+  ], g.alternatives, {search: false});
+  h += `<h3>Source of Each Table Used by the App</h3>` + table('srcs', [
+    {l: 'Table', v: r => r[0], h: r => `<code>${esc(r[0])}</code>`}, {l: 'Package', v: r => r[1], h: r => `<code>${esc(r[1])}</code>`},
+  ], Object.entries(g.sources), {search: false, sort: 0});
+  return page(h);
+};
+let INSP = null;
+P.inspector = (hpk, name) => {
+  crumbs([['Tools', '#/'], ['Table Inspector', '#/tools/inspector']]);
+  if (!INSP) {
+    API.list_tables().then(t => { INSP = t; route(); });
+    return page('<h1>Table Inspector</h1><p><span class="spin"></span>Listing tables…</p>');
+  }
+  if (name) {
+    hpk = decodeURIComponent(hpk); name = decodeURIComponent(name);
+    crumbs([['Tools', '#/'], ['Table Inspector', '#/tools/inspector'], [name, '']]);
+    API.dump_table(hpk, name).then(t => {
+      const el = $('#rawt'); if (!el) return;
+      const rows = t.rows.map((r, i) => ({i, id: r[0], p: r[1], t: r[2]}));
+      el.innerHTML = `<div class="meta" style="margin-bottom:12px"><span>${count(t.rows.length, 'row', 'rows')}</span><span>${fmtN(t.size)} bytes</span><span>green = text · orange = decimal</span></div>` + table('raw', [
+        {l: '#', n: 1, h: r => r.i},
+        {l: 'ID', v: r => r.id, h: r => `<b>${r.id}</b>`},
+        {l: 'Values', s: r => r.p.join(' '), h: r => `<table class="raw"><tr>${r.p.map((v, k) => `<td class="t${r.t[k]}">${esc(v)}</td>`).join('')}</tr></table>`},
+      ], rows, {ph: 'Filter rows (ID or value)…', limit: 1000});
+    });
+    return page(`<h1>${esc(name)}</h1><div class="meta" style="margin-bottom:14px"><span>inside <code>${esc(hpk || '(loose file)')}</code></span></div><div id="rawt"><span class="spin"></span>Reading…</div>`);
+  }
+  return page(`<h1>Table Inspector</h1><p class="lead">Every .cfg.bin table in the game, exactly as stored. Useful for decoding new columns.</p>` + table('insp', [
+    {l: 'Table', v: r => r.name, h: r => `<a href="#/tools/inspector/${encodeURIComponent(r.hpk)}/${encodeURIComponent(r.name)}">${esc(r.name)}</a>`},
+    {l: 'HPK Package', v: r => r.hpk, h: r => `<span class="sub">${esc(r.hpk)}</span>`},
+    {l: 'Source', v: r => r.pkg, h: r => `<code>${esc(r.pkg)}</code>`},
+  ], INSP, {ph: 'Filter by name (e.g. ene_drop, item_weapon, f01)…', limit: 300}));
+};
+
+// actions on the Loaded Files page
+document.addEventListener('click', async ev => {
+  const a = ev.target.closest('[data-act]');
+  if (!a) return;
+  const conf = await API.get_config();
+  const ov = {...(conf.overrides || {})};
+  if (a.dataset.act === 'folder') return chooseFolder();
+  if (a.dataset.act === 'reset') return startLoad(conf.folder, {});
+  if (a.dataset.act === 'usealt') { ov[a.dataset.slot] = a.dataset.path; return startLoad(conf.folder, ov); }
+  if (a.dataset.act === 'swap') {
+    const p = await API.choose_package();
+    if (p) { ov[a.dataset.slot] = p; startLoad(conf.folder, ov); }
+  }
+});
+
+// ======================================================================
+// router
+// ======================================================================
+function route() {
+  renderNav();
+  if (!D) return;
+  const [a, b, c, d] = (location.hash || '#/').slice(2).split('/');
+  let html;
+  try {
+    html = !a ? P.home()
+      : a === 'items' ? (b ? P.cat(b) : P.items())
+      : a === 'item' ? P.item(b)
+      : a === 'enemies' ? P.enemies()
+      : a === 'enemy' ? P.enemy(+b, c)
+      : a === 'maps' ? P.maps()
+      : a === 'map' ? P.map(b)
+      : a === 'gather' ? P.gather()
+      : a === 'quests' ? P.quests()
+      : a === 'quest' ? P.quest(b)
+      : a === 'craft' ? P.craft()
+      : a === 'recipe' ? P.recipe(+b)
+      : a === 'tools' && b === 'files' ? P.files()
+      : a === 'tools' && b === 'inspector' ? P.inspector(c, d)
+      : P.home();
+  } catch (e) {
+    console.error(e);
+    html = page(`<h1>Error Building This Page</h1><div class="err">${esc(e.stack || e)}</div>`);
+  }
+  $('#view').innerHTML = html;
+  $('#view').scrollTop = 0;
+}
+window.addEventListener('hashchange', route);
+
+// ======================================================================
+// quick search (Ctrl+K)
+// ======================================================================
+let PAL = [], palSel = 0, palHits = [];
+function buildPalette() {
+  PAL = [];
+  for (const [id, it] of Object.entries(D.items)) if (it.n && !/^[?(]/.test(it.n)) PAL.push({t: it.n, s: it.c, h: '#/item/' + id, i: CAT_ICON[it.c] || 'box', k: (it.n + ' ' + it.k).toLowerCase()});
+  D.enemies.forEach((e, i) => PAL.push({t: e.n, s: 'Enemy · Lv ' + lv(eLv(e)), h: '#/enemy/' + i, i: 'skull', k: (e.n + ' ' + e.bases.join(' ')).toLowerCase()}));
+  Object.keys(X.maps).forEach(m => PAL.push({t: mname(m), s: 'Map · ' + m, h: '#/map/' + m, i: 'map', k: (mname(m) + ' ' + m).toLowerCase()}));
+  Object.entries(D.quests).forEach(([q, x]) => PAL.push({t: x.t || q, s: 'Quest · ' + q, h: '#/quest/' + q, i: 'scroll', k: ((x.t || '') + ' ' + q).toLowerCase()}));
+}
+function palRender() {
+  const q = $('#palq').value.trim().toLowerCase();
+  palHits = !q ? [] : PAL.filter(x => x.k.includes(q)).sort((a, b) => (!a.k.startsWith(q)) - (!b.k.startsWith(q)) || a.t.length - b.t.length).slice(0, 60);
+  palSel = Math.min(palSel, Math.max(0, palHits.length - 1));
+  $('#palres').innerHTML = !q ? '<div class="empty">Type to search items, enemies, maps and quests.</div>'
+    : palHits.length ? palHits.map((x, i) => `<div class="it${i === palSel ? ' on' : ''}" data-pi="${i}">${icon(x.i)}<span>${esc(x.t)}</span><small>${esc(x.s)}</small></div>`).join('')
+    : '<div class="empty">No results.</div>';
+  $('#palres .it.on')?.scrollIntoView({block: 'nearest'});
+}
+function palOpen() { if (!D) return; $('#pal').classList.add('on'); $('#palq').value = ''; palSel = 0; palRender(); $('#palq').focus(); }
+function palClose() { $('#pal').classList.remove('on'); }
+function palGo(i) { const x = palHits[i]; if (x) { palClose(); location.hash = x.h; } }
+document.addEventListener('keydown', ev => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); palOpen(); return; }
+  if (!$('#pal').classList.contains('on')) return;
+  if (ev.key === 'Escape') palClose();
+  else if (ev.key === 'ArrowDown') { palSel = Math.min(palSel + 1, palHits.length - 1); palRender(); ev.preventDefault(); }
+  else if (ev.key === 'ArrowUp') { palSel = Math.max(palSel - 1, 0); palRender(); ev.preventDefault(); }
+  else if (ev.key === 'Enter') palGo(palSel);
+});
+$('#palq').addEventListener('input', () => { palSel = 0; palRender(); });
+$('#pal').addEventListener('click', ev => { const it = ev.target.closest('[data-pi]'); if (it) palGo(+it.dataset.pi); else if (ev.target.id === 'pal') palClose(); });
+$('#searchbtn').innerHTML = `${icon('search', 'currentColor')}<span>Search…</span><kbd>Ctrl + K</kbd>`;
+$('#searchbtn').onclick = palOpen;
+$('#openbtn').innerHTML = `${icon('folder', 'currentColor')} Open Game Folder`;
+$('#openbtn').onclick = () => chooseFolder();
+
+// ======================================================================
+// loading a folder
+// ======================================================================
+function showSetup(err, folder) {
+  crumbs([]);
+  $('#view').innerHTML = `<div class="setup"><div class="panel"><h1>Open the Game</h1>
+    <p>Choose the White Knight Chronicles II folder. It can be the folder installed in RPCS3 (for example <code>dev_hdd0\\game\\BLUS30784</code>) or the <code>USRDIR</code> folder inside it.</p>
+    <p>The app only reads the files. Nothing in the game is changed.</p>
+    ${folder ? `<div class="path">${esc(folder)}</div>` : ''}
+    ${err ? `<div class="err">${esc(err)}</div>` : ''}
+    <button class="btn primary" onclick="chooseFolder()">${icon('folder', 'currentColor')} Choose Folder…</button></div></div>`;
+}
+async function chooseFolder() {
+  const f = await API.choose_folder();
+  if (!f) return;
+  if (!(await API.check_folder(f))) return showSetup('No game packages (.psarc / .psarc.sdat) were found in this folder.', f);
+  startLoad(f, {});
+}
+async function startLoad(folder, overrides) {
+  D = null; INSP = null; renderFoot();
+  crumbs([['Loading', '']]);
+  await API.load(folder, overrides);
+  const tick = async () => {
+    const s = await API.status();
+    if (s.busy) {
+      $('#view').innerHTML = `<div class="setup"><div class="panel"><h1>Reading the Game</h1><p><span class="spin"></span>${esc(s.msg)}</p><div class="path">${esc(folder)}</div></div></div>`;
+      return setTimeout(tick, 250);
+    }
+    if (s.error) return showSetup(s.error, folder);
+    D = JSON.parse(await API.get_data());
+    buildIndex(); buildPalette(); renderFoot();
+    route();
+  };
+  tick();
+}
+async function init() {
+  API = window.pywebview.api;
+  renderNav();
+  const ver = await API.app_version();
+  document.querySelector('.brand span').textContent = 'Data Explorer v' + ver;
+  const conf = await API.get_config();
+  if (conf.folder && await API.check_folder(conf.folder)) startLoad(conf.folder, conf.overrides || {});
+  else showSetup(null, conf.folder);
+}
+if (window.pywebview?.api) init(); else window.addEventListener('pywebviewready', init);

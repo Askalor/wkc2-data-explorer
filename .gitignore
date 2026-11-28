@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# PyInstaller output
+build/
+dist/
+*.spec
+
+# Local-only helper tools (kept outside the repository on purpose)
+tools/
+
+# Never commit game files or anything extracted from them
+*.psarc
+*.sdat
+*.p3img
+*.p3igg
+*.hpk
+*.cfg.bin
+*.elf
+*.self
+EBOOT.BIN
+PARAM.SFO
+output/
+extracted/
+
+# Test fixtures generated from game data
+test_data.json
+
+# OS / editor noise
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
