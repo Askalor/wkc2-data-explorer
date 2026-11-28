@@ -297,7 +297,8 @@ P.cat = (name, sub, typ) => {
     order.map(g => `<a class="chip${sub === g ? ' on' : ''}" href="${base}/${encodeURIComponent(g)}">${groupIcon(groups[g])}${esc(g)} <small>${fmtN(groups[g].length)}</small></a>`).join('') +
     `</div>` : '';
   const rows = ids.map(id => ({id, n: iname(id), k: I(id).k, s: I(id).s || '', t: tOf(id), st: I(id).st, o: I(id).o || 0}));
-  const stats = rows.some(r => r.st);
+  const stats = rows.some(r => r.st?.lv);
+  const armor = stats && rows.some(r => r.st && 'def' in r.st);
   // weapons: the game lists them by level, then GR, then its own order; other items by name
   rows.sort(stats ? (a, b) => (reqKey(a.st) - reqKey(b.st)) || (a.o - b.o)
                   : (a, b) => (/^[?(]/.test(a.n) - /^[?(]/.test(b.n)) || a.n.localeCompare(b.n));
@@ -308,11 +309,17 @@ P.cat = (name, sub, typ) => {
     ...(stats ? [
       {l: 'Level', n: 1, v: r => reqKey(r.st), h: r => r.st ? r.st.lv : ''},
       {l: 'GR', n: 1, v: r => reqKey(r.st), h: r => r.st?.gr || ''},
-      {l: 'ATK', n: 1, v: r => r.st?.atk ?? -1, h: r => r.st?.atk || ''},
-      {l: '', cls: 'elc', v: r => elemText(r.st), h: r => elemHtml(r.st)},   // elemental damage, beside ATK as in the game
-      {l: 'MAG', n: 1, v: r => r.st?.mag ?? -1, h: r => r.st?.mag || ''},
-      {l: 'Attributes', v: r => bonusText(r.st), h: r => bonusHtml(r.st)},
-      {l: 'Effects', v: r => effText(r.st), h: r => effIcons(r.st)},
+      ...(armor ? [
+        {l: 'DEF', n: 1, v: r => r.st?.def ?? -1, h: r => r.st?.def || ''},
+        {l: 'RES', n: 1, v: r => r.st?.res ?? -1, h: r => r.st?.res || ''},
+        {l: 'Attributes', v: r => bonusText(r.st), h: r => bonusHtml(r.st)},
+      ] : [
+        {l: 'ATK', n: 1, v: r => r.st?.atk ?? -1, h: r => r.st?.atk || ''},
+        {l: '', cls: 'elc', v: r => elemText(r.st), h: r => elemHtml(r.st)},   // elemental damage, beside ATK as in the game
+        {l: 'MAG', n: 1, v: r => r.st?.mag ?? -1, h: r => r.st?.mag || ''},
+        {l: 'Attributes', v: r => bonusText(r.st), h: r => bonusHtml(r.st)},
+        {l: 'Effects', v: r => effText(r.st), h: r => effIcons(r.st)},
+      ]),
     ] : []),
     {l: 'How to Obtain', v: r => itemSources(r.id), h: r => `<span class="sub">${itemSources(r.id) || '—'}</span>`},
   ];
@@ -350,11 +357,32 @@ const elemHtml = st => (st?.elem || []).map(([n, v, ic]) => `<span class="elem">
 const elemText = st => (st?.elem || []).map(([n, v]) => n + '+' + v).join(' ');
 const effText = st => (st?.eff || []).map(([n]) => n).join(' ');
 const effIcons = st => (st?.eff || []).map(([n, ic]) => gameIcon(ic, n) || `<span class="attr">${esc(n)}</span>`).join('');
+// upgrade levels (+1 … +20): stats after each level and the materials it takes
+function enhanceBox(id, st) {
+  const ups = D.enhance?.[id];
+  if (!ups || !st) return '';
+  const armor = 'def' in st;
+  const [L1, L2] = armor ? ['DEF', 'RES'] : ['ATK', 'MAG'];
+  let a = armor ? st.def : st.atk, b = armor ? st.res : st.mag;
+  const bon = {...(st.bonus || {})};
+  const up = d => d ? ` <span class="upd">+${d}</span>` : '';
+  const line = (d1, d2, add) => `<span class="us">${L1} <b>${a}</b>${up(d1)}</span>` + (b || d2 ? `<span class="us">${L2} <b>${b}</b>${up(d2)}</span>` : '') +
+    Object.entries(bon).map(([k, v]) => `<span class="us">${esc(k)}${v > 0 ? '+' : ''}${v}${up(add?.[k])}</span>`).join('');
+  let h = `<div class="upg"><div class="ur base"><div class="ul">Base</div><div class="ub"><div class="ust">${line()}</div></div></div>`;
+  ups.forEach(([lv, need, d1, d2, add]) => {
+    a += d1; b += d2;
+    for (const [k, v] of Object.entries(add || {})) bon[k] = (bon[k] || 0) + v;
+    h += `<div class="ur"><div class="ul">+${lv}</div><div class="ub"><div class="ust">${line(d1, d2, add)}</div>` +
+      `<div class="um">${need.map(([m, q]) => `${ilink(String(m))} <span class="sub">×${q}</span>`).join('<span class="msep">·</span>')}</div></div></div>`;
+  });
+  return `<h3>Enhancement <span class="sub" style="text-transform:none;letter-spacing:0">up to +${ups.length}</span></h3>${h}</div>`;
+}
 function statBox(st) {
   if (!st) return '';
   const row = h => `<div class="irow">${h}</div>`;
+  const main = 'def' in st ? `DEF <b>${st.def}</b>${st.res ? ` &nbsp;RES <b>${st.res}</b>` : ''}` : `ATK <b>${st.atk}</b>${st.mag ? ` &nbsp;MAG <b>${st.mag}</b>` : ''} ${elemHtml(st)}`;
   const p1 = row(`<b>Lv. ${st.lv}+</b>${st.gr ? `<b>GR ${st.gr}+</b>` : ''}`) +
-    row(`ATK <b>${st.atk}</b>${st.mag ? ` &nbsp;MAG <b>${st.mag}</b>` : ''} ${elemHtml(st)}`) +
+    row(main) +
     (bonusList(st).length ? row(bonusHtml(st)) : '');
   const p2 = (st.wt ? row(`Weight: ${esc(st.wt)}`) : '') +
     (st.eff || []).map(([n, ic]) => row(`Added Effect: ${gameIcon(ic, n)}${esc(n)}`)).join('');
@@ -376,6 +404,7 @@ P.item = id => {
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
   if (it.d && !it.st) h += `<div class="box">${nl(it.d)}</div>`;
   h += statBox(it.st);
+  h += enhanceBox(id, it.st);
   if (it.base) h += `<div class="note">Quest-specific item: it only exists in ${it.qs.map(qlink).join(', ')}. The game stores it in the generic slot ${ilink(it.base)} and gives it this name inside the quest.</div>`;
   if (it.qv) h += `<div class="note">Generic quest item slot. The game's item list calls it “${esc(it.slot_name)}”, but that is only a placeholder: each quest gives it its own name.</div>` +
     `<h3>Names in Quests</h3>` + table('islot', [

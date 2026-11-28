@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Enhancement table on weapon and armor pages: for each level (+1 … +20) the resulting ATK/MAG (DEF/RES) and stat bonuses, what changed, and the materials it takes (Chromium/Guardian level and quantities). Verified against the game wiki.
+- Armor stats: level, GR, DEF, RES and stat bonuses, in armor lists and pages.
 - Weapon stats laid out like the game's Information window: required level and GR, ATK with elemental damage, MAG, stat bonuses (e.g. STR+8), weight and added effects shown with the game's icons. Weapon lists are sorted like the game: level first, then GR.
 - New item sources: shops (with merchant, town and price), treasure chests, quest rewards and appraisal (unidentified "? ? ?" equipment and what it can become).
 

@@ -198,6 +198,18 @@ Item fields used:
 
 The game's Information window shows page 1 = level/GR, ATK (+ element), stat bonuses and page 2 = weight and added effects; page 2 is exactly the item description.
 
+### Armor stats (`item_armor_armor`, `item_armor_shield`)
+`1201` level/GR as for weapons; `1311 [DEF, RES, ?]` — Likely; `1202` stat bonuses (positions confirmed by the enhancement check below); weight comes from the description. `1204`, `1206`, `1208` (likely elemental and ailment resistances) are not shown yet.
+
+### Enhancement (`grade_item`, package `gd_gradeshop_menu`)
+Confirmed against the game wiki's table for *true king's sword* (all 20 levels: materials, Chromium level, ATK 380 → 432 → 474, STR 10 → 19 → 25, DEX 15 → 24 → 30).
+- `210 [tier, Chromium, Guardian, fire, water, wind, earth]` — material for each tier 1–20 (Chromium Pearl Lv.1 … Chromium Gem Lv.10).
+- `610 [tier for +1, +2, …]` — tier curves; an item picks one with `113`.
+- Per item, rows `110`–`120`: `111 [item]`, `113 [curve]`, `114 [m1, m2, m3, m4]`, `115 [material table]`, `117 [stat table]`, `118 [bonus table]`; `112`, `116`, `119` unknown (119 may be dismantle results).
+- Material table `310 [id, levels]` + `311 [level, gem qty, m1 qty, m2 qty, m3 qty, m4 qty]`. Weapons use the Chromium column, armor the Guardian column (Likely for armor).
+- Stat table `410 [id, levels]` + `412 [level, ATK (DEF) add, MAG (RES) add, 4 element values]` — the element values are likely for the elemental enhancement option, not shown yet.
+- Bonus table `510 [id, n]` + `511 [level, HP, MP, STR, VIT, INT, SPR, AGI, DEX adds]`.
+
 ### Where items come from
 - Shops: `/data/rc/shop/shop_<npc>.cfg.bin` — `200 [item]`, then `210 [condition]` (0 = always, otherwise an encoded unlock condition, not decoded). The NPC with that id is in `map_<map>_npc 101 [id, ?, nameKey, ?, pack, shop type, …]` (name in `map_<map>_npc_text_en`). Shop type by what each sells: 1 Armory, 2 General Store, 4 Jeweler, 5 Quest Counter — Likely. `sg0001`, `sv0001`, `oruro001` and `t_shop` have no NPC in the maps read.
 - Treasure chests: `map_<map>_tbox 402 [item, quantity]` — Likely.

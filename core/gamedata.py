@@ -76,10 +76,12 @@ def weapon_row(st, rid, p):
         st['atk'], st['mag'] = p[0], p[1]
         if KILLER.get(p[4]):
             st.setdefault('eff', []).append([KILLER[p[4]] + ' Killer', KILLER_ICONS[p[4]]])
+    elif rid == 1311:    # armor [DEF, RES, ?] — Likely
+        st['def'], st['res'] = p[0], p[1]
     elif rid == 1202:    # [HP, MP, STR, VIT, INT, SPR, AGI, DEX, weight]
         st['bonus'] = named(BONUS, p[:8])
         if weight(p[8]):
-            st['wt'] = weight(p[8])
+            st['wt'] = weight(p[8])   # weapons only; armor weight is taken from its description below
     elif rid == 1203:    # elemental attack [fire, earth, wind, water]
         st['elem'] = [[k, v, ELEMENT_ICONS[k]] for k, v in named(ELEMENTS, p).items()]
     elif rid == 1205:    # damage type [slash, pierce, crush, ?]
@@ -156,6 +158,8 @@ def build(fs, progress=lambda m: None):
                 cur['price'] = p[2]
             elif key == 'item_weapon' and x['id'] in WEAPON_ROWS:
                 weapon_row(cur.setdefault('st', {}), x['id'], [i32(v) for v in p])
+            elif key in ('item_armor_armor', 'item_armor_shield') and x['id'] in (1201, 1202, 1311):
+                weapon_row(cur.setdefault('st', {}), x['id'], [i32(v) for v in p])
             elif x['id'] == 1099:
                 ic = item_icon_key(*kind)
                 if ic:
@@ -166,6 +170,8 @@ def build(fs, progress=lambda m: None):
                     m = RX_WEIGHT.search(cur.get('d') or '')
                     if m:
                         cur['t'] = m.group(1)
+                    if cur.get('st'):
+                        cur['st']['wt'] = m.group(1) if m else None
                 sub = subcategory(*kind, code=cur['k'] or '')
                 if sub:
                     cur['s'] = sub
@@ -377,6 +383,63 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 210 and sh['it'] and x['types'][0] == 0:
                 sh['it'][-1][1] = 1   # sold only after a condition (not decoded yet)
 
+    # ---------------- enhancement (upgrades) ----------------
+    # gd_gradeshop_menu / grade_item — checked against the game's wiki table for true king's sword
+    # (materials, Chromium level, ATK 380 → 432 → 474, STR 10 → 19 → 25, DEX 15 → 24 → 30):
+    #   210 [tier, Chromium, Guardian, fire, water, wind, earth material]       material tiers 1–20
+    #   610 [tier per level …]                                                   tier curves (index = 113)
+    #   110…120 per item: 111 [item] 113 [curve] 114 [m1, m2, m3, m4] 115 [material table] 117 [stat table] 118 [bonus table]
+    #   310 [id, levels] + 311 [level, chromium qty, m1 qty, m2 qty, m3 qty, m4 qty]
+    #   410 [id, levels] + 412 [level, ATK/DEF add, MAG/RES add, element adds ×4]
+    #   510 [id, n]      + 511 [level, HP, MP, STR, VIT, INT, SPR, AGI, DEX adds]
+    enhance = {}
+    try:
+        s, e = table('/data/rc/pack/game/menu/gd_gradeshop_menu.hpk', 'grade_item.cfg.bin')
+    except Exception:
+        e = []
+    tiers, curves, blocks, per_item, blk, cur_e = {}, [], {}, [], None, None
+    for x in e:
+        rid, p = x['id'], x['params']
+        if rid == 210:
+            tiers[p[0]] = p[1:3]
+        elif rid == 610:
+            curves.append(p)
+        elif rid in (310, 410, 510):
+            blk = blocks[p[0]] = []
+        elif rid in (311, 412, 511) and blk is not None:
+            blk.append([i32(v) for v in p])
+        elif rid in (319, 419, 519):
+            blk = None
+        elif rid == 110:
+            cur_e = {}
+            per_item.append(cur_e)
+        elif cur_e is not None and 111 <= rid <= 118 and p:
+            cur_e[rid] = p
+    for it in per_item:
+        iid = it.get(111, [None])[0]
+        if iid not in items or 115 not in it:
+            continue
+        mats = blocks.get(it[115][0], [])
+        stats = {r[0]: r for r in blocks.get(it.get(117, [0])[0], [])}
+        bon = {r[0]: r for r in blocks.get(it.get(118, [0])[0], [])}
+        curve = curves[it[113][0]] if it.get(113) and it[113][0] < len(curves) else []
+        m4 = it.get(114, [0, 0, 0, 0])
+        gem = 0 if items[iid]['g'] == 'Equipment' and items[iid]['c'] == 'Weapons' else 1   # Chromium for weapons, Guardian for armor
+        levels = []
+        for r in mats:
+            lv = r[0]
+            need = []
+            tier = curve[lv - 1] if lv - 1 < len(curve) else 0
+            if r[1] and tier in tiers:
+                need.append([tiers[tier][gem], r[1]])
+            need += [[m4[i], q] for i, q in enumerate(r[2:6]) if q and i < len(m4) and m4[i] in items]
+            sr = stats.get(lv, [lv, 0, 0])
+            br = bon.get(lv)
+            add = {k: v for k, v in zip(BONUS, br[1:9]) if v} if br else {}
+            levels.append([lv, need, sr[1], sr[2], add])
+        if levels:
+            enhance[iid] = levels
+
     # ---------------- treasure chests ----------------
     # map_<map>_tbox: 300 [chest] … 402 [item, quantity] — Likely
     chests = []
@@ -468,4 +531,5 @@ def build(fs, progress=lambda m: None):
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
         enemies=enemies, drops=drops, gather=gather, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()},
+        enhance={str(k): v for k, v in enhance.items()},
     )
