@@ -6,7 +6,7 @@
 
 Items, enemies and drop tables, maps, gathering points, quests and crafting recipes — decoded from the PS3 archives and presented in a clean, searchable desktop app.
 
-![Version](https://img.shields.io/badge/version-0.1.0-3d7cf5)
+![Version](https://img.shields.io/badge/version-0.1.0--dev-3d7cf5)
 ![Platform](https://img.shields.io/badge/platform-Windows-0b0d12)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![License](https://img.shields.io/badge/license-MIT-3fbf7f)
@@ -154,7 +154,9 @@ Highlights — see [docs/ROADMAP.md](docs/ROADMAP.md) for the full list.
 
 ## Versioning
 
-This project follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`. While in `0.x`, anything may change between minor versions. Every release is tagged (`v0.1.0`, …) and described in the [changelog](CHANGELOG.md).
+This project follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`. While in `0.x`, anything may change between minor versions. Development builds carry a `-dev` suffix (e.g. `0.1.0-dev`); every release is tagged (`v0.1.0`, …) and described in the [changelog](CHANGELOG.md).
+
+**No release has been published yet** — the app is in early development.
 
 ## Legal Notice
 

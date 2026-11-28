@@ -32,6 +32,7 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org):
 - **PATCH** (`0.1.1`): bug fixes.
 - **MINOR** (`0.2.0`): new features.
 - **MAJOR** (`1.0.0`): the first stable release, and later any change that breaks existing behavior.
+- Between releases the version carries a `-dev` suffix (`0.1.0-dev`). A release is only published when the app is ready for it.
 
 ## Documenting game data findings
 

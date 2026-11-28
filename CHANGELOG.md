@@ -7,9 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-11-28
-
-First release.
+Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
 - Desktop app with its own window (pywebview + WebView2) that reads a *White Knight Chronicles II* game folder.
