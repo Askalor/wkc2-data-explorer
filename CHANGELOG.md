@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Item type icons from the game (swords, bows, armor pieces, potions, ores…) on item pages, category cards, lists, links and search. The icon for each item is chosen with the game's own rule, read from the executable.
 - Game icons inside item and quest text: `[ico_…]` codes are now shown with the game's own icons (status effects, attributes, ailments…), cropped from the game textures.
 - PS3 texture reader for `.p3img` / `.p3igg` (indexed with palette, ARGB8, ARGB4, DXT).
 - Desktop app with its own window (pywebview + WebView2) that reads a *White Knight Chronicles II* game folder.

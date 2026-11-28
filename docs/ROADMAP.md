@@ -19,7 +19,7 @@ The project grows in three stages: **explore** the data (today), **visualize** i
 
 - [x] Decode PS3 textures (`.p3img` / `.p3igg`)
 - [x] Inline text icons (`[ico_…]`) from the game textures
-- [ ] Real item icons on cards and pages
+- [x] Item type icons on cards, pages and lists
 - [ ] Map viewer with spawn and gathering point positions
 - [ ] Compare two versions of the game data side by side (US / EU / JP, original / modded)
 

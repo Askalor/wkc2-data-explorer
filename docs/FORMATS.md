@@ -168,9 +168,21 @@ Icon sheets found so far:
 - 174 icon names have records; 151 point to textures found in the game packages. The coordinates are stored in `core/icon_map.py`; pixels always come from the user's game files (`core/icons.py`).
 - All 49 icon codes used in English game text are covered. `ico_gd*` (guild rank badges) textures were not found in the menu packages yet.
 
-### Item icons — in progress
-- `item_*` row `1101 [type, subtype, index]`: `type` = item kind (32 consumable, 48 material, 81 weapon, 82 armor/shield, 83 accessory, 96 Georama part, 112 trade good, 129/130 jewel), `subtype` = weapon/armor/material class (e.g. weapons: 1 dagger, 2 sword, 3 cleaver/mace, 4 staff, 5 spear, 18 longsword, 19 axe, 22 katana, 23 bow, 26 hammer) — Likely.
-- The icon tile in `mmico01` is chosen in code (no named table). Mapping from type/subtype to tile still to be found.
+### Item icons — Confirmed (game routine)
+
+Every item shows a type icon from `mmico01`. The choice is made in code, not in a table. Found in the EBOOT (US v01.01, TOC `0x014097C8`):
+
+| Address | Role |
+|---|---|
+| `0x81FE1C` | item record → internal icon number. Reads byte 8 (type) and byte 9 (subtype); armor also reads byte 116 (body part). One branch per type, mostly jump tables on the subtype. |
+| `0x81FEDC` | internal number → sheet number, via a table of `(u16 key, u16 pad, u32 value)` pairs at `0x011B7BE0` (131 pairs, ends with key `-1`). |
+| `0x81FFEC` / `0x820014` | sheet number → pixel x / y. Numbers 0–95 fill an 8-column grid (`x = n mod 8`, `y = n ÷ 8`); 96 and up fill columns 8–11 (`x = 8 + (n−96) mod 4`, `y = (n−96) ÷ 4`). Cells are 32×32. |
+
+The app runs this routine once per combination (a small PowerPC emulator, not part of the app) and stores the result in `core/item_icon_map.py`: 79 of the 80 type/subtype/body-part combinations get an icon (knight feathers, type 84, do not). In-memory bytes 8, 9 and 116 correspond to item row `1101[0]`, `1101[1]` and armor row `1210[0]` — Likely, strongly supported by every icon matching its item.
+
+Item fields used:
+- `1101 [type, subtype, index]`: type = 16 key item, 17 quest token, 32 consumable, 48 material, 81 weapon, 82 armor/shield, 83 accessory, 84 knight part, 96 Georama part, 112 trade good, 129/130 jewel. Weapon subtypes: 1 dagger, 2 sword, 3 cleaver/mace, 4 staff, 5 spear, 18 longsword, 19 axe, 22 katana, 23 bow, 26 hammer.
+- `item_armor_armor 1210 [bodyPart]`: 2 body, 3 hands, 4 legs, 5 feet — Confirmed by item names. (Head gear is in `item_accessory`.)
 
 ## 11. Open questions
 
@@ -180,4 +192,4 @@ Icon sheets found so far:
 4. Positions of gathering and spawn points.
 5. Quest rewards (`gd_game_quest_result_*`, different scale: 3000, 100000000).
 6. Equipment attributes (`item_weapon`, `item_armor_*`) and upgrades.
-7. Item icon tile for each item type/subtype (`mmico01`).
+7. Guild rank badge textures (`ico_gd*`).
