@@ -472,21 +472,25 @@ def build(fs, progress=lambda m: None):
     # map_<map>_tbox / quest_<q>_<map>_tbox: 300 [chest] … 402 [item, quantity] — fixed contents (Likely)
     # quest_<q>_<map>_ex_tbox (Vellgander): 1020 [lots, chest, type] + 1040 [lot, weight] pick a lot;
     #   each lot is 1120 [lot, type] + 1170 [item, weight, qty, ?]. Chance shown = chance that one chest gives the
-    #   item (lot chance x chance inside the lot), assuming one draw per chest; 1050 [4, 4] is not understood yet
+    #   item (lot chance x chance inside the lot). Confirmed in the EBOOT (routine at 0x4afff8, which names chests
+    #   "extbox_%04d"): each chest picks one lot by weight, then one item by weight, quantity = rand(1170[2], 1170[3]);
+    #   1050 [min, max] is how many chests of that kind are placed, so one run has several chests
     chests = []   # [map, item, qty, quest or None, chance in % or None]
     rx_tb = re.compile(r'^(?:map_(?P<m>\w+?)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))_tbox\.cfg\.bin$')
     for m, (s, e) in game_tables(rx_tb):
         for x in e:
             p = x['params']
             if x['id'] == 402 and p and p[0] in items:
-                chests.append([m.group('m') or m.group('qm'), p[0], p[1] if len(p) > 1 else 1, m.group('q'), None])
+                chests.append([m.group('m') or m.group('qm'), p[0], p[1] if len(p) > 1 else 1, m.group('q'), None, None])
     for m, (s, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+)_ex_tbox\.cfg\.bin$')):
         chest_lots, lots, cur_c, cur_l = [], {}, None, None
         for x in e:
             p = x['params']
             if x['id'] == 1020:
-                cur_c = {}
+                cur_c = {'_n': 1}
                 chest_lots.append(cur_c)
+            elif x['id'] == 1050 and cur_c is not None and len(p) > 1:
+                cur_c['_n'] = p[1]          # [min, max] chests of this kind placed in the map (EBOOT 0x4b00e4)
             elif x['id'] == 1040 and cur_c is not None and len(p) > 1:
                 cur_c[p[0]] = p[1]
             elif x['id'] == 1030:
@@ -498,8 +502,9 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 1160:
                 cur_l = None
         # chance that one chest gives the item = sum over lots (lot weight / all lot weights) x (item weight / lot total)
-        best = {}
+        best, miss = {}, {}
         for cl in chest_lots:
+            n_chests = cl.pop('_n')
             tot_l = sum(cl.values()) or 1
             got = {}
             for lot_id, lw in cl.items():
@@ -510,8 +515,10 @@ def build(fs, progress=lambda m: None):
             for iid, (pr, n) in got.items():
                 if pr > best.get(iid, (0, n))[0]:
                     best[iid] = (pr, n)
+                miss[iid] = miss.get(iid, 1.0) * (1 - pr) ** n_chests
         for iid, (pr, n) in best.items():
-            chests.append([m.group('qm'), iid, n, m.group('q'), round(100 * pr, 2)])
+            # [map, item, qty, quest, % per chest, % per run (at least one, if every chest is placed)]
+            chests.append([m.group('qm'), iid, n, m.group('q'), round(100 * pr, 2), round(100 * (1 - miss[iid]), 1)])
 
     # ---------------- quest rewards ----------------
     # quest_<q>_result: 410 [rank, …] then 420 [item, weight] — reward lots per result rank (Likely)

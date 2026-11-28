@@ -24,7 +24,7 @@ function buildIndex() {
   X = {cats: {}, dropBy: {}, gatherAt: {}, madeBy: {}, usedIn: {}, soldAt: {}, maps: {}, quests: {}};
   for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond]) => (X.soldAt[id] ||= []).push({sid, sh, cond}));
   X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {}; X.gift = new Set(D.gifts || []);
-  (D.chests || []).forEach(([map, id, n, q, pct]) => (X.chestIn[id] ||= []).push({map, n, q, pct}));
+  (D.chests || []).forEach(([map, id, n, q, pct, run]) => (X.chestIn[id] ||= []).push({map, n, q, pct, run}));
   for (const [q, list] of Object.entries(D.rewards || {})) list.forEach(([id, w]) => (X.rewardOf[id] ||= []).push({q, w}));
   for (const [src, list] of Object.entries(D.appraise || {})) list.forEach(id => (X.appraisedFrom[id] ||= []).push(src));
   const GROUPS = ['Equipment', 'Consumables', 'Materials', 'Jewels', 'Other'];
@@ -415,6 +415,7 @@ P.item = id => {
     {l: 'Where', v: r => r.q ? qname(r.q) : mname(r.map), h: r => r.q ? qlink(r.q) : mlink(r.map)},
     {l: 'Map', v: r => mname(r.map), h: r => r.q ? mlink(r.map) : ''},
     {l: 'Chance per Chest', n: 1, v: r => r.pct ?? 101, h: r => r.pct != null ? r.pct + '%' : '<span class="sub">Fixed</span>'},
+    ...(ch.some(r => r.run != null) ? [{l: 'Chance per Run', n: 1, v: r => r.run ?? 101, h: r => r.run != null ? `${r.run}% ${PROV}` : ''}] : []),
     {l: 'Quantity', n: 1, v: r => r.n, h: r => r.n},
   ], ch, {search: false, sort: 0});
   // the reward tables mix two lists whose weights are on different scales, so only the quests are shown
