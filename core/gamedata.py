@@ -35,6 +35,47 @@ CAT = {
     'item_dioramaparts': ('Other', 'Georama Parts'),
 }
 
+ELEMENTS = ('Fire', 'Earth', 'Wind', 'Water')              # 1203 / 1209 order — Confirmed by weapon names
+DAMAGE = ('Slash', 'Pierce', 'Crush', '?')                 # 1205 — Likely (daggers/spears/bows pierce, maces/staves/hammers crush)
+BONUS = ('HP', 'MP', 'STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX')   # 1202[0:8] — Likely
+EFFECTS = ('Poison', 'Paralysis', 'Sleep', 'Silence')      # 1207 — Confirmed by the "Added Effect" line of 104 descriptions
+KILLER = {1: 'Human', 2: 'Beast', 3: 'Insect', 4: 'Plant', 5: 'Troll', 6: 'Golem', 7: 'Dragon', 8: 'Elemental',
+          9: 'Undead', 10: 'Daemos', 11: 'Lizard', 12: 'Gigas', 13: 'Incorruptus'}   # 1301[4] — Confirmed (descriptions)
+
+
+def weight(v):
+    """1202[8] -> description's "Weight:" (100 Light, 150 Medium, 200+ Heavy) — Confirmed"""
+    return None if not v else 'Light' if v <= 100 else 'Medium' if v < 200 else 'Heavy'
+
+WEAPON_ROWS = (1201, 1202, 1203, 1205, 1207, 1301)
+
+
+def i32(v):
+    return v - (1 << 32) if v >= (1 << 31) else v
+
+
+def weapon_row(st, rid, p):
+    """weapon stats from item_weapon rows (field meanings in docs/FORMATS.md)"""
+    def named(labels, vals):
+        return {k: v for k, v in zip(labels, vals) if v and k != '?'}
+    if rid == 1201:      # [equip mask, ?, skill group?, level, ?, GR]
+        st['lv'], st['gr'] = p[3], p[5]
+    elif rid == 1301:    # [ATK, MAG, ?, ?, killer family]
+        st['atk'], st['mag'] = p[0], p[1]
+        if KILLER.get(p[4]):
+            st['eff'] = dict(st.get('eff', {}), **{KILLER[p[4]] + ' Killer': 0})
+    elif rid == 1202:    # [HP, MP, STR, VIT, INT, SPR, AGI, DEX, weight]
+        st['bonus'] = named(BONUS, p[:8])
+        if weight(p[8]):
+            st['wt'] = weight(p[8])
+    elif rid == 1203:    # elemental attack [fire, earth, wind, water]
+        st['elem'] = named(ELEMENTS, p)
+    elif rid == 1205:    # damage type [slash, pierce, crush, ?]
+        st['dmg'] = named(DAMAGE, p)
+    elif rid == 1207:    # added effect [poison, paralysis, sleep, silence]
+        st['eff'] = dict(st.get('eff', {}), **named(EFFECTS, p))
+
+
 RX_GRP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+)(?P<b>_boss)?)_ene_grp\.cfg\.bin$')
 RX_SP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))_sp_item\.cfg\.bin$')
 RX_DROP = re.compile(r'^quest_(?P<q>q[a-z]+\d+)_[a-z0-9]+(?:_boss)?_ene_drop\.cfg\.bin$')
@@ -96,8 +137,11 @@ def build(fs, progress=lambda m: None):
                 cur['d'] = descs['item_text_en.cfg.bin'].get(p[0])
             elif x['id'] == 1101:          # [type, subtype, index]
                 kind[0], kind[1] = p[0], p[1]
+                cur['o'] = p[2] if len(p) > 2 else 0   # position in the game's own list
             elif x['id'] == 1210:          # armor body part (2 body, 3 hands, 4 legs, 5 feet)
                 kind[2] = p[0]
+            elif key == 'item_weapon' and x['id'] in WEAPON_ROWS:
+                weapon_row(cur.setdefault('st', {}), x['id'], [i32(v) for v in p])
             elif x['id'] == 1099:
                 ic = item_icon_key(*kind)
                 if ic:

@@ -238,19 +238,44 @@ P.cat = (name, sub) => {
     `<a class="chip${!sub ? ' on' : ''}" href="${base}">All <small>${fmtN(c.ids.length)}</small></a>` +
     order.map(g => `<a class="chip${sub === g ? ' on' : ''}" href="${base}/${encodeURIComponent(g)}">${groupIcon(groups[g])}${esc(g)} <small>${fmtN(groups[g].length)}</small></a>`).join('') +
     `</div>` : '';
-  const rows = ids.map(id => ({id, n: iname(id), k: I(id).k, s: I(id).s || ''}));
-  rows.sort((a, b) => (/^[?(]/.test(a.n) - /^[?(]/.test(b.n)) || a.n.localeCompare(b.n));
+  const rows = ids.map(id => ({id, n: iname(id), k: I(id).k, s: I(id).s || '', st: I(id).st, o: I(id).o || 0}));
+  const stats = rows.some(r => r.st);
+  // weapons: the game lists them by level, then GR, then its own order; other items by name
+  rows.sort(stats ? (a, b) => (reqKey(a.st) - reqKey(b.st)) || (a.o - b.o)
+                  : (a, b) => (/^[?(]/.test(a.n) - /^[?(]/.test(b.n)) || a.n.localeCompare(b.n));
   const cols = [
     {l: 'Name', v: r => r.n, h: r => ilink(r.id)},
     ...(order.length > 1 && !sub ? [{l: 'Type', v: r => r.s, h: r => `<span class="sub">${esc(r.s)}</span>`}] : []),
-    {l: 'Code', v: r => r.k, h: r => `<code>${esc(r.k)}</code>`},
+    ...(stats ? [
+      {l: 'Level', n: 1, v: r => reqKey(r.st), h: r => r.st ? r.st.lv : ''},
+      {l: 'GR', n: 1, v: r => reqKey(r.st), h: r => r.st?.gr || ''},
+      {l: 'ATK', n: 1, v: r => r.st?.atk ?? -1, h: r => r.st?.atk || ''},
+      {l: 'MAG', n: 1, v: r => r.st?.mag ?? -1, h: r => r.st?.mag || ''},
+      {l: 'Attributes', v: r => statText(r.st), h: r => statPills(r.st)},
+    ] : [
+      {l: 'Code', v: r => r.k, h: r => `<code>${esc(r.k)}</code>`},
+    ]),
     {l: 'How to Obtain', v: r => itemSources(r.id), h: r => `<span class="sub">${itemSources(r.id) || '—'}</span>`},
-    {l: 'Used in Recipes', n: 1, v: r => (X.usedIn[r.id] || []).length, h: r => (X.usedIn[r.id] || []).length || ''},
+    ...(stats ? [] : [{l: 'Used in Recipes', n: 1, v: r => (X.usedIn[r.id] || []).length, h: r => (X.usedIn[r.id] || []).length || ''}]),
   ];
   const heroIcon = (sub && groupIcon(groups[sub], 'big')) || catIcon(c);
   return page(`<div class="hero"><div class="ic">${heroIcon}</div><div><h1>${esc(sub || name)}</h1><div class="meta">${sub ? esc(name) : esc(c.g)} · ${count(ids.length, 'item', 'items')}</div></div></div>` +
     chips + table('cat', cols, rows, {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id}));
 };
+// ---------- equipment stats (item_weapon rows; see docs/FORMATS.md) ----------
+const reqKey = st => st ? st.lv * 1000 + (st.gr || 0) : 1e9;
+const STAT_GROUPS = [['dmg', 'dmg'], ['elem', 'elem'], ['eff', 'eff'], ['bonus', 'bonus']];
+const statList = st => st ? STAT_GROUPS.flatMap(([k, cls]) => Object.entries(st[k] || {}).map(([n, v]) => ({n, v, cls}))) : [];
+const signed = (k, v) => k === 'bonus' ? (v > 0 ? '+' + v : String(v)) : v ? String(v) : '';
+const statText = st => statList(st).map(x => x.n + ' ' + signed(x.cls, x.v)).join(' ') + (st?.wt ? ' ' + st.wt : '');
+const statPills = st => statList(st).map(x => `<span class="attr ${x.cls}${x.cls === 'bonus' && x.v < 0 ? ' neg' : ''}">${esc(x.n)} ${signed(x.cls, x.v)}</span>`).join(' ');
+function statBox(st) {
+  if (!st) return '';
+  const cell = (l, v, tip) => `<div class="stat"><small>${l}${tip ? ' ' + PROV : ''}</small><b>${v}</b></div>`;
+  const grp = (k, l) => Object.keys(st[k] || {}).length ? cell(l, statList({[k]: st[k]}).map(x => `<span class="attr ${x.cls}${x.cls === 'bonus' && x.v < 0 ? ' neg' : ''}">${esc(x.n)} ${signed(x.cls, x.v)}</span>`).join(' '), k === 'dmg' || k === 'bonus' || k === 'elem') : '';
+  return `<div class="stats">${cell('Level', st.lv)}${st.gr ? cell('GR', st.gr) : ''}${cell('ATK', st.atk)}${st.mag ? cell('MAG', st.mag) : ''}` +
+    (st.wt ? cell('Weight', st.wt) : '') + grp('dmg', 'Damage Type') + grp('elem', 'Element') + grp('eff', 'Added Effect') + grp('bonus', 'Stat Bonus') + `</div>`;
+}
 function recipeTable(id, list, hl) {
   return table(id, [
     {l: 'Result', v: r => iname(r.out), h: r => `<a href="#/recipe/${r.i}">${esc(iname(r.out))}</a>${r.qty > 1 ? ' ×' + r.qty : ''}`},
@@ -264,6 +289,7 @@ P.item = id => {
   crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
   let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div></div>`;
   if (it.d) h += `<div class="box">${nl(it.d)}</div>`;
+  h += statBox(it.st);
   if (it.base) h += `<div class="note">Quest-specific item: it only exists in ${it.qs.map(qlink).join(', ')}. The game stores it in the generic slot ${ilink(it.base)} and gives it this name inside the quest.</div>`;
   if (it.qv) h += `<div class="note">Generic quest item slot. The game's item list calls it “${esc(it.slot_name)}”, but that is only a placeholder: each quest gives it its own name.</div>` +
     `<h3>Names in Quests</h3>` + table('islot', [

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Weapon stats: required level and GR, ATK, MAG, weight, damage type, element, added effect (status ailments and "Killer" effects) and stat bonuses, on weapon lists and weapon pages. Weapon lists are sorted like the game: level first, then GR.
 - Quest-specific item names: generic quest item slots (`itm32_*`, all called "Heal Potion" in the game's item list) now show the name each quest gives them (e.g. *Normal membrane* in The Windfrocker), read from the per-quest item tables.
 - Consumable quest/errand items (including the quest-only "Heal Potion" entries) are grouped as Quest Items instead of Potions/Miscellaneous; category cards show the icon of their first subcategory.
 - Subcategory filters on item category pages (e.g. Weapons → Swords, Longswords, Axes, Spears, Bows, Staves; Armor → Body, Arms, Legs, Feet), with the game's icons and item counts. Weapon groups follow the game's own shop tabs. Also for Georama Parts (Housing, Job, Scenery, Foundation, Statues), Weapon and Armor Jewels, and Trade Goods.

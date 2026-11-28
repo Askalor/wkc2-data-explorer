@@ -184,6 +184,20 @@ Item fields used:
 - `1101 [type, subtype, index]`: type = 16 key item, 17 quest token, 32 consumable, 48 material, 81 weapon, 82 armor/shield, 83 accessory, 84 knight part, 96 Georama part, 112 trade good, 129/130 jewel. Weapon subtypes: 1 dagger, 2 sword, 3 cleaver/mace, 4 staff, 5 spear, 18 longsword, 19 axe, 22 katana, 23 bow, 26 hammer.
 - `item_armor_armor 1210 [bodyPart]`: 2 body, 3 hands, 4 legs, 5 feet — Confirmed by item names. (Head gear is in `item_accessory`.)
 
+### Weapon stats (`item_weapon`)
+| Row | Fields | Status |
+|---|---|---|
+| `1201` | `[equip mask, ?, skill group?, level, ?, GR]` — level required and Guild Rank required (GR only on level-80 weapons, 22–30) | Likely |
+| `1301` | `[ATK, MAG, ?, ?, killer family]`; killer: 1 Human, 2 Beast, 3 Insect, 4 Plant, 5 Troll, 6 Golem, 7 Dragon, 8 Elemental, 9 Undead, 10 Daemos, 11 Lizard, 12 Gigas, 13 Incorruptus | ATK/MAG Likely; killer Confirmed (matches the "Added Effect: … Killer" line of every description) |
+| `1202` | `[HP, MP, STR, VIT, INT, SPR, AGI, DEX, weight]`; weight 100 = Light, 150 = Medium, 200/250/255 = Heavy | Bonus order Likely; weight Confirmed (matches "Weight:" in every description) |
+| `1203` | elemental value `[Fire, Earth, Wind, Water]` | Likely, strongly supported by names (Flame Saber, Gaia's Maul, Gale Saber, Ice Rod) |
+| `1205` | damage type `[Slash, Pierce, Crush, ?]`, value 1–6 | Likely (daggers, spears and bows are Pierce; maces, staves and hammers Crush) |
+| `1207` | added effect `[Poison, Paralysis, Sleep, Silence]` | Confirmed (matches 98 descriptions) |
+| `1209` | `[?, durability?]` | Unknown |
+| `1104` / `1105` | buy/sell flags and prices | Likely |
+
+The game's equipment lists are ordered by level, then GR; the app uses the same default order, then the item index `1101[2]`.
+
 ### Subcategories
 - Weapons: the game's shop tabs (`shop_menu_text_en`: Swords, Longswords, Axes, Spears, Bows, Staves) group subtypes exactly like the icon routine: Swords = 1, 2, 3; Longswords = 18, 22; Axes = 19, 26; Spears = 5; Bows = 23; Staves = 4. Subtypes 34 and 53 are special (knight) weapons.
 - Consumables: subtypes 7 and 10 are errand/quest items (flowers, keys, food, and 20 `itm32_*` entries named "Heal Potion" that only drop in quests). The game gives both subtypes the key icon (routine result 28), and the app labels them with the inventory tab name "Quest Items" (`main_menu_text_en`). The other consumable groups use descriptive names. Consumable subtype → icon code: 0 → 13, 1 → 16, 2 → 95, 3 → 16, 4 → 96, 5 → 97, 6 → 98, 7 → 28, 8 → 13, 9 → 18, 10 → 28, 11 → 18 (jump table at `0x81F840`) — Confirmed.
