@@ -391,8 +391,7 @@ function enhanceBox(id, st) {
     h += `<div class="ur"><div class="ul">+${lv}</div><div class="ub"><div class="ust">${line(dA, dB, add, dE)}</div>` +
       `<div class="um">${[...gem, ...need].map(([m, q]) => `${ilink(String(m))} <span class="sub">×${q}</span>`).join('<span class="msep">·</span>')}</div></div></div>`;
   });
-  const note = path[1] ? `<p class="sub">Every level enhanced with ${path[0]}: the element value grows and ${L1} stays the same (checked in game). ${path[0]} materials replace the ${armor ? 'Guardian' : 'Chromium'} gems ${PROV}</p>` : '';
-  return `<div class="enhh"><h3>Enhancement <span class="sub" style="text-transform:none;letter-spacing:0">up to +${ups.length}</span></h3>${tabs}</div>${note}${h}</div>`;
+  return `<div class="enhh"><h3>Enhancement <span class="sub" style="text-transform:none;letter-spacing:0">up to +${ups.length}</span></h3>${tabs}</div>${h}</div>`;
 }
 function statBox(st) {
   if (!st) return '';
