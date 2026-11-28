@@ -142,3 +142,8 @@ td.sub{color:var(--mute);font-size:12px}
 .plus{color:var(--gold);font-weight:700;margin-left:3px}
 .gi{height:1.45em;width:auto;vertical-align:-0.38em;margin:0 2px;image-rendering:auto}
 .box .gi{height:1.6em}
+/* item type icons from the game */
+img.ii{width:20px;height:20px;vertical-align:-5px;margin-right:6px;image-rendering:auto;flex:none}
+a.il{white-space:nowrap}
+.card .ic img.big,.hero .ic img.big{width:56px;height:56px}
+#pal .it img.ii{width:22px;height:22px;margin:0}

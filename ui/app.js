@@ -69,8 +69,10 @@ function buildIndex() {
 }
 const I = id => D.items[id];
 const iname = id => (I(id) && (I(id).n || I(id).k)) || '#' + id;
-const iicon = id => icon(CAT_ICON[I(id)?.c] || 'box');
-const ilink = id => `<a href="#/item/${id}">${esc(iname(id))}</a>`;
+// item type icon from the game (sheet mmico01); falls back to a simple line icon
+const iimg = (id, cls = 'ii') => { const k = I(id)?.ic; return k && D.item_icons?.[k] ? `<img class="${cls}" src="${D.item_icons[k]}" alt="">` : ''; };
+const iicon = id => iimg(id, 'big') || icon(CAT_ICON[I(id)?.c] || 'box');
+const ilink = id => `<a href="#/item/${id}" class="il">${iimg(id)}${esc(iname(id))}</a>`;
 // recipe material: name, required upgrade level (+N) and quantity
 const plus = n => n ? `<b class="plus">+${n}</b>` : '';
 const matlink = ([id, q, up]) => `${ilink(id)}${plus(up)}${q > 1 ? ' ×' + q : ''}`;
@@ -197,8 +199,15 @@ P.items = () => {
   const COL = {Equipment: 'var(--accent)', Consumables: 'var(--green)', Materials: 'var(--teal)', Jewels: 'var(--violet)', Other: 'var(--gold)'};
   return page(`<h1>Item Categories</h1><p class="lead">Game items organized by type. Click a category to see its items.</p>` +
     X.groups.map(g => sec(g.g, count(g.cats.length, 'category', 'categories'), COL[g.g]) +
-      `<div class="cards">${g.cats.map(c => card('#/items/' + encodeURIComponent(c.name), icon(CAT_ICON[c.name] || 'box'), c.name, count(c.ids.length, 'item', 'items'))).join('')}</div>`).join(''));
+      `<div class="cards">${g.cats.map(c => card('#/items/' + encodeURIComponent(c.name), catIcon(c), c.name, count(c.ids.length, 'item', 'items'))).join('')}</div>`).join(''));
 };
+// the most common game icon among a category's items
+function catIcon(c) {
+  const n = {};
+  c.ids.forEach(id => { const k = I(id).ic; if (k) n[k] = (n[k] || 0) + 1; });
+  const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+  return k && D.item_icons?.[k] ? `<img class="big" src="${D.item_icons[k]}" alt="">` : icon(CAT_ICON[c.name] || 'box');
+}
 function itemSources(id) {
   return [X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
 }
@@ -209,7 +218,7 @@ P.cat = name => {
   crumbs([['Catalog', '#/'], ['Items', '#/items'], [name, '']]);
   const rows = c.ids.map(id => ({id, n: iname(id), k: I(id).k}));
   rows.sort((a, b) => (/^[?(]/.test(a.n) - /^[?(]/.test(b.n)) || a.n.localeCompare(b.n));
-  return page(`<div class="hero"><div class="ic">${icon(CAT_ICON[name] || 'box')}</div><div><h1>${esc(name)}</h1><div class="meta">${esc(c.g)} · ${count(c.ids.length, 'item', 'items')}</div></div></div>` +
+  return page(`<div class="hero"><div class="ic">${catIcon(c)}</div><div><h1>${esc(name)}</h1><div class="meta">${esc(c.g)} · ${count(c.ids.length, 'item', 'items')}</div></div></div>` +
     table('cat', [
       {l: 'Name', v: r => r.n, h: r => ilink(r.id)},
       {l: 'Code', v: r => r.k, h: r => `<code>${esc(r.k)}</code>`},
@@ -517,7 +526,7 @@ window.addEventListener('hashchange', route);
 let PAL = [], palSel = 0, palHits = [];
 function buildPalette() {
   PAL = [];
-  for (const [id, it] of Object.entries(D.items)) if (it.n && !/^[?(]/.test(it.n)) PAL.push({t: it.n, s: it.c, h: '#/item/' + id, i: CAT_ICON[it.c] || 'box', k: (it.n + ' ' + it.k).toLowerCase()});
+  for (const [id, it] of Object.entries(D.items)) if (it.n && !/^[?(]/.test(it.n)) PAL.push({t: it.n, s: it.c, h: '#/item/' + id, i: CAT_ICON[it.c] || 'box', img: it.ic && D.item_icons?.[it.ic], k: (it.n + ' ' + it.k).toLowerCase()});
   D.enemies.forEach((e, i) => PAL.push({t: e.n, s: 'Enemy · Lv ' + lv(eLv(e)), h: '#/enemy/' + i, i: 'skull', k: (e.n + ' ' + e.bases.join(' ')).toLowerCase()}));
   Object.keys(X.maps).forEach(m => PAL.push({t: mname(m), s: 'Map · ' + m, h: '#/map/' + m, i: 'map', k: (mname(m) + ' ' + m).toLowerCase()}));
   Object.entries(D.quests).forEach(([q, x]) => PAL.push({t: x.t || q, s: 'Quest · ' + q, h: '#/quest/' + q, i: 'scroll', k: ((x.t || '') + ' ' + q).toLowerCase()}));
@@ -527,7 +536,7 @@ function palRender() {
   palHits = !q ? [] : PAL.filter(x => x.k.includes(q)).sort((a, b) => (!a.k.startsWith(q)) - (!b.k.startsWith(q)) || a.t.length - b.t.length).slice(0, 60);
   palSel = Math.min(palSel, Math.max(0, palHits.length - 1));
   $('#palres').innerHTML = !q ? '<div class="empty">Type to search items, enemies, maps and quests.</div>'
-    : palHits.length ? palHits.map((x, i) => `<div class="it${i === palSel ? ' on' : ''}" data-pi="${i}">${icon(x.i)}<span>${esc(x.t)}</span><small>${esc(x.s)}</small></div>`).join('')
+    : palHits.length ? palHits.map((x, i) => `<div class="it${i === palSel ? ' on' : ''}" data-pi="${i}">${x.img ? `<img class="ii" src="${x.img}" alt="">` : icon(x.i)}<span>${esc(x.t)}</span><small>${esc(x.s)}</small></div>`).join('')
     : '<div class="empty">No results.</div>';
   $('#palres .it.on')?.scrollIntoView({block: 'nearest'});
 }

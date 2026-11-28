@@ -7,7 +7,7 @@ import os
 import re
 
 from .cfg import cfg_parse, crc, val
-from .icons import build_icons
+from .icons import build_icons, build_item_icons, item_icon_key
 
 TXT = '/data/rc/pack/text/gd_common_text_en_0_29g.hpk'
 WTXT = '/data/rc/pack/text/gd_worldmap_text_en_0_23b.hpk'
@@ -82,13 +82,24 @@ def build(fs, progress=lambda m: None):
         grp, cat = CAT.get(key, ('Other', key))
         s, e = table(COMMON, nm)
         cur = None
+        kind = None
         for x in e:
             p = x['params']
             if x['id'] == 1000:
                 cur = items[p[0]] = dict(k=s.get(p[2]), n=names['item_text_en.cfg.bin'].get(p[1]), g=grp, c=cat)
-            elif x['id'] == 1102 and cur is not None:
+                kind = [0, 0, 0]
+            elif cur is None:
+                continue
+            elif x['id'] == 1102:
                 cur['d'] = descs['item_text_en.cfg.bin'].get(p[0])
+            elif x['id'] == 1101:          # [type, subtype, index]
+                kind[0], kind[1] = p[0], p[1]
+            elif x['id'] == 1210:          # armor body part (2 body, 3 hands, 4 legs, 5 feet)
+                kind[2] = p[0]
             elif x['id'] == 1099:
+                ic = item_icon_key(*kind)
+                if ic:
+                    cur['ic'] = ic
                 cur = None
 
     # ---------------- maps ----------------
@@ -249,9 +260,10 @@ def build(fs, progress=lambda m: None):
                  override=bool(p.get('override'))) for p in fs.packages]
 
     icons = build_icons(fs, 'en', progress)
+    item_icons = build_item_icons(fs, {it['ic'] for it in items.values() if it.get('ic')})
 
     return dict(
-        icons=icons,
+        icons=icons, item_icons=item_icons,
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,

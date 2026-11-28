@@ -2,6 +2,7 @@
 import base64
 
 from .icon_map import ICONS, TEXTURES
+from .item_icon_map import ITEM_ICONS, SHEET
 from .textures import TextureSet, crop, png
 
 
@@ -33,4 +34,27 @@ def build_icons(fs, lang='en', progress=lambda m: None):
             continue
         tw, _, rgba = img
         out[name] = 'data:image/png;base64,' + base64.b64encode(png(w, h, crop(tw, rgba, x, y, w, h))).decode()
+    return out
+
+
+def item_icon_key(item_type, subtype, body_part=0):
+    """position of an item's type icon in `mmico01` as 'x,y', or None"""
+    xy = ITEM_ICONS.get((item_type, subtype, body_part if item_type == 82 else 0))
+    return '%d,%d' % xy if xy else None
+
+
+def build_item_icons(fs, keys, lang='en'):
+    """-> {'x,y': data URL} for the given icon positions, cropped from the `mmico01` sheet"""
+    path, inner, tex = SHEET
+    path, inner = path.replace('<LG>', lang), inner.replace('<LG>', lang)
+    try:
+        pack = fs.hpk(path)
+        tw, th, rgba = TextureSet(pack[inner], pack[inner[:-3] + 'igg']).rgba(tex)
+    except (KeyError, ValueError, OSError):
+        return {}
+    out = {}
+    for k in keys:
+        x, y = map(int, k.split(','))
+        if x + 32 <= tw and y + 32 <= th:
+            out[k] = 'data:image/png;base64,' + base64.b64encode(png(32, 32, crop(tw, rgba, x, y, 32, 32))).decode()
     return out
