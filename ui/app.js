@@ -113,8 +113,8 @@ function tableBody(id) {
     out = [...out].sort((a, b) => { const x = v(a), y = v(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * st.d; });
   }
   setTimeout(() => { const e = document.getElementById('tc-' + id); if (e) e.textContent = fmtN(out.length) + (out.length === 1 ? ' result' : ' results'); });
-  const head = cols.map((c, i) => `<th class="${c.n ? 'n ' : ''}${c.v ? 's' : ''}" ${c.v ? `data-ts="${id}:${i}"` : ''}>${esc(c.l)}${st.k === i ? `<span class="ar">${st.d > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
-  const body = out.slice(0, st.lim).map(r => `<tr${opt.rowlink ? ` data-href="${opt.rowlink(r)}" style="cursor:pointer"` : ''}>${cols.map(c => `<td class="${c.n ? 'n' : ''}">${c.h(r)}</td>`).join('')}</tr>`).join('');
+  const head = cols.map((c, i) => `<th class="${c.n ? 'n ' : ''}${c.cls ? c.cls + ' ' : ''}${c.v ? 's' : ''}" ${c.v ? `data-ts="${id}:${i}"` : ''}>${esc(c.l)}${st.k === i ? `<span class="ar">${st.d > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
+  const body = out.slice(0, st.lim).map(r => `<tr${opt.rowlink ? ` data-href="${opt.rowlink(r)}" style="cursor:pointer"` : ''}>${cols.map(c => `<td class="${c.n ? 'n' : ''}${c.cls ? ' ' + c.cls : ''}">${c.h(r)}</td>`).join('')}</tr>`).join('');
   return `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="sub">No results.</td></tr>`}</tbody></table>` +
     (out.length > st.lim ? `<div class="more"><a data-tm="${id}">Show More (${fmtN(out.length - st.lim)} remaining)</a></div>` : '');
 }
@@ -255,7 +255,8 @@ P.cat = (name, sub) => {
     ...(stats ? [
       {l: 'Level', n: 1, v: r => reqKey(r.st), h: r => r.st ? r.st.lv : ''},
       {l: 'GR', n: 1, v: r => reqKey(r.st), h: r => r.st?.gr || ''},
-      {l: 'ATK', n: 1, v: r => r.st?.atk ?? -1, s: r => elemText(r.st), h: r => (r.st?.atk || '') + (r.st?.elem?.length ? ' ' + elemHtml(r.st) : '')},
+      {l: 'ATK', n: 1, v: r => r.st?.atk ?? -1, h: r => r.st?.atk || ''},
+      {l: '', cls: 'elc', v: r => elemText(r.st), h: r => elemHtml(r.st)},   // elemental damage, beside ATK as in the game
       {l: 'MAG', n: 1, v: r => r.st?.mag ?? -1, h: r => r.st?.mag || ''},
       {l: 'Attributes', v: r => bonusText(r.st), h: r => bonusHtml(r.st)},
       {l: 'Effects', v: r => effText(r.st), h: r => effIcons(r.st)},
