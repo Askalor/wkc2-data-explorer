@@ -193,24 +193,7 @@ td.n{font-variant-numeric:tabular-nums}
 .tbl{overflow:clip}
 .tbl th{position:sticky;top:0;z-index:2;box-shadow:inset 0 -1px 0 var(--line)}
 
-/* second-level grouping */
-.chiprow{display:flex;align-items:flex-start;gap:12px}.chiprow .chips{flex:1}
-.seg{display:inline-flex;margin:18px 0 0;border:1px solid var(--line2);border-radius:999px;overflow:hidden;flex:none}
-.seg a{padding:5px 12px;font-size:12px;color:var(--mute);cursor:pointer;text-decoration:none}
-.seg a.on{background:#152240;color:#fff}
-.chips.sm{margin:-6px 0 16px}.chips.sm .chip{padding:4px 11px;font-size:12.5px}
-tr.grp td{background:#121823;font-weight:600;font-size:13px;cursor:pointer;user-select:none;padding:9px 12px}
-tr.grp:hover td{background:#16202f}
-tr.grp .caret{display:inline-block;width:16px;color:var(--mute)}
-tr.grp small{color:var(--mute);font-weight:400;margin-left:6px}
-tr.grp img.ii{margin-right:6px;vertical-align:middle}
 
-/* "Tables" layout: one table per type */
-.tsec{margin:0 0 22px}
-.tsh{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin:0 0 8px;font-size:14px;text-transform:none;letter-spacing:0;color:var(--text)}
-.tsh small{color:var(--mute);font-weight:400}
-.tsh .caret{width:14px;color:var(--mute)}
-.tsec.closed .tsb{display:none}
 
 /* enhancement levels */
 .upg{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:clip;margin-bottom:22px}
@@ -234,3 +217,7 @@ tr.grp img.ii{margin-right:6px;vertical-align:middle}
 .seg.enh img.gi.eff{width:20px;height:20px;margin:0}
 .us.elem{display:inline-flex;align-items:center;gap:2px}
 .us.elem img.gi.eff{width:18px;height:18px;margin:0}
+.chips.sm{margin:-6px 0 16px}.chips.sm .chip{padding:4px 11px;font-size:12.5px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden;flex:none}
+.seg a{padding:5px 12px;font-size:12px;color:var(--mute);cursor:pointer;text-decoration:none}
+.seg a.on{background:#152240;color:#fff}
