@@ -5,8 +5,10 @@
 let API = null, D = null;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-// game text: \n becomes a line break; icon codes such as [ico_dsta12] are removed
-const nl = s => esc(String(s ?? '').replace(/\\n/g, '\n').replace(/\[ico_[a-z0-9_]+\]\s*/gi, ''));
+// game text: \n becomes a line break; icon codes such as [ico_dsta12] become the game's own icon
+// (read from the game textures; codes without an available icon are hidden)
+const nl = s => esc(String(s ?? '').replace(/\\n/g, '\n')).replace(/\[(ico_[a-z0-9_]+)\]/gi, (m, k) =>
+  D?.icons?.[k] ? `<img class="gi" src="${D.icons[k]}" alt="" title="${k}">` : '');
 const lv = a => a[0] === a[1] ? `${a[0]}` : `${a[0]}–${a[1]}`;
 const fmtW = w => String(Math.round(w * 100) / 100);
 const fmtN = n => Number(n).toLocaleString('en-US');

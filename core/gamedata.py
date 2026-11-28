@@ -7,6 +7,7 @@ import os
 import re
 
 from .cfg import cfg_parse, crc, val
+from .icons import build_icons
 
 TXT = '/data/rc/pack/text/gd_common_text_en_0_29g.hpk'
 WTXT = '/data/rc/pack/text/gd_worldmap_text_en_0_23b.hpk'
@@ -247,7 +248,10 @@ def build(fs, progress=lambda m: None):
                  encrypted=p.get('encrypted'), count=p.get('count'), error=p.get('error'),
                  override=bool(p.get('override'))) for p in fs.packages]
 
+    icons = build_icons(fs, 'en', progress)
+
     return dict(
+        icons=icons,
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
