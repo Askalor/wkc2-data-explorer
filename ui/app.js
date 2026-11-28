@@ -23,7 +23,7 @@ let X = {};
 function buildIndex() {
   X = {cats: {}, dropBy: {}, gatherAt: {}, madeBy: {}, usedIn: {}, soldAt: {}, maps: {}, quests: {}};
   for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond]) => (X.soldAt[id] ||= []).push({sid, sh, cond}));
-  X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {};
+  X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {}; X.gift = new Set(D.gifts || []);
   (D.chests || []).forEach(([map, id, n]) => (X.chestIn[id] ||= []).push({map, n}));
   for (const [q, list] of Object.entries(D.rewards || {})) list.forEach(([id, w]) => (X.rewardOf[id] ||= []).push({q, w}));
   for (const [src, list] of Object.entries(D.appraise || {})) list.forEach(id => (X.appraisedFrom[id] ||= []).push(src));
@@ -251,7 +251,8 @@ function catIcon(c) {
   return k && D.item_icons?.[k] ? `<img class="big" src="${D.item_icons[k]}" alt="">` : icon(CAT_ICON[c.name] || 'box');
 }
 function itemSources(id) {
-  return [X.soldAt[id] && 'Shop', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
+  return [D.start?.[id] && 'Starting Equipment', (I(id)?.c === 'Trade Goods' || D.packs?.[id]) && 'Online Store', X.gift.has(String(id)) && 'Georama Gift',
+    D.gprod?.[id] !== undefined && 'Georama Production', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
     X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
 }
 // icon shown for a group of items: the most common game icon among them
@@ -409,7 +410,8 @@ function recipeTable(id, list, hl) {
   return table(id, [
     {l: 'Result', v: r => iname(r.out), h: r => `<a href="#/recipe/${r.i}">${esc(iname(r.out))}</a>${r.qty > 1 ? ' ×' + r.qty : ''}`},
     {l: 'Materials', s: r => r.mats.map(m => iname(m[0])).join(' '), h: r => r.mats.map(m => m[0] == hl ? `<b>${matlink(m)}</b>` : matlink(m)).join(', ')},
-    {l: 'Cost', n: 1, v: r => r.cost, h: r => fmtN(r.cost) + ' G'},
+    {l: 'Where', v: r => r.at || '', h: r => `<span class="sub">${esc(r.at || '')}</span>`},
+    {l: 'Cost', n: 1, v: r => r.cost, h: r => r.cost ? fmtN(r.cost) + ' G' : ''},
   ], list.map(i => ({...D.recipes[i], i})), {search: list.length > 12, limit: 100});
 }
 P.item = id => {
@@ -452,6 +454,14 @@ P.item = id => {
     {l: 'Availability', v: r => r.cond, h: r => r.cond ? `<span class="sub">After a condition ${PROV}</span>` : 'Always'},
   ], so, {search: false, sort: 2});
   const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
+  const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
+  const gp = D.gprod?.[id], stat = D.statues?.[id];
+  if (pk) h += `<h3>Online Store</h3><p>Comes in these Online Store packs: ${pk.map(ilink).join(' · ')}</p>`;
+  if (gp !== undefined) h += `<h3>Georama Production</h3><p>Produced by your Georama residents${gp > 1 ? ` (from Georama level ${gp} ${PROV})` : ''}.</p>`;
+  if (stat !== undefined) h += `<h3>Statue Commission</h3><p>Commissioned at the Georama statue maker${stat ? ` for ${fmtN(stat)}` : ''} ${PROV}.</p>`;
+  if (stG) h += `<h3>Starting Equipment</h3><p>Equipped at the start by ${stG.map(esc).join(', ')}.</p>`;
+  if (store) h += `<h3>Online Store</h3><p>Sold in the game's Online Store (downloadable content).</p>`;
+  if (gift) h += `<h3>Georama Gift</h3><p>Residents of your Georama can give it as a present.</p>`;
   if (ch.length) h += `<h3>Treasure Chests</h3>` + table('ichest', [
     {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},
     {l: 'Quantity', n: 1, v: r => r.n, h: r => r.n},
@@ -467,7 +477,9 @@ P.item = id => {
   ], apTo.map(id => ({id: String(id)})), {search: false, sort: 1});
   if (X.madeBy[id]) h += `<h3>How to Craft</h3>` + recipeTable('imade', X.madeBy[id]);
   if (X.usedIn[id]) h += `<h3>Used to Craft</h3>` + recipeTable('iused', X.usedIn[id], id);
-  if (!so.length && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id]) h += `<div class="note">No source found in the tables read so far (starting equipment, story events and online-store items are not read yet).</div>`;
+  const cb = D.carried?.[id];
+  if (!stG && !store && !pk && gp === undefined && stat === undefined && !gift && !so.length && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id])
+    h += `<div class="note">No way to obtain it was found in the game tables${cb ? `. It is only seen equipped on ${cb.map(esc).join(', ')}` : ' (it may be given in a story event, or be unused)'}.</div>`;
   if (dr.length || ga.length) h += `<div class="note">${WEIGHT_NOTE}</div>`;
   return page(h);
 };

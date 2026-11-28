@@ -215,6 +215,12 @@ Confirmed against the game wiki's table for *true king's sword* (all 20 levels: 
 - Shops: `/data/rc/shop/shop_<npc>.cfg.bin` — `200 [item]`, then `210 [condition]` (0 = always, otherwise an encoded unlock condition, not decoded). The NPC with that id is in `map_<map>_npc 101 [id, ?, nameKey, ?, pack, shop type, …]` (name in `map_<map>_npc_text_en`). Shop type by what each sells: 1 Armory, 2 General Store, 4 Jeweler, 5 Quest Counter — Likely. `sg0001`, `sv0001`, `oruro001` and `t_shop` have no NPC in the maps read.
 - Treasure chests: `map_<map>_tbox 402 [item, quantity]` — Likely.
 - Quest rewards: `quest_<q>_result` (package `gd_game_quest_result_<q>`): `410 [rank, …]` then `420 [item, weight]` — Likely.
+- Starting equipment: `chara_visual` — `320 [id, nameKey, visual]` then `332 [weapon]`, `333 [shield]`, `334 [armor pieces]`, `336 [feather]`. For the avatar and the party (`c0001`–`c0006`: Leonard, Yulie, Eldore, Kara, Caesar, Scardigne) this is their starting gear; for NPCs, enemies and knights it is only what they carry — Likely.
+- Artifact binding: `combined_jewel` (package `gd_combinedjewel_menu`) and Georama part creation: `combined_diorama_parts` (`gd_dioramaparts`) — `111 [result code, qty]`, `112 [cost]`, `113 [condition]`, then `[material code, qty]` rows — same layout as `combined_item`.
+- Georama: `diorama_shop` — `120 [resource type, Georama level?]` + `150 [items]` = what residents produce (types: 1 flowers, 2 cotton, 3 mushrooms, 4 ore…, as the resident specialties in `target_menu_text`); `310`/`320 [statue part, price]` = monster statues to commission. `npc_present` `230 [item, weight]` = resident gifts — Likely.
+- Online store: `item_commerce` items (`cmc_*`). Packs named "Part (n)" give that Georama part.
+- `tradeitem_shop` (`gd_tradeitem_menu`): 78 lists and 730 `[item]` entries with rank ranges; its use is unknown and it is not shown.
+- Still without a source: story/errand items (keys, letters, quest ingredients), costume variants ending in " V" and " R", knight weapons and some test/unused items (`配信用…`, `ハリセン`).
 - Appraisal: `item_appraise` (package `gd_itemappraise_menu`): `320 [unappraised item, …]` followed by `370 [lot]`; lots are `220 [lot, …]` followed by `240 [result, weight]` — Likely.
 
 The game's equipment lists are ordered by level, then GR; the app uses the same default order, then the item index `1101[2]`.

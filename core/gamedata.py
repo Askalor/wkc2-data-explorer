@@ -521,6 +521,99 @@ def build(fs, progress=lambda m: None):
             cur['mats'].append([crc(s.get(p[0], '')), p[1], p[2] if len(p) > 2 else 0])
         elif x['id'] == 119:
             cur = None
+    for r in recipes:
+        r['at'] = 'Binding Post'
+
+    # Artifact binding (combined_jewel) and Georama part creation (combined_diorama_parts) use the same layout:
+    # 111 [result code, qty, …] 112 [cost] 113 [condition] then [material code, qty] rows up to the closing row
+    def read_binding(hpk, name, close, at):
+        try:
+            s, e = table(hpk, name)
+        except Exception:
+            return
+        cur = None
+        for x in e:
+            p, t = x['params'], x['types']
+            if x['id'] == 110:
+                cur = dict(mats=[], at=at)
+            elif cur is None:
+                continue
+            elif x['id'] == 111:
+                cur['out'], cur['qty'] = crc(s.get(p[0], '')), p[1]
+            elif x['id'] == 112:
+                cur['cost'] = p[0]
+            elif x['id'] == 113:
+                cur['cond'] = 1
+            elif 114 <= x['id'] < close and t and t[0] == 0 and s.get(p[0]) not in (None, 'None'):
+                cur['mats'].append([crc(s.get(p[0], '')), p[1], 0])
+            elif x['id'] == close:
+                if cur.get('out') in items:
+                    recipes.append(cur)
+                cur = None
+    read_binding('/data/rc/pack/game/menu/gd_combinedjewel_menu_0_01.hpk', 'combined_jewel.cfg.bin', 119, 'Artifact Binding')
+    read_binding('/data/rc/pack/game/menu/gd_dioramaparts_0_01.hpk', 'combined_diorama_parts.cfg.bin', 117, 'Georama Parts')
+
+    # ---------------- starting equipment / equipment seen on characters ----------------
+    # chara_visual: 320 [id, nameKey, visual] then 332 [weapon] 333 [shield] 334 [armor pieces] 336 [feather] — Likely
+    start, carried = {}, {}
+    try:
+        s, e = table(COMMON, 'chara_visual.cfg.bin')
+    except Exception:
+        e = []
+    who = None
+    for x in e:
+        p = x['params']
+        if x['id'] == 320:
+            vis = s.get(p[2]) or ''
+            who = (vis, names['chara_text_en.cfg.bin'].get(p[1]) or vis)
+        elif who and x['id'] in (332, 333, 334, 336):
+            for iid in p:
+                if iid in items:
+                    party = who[0] in ('avatar', 'c0001', 'c0002', 'c0003', 'c0004', 'c0005', 'c0006')
+                    tgt = (start if party else carried).setdefault(iid, [])
+                    name = 'Avatar' if who[0] == 'avatar' else who[1]
+                    if name not in tgt and not who[0].startswith(('avatar_', 'c9')):
+                        tgt.append(name)
+        elif x['id'] == 319:
+            who = None
+
+    # ---------------- Georama resident gifts ----------------
+    # npc_present: 210 [gift table] 220 [n] 230 [item, weight] — Likely
+    gifts = set()
+    try:
+        s, e = table('/data/rc/pack/game/diorama/gd_dioramaedit_0_01.hpk', 'npc_present.cfg.bin')
+        gifts = {x['params'][0] for x in e if x['id'] == 230 and x['params'] and x['params'][0] in items}
+    except Exception:
+        pass
+
+    # ---------------- Georama production and statues (diorama_shop) ----------------
+    # 120 [resource type, Georama level?] … 150 [items] — what residents produce (1 flowers, 2 cotton, 3 mushrooms,
+    # 4 ore, …; types match the residents' specialties in target_menu_text) — Likely
+    # 310 [statue group, n] + 320 [statue part, price] — monster statues commissioned in the Georama — Likely
+    gprod, statues = {}, {}
+    try:
+        s, e = table('/data/rc/pack/game/diorama/gd_dioramaedit_0_01.hpk', 'diorama_shop.cfg.bin')
+    except Exception:
+        e = []
+    glv = 0
+    for x in e:
+        p = x['params']
+        if x['id'] == 120 and len(p) > 1:
+            glv = p[1]
+        elif x['id'] == 150:
+            for iid in p:
+                if iid in items:
+                    gprod[iid] = min(gprod.get(iid, glv), glv)
+        elif x['id'] == 320 and p and p[0] in items:
+            statues[p[0]] = p[1] if len(p) > 1 else 0
+
+    # online-store packs that give Georama parts: "Large Rustic House (3)" -> Large Rustic House
+    part_by_name = {it['n']: iid for iid, it in items.items() if it['c'] == 'Georama Parts' and it.get('n')}
+    packs = {}
+    for iid, it in items.items():
+        m = re.match(r'^(.*?)\s*\(\d+\)$', it.get('n') or '')
+        if it['c'] == 'Trade Goods' and m and m.group(1).strip() in part_by_name:
+            packs.setdefault(part_by_name[m.group(1).strip()], []).append(iid)
 
     # ---------------- packages ----------------
     pkgs = [dict(slot=p['slot'], file=os.path.basename(p['path']), path=p['path'], size=p['size'],
@@ -540,4 +633,8 @@ def build(fs, progress=lambda m: None):
         appraise={str(k): v for k, v in appraise.items()},
         enhance={str(k): v for k, v in enhance.items()},
         enhance_tiers=tiers,
+        start={str(k): v for k, v in start.items() if v}, carried={str(k): v for k, v in carried.items() if v},
+        gifts=[str(i) for i in gifts],
+        gprod={str(k): v for k, v in gprod.items()}, statues={str(k): v for k, v in statues.items()},
+        packs={str(k): [str(i) for i in v] for k, v in packs.items()},
     )
