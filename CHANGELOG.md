@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
-- Subcategory filters on item category pages (e.g. Weapons → Swords, Longswords, Axes, Spears, Bows, Staves; Armor → Body, Arms, Legs, Feet), with the game's icons and item counts. Weapon groups follow the game's own shop tabs.
+- Consumable quest/errand items (including the quest-only "Heal Potion" entries) are grouped as Quest Items instead of Potions/Miscellaneous; category cards show the icon of their first subcategory.
+- Subcategory filters on item category pages (e.g. Weapons → Swords, Longswords, Axes, Spears, Bows, Staves; Armor → Body, Arms, Legs, Feet), with the game's icons and item counts. Weapon groups follow the game's own shop tabs. Also for Georama Parts (Housing, Job, Scenery, Foundation, Statues), Weapon and Armor Jewels, and Trade Goods.
 - Back and Forward buttons in the top bar, plus mouse side buttons and `Alt + ←` / `Alt + →`.
 - Item type icons from the game (swords, bows, armor pieces, potions, ores…) on item pages, category cards, lists, links and search. The icon for each item is chosen with the game's own rule, read from the executable.
 - Game icons inside item and quest text: `[ico_…]` codes are now shown with the game's own icons (status effects, attributes, ailments…), cropped from the game textures.

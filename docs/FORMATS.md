@@ -186,7 +186,11 @@ Item fields used:
 
 ### Subcategories
 - Weapons: the game's shop tabs (`shop_menu_text_en`: Swords, Longswords, Axes, Spears, Bows, Staves) group subtypes exactly like the icon routine: Swords = 1, 2, 3; Longswords = 18, 22; Axes = 19, 26; Spears = 5; Bows = 23; Staves = 4. Subtypes 34 and 53 are special (knight) weapons.
-- Other categories (armor body parts, accessory, consumable and material groups) use descriptive names chosen by the app from the items in each subtype. Mapping: `core/subcategories.py`.
+- Consumables: subtypes 7 and 10 are errand/quest items (flowers, keys, food, and 20 `itm32_*` entries named "Heal Potion" that only drop in quests). The game gives both subtypes the key icon (routine result 28), and the app labels them with the inventory tab name "Quest Items" (`main_menu_text_en`). The other consumable groups use descriptive names. Consumable subtype → icon code: 0 → 13, 1 → 16, 2 → 95, 3 → 16, 4 → 96, 5 → 97, 6 → 98, 7 → 28, 8 → 13, 9 → 18, 10 → 28, 11 → 18 (jump table at `0x81F840`) — Confirmed.
+- Georama parts (type 96): subtype 2 Housing, 4 Job, 1 Scenery, 0 Foundation (part types in `diorama_text_en` / `shop_menu_text_en`), 5 Statues (monster statues). Row `1101` has a fourth value here, `[type, subtype, class, index]`, a finer class (e.g. 3 houses, 9 fences, 10 crates, 15–22 statue families) — Likely, not used yet. Statues point at a blank cell of the icon sheet.
+- Jewels: weapon jewels 1 Swords, 2 Cudgels, 3 Lances, 4 special; armor jewels 2 Head, 3 Chest, 4 Arms, 5 Waist, 6 Legs (Incorruptus names in `main_menu_text_en`); 1 = shield jewels and 7 = accessory jewels, each in their own table.
+- Trade goods (type 112, online store): the subtype mixes unrelated goods (436 of 483 are subtype 1), so the app groups them by item code: `cmc_i01*` tickets and licenses, `cmc_i02*` bonuses, `cmc_i021*` hairstyles and job tickets, `cmc_i0220` color sets, `cmc_i0230` artifact plans, `cmc_d1`–`d4` Housing/Job/Scenery/Foundation part packs, `cmc_d5` property deeds — app convention.
+- Armor body parts, accessory, material and the remaining consumable groups use descriptive names chosen by the app. Shields have no useful split (88 of 89 share subtype 1). Mapping: `core/subcategories.py`.
 
 ## 11. Open questions
 

@@ -201,8 +201,11 @@ P.items = () => {
     X.groups.map(g => sec(g.g, count(g.cats.length, 'category', 'categories'), COL[g.g]) +
       `<div class="cards">${g.cats.map(c => card('#/items/' + encodeURIComponent(c.name), catIcon(c), c.name, count(c.ids.length, 'item', 'items'))).join('')}</div>`).join(''));
 };
-// the most common game icon among a category's items
+// category icon: the icon of its first subcategory, else the most common game icon among its items
 function catIcon(c) {
+  const so = D.sub_order && !Array.isArray(D.sub_order) ? D.sub_order[c.name] || [] : [];
+  const first = so.find(g => c.ids.some(id => I(id).s === g && I(id).ic && D.item_icons?.[I(id).ic]));
+  if (first) return groupIcon(c.ids.filter(id => I(id).s === first), 'big');
   const n = {};
   c.ids.forEach(id => { const k = I(id).ic; if (k) n[k] = (n[k] || 0) + 1; });
   const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
@@ -228,7 +231,8 @@ P.cat = (name, sub) => {
   // subcategories present in this category, in the order defined by the app
   const groups = {};
   c.ids.forEach(id => { const g = I(id).s; if (g) (groups[g] ||= []).push(id); });
-  const order = (D.sub_order || []).filter(g => groups[g]);
+  const so = D.sub_order || {};
+  const order = (Array.isArray(so) ? so : so[name] || []).filter(g => groups[g]);
   const ids = sub && groups[sub] ? groups[sub] : c.ids;
   const chips = order.length > 1 ? `<div class="chips">` +
     `<a class="chip${!sub ? ' on' : ''}" href="${base}">All <small>${fmtN(c.ids.length)}</small></a>` +
