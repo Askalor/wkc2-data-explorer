@@ -47,9 +47,9 @@ def build(fs, progress=lambda m: None):
         src[name] = fs.source(hpk)
         return cfg_parse(fs.hpk(hpk)[name])
 
-    def game_tables(rx):
-        """walks the tables inside /data/rc/pack/game/**.hpk whose name matches rx"""
-        for p in fs.list('/data/rc/pack/game/', '.hpk'):
+    def game_tables(rx, root='/data/rc/pack/game/'):
+        """walks the tables inside <root>**.hpk whose name matches rx"""
+        for p in fs.list(root, '.hpk'):
             for nm, d in fs.hpk(p).items():
                 m = rx.match(nm)
                 if m:
@@ -233,6 +233,57 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 312 and cur is not None:
                 cur['it'].append([p[0], val(t[1], p[1])])
     gather = [g for g in gather if g['it']]
+
+    # ---------------- quest-specific items ----------------
+    # Generic quest item slots (e.g. itm32_000004, named "Heal Potion" in item_text) are renamed per quest:
+    # quest_<q>_item 100 = [item, nameKey, descKey, max, ?, ?], text in quest_<q>_system_text_en.
+    # Every reference inside that quest (drops, gathering) is replaced by a quest-specific entry "<item>@<q>".
+    qtext = {}
+    for m, (s, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_system_text_en\.cfg\.bin$'), '/data/rc/pack/text/quest/'):
+        n_, d_ = qtext.setdefault(m.group('q'), ({}, {}))
+        for x in e:
+            p = x['params']
+            if x['id'] == 201 and len(p) >= 4:
+                n_[p[0]] = s.get(p[3])
+            elif x['id'] == 101 and len(p) >= 2:
+                d_[p[0]] = s.get(p[1])
+    qitems = {}
+    for m, (s, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_item\.cfg\.bin$')):
+        q = m.group('q')
+        n_, d_ = qtext.get(q, ({}, {}))
+        for x in e:
+            p = x['params']
+            if x['id'] == 100 and len(p) >= 3 and p[0] in items and n_.get(p[1]):
+                qitems.setdefault(q, {})[p[0]] = (n_[p[1]], d_.get(p[2]))
+
+    qkeys = {}
+
+    def quest_item(q, iid):
+        name = qitems.get(q, {}).get(iid)
+        if not name:
+            return iid
+        key = qkeys.get((iid, name[0].lower()))
+        if key is None:
+            key = qkeys[(iid, name[0].lower())] = '%d@%s' % (iid, q)
+            n = name[0][:1].upper() + name[0][1:]
+            items[key] = dict({k: v for k, v in items[iid].items() if k != 'qv'}, n=n, d=name[1] or '', base=str(iid), qs=[])
+            items[iid].setdefault('qv', []).append(key)
+        if q not in items[key]['qs']:
+            items[key]['qs'].append(q)
+        return key
+
+    for dk, tab in drops.items():
+        q = dk.split(':')[0]
+        if q in qitems:
+            for br in tab:
+                br['it'] = [[quest_item(q, i), w] for i, w in br['it']]
+    for gp in gather:
+        if gp['q'] in qitems:
+            gp['it'] = [[quest_item(gp['q'], i), w] for i, w in gp['it']]
+    for iid, it in items.items():
+        if it.get('qv'):   # generic slot: its item_text name ("Heal Potion") is only a placeholder
+            it['slot_name'] = it['n']
+            it['n'] = 'Quest Item Slot %d' % int(it['k'].rsplit('_', 1)[1])
 
     # ---------------- crafting ----------------
     recipes = []

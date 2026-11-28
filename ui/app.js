@@ -264,6 +264,12 @@ P.item = id => {
   crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
   let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div></div>`;
   if (it.d) h += `<div class="box">${nl(it.d)}</div>`;
+  if (it.base) h += `<div class="note">Quest-specific item: it only exists in ${it.qs.map(qlink).join(', ')}. The game stores it in the generic slot ${ilink(it.base)} and gives it this name inside the quest.</div>`;
+  if (it.qv) h += `<div class="note">Generic quest item slot. The game's item list calls it “${esc(it.slot_name)}”, but that is only a placeholder: each quest gives it its own name.</div>` +
+    `<h3>Names in Quests</h3>` + table('islot', [
+      {l: 'Name', v: r => iname(r.id), h: r => ilink(r.id)},
+      {l: 'Quests', v: r => I(r.id).qs.join(' '), h: r => I(r.id).qs.map(qlink).join(', ')},
+    ], it.qv.map(id => ({id})), {search: false, sort: 0});
   const dr = X.dropBy[id] || [];
   if (dr.length) {
     const by = {};
