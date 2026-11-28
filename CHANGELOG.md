@@ -13,7 +13,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 - Enhancement table on weapon and armor pages: for each level (+1 … +20) the resulting ATK/MAG (DEF/RES) and stat bonuses, what changed, and the materials it takes (Chromium/Guardian level and quantities). Verified against the game wiki. A selector shows the same table for an elemental enhancement path (Fire, Water, Wind, Earth) used on every level.
 - Armor stats: level, GR, DEF, RES and stat bonuses, in armor lists and pages.
 - Weapon stats laid out like the game's Information window: required level and GR, ATK with elemental damage, MAG, stat bonuses (e.g. STR+8), weight and added effects shown with the game's icons. Weapon lists are sorted like the game: level first, then GR.
-- Vellgander chests (each section's chest lots, with the item's chance in its lot) and the extra quest-reward lists, the sources of the unidentified "? ? ?" equipment.
+- Vellgander chests (each section's chest lots, with the chance that one chest gives the item) and the extra quest-reward lists, the sources of the unidentified "? ? ?" equipment.
 - More item sources: starting equipment of the avatar and party, Artifact binding and Georama part recipes, Georama production, resident gifts and statue commissions, and Online Store items and packs. Items with no source say who carries them, if anyone.
 - New item sources: shops (with merchant, town and price), treasure chests, quest rewards and appraisal (unidentified "? ? ?" equipment and what it can become).
 

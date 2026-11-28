@@ -414,7 +414,7 @@ P.item = id => {
   if (ch.length) h += `<h3>Treasure Chests</h3>` + table('ichest', [
     {l: 'Where', v: r => r.q ? qname(r.q) : mname(r.map), h: r => r.q ? qlink(r.q) : mlink(r.map)},
     {l: 'Map', v: r => mname(r.map), h: r => r.q ? mlink(r.map) : ''},
-    {l: 'Chance in Chest', n: 1, v: r => r.pct ?? 101, h: r => r.pct != null ? r.pct + '%' : '<span class="sub">Fixed</span>'},
+    {l: 'Chance per Chest', n: 1, v: r => r.pct ?? 101, h: r => r.pct != null ? r.pct + '%' : '<span class="sub">Fixed</span>'},
     {l: 'Quantity', n: 1, v: r => r.n, h: r => r.n},
   ], ch, {search: false, sort: 0});
   // the reward tables mix two lists whose weights are on different scales, so only the quests are shown
