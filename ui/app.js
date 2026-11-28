@@ -360,8 +360,9 @@ const elemText = st => (st?.elem || []).map(([n, v]) => n + '+' + v).join(' ');
 const effText = st => (st?.eff || []).map(([n]) => n).join(' ');
 const effIcons = st => (st?.eff || []).map(([n, ic]) => gameIcon(ic, n) || `<span class="attr">${esc(n)}</span>`).join('');
 // upgrade levels (+1 … +20): stats after each level and the materials it takes.
-// Path: the normal enhancement (ATK/DEF) or one element used from +1 to the end (Likely: an elemental level
-// adds the element value instead of ATK, and uses that element's material in place of the Chromium/Guardian gem).
+// Path: the normal enhancement (ATK/DEF) or one element used from +1 to the end. An elemental level adds the
+// element value and leaves ATK unchanged (confirmed in game); it uses that element's material in place of the
+// Chromium/Guardian gem (Likely).
 const ENH_PATHS = [['base', null], ['Fire', 'ico_attr_f', 2], ['Water', 'ico_attr_i', 3], ['Wind', 'ico_attr_w', 4], ['Earth', 'ico_attr_e', 5]];
 let ENH_PATH = 'base';
 function enhanceBox(id, st) {
@@ -390,7 +391,7 @@ function enhanceBox(id, st) {
     h += `<div class="ur"><div class="ul">+${lv}</div><div class="ub"><div class="ust">${line(dA, dB, add, dE)}</div>` +
       `<div class="um">${[...gem, ...need].map(([m, q]) => `${ilink(String(m))} <span class="sub">×${q}</span>`).join('<span class="msep">·</span>')}</div></div></div>`;
   });
-  const note = path[1] ? `<p class="sub">Every level enhanced with ${path[0]}: the element value grows instead of ${L1}, and ${path[0]} materials replace the ${armor ? 'Guardian' : 'Chromium'} gems. ${PROV}</p>` : '';
+  const note = path[1] ? `<p class="sub">Every level enhanced with ${path[0]}: the element value grows and ${L1} stays the same (checked in game). ${path[0]} materials replace the ${armor ? 'Guardian' : 'Chromium'} gems ${PROV}</p>` : '';
   return `<div class="enhh"><h3>Enhancement <span class="sub" style="text-transform:none;letter-spacing:0">up to +${ups.length}</span></h3>${tabs}</div>${note}${h}</div>`;
 }
 function statBox(st) {
