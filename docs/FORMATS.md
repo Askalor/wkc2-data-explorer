@@ -184,6 +184,10 @@ Item fields used:
 - `1101 [type, subtype, index]`: type = 16 key item, 17 quest token, 32 consumable, 48 material, 81 weapon, 82 armor/shield, 83 accessory, 84 knight part, 96 Georama part, 112 trade good, 129/130 jewel. Weapon subtypes: 1 dagger, 2 sword, 3 cleaver/mace, 4 staff, 5 spear, 18 longsword, 19 axe, 22 katana, 23 bow, 26 hammer.
 - `item_armor_armor 1210 [bodyPart]`: 2 body, 3 hands, 4 legs, 5 feet — Confirmed by item names. (Head gear is in `item_accessory`.)
 
+### Subcategories
+- Weapons: the game's shop tabs (`shop_menu_text_en`: Swords, Longswords, Axes, Spears, Bows, Staves) group subtypes exactly like the icon routine: Swords = 1, 2, 3; Longswords = 18, 22; Axes = 19, 26; Spears = 5; Bows = 23; Staves = 4. Subtypes 34 and 53 are special (knight) weapons.
+- Other categories (armor body parts, accessory, consumable and material groups) use descriptive names chosen by the app from the items in each subtype. Mapping: `core/subcategories.py`.
+
 ## 11. Open questions
 
 1. Confirm the meaning of the drop weight and of `221` (read the routine in the EBOOT).
