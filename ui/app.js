@@ -518,7 +518,36 @@ function route() {
   $('#view').innerHTML = html;
   $('#view').scrollTop = 0;
 }
-window.addEventListener('hashchange', route);
+// ======================================================================
+// back / forward (own history stack, so the buttons know when to be enabled)
+// ======================================================================
+const NAVH = {back: [], fwd: [], cur: location.hash || '#/', moving: false};
+function navButtons() {
+  $('#back').disabled = !NAVH.back.length;
+  $('#fwd').disabled = !NAVH.fwd.length;
+}
+function goBack() { if (!NAVH.back.length) return; NAVH.fwd.push(NAVH.cur); NAVH.moving = true; location.hash = NAVH.back.pop(); }
+function goForward() { if (!NAVH.fwd.length) return; NAVH.back.push(NAVH.cur); NAVH.moving = true; location.hash = NAVH.fwd.pop(); }
+window.addEventListener('hashchange', () => {
+  const h = location.hash || '#/';
+  if (!NAVH.moving && h !== NAVH.cur) { NAVH.back.push(NAVH.cur); NAVH.fwd = []; }
+  NAVH.moving = false; NAVH.cur = h;
+  navButtons();
+  route();
+});
+$('#back').innerHTML = icon('left', 'currentColor');
+$('#fwd').innerHTML = icon('right', 'currentColor');
+$('#back').onclick = goBack;
+$('#fwd').onclick = goForward;
+// mouse side buttons (3 = back, 4 = forward) and Alt+Left / Alt+Right
+window.addEventListener('mouseup', ev => {
+  if (ev.button === 3) { ev.preventDefault(); goBack(); }
+  if (ev.button === 4) { ev.preventDefault(); goForward(); }
+});
+window.addEventListener('keydown', ev => {
+  if (ev.altKey && ev.key === 'ArrowLeft') { ev.preventDefault(); goBack(); }
+  if (ev.altKey && ev.key === 'ArrowRight') { ev.preventDefault(); goForward(); }
+});
 
 // ======================================================================
 // quick search (Ctrl+K)
