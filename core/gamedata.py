@@ -62,6 +62,27 @@ def weight(v):
 WEAPON_ROWS = (1201, 1202, 1203, 1205, 1207, 1301)
 
 
+SMALL_WORDS = {'of', 'the', 'and', 'a', 'an', 'to', 'in', 'on', 'for', 'at', 'by', 'with', 'from', 'de', 'du', 'la', 'le',
+               'von', 'van', 'x'}
+
+
+def title_name(n):
+    """Display form of a name: some game names are lower case ("vessel of truth", "true king's sword").
+    Capitalises words (and hyphen parts) that start lower case, except small words after the first; never
+    lowers anything, and leaves Japanese names alone."""
+    if not n or re.search(r'[\u3040-\u30ff\u4e00-\u9fff]', n):
+        return n
+    words = []
+    for i, w in enumerate(n.split(' ')):
+        parts = []
+        for j, part in enumerate(w.split('-')):
+            if part and part[0].islower() and not (part in SMALL_WORDS and (i or j)):
+                part = part[0].upper() + part[1:]
+            parts.append(part)
+        words.append('-'.join(parts))
+    return ' '.join(words)
+
+
 def i32(v):
     return v - (1 << 32) if v >= (1 << 31) else v
 
@@ -622,6 +643,10 @@ def build(fs, progress=lambda m: None):
 
     icons = build_icons(fs, 'en', progress)
     item_icons = build_item_icons(fs, {it['ic'] for it in items.values() if it.get('ic')})
+
+    for it in items.values():
+        if it.get('n'):
+            it['n'] = title_name(it['n'])
 
     return dict(
         icons=icons, item_icons=item_icons, sub_order=sub_order,
