@@ -158,6 +158,8 @@ def build(fs, progress=lambda m: None):
                 cur['price'] = p[2]
             elif key == 'item_weapon' and x['id'] in WEAPON_ROWS:
                 weapon_row(cur.setdefault('st', {}), x['id'], [i32(v) for v in p])
+            elif x['id'] == 1209 and key in ('item_weapon', 'item_armor_armor', 'item_armor_shield') and p:
+                cur.setdefault('st', {})['maxup'] = p[0]   # highest enhancement level (+5/+10/+20) — Likely
             elif key in ('item_armor_armor', 'item_armor_shield') and x['id'] in (1201, 1202, 1311):
                 weapon_row(cur.setdefault('st', {}), x['id'], [i32(v) for v in p])
             elif x['id'] == 1099:
@@ -434,8 +436,16 @@ def build(fs, progress=lambda m: None):
             add = {k: v for k, v in zip(BONUS, br[1:9]) if v} if br else {}
             # [level, other materials, ATK/DEF add, MAG/RES add, bonus adds, gem qty, tier, element add]
             levels.append([lv, need, sr[1], sr[2], add, r[1], tier if tier in tiers else 0, sr[3] if len(sr) > 3 else 0])
-        if levels:
-            enhance[iid] = levels
+        # the shared tables can be longer than the item allows: stop at the item's limit (1209[0]) and at the
+        # first level without a material tier or any stat change (e.g. Iron Blade: +5)
+        limit = (items[iid].get('st') or {}).get('maxup') or len(levels)
+        valid = []
+        for lvl in levels:
+            if lvl[0] > limit or not lvl[6] or not (lvl[2] or lvl[3] or lvl[4] or lvl[7]):
+                break
+            valid.append(lvl)
+        if valid:
+            enhance[iid] = valid
 
     # ---------------- treasure chests ----------------
     # map_<map>_tbox: 300 [chest] … 402 [item, quantity] — Likely

@@ -193,7 +193,7 @@ Item fields used:
 | `1203` | elemental damage `[Fire, Earth, Wind, Water]`, shown in game as the element icon and `+N` next to ATK | Fire Confirmed (Phoenix Hammer +8); order Likely, strongly supported by names (Gaia's Maul, Gale Saber, Ice Rod) |
 | `1205` | damage type `[Slash, Pierce, Crush, ?]`, value 1–6 | Likely (daggers, spears and bows are Pierce; maces, staves and hammers Crush) |
 | `1207` | added effect `[Poison, Paralysis, Sleep, Silence]` | Confirmed (matches 98 descriptions) |
-| `1209` | `[?, durability?]` | Unknown |
+| `1209` | `[highest enhancement level (5, 10 or 20), durability?]` | Level Likely (matches the enhancement tables for 1,463 of 1,563 items; for the other 99 the shared table is longer and the item stops at this limit) |
 | `1104` / `1105` | buy/sell flags and prices | Likely |
 
 The game's Information window shows page 1 = level/GR, ATK (+ element), stat bonuses and page 2 = weight and added effects; page 2 is exactly the item description.
@@ -206,6 +206,7 @@ Confirmed against the game wiki's table for *true king's sword* (all 20 levels: 
 - `210 [tier, Chromium, Guardian, fire, water, wind, earth]` — material for each tier 1–20 (Chromium Pearl Lv.1 … Chromium Gem Lv.10).
 - `610 [tier for +1, +2, …]` — tier curves; an item picks one with `113`.
 - Per item, rows `110`–`120`: `111 [item]`, `113 [curve]`, `114 [m1, m2, m3, m4]`, `115 [material table]`, `117 [stat table]`, `118 [bonus table]`; `112`, `116`, `119` unknown (119 may be dismantle results).
+- The material/stat tables are shared and can be longer than the item allows: the app stops at the item's limit (`1209[0]`) and at the first level without a gem tier or any stat change (e.g. Iron Blade stops at +5).
 - Material table `310 [id, levels]` + `311 [level, gem qty, m1 qty, m2 qty, m3 qty, m4 qty]`. Weapons use the Chromium column, armor the Guardian column (Likely for armor).
 - Stat table `410 [id, levels]` + `412 [level, ATK (DEF) add, MAG (RES) add, 4 element values]`. The four element values are always equal in every table. An elemental level adds that value to the element and leaves ATK unchanged — Confirmed in game on several weapons. It uses the tier's element material (`210` columns 3–6: fire, water, wind, earth) in place of the gem — Likely.
 - Bonus table `510 [id, n]` + `511 [level, HP, MP, STR, VIT, INT, SPR, AGI, DEX adds]`.
