@@ -188,3 +188,7 @@ td.elc,th.elc{padding-left:6px;width:64px;white-space:nowrap}
 td.elc .elem{display:inline-flex;align-items:center;gap:3px;line-height:1;vertical-align:middle;font-variant-numeric:tabular-nums}
 td.elc img.gi.eff{width:18px;height:18px;margin:0;vertical-align:middle}
 td.n{font-variant-numeric:tabular-nums}
+/* table headers stay visible while scrolling (#view is the scroll container).
+   overflow:clip keeps the rounded corners without creating a scroll box, so position:sticky still works */
+.tbl{overflow:clip}
+.tbl th{position:sticky;top:0;z-index:2;box-shadow:inset 0 -1px 0 var(--line)}
