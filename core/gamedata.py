@@ -469,13 +469,34 @@ def build(fs, progress=lambda m: None):
             enhance[iid] = valid
 
     # ---------------- treasure chests ----------------
-    # map_<map>_tbox: 300 [chest] … 402 [item, quantity] — Likely
-    chests = []
-    for m, (s, e) in game_tables(re.compile(r'^map_(?P<m>\w+?)_tbox\.cfg\.bin$')):
+    # map_<map>_tbox / quest_<q>_<map>_tbox: 300 [chest] … 402 [item, quantity] — fixed contents (Likely)
+    # quest_<q>_<map>_ex_tbox (Vellgander): 1020 [lots, chest, type] + 1040 [lot, weight] pick a lot;
+    #   each lot is 1120 [lot, type] + 1170 [item, weight, qty, ?] — the chance shown is the item's share of its lot
+    chests = []   # [map, item, qty, quest or None, chance in % or None]
+    rx_tb = re.compile(r'^(?:map_(?P<m>\w+?)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))_tbox\.cfg\.bin$')
+    for m, (s, e) in game_tables(rx_tb):
         for x in e:
             p = x['params']
             if x['id'] == 402 and p and p[0] in items:
-                chests.append([m.group('m'), p[0], p[1] if len(p) > 1 else 1])
+                chests.append([m.group('m') or m.group('qm'), p[0], p[1] if len(p) > 1 else 1, m.group('q'), None])
+    for m, (s, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+)_ex_tbox\.cfg\.bin$')):
+        lot = []
+        def flush():
+            tot = sum(w for _, w, _ in lot) or 1
+            best = {}
+            for iid, w, n in lot:
+                best[iid] = max(best.get(iid, (0, n))[0], round(100 * w / tot, 1)), n
+            for iid, (pct, n) in best.items():
+                chests.append([m.group('qm'), iid, n, m.group('q'), pct])
+        for x in e:
+            p = x['params']
+            if x['id'] == 1120:
+                lot = []
+            elif x['id'] == 1170 and p and p[0] in items:
+                lot.append((p[0], p[1] if len(p) > 1 else 1, p[2] if len(p) > 2 else 1))
+            elif x['id'] == 1160:
+                flush()
+                lot = []
 
     # ---------------- quest rewards ----------------
     # quest_<q>_result: 410 [rank, …] then 420 [item, weight] — reward lots per result rank (Likely)
@@ -484,7 +505,8 @@ def build(fs, progress=lambda m: None):
         q = m.group('q')
         for x in e:
             p = x['params']
-            if x['id'] == 420 and p and p[0] in items:
+            # 420 [item, weight] = rank reward lots; 510 [item, weight, condition] = extra rewards — Likely
+            if x['id'] in (420, 510) and p and p[0] in items:
                 rewards.setdefault(q, {})
                 rewards[q][p[0]] = max(rewards[q].get(p[0], 0), p[1] if len(p) > 1 else 0)
     rewards = {q: [[i, w] for i, w in r.items()] for q, r in rewards.items()}

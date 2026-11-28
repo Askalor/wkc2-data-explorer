@@ -24,7 +24,7 @@ function buildIndex() {
   X = {cats: {}, dropBy: {}, gatherAt: {}, madeBy: {}, usedIn: {}, soldAt: {}, maps: {}, quests: {}};
   for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond]) => (X.soldAt[id] ||= []).push({sid, sh, cond}));
   X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {}; X.gift = new Set(D.gifts || []);
-  (D.chests || []).forEach(([map, id, n]) => (X.chestIn[id] ||= []).push({map, n}));
+  (D.chests || []).forEach(([map, id, n, q, pct]) => (X.chestIn[id] ||= []).push({map, n, q, pct}));
   for (const [q, list] of Object.entries(D.rewards || {})) list.forEach(([id, w]) => (X.rewardOf[id] ||= []).push({q, w}));
   for (const [src, list] of Object.entries(D.appraise || {})) list.forEach(id => (X.appraisedFrom[id] ||= []).push(src));
   const GROUPS = ['Equipment', 'Consumables', 'Materials', 'Jewels', 'Other'];
@@ -412,13 +412,15 @@ P.item = id => {
   if (store) h += `<h3>Online Store</h3><p>Sold in the game's Online Store (downloadable content).</p>`;
   if (gift) h += `<h3>Georama Gift</h3><p>Residents of your Georama can give it as a present.</p>`;
   if (ch.length) h += `<h3>Treasure Chests</h3>` + table('ichest', [
-    {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},
+    {l: 'Where', v: r => r.q ? qname(r.q) : mname(r.map), h: r => r.q ? qlink(r.q) : mlink(r.map)},
+    {l: 'Map', v: r => mname(r.map), h: r => r.q ? mlink(r.map) : ''},
+    {l: 'Chance in Chest', n: 1, v: r => r.pct ?? 101, h: r => r.pct != null ? r.pct + '%' : '<span class="sub">Fixed</span>'},
     {l: 'Quantity', n: 1, v: r => r.n, h: r => r.n},
   ], ch, {search: false, sort: 0});
+  // the reward tables mix two lists whose weights are on different scales, so only the quests are shown
   if (rw.length) h += `<h3>Quest Reward</h3>` + table('ireward', [
-    {l: 'Quest', v: r => qname(r.q), h: r => qlink(r.q)},
-    {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
-  ], rw, {search: false, sort: 1, dir: -1});
+    {l: 'Quest', v: r => r.q, h: r => qlink(r.q)},
+  ], rw, {search: false, sort: 0});
   if (ap.length) h += `<h3>From Appraisal</h3><p class="sub">Appraising one of these unidentified items can give this one.</p>` + ap.map(ilink).join(' · ');
   if (apTo.length) h += `<h3>Appraisal Results</h3><p class="sub">Take it to an appraiser: it becomes one of these.</p>` + table('iappr', [
     {l: 'Item', v: r => iname(r.id), h: r => ilink(r.id)},
