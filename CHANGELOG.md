@@ -14,6 +14,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 - New item sources: shops (with merchant, town and price), treasure chests, quest rewards and appraisal (unidentified "? ? ?" equipment and what it can become).
 
 ### Changed
+- Item types inside a subcategory: weapons by the game's type names (Sword, Shortsword, Cleaver, Longsword, Katana, Axe, Cudgel…), armor, shields and accessories by weight (Light, Medium, Heavy, read from the description). Two layouts to compare, switchable on the page: **Groups** (one table with collapsible groups) and **Filters** (a second row of buttons).
 - Item lists show the item code next to the name; the Code and Used in Recipes columns were removed.
 - Quest-specific item names: generic quest item slots (`itm32_*`, all called "Heal Potion" in the game's item list) now show the name each quest gives them (e.g. *Normal membrane* in The Windfrocker), read from the per-quest item tables.
 - Consumable quest/errand items (including the quest-only "Heal Potion" entries) are grouped as Quest Items instead of Potions/Miscellaneous; category cards show the icon of their first subcategory.

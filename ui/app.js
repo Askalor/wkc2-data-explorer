@@ -113,10 +113,26 @@ function tableBody(id) {
     out = [...out].sort((a, b) => { const x = v(a), y = v(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * st.d; });
   }
   setTimeout(() => { const e = document.getElementById('tc-' + id); if (e) e.textContent = fmtN(out.length) + (out.length === 1 ? ' result' : ' results'); });
+  if (opt.group) return groupedBody(id, out);
   const head = cols.map((c, i) => `<th class="${c.n ? 'n ' : ''}${c.cls ? c.cls + ' ' : ''}${c.v ? 's' : ''}" ${c.v ? `data-ts="${id}:${i}"` : ''}>${esc(c.l)}${st.k === i ? `<span class="ar">${st.d > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
   const body = out.slice(0, st.lim).map(r => `<tr${opt.rowlink ? ` data-href="${opt.rowlink(r)}" style="cursor:pointer"` : ''}>${cols.map(c => `<td class="${c.n ? 'n' : ''}${c.cls ? ' ' + c.cls : ''}">${c.h(r)}</td>`).join('')}</tr>`).join('');
   return `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="sub">No results.</td></tr>`}</tbody></table>` +
     (out.length > st.lim ? `<div class="more"><a data-tm="${id}">Show More (${fmtN(out.length - st.lim)} remaining)</a></div>` : '');
+}
+// grouped table: one header, a collapsible title row per group (state kept for the session)
+const CLOSED = new Set();
+function groupedBody(id, out) {
+  const {cols, opt} = TB[id];
+  const by = {};
+  out.forEach(r => (by[opt.group.key(r)] ||= []).push(r));
+  const labels = [...opt.group.order.filter(g => by[g]), ...Object.keys(by).filter(g => !opt.group.order.includes(g))];
+  const head = cols.map((c, i) => `<th class="${c.n ? 'n ' : ''}${c.cls ? c.cls + ' ' : ''}${c.v ? 's' : ''}" ${c.v ? `data-ts="${id}:${i}"` : ''}>${esc(c.l)}${TB[id].st.k === i ? `<span class="ar">${TB[id].st.d > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
+  const body = labels.map(g => {
+    const key = opt.group.ctx + '|' + g, closed = CLOSED.has(key);
+    return `<tr class="grp${closed ? ' closed' : ''}" data-tg="${id}" data-key="${esc(key)}"><td colspan="${cols.length}"><span class="caret">${closed ? '▸' : '▾'}</span>${opt.group.icon ? opt.group.icon(by[g]) : ''}${esc(g)} <small>${fmtN(by[g].length)}</small></td></tr>` +
+      (closed ? '' : by[g].map(r => `<tr${opt.rowlink ? ` data-href="${opt.rowlink(r)}" style="cursor:pointer"` : ''}>${cols.map(c => `<td class="${c.n ? 'n' : ''}${c.cls ? ' ' + c.cls : ''}">${c.h(r)}</td>`).join('')}</tr>`).join(''));
+  }).join('');
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="sub">No results.</td></tr>`}</tbody></table>`;
 }
 document.addEventListener('input', ev => {
   const q = ev.target.dataset.tq;
@@ -129,6 +145,10 @@ document.addEventListener('change', ev => {
 document.addEventListener('click', ev => {
   const s = ev.target.closest('[data-ts]');
   if (s) { const [id, i] = s.dataset.ts.split(':'); const st = TB[id].st; st.d = st.k === +i ? -st.d : 1; st.k = +i; $('#tb-' + id).innerHTML = tableBody(id); return; }
+  const gm = ev.target.closest('[data-gm]');
+  if (gm) { setGroupMode(gm.dataset.gm); return; }
+  const g = ev.target.closest('tr[data-tg]');
+  if (g) { const k = g.dataset.key; CLOSED.has(k) ? CLOSED.delete(k) : CLOSED.add(k); $('#tb-' + g.dataset.tg).innerHTML = tableBody(g.dataset.tg); return; }
   const m = ev.target.closest('[data-tm]');
   if (m) { TB[m.dataset.tm].st.lim += 500; $('#tb-' + m.dataset.tm).innerHTML = tableBody(m.dataset.tm); return; }
   const r = ev.target.closest('tr[data-href]');
@@ -227,9 +247,14 @@ function groupIcon(ids, cls = 'ii') {
   const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
   return k && D.item_icons?.[k] ? `<img class="${cls}" src="${D.item_icons[k]}" alt="">` : '';
 }
-P.cat = (name, sub) => {
+// how a category splits into types (Sword / Shortsword / Cleaver, Light / Medium / Heavy):
+// 'groups' = one table with collapsible groups, 'filters' = a second row of buttons (user's choice, remembered)
+let GROUP_MODE = (() => { try { return localStorage.getItem('wkc2.groupMode') || 'groups'; } catch (e) { return 'groups'; } })();
+function setGroupMode(m) { GROUP_MODE = m; try { localStorage.setItem('wkc2.groupMode', m); } catch (e) {} route(); }
+P.cat = (name, sub, typ) => {
   name = decodeURIComponent(name);
-  sub = sub ? decodeURIComponent(sub) : '';
+  sub = sub && sub !== '_' ? decodeURIComponent(sub) : '';
+  typ = typ ? decodeURIComponent(typ) : '';
   const c = X.cats[name];
   if (!c) return page('<h1>Category Not Found</h1>');
   const base = '#/items/' + encodeURIComponent(name);
@@ -239,19 +264,35 @@ P.cat = (name, sub) => {
   c.ids.forEach(id => { const g = I(id).s; if (g) (groups[g] ||= []).push(id); });
   const so = D.sub_order || {};
   const order = (Array.isArray(so) ? so : so[name] || []).filter(g => groups[g]);
-  const ids = sub && groups[sub] ? groups[sub] : c.ids;
+  let ids = sub && groups[sub] ? groups[sub] : c.ids;
+  // second level: item types inside the current list
+  const tOf = id => I(id).t || 'Other';
+  const types = {};
+  ids.forEach(id => (types[tOf(id)] ||= []).push(id));
+  const tOrder = [...(D.type_order || []).filter(t => types[t]), ...(types.Other ? ['Other'] : [])];
+  const typeLevel = tOrder.length > 1 && (sub || order.length <= 1);   // types only below a subcategory (or a category without them)
+  const modeSwitch = (typeLevel || (order.length > 1 && !sub)) ?
+    `<div class="seg" title="How to show the item types"><a class="${GROUP_MODE === 'groups' ? 'on' : ''}" data-gm="groups">Groups</a><a class="${GROUP_MODE === 'filters' ? 'on' : ''}" data-gm="filters">Filters</a></div>` : '';
+  let chips2 = '';
+  if (typeLevel && GROUP_MODE === 'filters') {
+    const b2 = base + '/' + (sub ? encodeURIComponent(sub) : '_');
+    chips2 = `<div class="chips sm">` + `<a class="chip${!typ ? ' on' : ''}" href="${b2}">All <small>${fmtN(ids.length)}</small></a>` +
+      tOrder.map(t => `<a class="chip${typ === t ? ' on' : ''}" href="${b2}/${encodeURIComponent(t)}">${esc(t)} <small>${fmtN(types[t].length)}</small></a>`).join('') + `</div>`;
+    if (typ && types[typ]) ids = types[typ];
+  }
   const chips = order.length > 1 ? `<div class="chips">` +
     `<a class="chip${!sub ? ' on' : ''}" href="${base}">All <small>${fmtN(c.ids.length)}</small></a>` +
     order.map(g => `<a class="chip${sub === g ? ' on' : ''}" href="${base}/${encodeURIComponent(g)}">${groupIcon(groups[g])}${esc(g)} <small>${fmtN(groups[g].length)}</small></a>`).join('') +
     `</div>` : '';
-  const rows = ids.map(id => ({id, n: iname(id), k: I(id).k, s: I(id).s || '', st: I(id).st, o: I(id).o || 0}));
+  const rows = ids.map(id => ({id, n: iname(id), k: I(id).k, s: I(id).s || '', t: tOf(id), st: I(id).st, o: I(id).o || 0}));
   const stats = rows.some(r => r.st);
   // weapons: the game lists them by level, then GR, then its own order; other items by name
   rows.sort(stats ? (a, b) => (reqKey(a.st) - reqKey(b.st)) || (a.o - b.o)
                   : (a, b) => (/^[?(]/.test(a.n) - /^[?(]/.test(b.n)) || a.n.localeCompare(b.n));
   const cols = [
     {l: 'Name', v: r => r.n, s: r => r.n + ' ' + r.k, h: r => ilink(r.id) + ` <code class="code">${esc(r.k)}</code>`},
-    ...(order.length > 1 && !sub ? [{l: 'Type', v: r => r.s, h: r => `<span class="sub">${esc(r.s)}</span>`}] : []),
+    ...(order.length > 1 && !sub && GROUP_MODE !== 'groups' ? [{l: 'Type', v: r => r.s, h: r => `<span class="sub">${esc(r.s)}</span>`}] : []),
+    ...(typeLevel && GROUP_MODE === 'filters' && !typ ? [{l: tOrder.some(t => ['Light', 'Medium', 'Heavy'].includes(t)) ? 'Weight' : 'Type', v: r => r.t, h: r => `<span class="sub">${esc(r.t)}</span>`}] : []),
     ...(stats ? [
       {l: 'Level', n: 1, v: r => reqKey(r.st), h: r => r.st ? r.st.lv : ''},
       {l: 'GR', n: 1, v: r => reqKey(r.st), h: r => r.st?.gr || ''},
@@ -264,8 +305,13 @@ P.cat = (name, sub) => {
     {l: 'How to Obtain', v: r => itemSources(r.id), h: r => `<span class="sub">${itemSources(r.id) || '—'}</span>`},
   ];
   const heroIcon = (sub && groupIcon(groups[sub], 'big')) || catIcon(c);
+  let group = null;
+  if (GROUP_MODE === 'groups') {
+    if (typeLevel) group = {ctx: name + '/' + sub, key: r => r.t, order: tOrder};
+    else if (order.length > 1 && !sub) group = {ctx: name, key: r => r.s, order, icon: list => groupIcon(list.map(r => r.id))};
+  }
   return page(`<div class="hero"><div class="ic">${heroIcon}</div><div><h1>${esc(sub || name)}</h1><div class="meta">${sub ? esc(name) : esc(c.g)} · ${count(ids.length, 'item', 'items')}</div></div></div>` +
-    chips + table('cat', cols, rows, {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id}));
+    `<div class="chiprow">${chips || '<div></div>'}${modeSwitch}</div>` + chips2 + table('cat', cols, rows, {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id, group}));
 };
 // ---------- equipment stats (item_weapon rows; see docs/FORMATS.md) ----------
 // Laid out like the game's Information window: page 1 = ATK/MAG + elemental damage + stat bonuses,
@@ -591,7 +637,7 @@ function route() {
   let html;
   try {
     html = !a ? P.home()
-      : a === 'items' ? (b ? P.cat(b, c) : P.items())
+      : a === 'items' ? (b ? P.cat(b, c, d) : P.items())
       : a === 'item' ? P.item(b)
       : a === 'enemies' ? P.enemies()
       : a === 'enemy' ? P.enemy(+b, c)

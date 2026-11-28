@@ -35,6 +35,11 @@ CAT = {
     'item_dioramaparts': ('Other', 'Georama Parts'),
 }
 
+# weapon subtype -> the type name the game prints in the Information window ("Cudgel Lv. 80+")
+# names from main_menu_text_en; Cudgel confirmed in game (Phoenix Hammer)
+WEAPON_TYPE = {2: 'Sword', 1: 'Shortsword', 3: 'Cleaver', 18: 'Longsword', 22: 'Katana', 19: 'Axe', 26: 'Cudgel',
+               5: 'Spear', 23: 'Bow', 4: 'Staff'}
+RX_WEIGHT = re.compile(r'Weight:\s*(Light|Medium|Heavy)')
 SHOP_KIND = {1: 'Armory', 2: 'General Store', 4: 'Jeweler', 5: 'Quest Counter'}   # NPC type, by what each shop sells — Likely
 ELEMENTS = ('Fire', 'Earth', 'Wind', 'Water')              # 1203 / 1209 order — Confirmed by weapon names
 DAMAGE = ('Slash', 'Pierce', 'Crush', '?')                 # 1205 — Likely (daggers/spears/bows pierce, maces/staves/hammers crush)
@@ -155,6 +160,12 @@ def build(fs, progress=lambda m: None):
                 ic = item_icon_key(*kind)
                 if ic:
                     cur['ic'] = ic
+                if kind[0] == 81 and kind[1] in WEAPON_TYPE:
+                    cur['t'] = WEAPON_TYPE[kind[1]]
+                elif kind[0] in (82, 83):     # armor, shields, accessories: group by the description's weight
+                    m = RX_WEIGHT.search(cur.get('d') or '')
+                    if m:
+                        cur['t'] = m.group(1)
                 sub = subcategory(*kind, code=cur['k'] or '')
                 if sub:
                     cur['s'] = sub
@@ -451,6 +462,7 @@ def build(fs, progress=lambda m: None):
 
     return dict(
         icons=icons, item_icons=item_icons, sub_order=sub_order,
+        type_order=list(WEAPON_TYPE.values()) + ['Light', 'Medium', 'Heavy'],
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
