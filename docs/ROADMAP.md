@@ -17,8 +17,8 @@ The project grows in three stages: **explore** the data (today), **visualize** i
 
 ## Stage 2 — Visualize
 
-- [ ] Decode PS3 textures (`.p3img` / `.p3igg`) — format already documented
-- [ ] Inline text icons (`[ico_…]`) from the `ft_gaiji` symbol font
+- [x] Decode PS3 textures (`.p3img` / `.p3igg`)
+- [x] Inline text icons (`[ico_…]`) from the game textures
 - [ ] Real item icons on cards and pages
 - [ ] Map viewer with spawn and gathering point positions
 - [ ] Compare two versions of the game data side by side (US / EU / JP, original / modded)

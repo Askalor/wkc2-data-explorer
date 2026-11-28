@@ -47,6 +47,7 @@ The app is **read-only**: it never modifies game files. Editing support (a moddi
 - **Maps** — field enemies, gathering points and the quests that take place on each map.
 - **Quests** — titles, descriptions, objectives, enemies and gathering per quest.
 - **Crafting recipes** — results, materials, required upgrade level (e.g. *Adamant Greathammer +5*) and cost.
+- **Game icons in text** — status, attribute and ailment icons inside descriptions are drawn with the game's own textures.
 - **Quick search** — `Ctrl + K` searches items, enemies, maps and quests at once.
 - **Modified packages** — swap any package (for example a modded `p0101h`) without touching the game folder, and see which package each table comes from.
 - **Table inspector** — browse any of the ~9,700 raw `.cfg.bin` tables in the game, useful for decoding new data.
@@ -123,6 +124,8 @@ Every identifier in the game is the CRC-32 of an internal name, and the tables h
 │   ├── archives.py               SDAT decryption, PSARC and HPK containers
 │   ├── vfs.py                    Layered view of the game folder (base packages + updates)
 │   ├── cfg.py                    .cfg.bin table parser
+│   ├── textures.py               PS3 texture sets (.p3img/.p3igg) to RGBA/PNG
+│   ├── icons.py, icon_map.py     Inline [ico_…] text icons
 │   └── gamedata.py               Builds items, enemies, drops, maps, quests and recipes
 ├── ui/                           Interface (HTML/CSS/JS rendered inside the app window)
 └── docs/                         Formats, architecture, roadmap and screenshots
@@ -145,7 +148,8 @@ Highlights — see [docs/ROADMAP.md](docs/ROADMAP.md) for the full list.
 - [x] Read the game folder directly (SDAT, PSARC, HPK, `.cfg.bin`)
 - [x] Items, enemies, drops, maps, gathering, quests and crafting
 - [x] Required upgrade levels in recipes
-- [ ] Real item icons and inline text icons from the game textures
+- [x] Inline text icons from the game textures
+- [ ] Real item icons (item type sheet already decoded)
 - [ ] Equipment stats and upgrade paths
 - [ ] Quest rewards, chests and shops
 - [ ] Map viewer with spawn and gathering positions

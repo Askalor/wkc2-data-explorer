@@ -126,16 +126,51 @@ Others: `combined_arc` (Arcs/knights), `combined_jewel`, `combined_diorama_parts
 
 ## 9. Textures (`.p3img` + `.p3igg`) — Confirmed
 
-- `.p3img`: small header starting with `img\0`, containing one or more PS3 GCM texture descriptors (CellGcmTexture) and the texture names (e.g. `hm_0001_01`, `hm_0001_01_plt`).
-  - Descriptor (e.g. at `0xB0`, then `0xE0` for a second texture): `format(u8) mipmaps(u8) dimension(u8) cubemap(u8) remap(u32) width(u16) height(u16) depth(u16) location(u8) pad(u8) pitch(u32) offset(u32)`.
-  - Formats seen: `0xA5` = A8R8G8B8 linear; `0xA1` = B8 linear (8-bit index, used with a 256×1 ARGB palette texture named `*_plt`).
-- `.p3igg`: the raw pixel data for all textures in the `.p3img`, at the descriptor offsets.
-- Checked: `compass02_en` 256×256 ARGB = 262,144 bytes; `hm_0001_01` 896×512 indexed + palette = 459,776 bytes; `nwinfo02` 96×64 indexed + palette = 7,168 bytes.
+A texture set is a `.p3img` header plus a `.p3igg` with the pixel data of every texture in the set. Reader: `core/textures.py`.
 
-## 10. Inline icons (`[ico_…]`) — in progress
+`.p3img` header (big-endian):
 
-- The EBOOT lists 185 icon names (`ico_dsta00`–`ico_dsta23`, `ico_ab_*`, `ico_attr_*`, `ico_sh_*`, …) and refers to the symbol font `ft_gaiji` (`/data/font/ft_gaiji.p3img/.p3igg`, inside `d00h`).
-- Next step: extract `/data/font/`, decode the texture and find where each icon's rectangle is defined (candidate: `/data/font/ft_gaku.cfg`).
+| Offset | Field |
+|---|---|
+| `0x00` | magic `img\0` |
+| `0x08` | total size (header + pixel data) |
+| `0x10` | base `B` of the texture table |
+| `0x20` | header size |
+| `0x24` | pixel data size (`.p3igg`) |
+| `0x28` | texture count `N` |
+| `B` | `N` × 4-byte hashes, padded to 16 bytes |
+| then | `N` × 48-byte entries |
+| `B + nameOffset` | texture names |
+
+Entry (48 bytes): `nameOffset(u32) dataOffset(u32) dataSize(u32) 0(u32)`, then a PS3 GCM texture descriptor:
+`format(u8) mipmaps(u8) dimension(u8) cubemap(u8) remap(u32) width(u16) height(u16) depth(u16) location(u8) pad(u8) pitch(u32) offset(u32)`.
+
+- Formats seen: `0xA1` B8 linear (8-bit index), `0xA5` A8R8G8B8 linear, `0xA3` A4R4G4B4 linear, `0x86` DXT1. Bit `0x20` = linear; without it the texture is swizzled (Z-order).
+- An 8-bit texture uses the 256×1 ARGB texture named `<name>_plt` as its palette.
+- Checked: `compass02_en` 256×256 ARGB; `hm_0001_01` 896×512 indexed + palette; `mmenu26_en` 64 textures (`mmico01`–`03` icon sheets, …).
+
+Icon sheets found so far:
+
+| Texture | Where | Contents |
+|---|---|---|
+| `ft_gaiji` | `/data/font/ft_gaiji.p3img` (d00h) | Controller buttons, shop types, difficulty, misc. UI symbols |
+| `mmico01` | `main_menu_06_<LG>.hpk / mmenu26_<LG>.p3img` | **Item type icons** (12×12 grid of 32×32: swords, axes, bows, armor pieces, potions, ores, …) |
+| `mmico03` | same | Attributes, status ailments, buff/debuff arrows |
+| `btico02` | `battle_menu_03_<LG>.hpk / battle14_<LG>.p3img` | Battle status icons |
+| `dioico01` | `target_menu_02_<LG>.hpk / tg18_<LG>.p3img` | `ico_dsta*` effect icons |
+
+`ft_gaku` (`/data/font/ft_gaku.*`, 2048×1024 A4R4G4B4) is the Japanese text font, with glyphs packed in the four color channels.
+
+## 10. Inline icons (`[ico_…]`) — Confirmed
+
+- The EBOOT holds icon tables with 28-byte records: `namePtr(u32) texturePtr(u32) code(u16) x(u16) y(u16) width(u16) height(u16) pad(u16) flags(u32) 0(u32)`.
+  Example: `ico_ab_dpar` → `mmico03`, x=32, y=96, 32×32; `ico_dsta12` → `dioico01`, x=128, y=96, 32×32.
+- 174 icon names have records; 151 point to textures found in the game packages. The coordinates are stored in `core/icon_map.py`; pixels always come from the user's game files (`core/icons.py`).
+- All 49 icon codes used in English game text are covered. `ico_gd*` (guild rank badges) textures were not found in the menu packages yet.
+
+### Item icons — in progress
+- `item_*` row `1101 [type, subtype, index]`: `type` = item kind (32 consumable, 48 material, 81 weapon, 82 armor/shield, 83 accessory, 96 Georama part, 112 trade good, 129/130 jewel), `subtype` = weapon/armor/material class (e.g. weapons: 1 dagger, 2 sword, 3 cleaver/mace, 4 staff, 5 spear, 18 longsword, 19 axe, 22 katana, 23 bow, 26 hammer) — Likely.
+- The icon tile in `mmico01` is chosen in code (no named table). Mapping from type/subtype to tile still to be found.
 
 ## 11. Open questions
 
@@ -145,4 +180,4 @@ Others: `combined_arc` (Arcs/knights), `combined_jewel`, `combined_diorama_parts
 4. Positions of gathering and spawn points.
 5. Quest rewards (`gd_game_quest_result_*`, different scale: 3000, 100000000).
 6. Equipment attributes (`item_weapon`, `item_armor_*`) and upgrades.
-7. Icon rectangles in `ft_gaiji` and the real item icons.
+7. Item icon tile for each item type/subtype (`mmico01`).

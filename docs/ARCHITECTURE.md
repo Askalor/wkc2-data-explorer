@@ -23,15 +23,18 @@ WKC2 Data Explorer has two halves that talk through a small bridge:
 3. Tables (core/cfg.py)
    cfg_parse – turns a .cfg.bin table into rows: (id, types, values).
 
-4. Data builder (core/gamedata.py)
+4. Textures and icons (core/textures.py, core/icons.py)
+   Decodes PS3 texture sets and crops the inline [ico_…] icons, sent to the UI as PNG data URLs.
+
+5. Data builder (core/gamedata.py)
    Reads the specific tables (items, text, enemies, drops, gathering, quests, recipes),
    resolves CRC-32 identifiers and text keys, and returns one JSON-friendly dictionary.
 
-5. Bridge (main.py, class Api)
+6. Bridge (main.py, class Api)
    Loads in a background thread and exposes: load, status, get_data,
    list_tables, dump_table, choose_folder, choose_package, get_config, app_version.
 
-6. Interface (ui/app.js)
+7. Interface (ui/app.js)
    Builds cross-reference indexes (who drops what, where it is gathered, what it crafts)
    and renders the pages, tables and the Ctrl+K search.
 ```
