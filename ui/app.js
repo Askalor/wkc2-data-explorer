@@ -795,7 +795,7 @@ function questRewards(q, rw) {
       `<div class="gradebar"><div class="seg grade">${gs.map(g => `<a class="${g === cur ? 'on' : ''}" data-grade="${g.g}" title="Grade ${g.g}: ${fmtN(g.need)} quest points needed">${g.g}</a>`).join('')}</div>` +
       `<span class="sub">Grade <b>${cur.g}</b> needs <b>${fmtN(cur.need)}</b> quest points</span></div>` +
       `<div class="rwsum"><div><small>Guilder</small><b>${fmtN(cur.gold)} G</b></div>` +
-      (cur.n ? `<div><small>Items Received ${PROV}</small><b>${cur.n[0] === cur.n[1] ? cur.n[0] : cur.n[0] + ' to ' + cur.n[1]}</b><span class="sub">each one drawn from the list below by weight</span></div>` : '') + `</div>` +
+      (cur.n ? `<div><small>Items Received</small><b>${cur.n[0] === cur.n[1] ? cur.n[0] : cur.n[0] + ' to ' + cur.n[1]}</b><span class="sub">+1 with the Results Ticket. Each one is drawn from the list below by weight, so an item can come more than once</span></div>` : '') + `</div>` +
       table('qrw', [
         {l: 'Item', v: r => iname(r[0]), h: r => ilink(String(r[0]))},
         {l: 'Weight', n: 1, v: r => r[1], h: r => fmtN(r[1])},
