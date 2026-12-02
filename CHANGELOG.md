@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
-- Quest pages: Quest Points (Completion, Time and Subquest bonuses with their names), and the points each grade needs; guilder per grade now read from the right field (checked in game).
+- Quest pages: the points each grade needs; guilder per grade now read from the right field (checked in game).
 - "Unreleased & Test Content" section on the Maps page for maps the game never names or shows.
 - Maps page lists every named map, including all towns (Balandor, Parma, Albana, Greede, Baccea, Faria) and the HomeTowns; town pages list their shops, and each shop has a page with its items, prices and availability.
 - Quest pages: the quest's picture, required GR, suggested level, time limit, maximum party size and how many members may use Incorruptus (checked against the game's quest window), Description / Clear Conditions / Grounds for Failure / Requirements, and rewards by grade (S, A, B, C, D) with each item's weight and chance, plus extra rewards with their conditions.
