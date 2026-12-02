@@ -62,6 +62,8 @@ The app is **read-only**: it never modifies game files. Editing support (a moddi
 | <img src="docs/images/enemy.png" alt="Enemy page with drop tables" width="430"> | <img src="docs/images/recipe.png" alt="Recipe page with required upgrade" width="430"> |
 | **Item categories** | **Quick search (Ctrl + K)** |
 | <img src="docs/images/items.png" alt="Item categories" width="430"> | <img src="docs/images/search.png" alt="Quick search" width="430"> |
+| **3D model (weapon)** | **3D model (armor)** |
+| <img src="docs/images/model.png" alt="Weapon page with its 3D model" width="430"> | <img src="docs/images/model-armor.png" alt="Armor page with its 3D model" width="430"> |
 | **Crafting recipes** | **Loaded files** |
 | <img src="docs/images/crafting.png" alt="Crafting recipe list" width="430"> | <img src="docs/images/loaded-files.png" alt="Loaded packages" width="430"> |
 

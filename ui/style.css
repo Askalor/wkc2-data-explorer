@@ -16,7 +16,7 @@ code{font-family:var(--mono);font-size:12px;color:#c3c9d6;background:#1a1f2b;pad
 aside{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .brand{display:flex;align-items:center;gap:10px;padding:18px 20px 14px}
 .brand .logo{background:var(--accent);color:#fff;font:800 13px/1 "Segoe UI",sans-serif;letter-spacing:.12em;padding:7px 10px;border-radius:7px}
-.brand span{color:var(--mute);font-size:12px}
+.brand span{color:var(--mute);font-size:12px;white-space:nowrap}
 nav{flex:1;overflow:auto;padding:6px 12px 12px}
 .grp{margin-bottom:2px}
 .grp>button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:9px 10px;border-radius:8px;cursor:pointer;font-weight:600;color:#d4d8e1;text-align:left}
