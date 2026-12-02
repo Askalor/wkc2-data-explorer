@@ -97,9 +97,19 @@ Quests can have their own table (`quest_<q>_<map>_ene_drop`, same format, 492 ta
 |---|---|---|
 | `210` | `[dropId, bracketCount]` | Confirmed |
 | `220` | `[levelMin, levelMax]` of the bracket | Likely |
-| `221` | `[min, max]` items per drop | Likely |
+| `221` | `[min, max]` draws per kill | Confirmed (EBOOT) |
 | `230` | `[itemCount]` | Confirmed |
-| `231` | `[itemId, weight]` (weight is int or float) | Item Confirmed; weight being a % is Likely |
+| `231` | `[itemId, weight]` (weight is int or float) | Confirmed: % chance per draw |
+
+**How a kill drops items** (EBOOT routine `0x3c0c48`, the roll at `0x3c181c`, TOC `0x13f9858`) — Confirmed:
+1. The bracket is chosen by the enemy's level.
+2. N = random from `221` min to max, inclusive (`0x70590` → `0x701e8`, Mersenne Twister, `rand(n)` = 0…n), +1 if the PSN entitlement `NPEnt_ItemDrop` (Item Drop Ticket, name from `flag_temp_config`) is owned.
+3. The items are put in a list in table order and the weights are turned into conditional chances (loop at `0x3c18f0`): with `left = 100`, each item gets `min(weight, left)`, so each item comes out with exactly its weight in % per draw. Weights adding up to less than 100 leave `100 − sum` % of nothing; above 100 the last items only get what is left.
+4. Each of the N draws walks the list: `random float × 100 < chance` gives that item and ends the draw; no item = nothing for that draw.
+5. With the Item Drop Ticket, items of kind 7 already dropped in that kill are skipped (no duplicates).
+6. Items with a flag in their list node (`+8`) have their chance multiplied by a value computed from the level difference (likely `common_ene_drop_adj`) — which items get the flag is Unknown.
+
+Example, Fenrir Tier 4 (Lv 96+): 2–10 draws; each draw Steel Ice-Beast Fang 60%, Pelt 32%, Claw 3%, Glacial Stone 1%, nothing 4% — so a kill with nothing at all is 0.04² = 0.16% at most.
 
 **Tiers.** The community splits drops into Tiers 1–4. In the tables this is the level brackets: in most common tables the monster parts change at Lv 36, 51 and 81 (52 of 151 tables have exactly the four groups Lv 1–35, 36–50, 51–80, 81+), and the brackets inside a tier only change the Pearl/Shard level. Some tables split a tier further (e.g. Scorpion: Mini Scorpion Shell only from Lv 20), 37 never change, and Vellgander / Free Monster / DLC tables use other levels (Ark Incorruptus: 36–75, 76–90, 91–95, 96+). The app finds the tiers from the items: it cuts each table at the three biggest changes of monster parts between brackets (Jaccard distance; ties go to Lv 36/51/81), so Ark Incorruptus gets Tier 1 Lv 1–35, Tier 2 36–75, Tier 3 76–90, Tier 4 91+. Tables with no monster parts (human enemies: potions, Pearls, Gems) use the usual tier lines Lv 36, 51 and 81. Result: 215 enemies get four tiers, 2 get two, 3 never change. The wikis label tiers by Guild Rank (GR 1–11, 12–13, 14–19, 20+). In the files the drop depends only on the enemy's level; the quests' GR (`quest_summary 307`) follows the level closely, except DLC and Free Monster quests (GR 1 at Lv 41–110) and Vellgander. The app shows both: the enemy's real levels in the tier and the GR range of those quests.
 
@@ -238,7 +248,7 @@ Shop `210`, `combined_item 114`, `combined_jewel 113` and many other tables hold
   - `100 [Completion Bonus]` — Confirmed (5800p).
   - `200 [count]` + `210 [Time Bonus, clear within N seconds]` — Confirmed (11600p under 1200 s). Only the best tier counts — Likely.
   - `300 [count]` + `310 [Subquest Bonus, condition script, name text id]` — Confirmed (22900p). The name is in `quest_<q>_system_text_en` (`101`), e.g. "Defeated 7 Ark Incorrupti". Only the best subquest counts — Likely (got 22900, not 22900 + 5600).
-  - `400 [count]` + per grade `410 [rank 1–5 = S…D, points needed, guilder, min items, max items, entries]` — points needed and guilder Confirmed (S: 28700p, 7000 G received). Min/max items Confirmed in the EBOOT (routine `0x49c1a4`, called from the result screen at `0x41bdc4`): the grade is the first `410` whose points needed are reached; the number of items is a random value from min to max, +1 if the PSN entitlement `NPEnt_ResultUp` (the Results Ticket, name from `flag_temp_config`) is owned; then each item is drawn from the `420` list by weight (`rand(sum of weights)`), so the same item can come more than once. Checked in game: 9 items at S with the ticket.
+  - `400 [count]` + per grade `410 [rank 1–5 = S…D, points needed, guilder, min items, max items, entries]` — points needed and guilder Confirmed (S: 28700p, 7000 G received). Min/max items Confirmed in the EBOOT (routine `0x49c1a4`, called from the result screen at `0x41bdc4`): the grade is the first `410` whose points needed are reached; the number of items is a random value from min to max + 1, cut to max (so max is twice as likely as each other value), +1 if the PSN entitlement `NPEnt_ResultUp` (the Results Ticket, name from `flag_temp_config`) is owned; then each item is drawn from the `420` list by weight (`rand(sum of weights)`), so the same item can come more than once. Checked in game: 9 items at S with the ticket.
   - `420 [item, weight]` rows, closed by `430`.
   - `500 [count]` + `510 [item, weight, condition]` = extra rewards, one list per quest (where most "? ? ?" equipment appears). Condition is the int `0` (none) or a condition script. Most scripts test quest flags: `GetOnlineBitFlag` / `GetOnlineByteFlag` / `GetOnlineShortFlag` / `GetTempByteFlag` (names matched in the EBOOT) with the crc32 of a flag name from `quest_<q>_flag` (`100 [name, crc32, index]`), e.g. `flg_ob1_beat_extraboss_a`. The flag `result_rank` (name found in the EBOOT) holds the grade, 1 = S … 5 = D, so some extras exist only at some grades. The same item may be listed several times with the same condition (more entries at better grades) — adding the weights up is Likely. A condition equal to a subquest's (`310`) condition is shown with the subquest name. How many extras are given — Unknown.
   - `600 [count]` + `610 [crc32, type, value]` — Unknown (possibly the Enemy Bonus per enemy).
@@ -267,7 +277,6 @@ The game's equipment lists are ordered by level, then GR; the app uses the same 
 
 ## 11. Open questions
 
-1. Confirm the meaning of the drop weight and of `221` (read the routine in the EBOOT).
 2. Order of the attributes in `151` (HP, MP, ATK…).
 3. Names of the remaining maps (`f03`, `f15`, `g01`).
 4. Positions of gathering and spawn points.

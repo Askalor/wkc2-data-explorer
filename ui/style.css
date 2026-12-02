@@ -264,3 +264,5 @@ details.ov .drow{padding-left:12px}
 .tier.off{opacity:.55}
 .drow.dhead{font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:0 0 2px}
 .drow.dhead b{font-weight:500}
+.dinfo{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mute);margin:-2px 0 6px}
+.dinfo span[title]{cursor:help}

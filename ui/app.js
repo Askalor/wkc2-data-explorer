@@ -532,28 +532,46 @@ function dropCols(tab) {
 }
 // items of one column: an item found only in part of the column gets its levels ("Lv 20+");
 // the same item at rising levels (Chromium Pearl Lv. 5, 6, 7) is one row
+// How a kill drops items (EBOOT 0x3c0c48, Confirmed): the game draws N times, N = random from the bracket's
+// min to max (row 221), +1 with the Item Drop Ticket. In each draw it goes down the item list in table order and
+// gives the first item that passes; the weights are turned into chances first so that each item comes out with
+// exactly its weight in % per draw. If the weights add up to less than 100, the rest is "nothing" for that draw;
+// if they add up to more, the last items only get what is left.
+function drawChances(b) {
+  let left = 100;
+  return b.it.map(([, w]) => { const c = Math.max(0, Math.min(w, left)); left -= c; return c; });
+}
+// items of one column: an item found only in part of the column gets its levels ("Lv 20+");
+// the same item at rising levels (Chromium Pearl Lv. 5, 6, 7) is one row
 function dropItems(br, span) {
   const rows = new Map();
-  br.forEach(b => { const bl = [Math.max(b.lv[0], span[0]), Math.min(b.lv[1], span[1])]; b.it.forEach(([id, w]) => {
+  br.forEach(b => { const bl = [Math.max(b.lv[0], span[0]), Math.min(b.lv[1], span[1])], ch = drawChances(b); b.it.forEach(([id, w], j) => {
     const n = iname(id), base = n.replace(/ Lv\. \d+$/, '');
     const k = base !== n ? 'g:' + base : 'i:' + id;
-    const r = rows.get(k) || rows.set(k, {base: base !== n ? base : null, ids: [], ws: [], lv: [...bl], bs: new Set()}).get(k);
+    const r = rows.get(k) || rows.set(k, {base: base !== n ? base : null, ids: [], ws: [], cs: [], lv: [...bl], bs: new Set()}).get(k);
     if (!r.ids.includes(id)) r.ids.push(id);
-    r.ws.push(w); r.lv = [Math.min(r.lv[0], bl[0]), Math.max(r.lv[1], bl[1])]; r.bs.add(b);
+    r.ws.push(w); r.cs.push(ch[j]); r.lv = [Math.min(r.lv[0], bl[0]), Math.max(r.lv[1], bl[1])]; r.bs.add(b);
   }); });
   // monster parts first; Pearls, Gems, shards, potions… under "Other Items"
   const all = [...rows.values()], parts = all.filter(r => isParts(r.ids[0])), rest = all.filter(r => !isParts(r.ids[0]));
+  const rng = (a, f) => { const lo = Math.min(...a), hi = Math.max(...a); return f(lo) === f(hi) ? f(lo) : f(lo) + '–' + f(hi); };
   const row = r => {
-    const lo = Math.min(...r.ws), hi = Math.max(...r.ws);
-    const pct = `${fmtW(lo)}${lo !== hi ? '–' + fmtW(hi) : ''}`;   // the game's weight, shown as it is
+    const pct = rng(r.cs, fmtW) + '%';
     const whole = r.lv[0] <= span[0] && r.lv[1] >= span[1] && r.bs.size === br.length;
     const when = whole ? '' : r.lv[1] >= span[1] ? `Lv ${r.lv[0]}+` : `Lv ${lv(r.lv)}`;
     // "Chromium Pearl Lv. 5/6/7": each level links to its item; the level rises with the enemy's level
     const name = r.base ? `<span${r.ids.length > 1 ? ' title="The level rises with the enemy\'s level"' : ''}>${esc(r.base)} Lv. ${r.ids.map(id => `<a href="#/item/${id}">${esc(iname(id).match(/\d+$/)[0])}</a>`).join('/')}</span>`
       : ilink(r.ids[0]);
-    return `<div class="drow"><span>${r.base ? iimg(r.ids[0]) : ''}${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b title="Weight in the game table. Each item seems to be rolled on its own, with the weight as its % chance (likely)">${pct}</b></div>`;
+    const cut = r.cs.some((c, k) => c < r.ws[k]);
+    return `<div class="drow"><span>${r.base ? iimg(r.ids[0]) : ''}${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b title="Chance per draw. Weight in the game table: ${rng(r.ws, fmtW)}${cut ? ' (the weights before it already use up the 100%)' : ''}">${pct}</b></div>`;
   };
-  return '<div class="drow dhead"><span></span><b>Weight</b></div>' + parts.map(row).join('') + (parts.length && rest.length ? '<div class="dsub">Other Items</div>' : '') + rest.map(row).join('');
+  // draws per kill (row 221) and the chance that a draw gives nothing
+  const q = br.filter(b => b.q).map(b => b.q), none = br.map(b => Math.max(0, 100 - b.it.reduce((s, x) => s + x[1], 0)));
+  const draws = q.length ? rng(q.map(x => x[0]), String) === rng(q.map(x => x[1]), String) && q.every(x => x[0] === x[1]) ? String(q[0][0])
+    : `${Math.min(...q.map(x => x[0]))}–${Math.max(...q.map(x => x[1]))}` : '?';
+  return `<div class="dinfo"><span title="Draws per kill: random from min to max, +1 with the Item Drop Ticket">${draws} draw${draws === '1' ? '' : 's'} per kill</span>` +
+    `${Math.max(...none) > 0 ? `<span title="Chance that one draw gives nothing">nothing ${rng(none, fmtW)}%</span>` : ''}</div>` +
+    '<div class="drow dhead"><span></span><b>Per Draw</b></div>' + parts.map(row).join('') + (parts.length && rest.length ? '<div class="dsub">Other Items</div>' : '') + rest.map(row).join('');
 }
 // where a drop table is used, in a few words
 function varLabel(v, places) {
@@ -622,7 +640,7 @@ P.enemy = i => {
       return `<div class="tier">${head}${used.length ? dropItems(used, span) : '<div class="sub">Only in the quests below</div>'}${
         ov ? `<div class="ovs"><small>Quests With Their Own Drops</small>${ov}</div>` : ''}</div>`;
     }).join('')}</div>` +
-      `<div class="note">Tiers follow the drops: a new tier starts where the monster parts change. Each tier shows the levels this enemy really has there and the Guild Rank of those quests (drops depend on the enemy's level). A level next to an item means it only drops from enemies of those levels. Weight = value from the game table; each item seems to be rolled on its own with the weight as its % chance, so the weights of a tier do not need to add up to 100 ${PROV}.</div>`;
+      `<div class="note">Tiers follow the drops: a new tier starts where the monster parts change. Each tier shows the levels this enemy really has there and the Guild Rank of those quests (drops depend on the enemy's level). A level next to an item means it only drops from enemies of those levels. Each kill makes several draws (shown per tier, +1 with the Item Drop Ticket); each draw gives at most one item, with the chance shown, or nothing. Hover a chance to see the game's weight.</div>`;
   } else h += `<h3>Drops</h3><div class="note">No drop table. Common for story enemies and bosses.</div>`;
   const places = e.vars.flatMap(v => v.places.map(p => ({...p, own: v !== main, nd: !v.drop})));
   h += `<h3>Where It Appears</h3>` + table('eplaces', [
