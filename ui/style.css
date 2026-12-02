@@ -221,3 +221,4 @@ td.n{font-variant-numeric:tabular-nums}
 .seg{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden;flex:none}
 .seg a{padding:5px 12px;font-size:12px;color:var(--mute);cursor:pointer;text-decoration:none}
 .seg a.on{background:#152240;color:#fff}
+.csep{margin-right:10px}

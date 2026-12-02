@@ -100,6 +100,7 @@ const iicon = id => iimg(id, 'big') || icon(CAT_ICON[I(id)?.c] || 'box');
 const ilink = id => `<a href="#/item/${id}" class="il">${iimg(id)}${esc(iname(id))}</a>`;
 // recipe material: name, required upgrade level (+N) and quantity
 const plus = n => n ? `<b class="plus">+${n}</b>` : '';
+const MSEP = '<span class="csep">,</span>';   // comma between materials, with room before the next icon
 const matlink = ([id, q, up]) => `${ilink(id)}${plus(up)}${q > 1 ? ' ×' + q : ''}`;
 const mname = m => D.maps[m] || X.mapGuess?.[m] || m.toUpperCase();
 const mlink = m => `<a href="#/map/${m}">${esc(mname(m))}</a>`;
@@ -378,7 +379,7 @@ function statBox(st) {
 function recipeTable(id, list, hl) {
   return table(id, [
     {l: 'Result', v: r => iname(r.out), h: r => `<a href="#/recipe/${r.i}">${esc(iname(r.out))}</a>${r.qty > 1 ? ' ×' + r.qty : ''}`},
-    {l: 'Materials', s: r => r.mats.map(m => iname(m[0])).join(' '), h: r => r.mats.map(m => m[0] == hl ? `<b>${matlink(m)}</b>` : matlink(m)).join(', ')},
+    {l: 'Materials', s: r => r.mats.map(m => iname(m[0])).join(' '), h: r => r.mats.map(m => m[0] == hl ? `<b>${matlink(m)}</b>` : matlink(m)).join(MSEP)},
     {l: 'Where', v: r => r.at || '', h: r => `<span class="sub">${esc(r.at || '')}</span>`},
     {l: 'Cost', n: 1, v: r => r.cost, h: r => r.cost ? fmtN(r.cost) + ' G' : ''},
   ], list.map(i => ({...D.recipes[i], i})), {search: list.length > 12, limit: 100});
@@ -603,7 +604,7 @@ P.craft = () => {
   return page(`<h1>Crafting Recipes</h1><p class="lead">Combinations from the crafting shop (combined_item): result, materials and cost. <b class="plus">+N</b> is the upgrade level the material must have.</p>` + table('cr', [
     {l: 'Result', v: r => iname(r.out), h: r => `<a href="#/recipe/${r.i}">${esc(iname(r.out))}</a>${r.qty > 1 ? ' ×' + r.qty : ''}`},
     {l: 'Category', v: r => I(r.out)?.c || '', h: r => `<span class="sub">${esc(I(r.out)?.c || '')}</span>`},
-    {l: 'Materials', s: r => r.mats.map(m => iname(m[0])).join(' '), h: r => r.mats.map(matlink).join(', ')},
+    {l: 'Materials', s: r => r.mats.map(m => iname(m[0])).join(' '), h: r => r.mats.map(matlink).join(MSEP)},
     {l: 'Cost', n: 1, v: r => r.cost, h: r => fmtN(r.cost) + ' G'},
   ], rows, {ph: 'Filter by result or material…', rowlink: r => '#/recipe/' + r.i, limit: 400,
     filter: {opts: [['', 'All Categories'], ...cats.map(c => [c, c])], fn: (r, f) => I(r.out)?.c === f}}));
