@@ -58,7 +58,7 @@ function buildIndex() {
   const mapI = m => (X.maps[m] ||= {code: m, enemies: [], quests: new Set(), gather: {}});
   const questI = q => (X.quests[q] ||= {code: q, maps: new Set(), enemies: [], gather: {}});
   // every named map, even without enemies or gathering (most towns), plus the quests played there
-  for (const [m, name] of Object.entries(D.maps)) if (name) mapI(m);
+  for (const m of Object.keys(D.maps)) mapI(m);
   for (const [q, x] of Object.entries(D.quests)) (x.maps || []).forEach(m => { if (X.maps[m]) X.maps[m].quests.add(q); });
   for (const [sid, sh] of Object.entries(D.shops || {})) if (sh.map) (mapI(sh.map).shops ||= []).push({sid, ...sh});
   D.enemies.forEach((e, ei) => e.vars.forEach((v, vi) => {
@@ -523,13 +523,15 @@ P.enemy = (i, vsel) => {
 P.maps = () => {
   crumbs([['World', '#/'], ['Maps', '#/maps']]);
   // Greede's districts (t04l, t04r) are shown inside Greede (t04c); maps without a name are test maps
-  const all = Object.values(X.maps).filter(m => D.maps[m.code] && !GREEDE_PARTS.includes(m.code)).sort((a, b) => a.code.localeCompare(b.code));
-  const kind = m => m.code[0] === 't' ? 'Towns' : m.code[0] === 'f' ? 'Fields' : /^[deg]\d/.test(m.code) ? 'HomeTowns' : 'Other';
+  // maps the game never names (no world-map entry, no map_name_ text, no lobby quest) are test or unreleased maps
+  const all = Object.values(X.maps).filter(m => !GREEDE_PARTS.includes(m.code)).sort((a, b) => a.code.localeCompare(b.code));
+  const kind = m => !D.maps[m.code] ? 'Unreleased & Test Content' : m.code[0] === 't' ? 'Towns' : m.code[0] === 'f' ? 'Fields' : /^[deg]\d/.test(m.code) ? 'HomeTowns' : 'Other';
   return page(`<h1>Maps</h1><p class="lead">Game areas. Each map shows its field enemies, gathering points and the quests that take place there.</p>` +
-    ['Fields', 'Towns', 'HomeTowns', 'Other'].map(k => {
+    ['Fields', 'Towns', 'HomeTowns', 'Other', 'Unreleased & Test Content'].map(k => {
       const ms = all.filter(m => kind(m) === k);
       if (!ms.length) return '';
-      return sec(k, count(ms.length, 'map', 'maps'), k === 'Fields' ? 'var(--green)' : k === 'Towns' ? 'var(--gold)' : 'var(--violet)') +
+      return sec(k, count(ms.length, 'map', 'maps'), k === 'Fields' ? 'var(--green)' : k === 'Towns' ? 'var(--gold)' : k.startsWith('Unreleased') ? 'var(--mute)' : 'var(--violet)') +
+        (k.startsWith('Unreleased') ? `<p class="sub">Maps the game never names or shows (no world-map entry, no name text, no lobby quest): left over from development.</p>` : '') +
         `<div class="cards">${ms.map(m => card('#/map/' + m.code, mapPic(m.code, icon(k === 'Towns' || k === 'HomeTowns' ? 'house' : 'map')), mname(m.code), `${m.code.toUpperCase()} · ${count(m.quests.size, 'quest', 'quests')}`)).join('')}</div>`;
     }).join('')) + loadMapPics();
 };

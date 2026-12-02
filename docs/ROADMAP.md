@@ -29,3 +29,9 @@ The project grows in three stages: **explore** the data (today), **visualize** i
 - [ ] Edit drops, recipes and quest data from the UI, saving to a **new** package — originals are never overwritten
 - [ ] Export changes as a patch that can be shared and applied
 - [ ] Possibly a separate tool built on the same `core/`
+
+## Released vs. Unreleased Content
+Separate, across the whole app, what is in the released game from unreleased or developer test content (maps,
+items, quests, enemies). Started on the Maps page ("Unreleased & Test Content": maps the game never names).
+Signs collected so far: no name or placeholder text, Japanese-only names (配信用…), "Debug" items, development
+placeholder pictures (f07's world-map picture).
