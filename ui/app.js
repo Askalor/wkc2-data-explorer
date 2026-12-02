@@ -709,8 +709,10 @@ const mmlabel = g => /^G\d+$/.test(g) ? (+g.slice(1) ? statName(+g.slice(1)) : '
 // the game's own map screen icon for a kind of point, where we have it
 // MiniMapIcon points carry the game's icon number (map_<map>_minimap 120): key I<number>
 const MMICON = {LogicStone: 'mm_icon08'};
-const MMINAME = {0: 'Weapon Shops', 1: 'Item Shops', 2: 'Elemendyme Shops', 3: 'Jewelers', 4: 'Guilds', 5: 'Bars', 6: 'Map Icon 6',
-  7: 'Map Icon 7', 8: 'Logic Stones', 9: 'Hapital Shops', 10: 'Map Icon 10', 11: 'Target Monsters', 12: 'Darkgates', 13: 'Workshops'};
+// names as the game shows them (town place names in map_<town>_system_text; workshops from main_menu_text)
+const MMINAME = {0: 'Armories', 1: 'General Stores', 2: 'Binding Posts', 3: 'Jewelers', 4: "Adventurer's Guilds", 5: 'Pubs',
+  6: 'Map Icon 6', 7: 'Map Icon 7', 8: 'Logic Stones', 9: 'Papitaur Workshop', 10: 'Map Icon 10', 11: 'Target Monsters', 12: 'Darkgates',
+  13: 'Incorruptus Workshops'};
 const mmicon = g => /^G[1-9]$/.test(g) ? statIcon(+g.slice(1)) : /^I\d+$/.test(g) ? D.icons?.['mm_icon' + g.slice(1).padStart(2, '0')] || '' : D.icons?.[MMICON[g]] || '';
 const mmmark = (g, cls) => mmicon(g) ? `<img class="${cls} ic" src="${mmicon(g)}" alt="">`
   : `<i class="${cls}" style="background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`;
