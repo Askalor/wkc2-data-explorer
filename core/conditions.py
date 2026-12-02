@@ -14,6 +14,7 @@ Operators 70/71/78 follow from how they are used (IsGameClear != 0 for post-game
 and/or is Likely.
 """
 import base64
+import re
 
 from .cfg import crc
 
@@ -24,7 +25,11 @@ FUNCS = ['GetPhase', 'GetGuildRank', 'IsGameClear', 'HasItem', 'HasItemAll', 'Ge
          'GetRoomsGuildLevel', 'GetRoomsGuildRanking', 'GetEmblemNo', 'GetRoomsConciergeNo', 'GetDioMasterLevel',
          'IsOwner', 'GetPSPImportParam', 'HaveImportedPSP', 'GetTrgMonByteFlag', 'GetTxtAdvByteFlag',
          'GetNowMaxDioramaLevel', 'GetDioResidentCount', 'GetNowPolynValue', 'GetQuestBitFlag',
-         'GetOnlineBitFlag', 'GetGlobalBitFlag', 'IsScenario', 'GetTSSBitFlag']
+         'GetOnlineBitFlag', 'GetGlobalBitFlag', 'IsScenario', 'GetTSSBitFlag',
+         'GetOnlineByteFlag', 'GetOnlineShortFlag', 'GetTempByteFlag']
+RESULT_RANK = crc('result_rank')    # flag holding the quest grade: 1 = S … 5 = D (name found in the EBOOT)
+GRADES = 'SABCD'
+FLAG_FUNCS = {'GetOnlineBitFlag', 'GetOnlineByteFlag', 'GetOnlineShortFlag', 'GetTempByteFlag'}
 NAMES = {crc(n): n for n in FUNCS}
 
 
@@ -87,8 +92,17 @@ def parse(text):
     return stack[0] if len(stack) == 1 else None
 
 
-def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None):
-    """condition string -> short English text for the UI (None if it cannot be read)"""
+def flag_label(name):
+    """quest flag name -> readable label (flg_ob1_beat_extraboss_a -> Beat Extraboss A; BeatBoss_G08 -> Beat Boss G08)"""
+    n = re.sub(r'^flg_', '', name)
+    n = re.sub(r'^(os|ob\d*|[a-z]{1,2}\d)_', '', n)
+    n = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', n).replace('_', ' ')
+    return ' '.join(w[:1].upper() + w[1:] for w in n.split())
+
+
+def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None, flag_name=lambda h: None):
+    """condition string -> short English text for the UI (None if it cannot be read).
+    flag_name resolves a quest flag (crc32 of its name, from quest_<q>_flag) to its name."""
     tree = parse(text)
     if tree is None:
         return None
@@ -149,6 +163,16 @@ def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None):
         if fn == 'GetTSSBitFlag':
             # TSS = data the game downloaded from the online server (recipes released over time)
             return 'online data flag %s' % (args[0] if args else '?')
+        if fn in FLAG_FUNCS and args and args[0] == RESULT_RANK and v and 1 <= v <= 5:
+            g = GRADES[v - 1]
+            return {'<=': 'grade %s or better' % g, '<': 'grade better than %s' % g, '==': 'grade %s' % g,
+                    '>=': 'grade %s or lower' % g, '>': 'grade lower than %s' % g, '!=': 'any grade but %s' % g}.get(op, 'grade %s %s' % (op, g))
+        if fn in FLAG_FUNCS and args:
+            nm = flag_name(args[0])
+            lbl = flag_label(nm) if nm else 'quest flag 0x%08x' % args[0]
+            if fn == 'GetOnlineBitFlag' or fn == 'GetTempByteFlag' and (op, v) in (('==', 1), ('!=', 0), ('==', 0)):
+                return lbl if (op, v) in (('==', 1), ('!=', 0), ('>=', 1)) else 'not ' + lbl
+            return '%s %s %d' % (lbl, {'>=': '≥', '<=': '≤', '!=': '≠', '==': '='}.get(op, op), v)
         if fn in ('GetPSPImportParam', 'HaveImportedPSP'):
             return 'PSP data imported (Origins)'
         if fn in ('GetEmblemNo', 'GetRoomsConciergeNo'):
@@ -158,3 +182,26 @@ def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None):
     # a guild level or ranking already implies membership
     out = d(tree).replace('guild member and ', '').replace('guild member, ', '').replace('Guild member and ', '').replace('Guild member, ', '')
     return out[:1].upper() + out[1:]
+
+
+def grade_set(text):
+    """grades (subset of "SABCD") a condition allows, judged only by its quest-grade tests; None if it has none"""
+    tree = parse(text)
+    if tree is None:
+        return None
+    found = [False]
+
+    def g(n):
+        if n[0] in ('and', 'or'):
+            a, b = g(n[1]), g(n[2])
+            return (a & b) if n[0] == 'and' else (a | b)
+        if n[0] == 'cmp' and n[2][0] == 'call' and n[2][1] in FLAG_FUNCS and n[2][2] and n[2][2][0] == ('num', RESULT_RANK) \
+                and n[3][0] == 'num':
+            found[0] = True
+            v, op = n[3][1], n[1]
+            test = {'<': lambda r: r < v, '<=': lambda r: r <= v, '==': lambda r: r == v, '!=': lambda r: r != v,
+                    '>=': lambda r: r >= v}.get(op, lambda r: True)
+            return {GRADES[r - 1] for r in range(1, 6) if test(r)}
+        return set(GRADES)
+    s = g(tree)
+    return ''.join(x for x in GRADES if x in s) if found[0] else None

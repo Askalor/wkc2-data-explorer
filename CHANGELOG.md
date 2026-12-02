@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Quest pages: extra rewards follow the grade selector (some exist only at some grades); their conditions are read from the quest's own flags (bosses beaten, subquests, routes, weekday…), and repeated entries are added up.
 - Quest pages: each grade shows the quest points it needs (also on hover), the guilder it pays and how many items are received; guilder per grade now read from the right field (checked in game).
 - "Unreleased & Test Content" section on the Maps page for maps the game never names or shows.
 - Maps page lists every named map, including all towns (Balandor, Parma, Albana, Greede, Baccea, Faria) and the HomeTowns; town pages list their shops, and each shop has a page with its items, prices and availability.

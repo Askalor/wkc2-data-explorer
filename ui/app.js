@@ -687,13 +687,22 @@ function questRewards(q, rw) {
       ], cur.it, {search: false, sort: 1, dir: -1});
   }
   if (rw.extra?.length) {
-    const tot = rw.extra.reduce((a, [, w]) => a + w, 0) || 1;
-    h += `<h3>Extra Rewards</h3>` + table('qrx', [
+    // rows tied to a grade (condition on the quest grade) follow the grade selector above
+    const g = gs.length ? (gs.find(x => x.g === QGRADE) || gs[0]).g : null;
+    const all = rw.extra.filter(r => !g || !r[3] || r[3].includes(g));
+    const hidden = new Set(rw.extra.filter(r => !all.includes(r)).map(r => r[0] + '|' + r[2])).size;
+    // the same item with the same condition listed more than once: one row with the weights added up
+    const m = new Map();
+    all.forEach(r => { const k = r[0] + '|' + r[2], o = m.get(k); if (o) { o[1] += r[1]; o[4]++; } else m.set(k, [r[0], r[1], r[2], r[3], 1]); });
+    const rows = [...m.values()];
+    const tot = rows.reduce((a, [, w]) => a + w, 0) || 1;
+    h += `<h3>Extra Rewards${g && rw.extra.some(r => r[3]) ? ` <span class="sub">at Grade ${g}</span>` : ''}</h3>` +
+      (hidden ? `<p class="sub">${hidden} more extra reward${hidden > 1 ? 's' : ''} only at other grades.</p>` : '') + table('qrx', [
       {l: 'Item', v: r => iname(r[0]), h: r => ilink(String(r[0]))},
       {l: 'Weight', n: 1, v: r => r[1], h: r => fmtN(r[1])},
       {l: 'Chance', n: 1, v: r => r[1], h: r => (100 * r[1] / tot).toFixed(1).replace(/\.0$/, '') + '%'},
-      {l: 'Condition', v: r => r[2] || '', h: r => r[2] ? esc(r[2]) : '<span class="sub">—</span>'},
-    ], rw.extra, {search: false, sort: 1, dir: -1});
+      {l: 'Condition', v: r => r[2] || '', h: r => (r[2] ? esc(r[2]) : '<span class="sub">None</span>') + (r[4] > 1 ? ` <span class="sub">(listed ${r[4]}×, weights added)</span>` : '')},
+    ], rows, {search: false, sort: 1, dir: -1});
   }
   return h;
 }

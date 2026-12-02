@@ -6,7 +6,7 @@ anything only "likely" is marked that way in the interface too.
 import os
 import re
 
-from .conditions import describe
+from .conditions import describe, grade_set
 from .cfg import cfg_parse, crc, val
 from .icons import build_icons, build_item_icons, item_icon_key
 from .subcategories import ORDER as SUB_ORDER, subcategory
@@ -580,11 +580,20 @@ def build(fs, progress=lambda m: None):
             p, t = x['params'], x['types']
             if x['id'] == 101 and len(p) >= 2 and t[1] == 0:
                 d_[p[0]] = s.get(p[1])
+    # quest flags: quest_<q>_flag 100 [name, crc32 of name, index] — used by the result conditions
+    qflags = {}
+    for m, (s, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_flag\.cfg\.bin$')):
+        f_ = qflags.setdefault(m.group('q'), {})
+        for x in e:
+            p = x['params']
+            if x['id'] == 100 and len(p) >= 2 and x['types'][0] == 0:
+                f_[p[1]] = s.get(p[0])
     # quest points (Confirmed in game, The Meddlers 1): 100 [Completion Bonus]; 210 [Time Bonus, clear within N s];
     # 310 [Subquest Bonus, condition script, name text]
     for m, (s, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_result\.cfg\.bin$')):
         q = m.group('q')
         pts = dict(clear=0, time=[], sub=[])
+        subq = {}   # subquest condition script -> its name, to name extra rewards that use the same condition
         for x in e:
             p = x['params']
             if x['id'] == 100 and p:
@@ -593,6 +602,8 @@ def build(fs, progress=lambda m: None):
                 pts['time'].append([p[0], p[1]])
             elif x['id'] == 310 and p and p[0]:
                 pts['sub'].append([p[0], qsys.get(q, {}).get(p[2]) if len(p) > 2 else None])
+                if len(p) > 2 and x['types'][1] == 0 and pts['sub'][-1][1]:
+                    subq[s.get(p[1])] = pts['sub'][-1][1]
         if q in quests and (pts['clear'] or pts['time'] or pts['sub']):
             quests[q]['pts'] = pts
         grades, extra, cur_g = [], [], None
@@ -608,8 +619,13 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 430:
                 cur_g = None
             elif x['id'] == 510 and p and p[0] in items:
-                cond = describe(s.get(p[2]), lambda i: (items.get(i) or {}).get('n')) if len(p) > 2 and x['types'][2] == 0 else None
-                extra.append([p[0], p[1] if len(p) > 1 else 0, cond])
+                cond = None
+                if len(p) > 2 and x['types'][2] == 0:     # an int 0 here = no condition
+                    sc = s.get(p[2])
+                    cond = ('Subquest: ' + subq[sc]) if sc in subq else \
+                        describe(sc, lambda i: (items.get(i) or {}).get('n'), flag_name=qflags.get(q, {}).get)
+                # [item, weight, condition text, grades allowed (None = any)]
+                extra.append([p[0], p[1] if len(p) > 1 else 0, cond, grade_set(sc) if cond else None])
         if q in quests and (grades or extra):
             quests[q]['rw'] = dict(grades=grades, extra=extra)
             # 420 [item, weight] = rank reward lots; 510 [item, weight, condition] = extra rewards — Likely
