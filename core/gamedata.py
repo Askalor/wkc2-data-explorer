@@ -46,6 +46,7 @@ DAMAGE = ('Slash', 'Pierce', 'Crush', '?')                 # 1205 — Likely (da
 BONUS = ('HP', 'MP', 'STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX')   # 1202[0:8] — Likely
 EFFECTS = ('Poison', 'Paralysis', 'Sleep', 'Silence')      # 1207 — Confirmed by the "Added Effect" line of 104 descriptions
 EFFECT_ICONS = {'Poison': 'ico_ab_poi', 'Paralysis': 'ico_ab_par', 'Sleep': 'ico_ab_sle', 'Silence': 'ico_ab_sil'}
+RESIST_ICONS = {'Poison': 'ico_ab_dpoi', 'Paralysis': 'ico_ab_dpar', 'Sleep': 'ico_ab_dsle', 'Silence': 'ico_ab_dsil'}
 ELEMENT_ICONS = {'Fire': 'ico_attr_f', 'Earth': 'ico_attr_e', 'Wind': 'ico_attr_w', 'Water': 'ico_attr_i'}
 # killer family -> icon used by the item descriptions ("Added Effect:[ico_dsta11]Dragon Killer")
 KILLER_ICONS = {1: 'ico_dsta18', 2: 'ico_dsta16', 3: 'ico_dsta09', 4: 'ico_dsta13', 5: 'ico_dsta10', 6: 'ico_dsta12',
@@ -99,6 +100,10 @@ def weapon_row(st, rid, p):
             st.setdefault('eff', []).append([KILLER[p[4]] + ' Killer', KILLER_ICONS[p[4]]])
     elif rid == 1311:    # armor [DEF, RES, ?] — Likely
         st['def'], st['res'] = p[0], p[1]
+    elif rid == 1204:    # armor: elemental resistance [fire, earth, wind, water] — Likely (Triton Garb: water)
+        st['elem'] = [[k, v, ELEMENT_ICONS[k]] for k, v in named(ELEMENTS, p).items()]
+    elif rid == 1208:    # armor: ailment resistance [poison, paralysis, sleep, silence] — Confirmed ("Resists:" line)
+        st['ares'] = [[k, v, RESIST_ICONS[k]] for k, v in named(EFFECTS, p).items()]
     elif rid == 1202:    # [HP, MP, STR, VIT, INT, SPR, AGI, DEX, weight]
         st['bonus'] = named(BONUS, p[:8])
         if weight(p[8]):
@@ -181,7 +186,7 @@ def build(fs, progress=lambda m: None):
                 weapon_row(cur.setdefault('st', {}), x['id'], [i32(v) for v in p])
             elif x['id'] == 1209 and key in ('item_weapon', 'item_armor_armor', 'item_armor_shield') and p:
                 cur.setdefault('st', {})['maxup'] = p[0]   # highest enhancement level (+5/+10/+20) — Likely
-            elif key in ('item_armor_armor', 'item_armor_shield') and x['id'] in (1201, 1202, 1311):
+            elif key in ('item_armor_armor', 'item_armor_shield') and x['id'] in (1201, 1202, 1311, 1204, 1208):
                 weapon_row(cur.setdefault('st', {}), x['id'], [i32(v) for v in p])
             elif x['id'] == 1099:
                 ic = item_icon_key(*kind)

@@ -199,7 +199,7 @@ Item fields used:
 The game's Information window shows page 1 = level/GR, ATK (+ element), stat bonuses and page 2 = weight and added effects; page 2 is exactly the item description.
 
 ### Armor stats (`item_armor_armor`, `item_armor_shield`)
-`1201` level/GR as for weapons; `1311 [DEF, RES, ?]` — Likely; `1202` stat bonuses (positions confirmed by the enhancement check below); weight comes from the description. `1204`, `1206`, `1208` (likely elemental and ailment resistances) are not shown yet.
+`1201` level/GR as for weapons; `1311 [DEF, RES, ?]` — Likely; `1202` stat bonuses (positions confirmed by the enhancement check below); weight comes from the description. `1208` = ailment resistance `[Poison, Paralysis, Sleep, Silence]` — Confirmed (matches the "Resists:" line of every description). `1204` = elemental resistance `[Fire, Earth, Wind, Water]` (same order as weapon elements) — Likely (Triton Garb / Nereid Bikini: water). `1206` is always zero.
 
 ### Enhancement (`grade_item`, package `gd_gradeshop_menu`)
 Confirmed against the game wiki's table for *true king's sword* (all 20 levels: materials, Chromium level, ATK 380 → 432 → 474, STR 10 → 19 → 25, DEX 15 → 24 → 30).

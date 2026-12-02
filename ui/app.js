@@ -302,8 +302,10 @@ P.cat = (name, sub, typ) => {
       {l: 'GR', n: 1, v: r => reqKey(r.st), h: r => r.st?.gr || ''},
       ...(armor ? [
         {l: 'DEF', n: 1, v: r => r.st?.def ?? -1, h: r => r.st?.def || ''},
+        {l: '', cls: 'elc', v: r => elemText(r.st), h: r => elemHtml(r.st)},   // elemental resistance, beside DEF
         {l: 'RES', n: 1, v: r => r.st?.res ?? -1, h: r => r.st?.res || ''},
         {l: 'Attributes', v: r => bonusText(r.st), h: r => bonusHtml(r.st)},
+        {l: 'Resists', v: r => (r.st?.ares || []).map(a => a[0]).join(' '), h: r => (r.st?.ares || []).map(([n, v, ic]) => gameIcon(ic, `${n} +${v}`)).join('')},
       ] : [
         {l: 'ATK', n: 1, v: r => r.st?.atk ?? -1, h: r => r.st?.atk || ''},
         {l: '', cls: 'elc', v: r => elemText(r.st), h: r => elemHtml(r.st)},   // elemental damage, beside ATK as in the game
@@ -367,12 +369,13 @@ function enhanceBox(id, st) {
 function statBox(st) {
   if (!st) return '';
   const row = h => `<div class="irow">${h}</div>`;
-  const main = 'def' in st ? `DEF <b>${st.def}</b>${st.res ? ` &nbsp;RES <b>${st.res}</b>` : ''}` : `ATK <b>${st.atk}</b>${st.mag ? ` &nbsp;MAG <b>${st.mag}</b>` : ''} ${elemHtml(st)}`;
+  const main = 'def' in st ? `DEF <b>${st.def}</b>${st.res ? ` &nbsp;RES <b>${st.res}</b>` : ''} ${elemHtml(st)}` : `ATK <b>${st.atk}</b>${st.mag ? ` &nbsp;MAG <b>${st.mag}</b>` : ''} ${elemHtml(st)}`;
   const p1 = row(`<b>Lv. ${st.lv}+</b>${st.gr ? `<b>GR ${st.gr}+</b>` : ''}`) +
     row(main) +
     (bonusList(st).length ? row(bonusHtml(st)) : '');
   const p2 = (st.wt ? row(`Weight: ${esc(st.wt)}`) : '') +
-    (st.eff || []).map(([n, ic]) => row(`Added Effect: ${gameIcon(ic, n)}${esc(n)}`)).join('');
+    (st.eff || []).map(([n, ic]) => row(`Added Effect: ${gameIcon(ic, n)}${esc(n)}`)).join('') +
+    (st.ares?.length ? row(`Resists: ${st.ares.map(([n, v, ic]) => `${gameIcon(ic, n)}${esc(n)} <span class="sub">+${v}</span>`).join(' / ')}`) : '');
   return `<div class="info2"><div class="info"><div class="ih">Information <span>1/2</span></div>${p1}</div>` +
     `<div class="info"><div class="ih">Information <span>2/2</span></div>${p2 || row('<span class="sub">—</span>')}</div></div>`;
 }

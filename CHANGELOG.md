@@ -12,13 +12,14 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 ### Added
 - "Used to Enhance" on material pages: each weapon or armor that uses the material in its enhancement, the levels where it is used and the total needed (normal path and, for gems, each elemental path).
 - Enhancement table on weapon and armor pages: for each level (+1 … +20) the resulting ATK/MAG (DEF/RES) and stat bonuses, what changed, and the materials it takes (Chromium/Guardian level and quantities). Verified against the game wiki. A selector shows the same table for an elemental enhancement path (Fire, Water, Wind, Earth) used on every level.
-- Armor stats: level, GR, DEF, RES and stat bonuses, in armor lists and pages.
+- Armor stats: level, GR, DEF, RES and stat bonuses, in armor lists and pages; elemental resistance next to DEF and ailment resistances (Poison, Paralysis, Sleep, Silence) with the game's icons.
 - Weapon stats laid out like the game's Information window: required level and GR, ATK with elemental damage, MAG, stat bonuses (e.g. STR+8), weight and added effects shown with the game's icons. Weapon lists are sorted like the game: level first, then GR.
 - Vellgander chests (each section's chest lots, with the chance that one chest gives the item) and the extra quest-reward lists, the sources of the unidentified "? ? ?" equipment.
 - More item sources: starting equipment of the avatar and party, Artifact binding and Georama part recipes, Georama production, resident gifts and statue commissions, and Online Store items and packs. Items with no source say who carries them, if anyone.
 - New item sources: shops (with merchant, town and price), treasure chests, quest rewards and appraisal (unidentified "? ? ?" equipment and what it can become).
 
 ### Changed
+- Unidentified "? ? ?" equipment shows its level in the name, e.g. "? ? ? Axe (Lv. 30)".
 - Item types inside a subcategory: weapons by the game's type names (Sword, Shortsword, Cleaver, Longsword, Katana, Axe, Cudgel…), armor, shields and accessories by weight (Light, Medium, Heavy, read from the description). They appear as a second row of buttons; several can be selected at once (All shows everything).
 - Item names that are lower case in the game files (e.g. "vessel of truth") are shown in title case.
 - Item lists show the item code next to the name; the Code and Used in Recipes columns were removed.
