@@ -75,7 +75,7 @@ The app is **read-only**: it never modifies game files. Editing support (a moddi
 
 ## Download
 
-1. Download `WKC2-Data-Explorer-v…-windows.zip` from the [Releases](../../releases) page.
+1. Download `WKC2-Data-Explorer-v…-windows.zip` from the [Releases](../../tags) page.
 2. Extract it anywhere and open **`WKC2 Data Explorer.exe`** inside the extracted folder (keep the `_internal` folder next to it). No installation and no Python needed.
 3. Click **Open Game Folder** and choose the game folder (see below).
 
