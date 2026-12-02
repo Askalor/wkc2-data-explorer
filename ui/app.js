@@ -110,8 +110,11 @@ const mname = m => D.maps[m] || X.mapGuess?.[m] || m.toUpperCase();
 const mlink = m => `<a href="#/map/${m}">${esc(mname(m))}</a>`;
 const qname = q => D.quests[q]?.t || q;
 const qlink = q => `<a href="#/quest/${q}">${esc(qname(q))}</a> <span class="pill">${q}</span>`;
-const elink = (ei, vi) => `<a href="#/enemy/${ei}${vi !== undefined && D.enemies[ei].vars.length > 1 ? '/' + vi : ''}">${esc(D.enemies[ei].n)}</a>` +
-  (vi !== undefined && D.enemies[ei].vars.length > 1 ? ` <span class="pill">Variant ${vi + 1}</span>` : '');
+// the enemy's main drop table (the common table used in the most places); other tables are quest- or boss-specific
+const mainVar = e => e._main !== undefined ? e._main : (e._main = [...e.vars].filter(v => v.drop)
+  .sort((a, b) => (b.drop.startsWith('c:') - a.drop.startsWith('c:')) || b.places.length - a.places.length)[0] || null);
+const elink = (ei, vi) => { const e = D.enemies[ei], v = vi !== undefined ? e.vars[vi] : null;
+  return `<a href="#/enemy/${ei}">${esc(e.n)}</a>` + (v && v !== mainVar(e) && v.drop ? ` <span class="pill" title="Uses its own drop table">${varLabel(v, v.places)}</span>` : ''); };
 const TYPE_LABEL = {field: 'Field', quest: 'Quest', boss: 'Boss'};
 const tpill = t => `<span class="pill ${t}">${TYPE_LABEL[t] || t}</span>`;
 
@@ -490,32 +493,90 @@ P.enemies = () => {
     ], rows, {ph: 'Filter enemies…', rowlink: r => '#/enemy/' + r.i, limit: 400,
       filter: {opts: [['', 'All'], ['field', 'On the Field'], ['quest', 'In Quests'], ['boss', 'Bosses']], fn: (r, f) => r.types.includes(f)}}));
 };
-function dropTables(t) {
-  return t.map(b => {
-    const mx = Math.max(...b.it.map(x => x[1]));
-    return `<div class="bracket"><div class="bh"><b>Enemy Lv ${lv(b.lv)}</b>${b.q ? `<span>items per drop: ${lv(b.q)} ${PROV}</span>` : ''}</div><div class="tbl"><table><thead><tr><th>Item</th><th class="n">Weight</th></tr></thead><tbody>${
-      b.it.map(([id, w]) => `<tr><td>${ilink(id)}</td><td class="n">${fmtW(w)}<span class="bar" style="width:${Math.max(3, 70 * w / mx)}px"></span></td></tr>`).join('')}</tbody></table></div></div>`;
+// Drops are shown by tier, the way the community sorts them: the game's drop tables are split by enemy level,
+// and most of them change monster parts at Lv 36, 51 and 81 (Tier 1 = Lv 1–35 … Tier 4 = Lv 81+).
+const TIERS = [[1, 35], [36, 50], [51, 80], [81, 999]];
+const lvTxt = r => r[1] >= 99 ? `Lv ${r[0]}+` : `Lv ${lv(r)}`;
+const isParts = id => I(id)?.s === 'Monster Parts';
+// columns of a drop table: the four tiers when every level bracket fits inside one, else groups of brackets
+// that give the same monster parts (Vellgander, Free Monster and DLC quests follow other patterns)
+function dropCols(tab) {
+  const std = tab.every(b => TIERS.some(([a, z]) => b.lv[0] >= a && b.lv[1] <= z));
+  if (std) return TIERS.map(([a, z], k) => {
+    const br = tab.filter(b => b.lv[0] >= a && b.lv[1] <= z);
+    return br.length ? {t: k + 1, br, lv: [br[0].lv[0], br[br.length - 1].lv[1]]} : null;
+  }).filter(Boolean);
+  const cols = [];
+  const key = b => { const p = b.it.filter(([id]) => isParts(id)).map(x => x[0]).sort().join(); return p || b.it.map(x => x[0]).sort().join(); };
+  tab.forEach(b => { const c = cols[cols.length - 1]; if (c && c.key === key(b)) { c.br.push(b); c.lv[1] = b.lv[1]; } else cols.push({key: key(b), br: [b], lv: [...b.lv]}); });
+  return cols;
+}
+// items of one column: an item found only in part of the column gets its levels ("Lv 20+");
+// the same item at rising levels (Chromium Pearl Lv. 5, 6, 7) is one row
+function dropItems(br, span) {
+  const rows = new Map();
+  br.forEach(b => { const bl = [Math.max(b.lv[0], span[0]), Math.min(b.lv[1], span[1])]; b.it.forEach(([id, w]) => {
+    const n = iname(id), base = n.replace(/ Lv\. \d+$/, '');
+    const k = base !== n ? 'g:' + base : 'i:' + id;
+    const r = rows.get(k) || rows.set(k, {base: base !== n ? base : null, ids: [], ws: [], lv: [...bl], n: 0}).get(k);
+    if (!r.ids.includes(id)) r.ids.push(id);
+    r.ws.push(w); r.lv = [Math.min(r.lv[0], bl[0]), Math.max(r.lv[1], bl[1])]; r.n++;
+  }); });
+  return [...rows.values()].map(r => {
+    const lo = Math.min(...r.ws), hi = Math.max(...r.ws);
+    const pct = `${fmtW(lo)}${lo !== hi ? '–' + fmtW(hi) : ''}%`;
+    const whole = r.lv[0] <= span[0] && r.lv[1] >= span[1] && r.n === br.length;
+    const when = whole ? '' : r.lv[1] >= span[1] ? `Lv ${r.lv[0]}+` : `Lv ${lv(r.lv)}`;
+    // "Chromium Pearl Lv. 5/6/7": each level links to its item; the level rises with the enemy's level
+    const name = r.base ? `<span${r.ids.length > 1 ? ' title="The level rises with the enemy\'s level"' : ''}>${esc(r.base)} Lv. ${r.ids.map(id => `<a href="#/item/${id}">${esc(iname(id).match(/\d+$/)[0])}</a>`).join('/')}</span>`
+      : ilink(r.ids[0]);
+    return `<div class="drow"><span>${r.base ? iimg(r.ids[0]) : ''}${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b>${pct}</b></div>`;
   }).join('');
 }
-P.enemy = (i, vsel) => {
+// where a drop table is used, in a few words
+function varLabel(v, places) {
+  const qs = [...new Set(places.map(p => p.q).filter(Boolean))];
+  const ty = places.some(p => p.t === 'boss') ? 'Boss' : qs.length ? 'Quest' : 'Field';
+  const what = qs.length ? qs.slice(0, 2).map(q => esc(qname(q))).join(', ') + (qs.length > 2 ? ` +${qs.length - 2} more` : '') : [...new Set(places.map(p => mname(p.map)))].map(esc).join(', ');
+  return `${ty}: ${what}`;
+}
+P.enemy = i => {
   const e = D.enemies[i];
   if (!e) return page('<h1>Enemy Not Found</h1>');
   crumbs([['Catalog', '#/'], ['Enemies', '#/enemies'], [e.n, '']]);
-  const vi = Math.min(+(vsel || 0), e.vars.length - 1), v = e.vars[vi];
+  // main table: the common table used in the most places; the others are shown inside each tier, folded
+  const main = mainVar(e);
   let h = `<div class="hero"><div class="ic">${icon('skull')}</div><div><h1>${esc(e.n)}</h1><div class="meta"><span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div></div></div>`;
-  if (e.vars.length > 1) {
-    h += `<div class="note">The game uses ${e.vars.length} different setups for this enemy (different places and drops). Pick one:</div>`;
-    h += `<div class="tabs">${e.vars.map((x, k) => `<button class="${k === vi ? 'on' : ''}" onclick="location.hash='#/enemy/${i}/${k}'">Variant ${k + 1} · Lv ${lv([Math.min(...x.places.map(p => p.lv[0])), Math.max(...x.places.map(p => p.lv[1]))])}${x.drop ? '' : ' · No Drops'}</button>`).join('')}</div>`;
-  }
-  if (v.hp.length) h += `<div class="stats">${v.hp.slice(0, 4).map(x => `<div class="stat"><small>HP ${PROV}</small><b>${fmtN(x[0])} – ${fmtN(x[1])}</b></div>`).join('')}</div>`;
-  h += `<div class="cols"><div><h3>Where It Appears</h3>` + table('eplaces', [
+  if (main?.hp.length) h += `<div class="stats">${main.hp.slice(0, 4).map(x => `<div class="stat"><small>HP ${PROV}</small><b>${fmtN(x[0])} – ${fmtN(x[1])}</b></div>`).join('')}</div>`;
+  if (main) {
+    const cols = dropCols(D.drops[main.drop]);
+    const others = e.vars.filter(v => v !== main);
+    h += `<h3>Drops</h3><div class="tiers">${cols.map(c => {
+      const span = [c.lv[0], c.lv[1]];
+      const ov = others.map(v => {
+        const pl = v.places.filter(p => p.lv[1] >= span[0] && p.lv[0] <= span[1]);
+        if (!pl.length) return '';
+        const lo = Math.min(...pl.map(p => p.lv[0])), hi = Math.max(...pl.map(p => p.lv[1]));
+        const br = v.drop ? D.drops[v.drop].filter(b => b.lv[1] >= lo && b.lv[0] <= hi) : [];
+        // a table that gives the same drops as the main one at these levels adds nothing
+        const same = br.length && dropItems(br, [lo, hi]) === dropItems(c.br.filter(b => b.lv[1] >= lo && b.lv[0] <= hi), [lo, hi]);
+        if (same) return '';
+        return `<details class="ov"><summary>${varLabel(v, pl)} <span class="sub">${lvTxt([lo, hi])}</span></summary>${
+          br.length ? dropItems(br, [lo, hi]) : '<div class="sub">No drops</div>'}</details>`;
+      }).join('');
+      return `<div class="tier"><div class="th">${c.t ? `<b>Tier ${c.t}</b> ` : ''}<span>${lvTxt(span)}</span></div>${dropItems(c.br, span)}${
+        ov ? `<div class="ovs"><small>Other drops at these levels</small>${ov}</div>` : ''}</div>`;
+    }).join('')}</div>` +
+      `<div class="note">${cols[0].t ? 'Tiers follow the enemy\'s level. ' : 'This enemy\'s drops change at other levels than the usual tiers. '}A level next to an item means it only drops from enemies of those levels. % = value from the game table ${PROV}.</div>`;
+  } else h += `<h3>Drops</h3><div class="note">No drop table. Common for story enemies and bosses.</div>`;
+  const places = e.vars.flatMap(v => v.places.map(p => ({...p, own: v !== main, nd: !v.drop})));
+  h += `<h3>Where It Appears</h3>` + table('eplaces', [
     {l: 'Type', v: r => r.t, h: r => tpill(r.t)},
     {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},
     {l: 'Quest', v: r => r.q || '', h: r => r.q ? qlink(r.q) : '—'},
     {l: 'Level', n: 1, v: r => r.lv[0], h: r => lv(r.lv)},
-  ], v.places, {search: v.places.length > 10, limit: 200}) + `</div><div><h3>Drops by Enemy Level</h3>${
-    v.drop ? dropTables(D.drops[v.drop]) + `<div class="note">Table <code>${esc(v.drop)}</code>. ${WEIGHT_NOTE}</div>`
-      : '<div class="note">No drop table. Common for story enemies and bosses; quest rewards live in another table that is not read yet.</div>'}</div></div>`;
+    {l: 'Drops', v: r => r.nd ? 2 : +r.own, h: r => r.nd ? '<span class="sub">None</span>' : r.own ? 'Own table' : '<span class="sub">Main</span>'},
+  ], places, {search: places.length > 10, sort: 3, limit: 300});
   return page(h);
 };
 
@@ -576,7 +637,7 @@ P.map = code => {
     {l: 'Items', n: 1, v: r => r.it.length, h: r => fmtN(r.it.length)},
   ], shops, {search: false, sort: 0, rowlink: r => '#/shop/' + r.sid});
   if (m.enemies.length) h += `<h3>Field Enemies</h3>` + table('menemy', [
-    {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei, r.vi)},
+    {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei)},
     {l: 'Level', n: 1, v: r => r.p.lv[0], h: r => lv(r.p.lv)},
   ], m.enemies, {search: false, sort: 1});
   const g = Object.entries(m.gather);
@@ -638,9 +699,9 @@ P.quest = q => {
   if (x.req) h += `<h3>Requirements</h3><div class="box">${nl(x.req)}</div>`;
   if (qi.enemies.length) {
     const by = {};
-    qi.enemies.forEach(r => { const k = r.ei + ':' + r.vi + ':' + r.p.t; const o = (by[k] ||= {...r, lv: [...r.p.lv]}); o.lv = [Math.min(o.lv[0], r.p.lv[0]), Math.max(o.lv[1], r.p.lv[1])]; });
+    qi.enemies.forEach(r => { const k = r.ei + ':' + r.p.t; const o = (by[k] ||= {...r, lv: [...r.p.lv]}); o.lv = [Math.min(o.lv[0], r.p.lv[0]), Math.max(o.lv[1], r.p.lv[1])]; });
     h += `<h3>Enemies</h3>` + table('qe', [
-      {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei, r.vi)},
+      {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei)},
       {l: 'Type', v: r => r.p.t, h: r => tpill(r.p.t)},
       {l: 'Level', n: 1, v: r => r.lv[0], h: r => lv(r.lv)},
     ], Object.values(by), {search: false, sort: 1, dir: -1});
@@ -815,7 +876,7 @@ function route() {
       : a === 'items' ? (b ? P.cat(b, c, d) : P.items())
       : a === 'item' ? P.item(b)
       : a === 'enemies' ? P.enemies()
-      : a === 'enemy' ? P.enemy(+b, c)
+      : a === 'enemy' ? P.enemy(+b)
       : a === 'maps' ? P.maps()
       : a === 'map' ? P.map(b)
       : a === 'shop' ? P.shop(b)

@@ -101,6 +101,8 @@ Quests can have their own table (`quest_<q>_<map>_ene_drop`, same format, 492 ta
 | `230` | `[itemCount]` | Confirmed |
 | `231` | `[itemId, weight]` (weight is int or float) | Item Confirmed; weight being a % is Likely |
 
+**Tiers.** The community splits drops into Tiers 1–4. In the tables this is the level brackets: in most common tables the monster parts change at Lv 36, 51 and 81 (52 of 151 tables have exactly the four groups Lv 1–35, 36–50, 51–80, 81+), and the brackets inside a tier only change the Pearl/Shard level. Some tables split a tier further (e.g. Scorpion: Mini Scorpion Shell only from Lv 20), 37 never change, and Vellgander / Free Monster / DLC tables use other levels (Ark Incorruptus: 36–75, 76–90, 91–95, 96+). The app groups brackets into the four tiers when every bracket fits inside one, otherwise by the monster parts they give.
+
 `common_ene_drop_adj` adjusts drops by level (`313` levels, `314`/`315` multipliers) — Unknown.
 
 ## 7. Gathering — Likely
