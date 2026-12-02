@@ -113,28 +113,43 @@ P.gLevels = () => {
   gcrumbs('Georama Levels', '#/georama/levels');
   const rows = D.glv || [];
   return page(`<h1>Georama Levels</h1><p class="lead">Every part you place uses <b>Polyn</b>. The first copy of a part uses its full Polyn; each extra copy of the same part uses less.
-    You can't place parts past your Polyn limit, which starts at 1200 and grows with your Georama's level.
-    Some residents only agree to move in once your highest Georama level is high enough: the last column counts the residents you can recruit at each level.</p>` +
+    You can't place parts past your Polyn limit, which starts at 1200 and grows with your Georama's level.</p>` +
     table('glv', [
       {l: 'Level', n: 1, v: r => r.lv, h: r => `<b>${r.lv}</b>`},
       {l: 'Polyn Limit', n: 1, v: r => r.poly, h: r => r.poly},
       {l: 'To Reach This Level', v: r => r.gold || 0, h: r => r.t ? esc(r.t).replace(/\\n/g, ' · ') : '<span class="sub">Start</span>'},
-      {l: 'Residents You Can Recruit', n: 1, v: r => residentsReal().filter(x => (x.lv || 1) <= r.lv).length,
-        h: r => { const all = residentsReal().filter(x => (x.lv || 1) <= r.lv).length, nw = residentsReal().filter(x => (x.lv || 1) === r.lv).length;
-          return `${all} of ${residentsReal().length}${nw && r.lv > 1 ? ` <span class="sub">(+${nw} new)</span>` : ''}`; }},
     ], rows, {search: false, sort: 0}));
 };
 
-const statueCat = c => Object.entries(D.items).filter(([, x]) => x.s === 'Statues' && x.o === c);
+// statue groups: item_dioramaparts 1101 [96, 3, group]; names describe what is in them (the game shows none)
+const SGROUP = {15: 'Insects & Giants', 16: 'Scorpions, Lizards & Golems', 17: 'Plants, Birds & Wyverns', 18: 'Spiders & Dragons',
+  19: 'Elementals & Demons', 20: 'Beasts & Greavers', 21: 'Gigas', 22: 'Knights & Incorruptus'};
+const statueCat = c => Object.entries(D.items).filter(([, x]) => x.s === 'Statues' && x.o === c).sort((a, b) => a[1].n.localeCompare(b[1].n));
+const sgName = c => SGROUP[c] || `Group ${c}`;
+const sgLink = c => `<a href="#/georama/statues" onclick="setTimeout(() => document.getElementById('sg${c}')?.scrollIntoView({behavior: 'smooth'}), 50); return false">${esc(sgName(c))}</a>`;
 P.gStatues = () => {
   gcrumbs('Statue Bonuses', '#/georama/statues');
-  const need = b => b.st?.length ? `Any of: ${b.st.map(ilink).join(', ')}`
-    : b.grp?.[1] ? `${b.grp[1]} statue${b.grp[1] > 1 ? 's' : ''} from the set of ${statueCat(b.grp[0]).slice(0, 4).map(([i]) => ilink(i)).join(', ')}… <span class="sub">(${statueCat(b.grp[0]).length} statues)</span>` : '';
-  return page(`<h1>Statue Bonuses</h1><p class="lead">Statues placed in your town give these bonuses ${PROV}.</p>` +
+  const all = [...new Set(Object.values(D.items).filter(x => x.s === 'Statues').map(x => x.o))].sort((a, b) => a - b);
+  // same bonus from every group with the same count = any statues at all
+  const rows = [];
+  for (const b of D.sbonus || []) {
+    const t = (b.t || '').replace('{PARAM_VALUE}', b.v);
+    if (b.grp?.[0]) {
+      const same = rows.find(r => r.t === t && r.n === b.grp[1] && r.g);
+      if (same) { same.g.push(b.grp[0]); continue; }
+      rows.push({t, k: b.k, v: b.v, n: b.grp[1], g: [b.grp[0]]});
+    } else rows.push({t, k: b.k, v: b.v, st: b.st || []});
+  }
+  const need = r => r.g ? (all.every(c => r.g.includes(c)) ? `Any ${r.n} statue${r.n > 1 ? 's' : ''}`
+      : `${r.n} different statue${r.n > 1 ? 's' : ''} from ${r.g.map(sgLink).join(' or ')}`)
+    : `All of: ${r.st.map(ilink).join(', ')}`;
+  return page(`<h1>Statue Bonuses</h1><p class="lead">Statues placed in your town give these bonuses. A bonus needs either a number of different statues from one statue group, or <b>every</b> statue listed.
+    Bonuses of the same kind don't add up: the best one you have counts (with Farmer +3 and Farmer +7, your Farmers get +7).</p>` +
     table('gsb', [
-      {l: 'Bonus', v: r => r.t, h: r => esc((r.t || '').replace('{PARAM_VALUE}', r.v))},
-      {l: 'Needs', s: r => (r.st || []).map(iname).join(' '), h: need},
-    ], D.sbonus || [], {ph: 'Filter bonuses…'}));
+      {l: 'Bonus', v: r => r.t, h: r => esc(r.t)},
+      {l: 'What You Need', s: r => (r.st || []).map(iname).join(' ') + (r.g || []).map(sgName).join(' '), h: need},
+    ], rows, {ph: 'Filter bonuses or statues…'}) +
+    `<h3>Statue Groups</h3>` + all.map(c => `<h4 id="sg${c}">${esc(sgName(c))} <span class="sub">${statueCat(c).length} statues</span></h4><p>${statueCat(c).map(([i]) => ilink(i)).join(', ')}</p>`).join(''));
 };
 
 // ----------------------------------------------------------------------

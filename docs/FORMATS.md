@@ -156,7 +156,7 @@ Stored per town as 19 entries of 3 bytes `[stat, value, has]` (`0x3cba84`), rebu
 
 Scout list (`scout_npc_config`, 171 residents incl. Marsha/Harry/Gaspard): `101 [name key…]` (`scout_npc_text`), `109 [job, ?, ?, ?]`, `110 [stat, value]` × 3. Skill values 0–9.
 
-Statue bonuses (`statue_bonus_parameter`): `140 [text, bonus type, value]`, `150 [statue group, count]` or `160 [statues…]` = what you must have. Types: 1 harvest points, 2 harvest frequency, 3 stat limit 60, 4–9 Farmer…Chef stat bonus on the stats in `260` (4 → 1–3, 5 → 4–6, … 9 → 16–18).
+Statue bonuses (`statue_bonus_parameter`): `140 [text, bonus type, value]`, `150 [statue group, count]` or `160 [statues…]` = what you must have. Types: 1 harvest points, 2 harvest frequency, 3 stat limit 60, 4–9 Farmer…Chef stat bonus on the stats in `260` (4 → 1–3, 5 → 4–6, … 9 → 16–18). — Confirmed (EBOOT `0x3cf038`, check `0x3ce674`): with a `150` group, you need that many **different** statues placed whose group (`item_dioramaparts 1101 [96, 3, group]`, 15–22) matches; with a `160` list, **every** statue listed must be placed. For each type the game keeps the value of the last bonus you qualify for (they are listed from lowest to highest), so bonuses of the same type don't add up. The stat-limit bonus is listed once per group with count 1, so any statue gives it.
 
 ### Georama supplies (`diorama_shop`) — Confirmed (EBOOT `0x3cf220`)
 
