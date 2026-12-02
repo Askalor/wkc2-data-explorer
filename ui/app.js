@@ -498,18 +498,13 @@ P.enemies = () => {
 const TIERS = [[1, 35], [36, 50], [51, 80], [81, 999]];
 const lvTxt = r => r[1] >= 99 ? `Lv ${r[0]}+` : `Lv ${lv(r)}`;
 const isParts = id => I(id)?.s === 'Monster Parts';
-// columns of a drop table: the four tiers when every level bracket fits inside one, else groups of brackets
-// that give the same monster parts (Vellgander, Free Monster and DLC quests follow other patterns)
+// columns of a drop table: always the four tiers. A level bracket that crosses a tier line (Vellgander, Free
+// Monster and DLC tables, e.g. Lv 36–75) is shown in every tier it touches, cut to that tier's levels.
 function dropCols(tab) {
-  const std = tab.every(b => TIERS.some(([a, z]) => b.lv[0] >= a && b.lv[1] <= z));
-  if (std) return TIERS.map(([a, z], k) => {
-    const br = tab.filter(b => b.lv[0] >= a && b.lv[1] <= z);
-    return br.length ? {t: k + 1, br, lv: [br[0].lv[0], br[br.length - 1].lv[1]]} : null;
+  return TIERS.map(([a, z], k) => {
+    const br = tab.filter(b => b.lv[1] >= a && b.lv[0] <= z);
+    return br.length ? {t: k + 1, br, lv: [Math.max(a, br[0].lv[0]), Math.min(z, br[br.length - 1].lv[1])]} : null;
   }).filter(Boolean);
-  const cols = [];
-  const key = b => { const p = b.it.filter(([id]) => isParts(id)).map(x => x[0]).sort().join(); return p || b.it.map(x => x[0]).sort().join(); };
-  tab.forEach(b => { const c = cols[cols.length - 1]; if (c && c.key === key(b)) { c.br.push(b); c.lv[1] = b.lv[1]; } else cols.push({key: key(b), br: [b], lv: [...b.lv]}); });
-  return cols;
 }
 // items of one column: an item found only in part of the column gets its levels ("Lv 20+");
 // the same item at rising levels (Chromium Pearl Lv. 5, 6, 7) is one row
@@ -564,10 +559,10 @@ P.enemy = i => {
         return `<details class="ov"><summary>${varLabel(v, pl)} <span class="sub">${lvTxt([lo, hi])}</span></summary>${
           br.length ? dropItems(br, [lo, hi]) : '<div class="sub">No drops</div>'}</details>`;
       }).join('');
-      return `<div class="tier"><div class="th">${c.t ? `<b>Tier ${c.t}</b> ` : ''}<span>${lvTxt(span)}</span></div>${dropItems(c.br, span)}${
+      return `<div class="tier"><div class="th"><b>Tier ${c.t}</b> <span>${lvTxt(span)}</span></div>${dropItems(c.br, span)}${
         ov ? `<div class="ovs"><small>Other drops at these levels</small>${ov}</div>` : ''}</div>`;
     }).join('')}</div>` +
-      `<div class="note">${cols[0].t ? 'Tiers follow the enemy\'s level. ' : 'This enemy\'s drops change at other levels than the usual tiers. '}A level next to an item means it only drops from enemies of those levels. % = value from the game table ${PROV}.</div>`;
+      `<div class="note">Tiers follow the enemy's level. A level next to an item means it only drops from enemies of those levels. % = value from the game table ${PROV}.</div>`;
   } else h += `<h3>Drops</h3><div class="note">No drop table. Common for story enemies and bosses.</div>`;
   const places = e.vars.flatMap(v => v.places.map(p => ({...p, own: v !== main, nd: !v.drop})));
   h += `<h3>Where It Appears</h3>` + table('eplaces', [

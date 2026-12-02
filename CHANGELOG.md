@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
-- Enemy pages: drops by Tier 1–4 (Lv 1–35, 36–50, 51–80, 81+) side by side, like the community wikis; items that only drop from part of a tier show their levels ("Lv 20+"), Pearls that rise with the enemy level are one row ("Lv. 5/6/7"), and quest or boss drop tables are folded inside each tier. Enemies with other level splits (Vellgander, Free Monster, DLC) show their own level groups. "Variant N" is gone: where a quest uses its own drop table, it is named.
+- Enemy pages: drops by Tier 1–4 (Lv 1–35, 36–50, 51–80, 81+) side by side, like the community wikis; items that only drop from part of a tier show their levels ("Lv 20+"), Pearls that rise with the enemy level are one row ("Lv. 5/6/7"), and quest or boss drop tables are folded inside each tier. Tables with other level splits (Vellgander, Free Monster, DLC) are fitted into the same four tiers, with the levels marked. "Variant N" is gone: where a quest uses its own drop table, it is named.
 - Quest pages: extra rewards follow the grade selector (some exist only at some grades); their conditions are read from the quest's own flags (bosses beaten, subquests, routes, weekday…), and repeated entries are added up.
 - Quest pages: each grade shows the quest points it needs (also on hover), the guilder it pays and how many items are received; guilder per grade now read from the right field (checked in game).
 - Maps with no world-map entry, name text or lobby quest take the title most of their quests share: t06 is now Sinca (was under Unreleased & Test Content), t11 Inside Balandor Castle.
