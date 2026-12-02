@@ -14,6 +14,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 - Enemy pages: human enemies (no monster parts) use the usual tier lines Lv 36, 51 and 81, so Pearls and Gems are no longer in the same tier.
 - Enemy pages: quests and bosses with their own drop table are shown under the tier whose parts they give, not the tier of their level (Ahwahnee Lv 81 in qe2051 gives Tier 3 parts).
 - Gathering: every gatherable item gets its Georama type (Flowers, Ore, Insects…) with the game's icon, from the Georama gathering tables; a Type filter on every gathering table; gathering points on the map show the icon of their type.
+- Logic Stones on the map use the game's own map screen icon. Guild HomeTown (Georama) tables are no longer listed as gathering.
 - Georama job parts: the skill lines of the description ({SKILL_TEXT}) are filled with the game's values and stat icons.
 - Map pages: points placed on the map (gathering, treasure boxes, entry points, Logic Stones, boards, enemy spawn points…) from `map_layout_<map>`, with a legend that shows or hides each kind.
 - Map pages: the map screen (R2) picture, built from the game's own tiles (click to zoom); the map picture now sits beside the map name, as on quest pages.

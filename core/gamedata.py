@@ -423,7 +423,9 @@ def build(fs, progress=lambda m: None):
                 gather.append(cur)
             elif x['id'] == 312 and cur is not None:
                 cur['it'].append([p[0], val(t[1], p[1])])
-    gather = [g for g in gather if g['it']]
+    # g01 (Guild HomeTown, the Georama) has tables of its own for what residents bring back, monster parts
+    # included; they are not gathering points out in the world
+    gather = [g for g in gather if g['it'] and g['map'] != 'g01']
 
     # ---------------- quest-specific items ----------------
     # Generic quest item slots (e.g. itm32_000004, named "Heal Potion" in item_text) are renamed per quest:

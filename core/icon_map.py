@@ -160,6 +160,9 @@ ICONS = {
     'ico_woman': ('ft_gaiji', 86, 208, 32, 32),
 }
 
+# map screen icons (mmapicon atlas, 24 x 24 cells); not in the EBOOT icon tables, so named here
+ICONS['mm_logicstone'] = ('mmapicon', 72, 88, 24, 24)
+
 TEXTURES = {
     'CM_top_01': ('/data/menu/pack/chmake_menu_03_<LG>.hpk', 'chmake07_<LG>.p3img'),
     'btico02': ('/data/menu/pack/battle_menu_03_<LG>.hpk', 'battle14_<LG>.p3img'),
@@ -169,6 +172,7 @@ TEXTURES = {
     'gn_ico03': ('/data/menu/pack/geonet_menu_img01_41_<LG>.hpk', 'gn21_<LG>.p3img'),
     'gn_ico04': ('/data/menu/pack/geonet_menu_img01_41_<LG>.hpk', 'gns01_21_<LG>.p3img'),
     'gn_ico06': ('/data/menu/pack/geonet_menu_img01_42_<LG>.hpk', 'gn21_<LG>.p3img'),
+    'mmapicon': ('/data/minimap/<LG>/mmapicon04_<LG>.p3img', None),
     'mmico01': ('/data/menu/pack/main_menu_06_<LG>.hpk', 'mmenu26_<LG>.p3img'),
     'mmico02': ('/data/menu/pack/main_menu_06_<LG>.hpk', 'mmenu26_<LG>.p3img'),
     'mmico03': ('/data/menu/pack/main_menu_06_<LG>.hpk', 'mmenu26_<LG>.p3img'),

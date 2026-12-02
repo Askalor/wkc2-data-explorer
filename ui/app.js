@@ -706,7 +706,10 @@ const mmpt = g => MMPT[g] || [g, '#c0c0c0'];
 // a point's legend key: gathering points go under the Georama stat of their items (G1…G9; G0 = other items)
 const mmkey = (code, p) => { const g = p[0] === 'SearchPoint' && p[4] && X.gtab[code + '|' + p[4]]; return g ? 'G' + spotType(g) : p[0]; };
 const mmlabel = g => g[0] === 'G' && /^G\d+$/.test(g) ? (+g.slice(1) ? statName(+g.slice(1)) : 'Gathering (Other Items)') : mmpt(g)[0];
-const mmmark = (g, cls) => /^G[1-9]$/.test(g) && statIcon(+g.slice(1)) ? `<img class="${cls} ic" src="${statIcon(+g.slice(1))}" alt="">`
+// the game's own map screen icon for a kind of point, where we have it
+const MMICON = {LogicStone: 'mm_logicstone'};
+const mmicon = g => /^G[1-9]$/.test(g) ? statIcon(+g.slice(1)) : D.icons?.[MMICON[g]] || '';
+const mmmark = (g, cls) => mmicon(g) ? `<img class="${cls} ic" src="${mmicon(g)}" alt="">`
   : `<i class="${cls}" style="background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`;
 function loadMinimap(code) {
   setTimeout(async () => {
@@ -721,8 +724,8 @@ function loadMinimap(code) {
       return esc(mmlabel(p.key)) + ': ' + esc(p[1]) + (g ? '\n' + g.it.map(([id, w]) => `${iname(id)} (${fmtW(w)})`).map(esc).join('\n') : ''); };
     const legend = groups.length ? `<div class="mmleg">${groups.map(g => `<button class="mmkey${MMHIDE.has(g) ? ' off' : ''}" data-g="${g}" title="Show or hide">` +
       `${mmmark(g, 'mk')}${esc(mmlabel(g))} <span class="mute">${cnt[g]}</span></button>`).join('')}</div>` : '';
-    el.innerHTML = `<h3>Map</h3>${legend}<div class="mmaps">${ls.map((l, k) => `<figure class="mmap"><div class="mmwrap"><img src="${l.url}" alt="" title="Click to zoom">` +
-      (l.points || []).map(p => { const g = p.key, ic = /^G[1-9]$/.test(g) && statIcon(+g.slice(1)), pos = `left:${p[2]}%;top:${p[3]}%`,
+    el.innerHTML = `<h3>Map</h3>${legend}<div class="mmaps">${ls.map((l, k) => `<figure class="mmap"><div class="mmwrap"><img class="mmbase" src="${l.url}" alt="" title="Click to zoom">` +
+      (l.points || []).map(p => { const g = p.key, ic = mmicon(g), pos = `left:${p[2]}%;top:${p[3]}%`,
         a = `class="mmpt${ic ? ' ic' : ''}${MMHIDE.has(g) ? ' off' : ''}" data-g="${g}" title="${tip(p)}"`;
         return ic ? `<img ${a} src="${ic}" alt="" style="${pos}">` : `<i ${a} style="${pos};background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`; }).join('') +
       `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
@@ -734,7 +737,7 @@ function loadMinimap(code) {
       el.querySelectorAll(`.mmpt[data-g="${g}"]`).forEach(i => i.classList.toggle('off', off));
     }));
     // every part at the same scale, the biggest one fitting in 560 px
-    const imgs = [...el.querySelectorAll('.mmap img')];
+    const imgs = [...el.querySelectorAll('.mmap img.mmbase')];
     await Promise.all(imgs.map(i => i.decode().catch(() => {})));
     const k = Math.min(1, 560 / Math.max(...imgs.map(i => Math.max(i.naturalWidth, i.naturalHeight))));
     imgs.forEach(i => { i.style.width = Math.round(i.naturalWidth * k) + 'px'; });

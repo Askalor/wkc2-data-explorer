@@ -274,9 +274,9 @@ details.fold[open] summary{margin-bottom:8px}
 /* map screen picture */
 .mmaps{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-bottom:8px}
 .mmap{margin:0;background:#141820;border:1px solid var(--line);border-radius:var(--r);padding:10px;cursor:zoom-in}
-.mmap img{display:block;max-width:100%;height:auto}
+.mmap img.mmbase{display:block;max-width:100%;height:auto}
 .mmap.zoom{flex-basis:100%;max-height:80vh;overflow:auto;cursor:zoom-out}
-.mmap.zoom img{max-width:none;width:auto!important}
+.mmap.zoom img.mmbase{max-width:none;width:auto!important}
 .mmap figcaption{font-size:12px;color:var(--mute);margin-top:6px;text-align:center}
 .mmwrap{position:relative;display:inline-block}
 .mmpt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;border:1.5px solid #0b0d12;cursor:help}
@@ -286,7 +286,7 @@ details.fold[open] summary{margin-bottom:8px}
 .mmkey{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;color:var(--text);background:#141820;border:1px solid var(--line);border-radius:999px;padding:3px 10px;cursor:pointer}
 .mmkey i{width:9px;height:9px;border-radius:50%}
 .mmkey.off{opacity:.4}
-.mmpt.ic{width:18px;height:18px;margin:-9px 0 0 -9px;border:0;border-radius:50%;box-shadow:0 0 0 1.5px #0b0d12}
+.mmpt.ic{width:18px;height:18px;margin:-9px 0 0 -9px;border:0;border-radius:0;background:none;filter:drop-shadow(0 0 1px #000)}
 .mmap.zoom .mmpt.ic{width:24px;height:24px;margin:-12px 0 0 -12px}
 .mmkey .mk{width:9px;height:9px;border-radius:50%}
 .mmkey img.mk{width:16px;height:16px}
