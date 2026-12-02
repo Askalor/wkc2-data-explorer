@@ -585,6 +585,8 @@ P.quests = () => {
     {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
     {l: 'Title', v: r => r.x.t || '', h: r => `<a href="#/quest/${r.q}">${esc(r.x.t || r.q)}</a>`},
     {l: 'Type', v: r => r.type, h: r => `<span class="sub">${esc(r.type)}</span>`},
+    {l: 'GR', n: 1, v: r => r.x.gr ?? -1, h: r => r.x.gr ? r.x.gr + '+' : ''},
+    {l: 'Level', n: 1, v: r => r.x.lv ?? -1, h: r => r.x.lv ? r.x.lv + '+' : ''},
     {l: 'Maps', s: r => r.maps.map(mname).join(' '), h: r => r.maps.map(mlink).join(', ')},
     {l: 'Info', s: r => r.x.d || '', h: r => `<span class="sub">${nl(r.x.d || '')}</span>`},
   ], rows, {sort: 0, ph: 'Filter quests…', rowlink: r => '#/quest/' + r.q, limit: 500,
