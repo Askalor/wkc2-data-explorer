@@ -488,6 +488,11 @@ def build(fs, progress=lambda m: None):
                 cur['lv'] = p[:2]
             elif cur is not None and x['id'] == 151 and 'raw' not in cur:
                 cur['raw'] = p[:2]
+            elif cur is not None and x['id'] == 161 and 'res' not in cur and len(p) >= 10:
+                # first part = the whole body: [HP min, max, Slash, Pierce, Crush, ?, Fire, Water, Wind, Earth, ?];
+                # positive = resists, negative = weak (%) — Likely, see docs/FORMATS.md
+                v = [i32(a) for a in p[2:10]]
+                cur['res'] = tuple(v[0:3] + v[4:8])
             elif x['id'] == 149:
                 cur = None
 
@@ -541,6 +546,9 @@ def build(fs, progress=lambda m: None):
             st = stats.get(btl)
             if st and 'raw' in st:
                 v['hp'].add(tuple(st['raw']))
+            if st and 'res' in st:
+                g.setdefault('res', {}).setdefault(st['res'], 0)
+                g['res'][st['res']] += 1
             pk = (place['t'], place['map'], place.get('q', ''))
             pl = v['places'].setdefault(pk, dict(place, lv=[lvl, lvl]))
             pl['lv'] = [min(pl['lv'][0], lvl), max(pl['lv'][1], lvl)]
@@ -551,7 +559,8 @@ def build(fs, progress=lambda m: None):
             pls = sorted(v['places'].values(), key=lambda p: (p['t'] != 'field', p['lv'][0]))
             vs.append(dict(drop=v['drop'], places=pls, hp=sorted(v['hp'])))
         vs.sort(key=lambda v: (v['drop'] is None, min(p['lv'][0] for p in v['places'])))
-        enemies.append(dict(n=g['n'], bases=sorted(g['bases']), vars=vs))
+        res = sorted(g.get('res', {}).items(), key=lambda kv: -kv[1])   # most used first
+        enemies.append(dict(n=g['n'], bases=sorted(g['bases']), vars=vs, res=[list(r) for r, _ in res]))
 
     # ---------------- gathering ----------------
     progress('Reading gathering and crafting…')

@@ -88,6 +88,8 @@ map_XXX_ene_grp  row 521 = [base, visual, stats, level, ?, ?, drop]
 
 ### Stats (`ene_btl_param`)
 Block `110 [id]` … `149`. Likely: `150 [levelMin, levelMax]`, `151` min/max pairs of attributes (first pair = HP, Likely), `121` skills, `131` action list. The order of the other `151` attributes is **Unknown**.
+- `151` pairs are the value at the minimum and at the maximum level (`150`). Pair 1 = HP (Likely: the breakable parts' HP in `161` is the same percentage of it at both levels in 12,659 of 13,036 parts); pair 2 = MP (Likely: almost always 9999 or 999).
+- `160 [part count]`, then one `161` per part: `[HP min, HP max, Slash, Pierce, Crush, ?, Fire, Water, Wind, Earth, ?]`. The first part (HP 0) is the whole body. Values are % of damage: positive = resists, negative = weak — Likely (fire creatures +50 Fire / −50 Water, ice ones the opposite, wind/earth ones +50/−50 on Wind/Earth; skeletons and scorpions weak to Crush, elementals resist all three physical types). `113` (6 values, 0–100) Likely ailment resistances, order Unknown.
 
 ### Drops (`gd_game_quest_common_0_29f.hpk / common_ene_drop`)
 `map_XXX_ene_drop` tables are empty; the real drops are here (151 tables).

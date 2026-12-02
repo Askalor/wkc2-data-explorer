@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Enemy pages show weaknesses and resistances: Slash, Pierce, Crush, Fire, Water, Wind and Earth (likely).
+
 ### Changed
 
 - Places that are not quests are no longer called "Quest": story chapters (qm…) show as Story, the field at a point of the story (qf…) as Free Roaming and online lobbies as Lobby, in enemy pages, drop tables and quest pages. The enemy list can be filtered by them.

@@ -350,3 +350,9 @@ td.thc{width:52px;padding:3px 6px}
 .m3dsw a.on{color:#fff;border-color:#4b6bd6;background:rgba(60,90,200,.35)}
 .m3dsw .pill{margin-left:2px}
 .tyi{display:inline-flex;align-items:center;white-space:nowrap}
+.resrow{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 14px}
+.resgrp{display:flex;gap:6px;flex-wrap:wrap;padding:6px;border:1px solid var(--line);border-radius:10px}
+.rescell{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;font-size:13px;color:var(--mute)}
+.rescell b{font-weight:600}
+.rescell.weak{background:rgba(255,91,91,.12);color:#ff8a8a}
+.rescell.strong{background:rgba(79,214,122,.10);color:#6fdc94}
