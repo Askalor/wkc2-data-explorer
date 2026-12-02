@@ -214,6 +214,9 @@ Confirmed against the game wiki's table for *true king's sword* (all 20 levels: 
 ### Map names
 `world_map 411/412` name most maps. The others use the system text key `map_name_<map>` (`g01` Guild HomeTown, `e00` HomeTown — the Georama) or, failing that, the title of the lobby quest played there minus "—Lobby" (`f03` Under Balandor Town from ql2003, `f15` Dogma Rift (Shrine) from ql2028). Still unnamed: `f00`, `t00`, `t06`, `t11`, `x00`, `x01` (probably test maps).
 
+### Map pictures
+`/data/menu/<lang>/wqi_<map>_<lang>.p3img/.p3igg` — quest-menu pictures, texture `wqi_<map>_00` (512×256, indexed with `_plt`); the picture is at (16, 17), 352×182, inside a soft frame. All fields (f01–f28) and t06 have one; towns don't. Some maps have more (`wqi_f03_00`…`_05`). Confirmed.
+
 ### Condition scripts
 Shop `210`, `combined_item 114`, `combined_jewel 113` and many other tables hold base64 conditions. Decoded by `core/conditions.py`:
 `00 00 00 00 | length | count | tokens`, postfix. `35 <crc32 of function name> <4 bytes>` calls a function (names found in the EBOOT: `GetPhase`, `GetGuildRank`, `IsGameClear`, `HasItem`, `GetTSSBitFlag`, `GetRoomsGuildLevel`, …); `00 <3-byte int>` and `00 06 02 3x <u32>` are literals; `32` closes an argument list; operators `6e <`, `6f <=`, `70 !=`, `71 >=`, `78 ==` (Confirmed by use, e.g. `IsGameClear != 0` on post-game recipes), `8f` and, `90` or (Likely).

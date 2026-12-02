@@ -523,14 +523,27 @@ P.maps = () => {
       const ms = all.filter(m => kind(m) === k);
       if (!ms.length) return '';
       return sec(k, count(ms.length, 'map', 'maps'), k === 'Fields' ? 'var(--green)' : k === 'Towns' ? 'var(--gold)' : 'var(--violet)') +
-        `<div class="cards">${ms.map(m => card('#/map/' + m.code, icon(k === 'Towns' ? 'house' : 'map'), mname(m.code), `${m.code.toUpperCase()} · ${count(m.quests.size, 'quest', 'quests')}`)).join('')}</div>`;
-    }).join(''));
+        `<div class="cards">${ms.map(m => card('#/map/' + m.code, mapPic(m.code, icon(k === 'Towns' ? 'house' : 'map')), mname(m.code), `${m.code.toUpperCase()} · ${count(m.quests.size, 'quest', 'quests')}`)).join('')}</div>`;
+    }).join('')) + loadMapPics();
 };
+// map pictures (the game's quest-menu images) are fetched one by one after the page is drawn
+const MAPPIC = {};
+const mapPic = (code, fallback) => `<span class="mappic" data-mappic="${code}">${MAPPIC[code] ? `<img src="${MAPPIC[code]}" alt="">` : fallback}</span>`;
+function loadMapPics() {
+  setTimeout(async () => {
+    for (const el of document.querySelectorAll('[data-mappic]')) {
+      const c = el.dataset.mappic;
+      if (!(c in MAPPIC)) { try { MAPPIC[c] = await API.map_image(c); } catch (e) { MAPPIC[c] = null; } }
+      if (MAPPIC[c]) { el.innerHTML = `<img src="${MAPPIC[c]}" alt="">`; el.classList.add('has'); }
+    }
+  });
+  return '';
+}
 P.map = code => {
   const m = X.maps[code];
   if (!m) return page('<h1>Map Not Found</h1>');
   crumbs([['World', '#/'], ['Maps', '#/maps'], [mname(code), '']]);
-  let h = `<div class="hero"><div class="ic">${icon('map')}</div><div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span><span>${count(m.quests.size, 'quest', 'quests')}</span>${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
+  let h = `<div class="mapbanner">${mapPic(code, '')}</div>${loadMapPics()}<div class="hero"><div class="ic">${icon('map')}</div><div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span><span>${count(m.quests.size, 'quest', 'quests')}</span>${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
   if (m.enemies.length) h += `<h3>Field Enemies</h3>` + table('menemy', [
     {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei, r.vi)},
     {l: 'Level', n: 1, v: r => r.p.lv[0], h: r => lv(r.p.lv)},

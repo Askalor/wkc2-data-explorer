@@ -222,3 +222,10 @@ td.n{font-variant-numeric:tabular-nums}
 .seg a{padding:5px 12px;font-size:12px;color:var(--mute);cursor:pointer;text-decoration:none}
 .seg a.on{background:#152240;color:#fff}
 .csep{margin-right:10px}
+
+/* map pictures */
+.card .mappic.has{display:block;width:100%;aspect-ratio:352/182;margin:-6px 0 6px;border-radius:8px;overflow:hidden;background:none;border:0}
+.mappic img{width:100%;height:100%;object-fit:cover;display:block}
+.mapbanner .mappic.has{display:block;width:100%;max-width:704px;aspect-ratio:352/182;border-radius:var(--r);overflow:hidden;margin-bottom:18px;border:1px solid var(--line)}
+.card .ic:has(.mappic.has){width:100%;height:auto;aspect-ratio:352/182;padding:0;border:0;background:none;overflow:hidden;border-radius:10px}
+.card .ic .mappic.has{margin:0;border-radius:10px}

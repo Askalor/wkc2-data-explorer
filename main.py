@@ -5,6 +5,7 @@ and shows the game data in an organized way. No internet access, and no game fil
 
 Run:  python main.py          (requires: pip install pywebview cryptography)
 """
+import base64
 import json
 import os
 import sys
@@ -17,6 +18,7 @@ sys.path.insert(0, HERE)
 from core import __version__                   # noqa: E402
 from core.cfg import cfg_parse, show          # noqa: E402
 from core.gamedata import build                # noqa: E402
+from core.map_images import map_image          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -87,6 +89,7 @@ class Api:
             if self._fs:
                 self._fs.close()
             self._fs = GameFS(folder, overrides, progress)
+            self._map_images = {}
             self._data = json.dumps(build(self._fs, progress), ensure_ascii=False, separators=(',', ':'))
             self._conf.update(folder=folder, overrides=overrides)
             save_conf(self._conf)
@@ -102,6 +105,16 @@ class Api:
         return self._data
 
     # ---------- table inspector ----------
+    def map_image(self, code):
+        """data URL of a map's picture (cached), or None"""
+        if not self._fs:
+            return None
+        cache = self.__dict__.setdefault('_map_images', {})
+        if code not in cache:
+            b = map_image(self._fs, code)
+            cache[code] = 'data:image/png;base64,' + base64.b64encode(b).decode() if b else None
+        return cache[code]
+
     def list_tables(self):
         if not self._fs:
             return []

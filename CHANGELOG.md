@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Map pictures from the game's quest menu on the Maps page and at the top of each map page (fields; towns have none).
 - Names for the remaining maps: Guild HomeTown (g01), HomeTown (e00), Under Balandor Town (f03), Dogma Rift (Shrine) (f15).
 - Shop and recipe unlock conditions decoded from the game's condition scripts: story chapter, GR, game cleared, owned items, guild level/ranking, online data, PSP import.
 - "Used to Enhance" on material pages: each weapon or armor that uses the material in its enhancement, the levels where it is used and the total needed (normal path and, for gems, each elemental path).
