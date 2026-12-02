@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- A page for each Georama resident (job, skills, Georama level and item needed, where to find them, how they count in a house, the other residents of the same job); the Residents page is split into one table per job.
 - Georama Levels page: the Polyn limit of each level (1200 to 3000) and what each level-up asks for, from the game's tables.
 - Polyn cost of every Georama part (first copy and each extra copy) on part pages, Houses and Job Parts.
 - Residents: the Georama level each one needs, the town where you find them and the item some of them need before they move in; item pages show which resident they recruit.
