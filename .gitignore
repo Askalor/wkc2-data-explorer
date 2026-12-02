@@ -35,3 +35,6 @@ desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+# Local notes for Claude (never pushed)
+CLAUDE.md
