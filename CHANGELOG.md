@@ -18,7 +18,8 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 - Maps: the game's map screen grid (letters across, numbers down); spawn points start hidden.
 - Quest pages: the quest's own version of each map, with its gathering points, entry points and Logic Stones.
 - Grid squares of the gathering points on item, map and quest pages; quest pages also get the type buttons.
-- Georama Production: each item shows the Georama stats it needs (e.g. Flowers 60 and Plants 50) with the game's icons, and the job parts that raise those stats. The old "Georama level" reading was wrong.
+- Item pages: How to Craft and Georama Shop now come before the (often long) Gathering list.
+- Georama Shop (was Georama Production): each item shows the Georama stats it needs (e.g. Flowers 60 and Plants 50) with the game's icons, and the job parts that raise those stats. The old "Georama level" reading was wrong.
 - Gathering Points: items found only in quests now show the maps of those quests ("In quests only") instead of just "Quests only".
 - Gathering: every gatherable item gets its Georama type (Flowers, Ore, Insects…) with the game's icon, from the Georama gathering tables; type buttons with icons above every gathering table; gathering points on the map show the icon of their type.
 - Map screen icons from the game (Logic Stones, shops, guilds, bars, workshops, Darkgates, target monsters), chosen the way the game does. Guild HomeTown (Georama) tables are no longer listed as gathering.

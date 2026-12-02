@@ -279,7 +279,7 @@ function catIcon(c) {
 }
 function itemSources(id) {
   return [D.start?.[id] && 'Starting Equipment', (I(id)?.c === 'Trade Goods' || D.packs?.[id]) && 'Online Store', X.gift.has(String(id)) && 'Georama Gift',
-    D.gprod?.[id]?.length && 'Georama Production', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
+    D.gprod?.[id]?.length && 'Georama Shop', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
     X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
 }
 // icon shown for a group of items: the most common game icon among them
@@ -451,6 +451,19 @@ P.item = id => {
     ], Object.values(by), {search: false, sort: 2, dir: -1});
   }
   const ga = X.gatherAt[id] || [];
+  const gp = D.gprod?.[id], stat = D.statues?.[id];
+  if (X.madeBy[id]) h += `<h3>How to Craft</h3>` + recipeTable('imade', X.madeBy[id]);
+  if (gp?.length) {
+    // requirement: [stat, value] (+ second [stat, value]); job parts that raise each stat (item_dioramaparts 1502)
+    const need = r => [r[0], r[1]].filter(s => s && s[0]).map(([k, v]) => `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>`).join(' and ');
+    const stats = [...new Set(gp.flatMap(r => [r[0], r[1]].filter(s => s && s[0]).map(s => s[0])))];
+    const parts = k => Object.entries(D.items).filter(([, x]) => (x.dsk || []).some(s => s[0] === k))
+      .map(([pid, x]) => [pid, x.dsk.find(s => s[0] === k)[1]]).sort((a, b) => b[1] - a[1]);
+    h += `<h3>Georama Shop</h3><p>Sold in your Georama once its stats reach ${gp.map(need).join(', or ')}.</p>` +
+      `<p class="sub">Stats as in a resident's Stats window. Whether one resident or the whole town must reach them is not confirmed ${PROV}.</p>` +
+      stats.map(k => { const ps = parts(k); return ps.length ? `<details class="fold"><summary>${statImg(k)} Job Parts That Raise ${esc(statName(k))} <span class="sub">(${ps.length} parts)</span></summary>` +
+        `<p>${ps.map(([pid, v]) => `${ilink(pid)} <span class="sub">+${v}</span>`).join(' · ')}</p></details>` : ''; }).join('');
+  }
   if (ga.length) h += `<h3>Gathering</h3><p class="sub">Type: ${gtype(id)}</p>` + table('igather', [
     {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},
     {l: 'Where', v: r => r.q || '', h: r => r.q ? qlink(r.q) : tpill('field')},
@@ -468,19 +481,7 @@ P.item = id => {
   ], so, {search: false, sort: 2});
   const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
   const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
-  const gp = D.gprod?.[id], stat = D.statues?.[id];
   if (pk) h += `<h3>Online Store</h3><p>Comes in these Online Store packs: ${pk.map(ilink).join(' · ')}</p>`;
-  if (gp?.length) {
-    // requirement: [stat, value] (+ second [stat, value]); job parts that raise each stat (item_dioramaparts 1502)
-    const need = r => [r[0], r[1]].filter(s => s && s[0]).map(([k, v]) => `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>`).join(' and ');
-    const stats = [...new Set(gp.flatMap(r => [r[0], r[1]].filter(s => s && s[0]).map(s => s[0])))];
-    const parts = k => Object.entries(D.items).filter(([, x]) => (x.dsk || []).some(s => s[0] === k))
-      .map(([pid, x]) => [pid, x.dsk.find(s => s[0] === k)[1]]).sort((a, b) => b[1] - a[1]);
-    h += `<h3>Georama Production</h3><p>Your Georama can supply it once its stats reach ${gp.map(need).join(', or ')}.</p>` +
-      `<p class="sub">Stats as in a resident's Stats window. Whether one resident or the whole town must reach them is not confirmed ${PROV}.</p>` +
-      stats.map(k => { const ps = parts(k); return ps.length ? `<details class="fold"><summary>${statImg(k)} Job Parts That Raise ${esc(statName(k))} <span class="sub">${ps.length}</span></summary>` +
-        `<p>${ps.map(([pid, v]) => `${ilink(pid)} <span class="sub">+${v}</span>`).join(' · ')}</p></details>` : ''; }).join('');
-  }
   if (stat !== undefined) h += `<h3>Statue Commission</h3><p>Commissioned at the Georama statue maker${stat ? ` for ${fmtN(stat)}` : ''} ${PROV}.</p>`;
   if (stG) h += `<h3>Starting Equipment</h3><p>Equipped at the start by ${stG.map(esc).join(', ')}.</p>`;
   if (store) h += `<h3>Online Store</h3><p>Sold in the game's Online Store (downloadable content).</p>`;
@@ -499,7 +500,6 @@ P.item = id => {
     {l: 'Item', v: r => iname(r.id), h: r => ilink(r.id)},
     {l: 'Level', n: 1, v: r => reqKey(I(r.id)?.st), h: r => I(r.id)?.st?.lv ?? ''},
   ], apTo.map(id => ({id: String(id)})), {search: false, sort: 1});
-  if (X.madeBy[id]) h += `<h3>How to Craft</h3>` + recipeTable('imade', X.madeBy[id]);
   if (X.usedIn[id]) h += `<h3>Used to Craft</h3>` + recipeTable('iused', X.usedIn[id], id);
   const uu = X.upgradeUse[id] || [];
   const uuCols = [
