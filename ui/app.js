@@ -493,18 +493,35 @@ P.enemies = () => {
     ], rows, {ph: 'Filter enemies…', rowlink: r => '#/enemy/' + r.i, limit: 400,
       filter: {opts: [['', 'All'], ['field', 'On the Field'], ['quest', 'In Quests'], ['boss', 'Bosses']], fn: (r, f) => r.types.includes(f)}}));
 };
-// Drops are shown by tier, the way the community sorts them: the game's drop tables are split by enemy level,
-// and most of them change monster parts at Lv 36, 51 and 81 (Tier 1 = Lv 1–35 … Tier 4 = Lv 81+).
+// Drops are shown by tier, the way the community sorts them: a tier is a set of monster parts (Mini Scorpion
+// parts, then Scorpion parts, then Scorpion …+ parts, then Exoskeleton). The game's drop tables are split by enemy
+// level; the tiers are found from where the parts change, and each tier shows the levels that give it.
 const TIERS = [[1, 35], [36, 50], [51, 80], [81, 999]];
 const lvTxt = r => r[1] >= 99 ? `Lv ${r[0]}+` : `Lv ${lv(r)}`;
 const isParts = id => I(id)?.s === 'Monster Parts';
-// columns of a drop table: always the four tiers. A level bracket that crosses a tier line (Vellgander, Free
-// Monster and DLC tables, e.g. Lv 36–75) is shown in every tier it touches, cut to that tier's levels.
+// the items that define a tier: monster parts, else anything but Pearls/Gems and elemental shards (human enemies)
+function tierItems(b) {
+  const p = b.it.map(x => x[0]).filter(isParts);
+  return new Set(p.length ? p : b.it.map(x => x[0]).filter(id => !['Pearls', 'Elemental'].includes(I(id)?.s)));
+}
+// split a table into (at most) four tiers at the three biggest changes of tier items between level brackets;
+// ties go to the usual tier lines (Lv 36, 51, 81)
 function dropCols(tab) {
-  return TIERS.map(([a, z], k) => {
-    const br = tab.filter(b => b.lv[1] >= a && b.lv[0] <= z);
-    return br.length ? {t: k + 1, br, lv: [Math.max(a, br[0].lv[0]), Math.min(z, br[br.length - 1].lv[1])]} : null;
-  }).filter(Boolean);
+  const sets = tab.map(tierItems);
+  const cuts = [];
+  for (let k = 1; k < tab.length; k++) {
+    const A = sets[k - 1], B = sets[k], uni = new Set([...A, ...B]);
+    const same = [...A].filter(x => B.has(x)).length;
+    const d = uni.size ? 1 - same / uni.size : 0;
+    if (d > 0) cuts.push({k, d: d + ([36, 51, 81].includes(tab[k].lv[0]) ? 0.01 : 0)});
+  }
+  const at = cuts.sort((x, y) => y.d - x.d).slice(0, 3).map(c => c.k).sort((x, y) => x - y);
+  const cols = [];
+  [0, ...at].forEach((s, i) => { const br = tab.slice(s, i < at.length ? at[i] : tab.length); cols.push({br, lv: [br[0].lv[0], br[br.length - 1].lv[1]]}); });
+  // four groups = Tiers 1–4; fewer: name each by the usual tier its levels start in
+  cols.forEach((c, i) => { c.t = cols.length === 4 ? i + 1 : TIERS.findIndex(([a, z]) => c.lv[0] >= a && c.lv[0] <= z) + 1; });
+  cols.forEach((c, i) => { if (i && c.t <= cols[i - 1].t) c.t = cols[i - 1].t + 1; });
+  return cols;
 }
 // items of one column: an item found only in part of the column gets its levels ("Lv 20+");
 // the same item at rising levels (Chromium Pearl Lv. 5, 6, 7) is one row
@@ -559,10 +576,10 @@ P.enemy = i => {
         return `<details class="ov"><summary>${varLabel(v, pl)} <span class="sub">${lvTxt([lo, hi])}</span></summary>${
           br.length ? dropItems(br, [lo, hi]) : '<div class="sub">No drops</div>'}</details>`;
       }).join('');
-      return `<div class="tier"><div class="th"><b>Tier ${c.t}</b> <span>${lvTxt(span)}</span></div>${dropItems(c.br, span)}${
+      return `<div class="tier"><div class="th"><b>${cols.length > 1 ? 'Tier ' + c.t : 'All Levels'}</b> <span>${lvTxt(span)}</span></div>${dropItems(c.br, span)}${
         ov ? `<div class="ovs"><small>Other drops at these levels</small>${ov}</div>` : ''}</div>`;
     }).join('')}</div>` +
-      `<div class="note">Tiers follow the enemy's level. A level next to an item means it only drops from enemies of those levels. % = value from the game table ${PROV}.</div>`;
+      `<div class="note">Tiers follow the drops: a new tier starts where the monster parts change, and shows the enemy levels that give it. A level next to an item means it only drops from enemies of those levels. % = value from the game table ${PROV}.</div>`;
   } else h += `<h3>Drops</h3><div class="note">No drop table. Common for story enemies and bosses.</div>`;
   const places = e.vars.flatMap(v => v.places.map(p => ({...p, own: v !== main, nd: !v.drop})));
   h += `<h3>Where It Appears</h3>` + table('eplaces', [
