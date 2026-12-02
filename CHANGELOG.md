@@ -12,7 +12,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 ### Added
 - Town Calculator is now an optimizer: it reaches the stats you ask for with as little Polyn as possible (one kind of house, full 3-resident houses, cheapest parts), and picks the statues for the stat limit 60 and the job bonuses itself.
 - Town Calculator goals are the 18 town stats side by side, in the game's order, each with the value you want and a priority (High, Normal, Low); the result shows the value each stat reaches.
-- Town Calculator houses show the total each house adds (foreman, workers and their +1s).
+- Town Calculator houses show the total each house adds (foreman, workers and their +1s); job parts show the Polyn of all their copies and the total stats they give.
 - Statue Bonuses page rewritten from the game code: "N different statues from a group" or "all of" the statues listed (not any of them), the stat limit 60 shown once as "Any 1 statue", and every statue group listed in full.
 - A page for each Georama resident (job, skills, Georama level and item needed, where to find them, how they count in a house, the other residents of the same job); the Residents page is split into one table per job and shows the grid square where each resident stands or starts, marking those that move around the town (likely); each resident page has a map of the town with one marker on that spot.
 - Georama Levels page: the Polyn limit of each level (1200 to 3000) and what each level-up asks for, from the game's tables.

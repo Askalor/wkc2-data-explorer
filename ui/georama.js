@@ -347,12 +347,12 @@ function gcRender() {
         {l: 'Workers', h: h => h.w.map(resTxt).join('<br>') || '<span class="sub">—</span>'},
         {l: 'Total', h: h => { const hs = houseStats(h); return hs.map((v, k) => v ? `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>` : '').filter(Boolean).join('<br>'); }},
       ], r.houses, {search: false}) : '<p class="sub">No houses needed.</p>') +
-      (r.houses.length ? `<p class="sub">Move the foreman in first. Placing the same house again costs less Polyn, so the calculator uses one kind of house where it can.</p>` : '') +
       `<h3>Job Parts</h3>` + (r.parts.length ? table('gcp', [
         {l: 'Part', h: p => ilink(p.id)},
         {l: 'Copies', n: 1, v: p => p.n, h: p => p.n},
-        {l: 'Polyn', n: 1, h: p => polyOf(p.id)[0] + polyOf(p.id)[1] * (p.n - 1)},
-        {l: 'Stats', h: p => skillTxt(D.items[p.id].dsk)},
+        {l: 'Polyn (All Copies)', n: 1, h: p => { const [a, b] = polyOf(p.id); return `<span title="${p.n > 1 ? `${a} for the first copy + ${p.n - 1} × ${b}` : `${a} for one copy`}">${a + b * (p.n - 1)}</span>`; }},
+        {l: 'Stats per Copy', h: p => skillTxt(D.items[p.id].dsk)},
+        {l: 'Total', h: p => D.items[p.id].dsk.map(([k, v]) => `<span class="gt">${statImg(k)}${esc(statName(k))} ${v + Math.min(p.n, 5) - 1}</span>`).join(' ')},
       ], r.parts, {search: false}) : '<p class="sub">No job parts needed.</p>') +
       `<h3>Statues</h3>` + (r.statues.size ? `<p>${[...r.statues].map(id => `${ilink(id)} <span class="sub">${polyOf(id)[0]} Polyn</span>`).join(' · ')}</p>
         <p class="sub">Bonuses: ${fx.got.filter(b => b.k === 3 || fx.job[b.k - 3] === b.v).map(b => esc((b.t || '').replace('{PARAM_VALUE}', b.v))).filter((x, i, a) => a.indexOf(x) === i).join(' · ')}</p>` : '<p class="sub">No statues needed.</p>');
