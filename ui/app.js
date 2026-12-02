@@ -40,6 +40,8 @@ const WEIGHT_NOTE = 'Weight = value from the game table. It looks like a % chanc
 let X = {};
 function buildIndex() {
   X = {cats: {}, dropBy: {}, gatherAt: {}, madeBy: {}, usedIn: {}, soldAt: {}, maps: {}, quests: {}};
+  // "quests" that are not quests (story chapters, free roaming, lobbies) are shown as such instead of Quest
+  (D.enemies || []).forEach(e => e.vars.forEach(v => v.places.forEach(p => { if (p.t === 'quest') p.t = qplace(p.q); })));
   for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond]) => (X.soldAt[id] ||= []).push({sid, sh, cond}));
   X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {}; X.gift = new Set(D.gifts || []);
   (D.chests || []).forEach(([map, id, n, q, pct, run]) => (X.chestIn[id] ||= []).push({map, n, q, pct, run}));
@@ -135,7 +137,10 @@ const mainVar = e => e._main !== undefined ? e._main : (e._main = [...e.vars].fi
   .sort((a, b) => (b.drop.startsWith('c:') - a.drop.startsWith('c:')) || b.places.length - a.places.length)[0] || null);
 const elink = (ei, vi) => { const e = D.enemies[ei], v = vi !== undefined ? e.vars[vi] : null;
   return `<a href="#/enemy/${ei}">${esc(e.n)}</a>` + (v && v !== mainVar(e) && v.drop ? ` <span class="pill" title="Uses its own drop table">${varLabel(v, v.places)}</span>` : ''); };
-const TYPE_LABEL = {field: 'Field', quest: 'Quest', boss: 'Boss'};
+const TYPE_LABEL = {field: 'Field', quest: 'Quest', boss: 'Boss', story: 'Story', roam: 'Free Roaming', lobby: 'Lobby'};
+// quest kind (quest_summary) -> place type: story chapters (qm…), the field at a point of the story (qf…), lobbies (ql…)
+const qplace = q => { const k = D.quests[q]?.k; return k === 0 ? 'story' : k === 1 && q.startsWith('qf') ? 'roam' : k === 4 ? 'lobby' : 'quest'; };
+const qshort = q => qplace(q) === 'quest' ? QTYPE[D.quests[q]?.k] || 'Quest' : TYPE_LABEL[qplace(q)];
 const tpill = t => `<span class="pill ${t}">${TYPE_LABEL[t] || t}</span>`;
 
 // ======================================================================
@@ -666,7 +671,7 @@ P.enemies = () => {
       {l: 'Places', n: 1, v: r => r.np, h: r => r.np},
       {l: 'Drops', v: r => r.e.vars.filter(v => v.drop).length, h: r => { const n = r.e.vars.filter(v => v.drop).length; return n > 1 ? n + ' tables' : n ? 'Yes' : '<span class="sub">—</span>'; }},
     ], rows, {ph: 'Filter enemies…', rowlink: r => '#/enemy/' + r.i, limit: 400,
-      filter: {opts: [['', 'All'], ['field', 'On the Field'], ['quest', 'In Quests'], ['boss', 'Bosses']], fn: (r, f) => r.types.includes(f)}}));
+      filter: {opts: [['', 'All'], ['field', 'On the Field'], ['story', 'In the Story'], ['roam', 'Free Roaming'], ['quest', 'In Quests'], ['boss', 'Bosses']], fn: (r, f) => r.types.includes(f)}}));
 };
 // Drops are shown by tier, the way the community sorts them: a tier is a set of monster parts (Mini Scorpion
 // parts, then Scorpion parts, then Scorpion …+ parts, then Exoskeleton). The game's drop tables are split by enemy
@@ -751,7 +756,7 @@ function dropItems(br, span) {
 // where a drop table is used, in a few words
 function varLabel(v, places) {
   const qs = [...new Set(places.map(p => p.q).filter(Boolean))];
-  const ty = places.some(p => p.t === 'boss') ? 'Boss' : qs.length ? 'Quest' : 'Field';
+  const ty = places.some(p => p.t === 'boss') ? 'Boss' : qs.length ? qshort(qs[0]) : 'Field';
   const what = qs.length ? qs.slice(0, 2).map(q => esc(qname(q))).join(', ') + (qs.length > 2 ? ` +${qs.length - 2} more` : '') : [...new Set(places.map(p => mname(p.map)))].map(esc).join(', ');
   return `${ty}: ${what}`;
 }
@@ -1085,7 +1090,7 @@ P.quest = q => {
   const qmap = (x.maps || []).find(m => m[0] === 'f') || (x.maps || [])[0] || [...qi.maps][0];
   const pic = x.img && qmap ? questPic(qmap, x.img) : '';
   const maps = [...new Set([...(x.maps || []).filter(m => D.maps[m] || X.maps[m]), ...qi.maps])];
-  let h = `<div class="hero">${pic || `<div class="ic">${icon('scroll')}</div>`}<div><h1>${esc(x.t || q)}</h1><div class="meta"><span>code <code>${q}</code></span>${maps.map(mlink).join(' ')}</div>` +
+  let h = `<div class="hero">${pic || `<div class="ic">${icon('scroll')}</div>`}<div><h1>${esc(x.t || q)}</h1><div class="meta"><span class="pill ${qplace(q)}">${esc(qshort(q))}</span><span>code <code>${q}</code></span>${maps.map(mlink).join(' ')}</div>` +
     `<div class="qreq">${x.gr ? `<span>Required GR <b>${x.gr}+</b></span>` : ''}${x.lv ? `<span>Suggested Level <b>${x.lv}+</b></span>` : ''}` +
     `${x.time ? `<span>Time Limit <b>${String(Math.floor(x.time / 60)).padStart(2, '0')}:${String(x.time % 60).padStart(2, '0')}:00</b></span>` : ''}` +
     `${x.party ? `<span>Maximum Party Size <b>${x.party}</b></span>` : ''}` +

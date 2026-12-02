@@ -83,6 +83,9 @@ h3{font:600 12px "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.
 .pill.field{color:var(--green);border-color:#1f4d36}
 .pill.quest{color:var(--accent2);border-color:#24406f}
 .pill.boss{color:var(--red);border-color:#5e2a25}
+.pill.story{color:var(--violet,#b07cff);border-color:#4a3570}
+.pill.lobby{color:var(--mute);border-color:var(--line)}
+.pill.roam{color:#38d9d9;border-color:#1d5357}
 .pill.prov{color:var(--gold);border-color:#5a4520}
 .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:18px 0}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
