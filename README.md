@@ -24,6 +24,7 @@ Items, enemies and drop tables, maps, gathering points, quests and crafting reci
 - [Features](#features)
 - [Screenshots](#screenshots)
 - [Requirements](#requirements)
+- [Download](#download)
 - [Getting Started](#getting-started)
 - [How It Works](#how-it-works)
 - [Project Structure](#project-structure)
