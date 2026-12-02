@@ -825,18 +825,21 @@ function questRewards(q, rw) {
     const g = gs.length ? (gs.find(x => x.g === QGRADE) || gs[0]).g : null;
     const all = rw.extra.filter(r => !g || !r[3] || r[3].includes(g));
     const hidden = new Set(rw.extra.filter(r => !all.includes(r)).map(r => r[0] + '|' + r[2])).size;
-    // the same item with the same condition listed more than once: one row with the weights added up
+    // each extra is rolled on its own (EBOOT 0x49c788): rand(0…100000) < weight; 100000 or more = always.
+    // The same item listed more than once is rolled once per entry: shown as one row, chance of at least one
     const m = new Map();
-    all.forEach(r => { const k = r[0] + '|' + r[2], o = m.get(k); if (o) { o[1] += r[1]; o[4]++; } else m.set(k, [r[0], r[1], r[2], r[3], 1]); });
-    const rows = [...m.values()];
-    const tot = rows.reduce((a, [, w]) => a + w, 0) || 1;
+    all.forEach(r => { const k = r[0] + '|' + r[2], o = m.get(k), miss = Math.max(0, 1 - r[1] / 100001);
+      if (o) { o.miss *= miss; o.n++; o.w.push(r[1]); } else m.set(k, {id: r[0], w: [r[1]], cond: r[2], miss, n: 1}); });
+    const rows = [...m.values()].map(o => ({...o, ch: 100 * (1 - o.miss)}));
+    const pc = x => x >= 100 ? '100%' : (x >= 10 ? x.toFixed(1) : x.toFixed(2)).replace(/\.?0+$/, '') + '%';
     h += `<h3>Extra Rewards${g && rw.extra.some(r => r[3]) ? ` <span class="sub">at Grade ${g}</span>` : ''}</h3>` +
+      `<p class="sub">Each extra reward is rolled on its own, so you can get several or none.</p>` +
       (hidden ? `<p class="sub">${hidden} more extra reward${hidden > 1 ? 's' : ''} only at other grades.</p>` : '') + table('qrx', [
-      {l: 'Item', v: r => iname(r[0]), h: r => ilink(String(r[0]))},
-      {l: 'Weight', n: 1, v: r => r[1], h: r => fmtN(r[1])},
-      {l: 'Chance', n: 1, v: r => r[1], h: r => (100 * r[1] / tot).toFixed(1).replace(/\.0$/, '') + '%'},
-      {l: 'Condition', v: r => r[2] || '', h: r => (r[2] ? esc(r[2]) : '<span class="sub">None</span>') + (r[4] > 1 ? ` <span class="sub">(listed ${r[4]}×, weights added)</span>` : '')},
-    ], rows, {search: false, sort: 1, dir: -1});
+      {l: 'Item', v: r => iname(r.id), h: r => ilink(String(r.id))},
+      {l: 'Weight', n: 1, v: r => Math.max(...r.w), h: r => r.w.map(fmtN).join(' + ')},
+      {l: 'Chance', n: 1, v: r => r.ch, h: r => pc(r.ch)},
+      {l: 'Condition', v: r => r.cond || '', h: r => (r.cond ? esc(r.cond) : '<span class="sub">None</span>') + (r.n > 1 ? ` <span class="sub">(listed ${r.n}×, each rolled: chance of at least one)</span>` : '')},
+    ], rows, {search: false, sort: 2, dir: -1});
   }
   return h;
 }

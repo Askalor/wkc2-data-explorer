@@ -147,7 +147,8 @@ def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None, fla
             return 'game cleared' if (op, v) in (('!=', 0), ('==', 1)) else 'before clearing the game'
         if fn in ('HasItem', 'HasItemAll'):
             names = [item_name(a) or 'an item' for a in args if a]
-            return 'owning ' + ', '.join(names)
+            neg = (op, v) in (('==', 0), ('<', 1), ('<=', 0))
+            return ('not owning ' if neg else 'owning ') + ', '.join(names)
         if fn in ('GetDioMasterLevel', 'GetNowMaxDioramaLevel') and op == '>=':
             return 'Georama Lv. %d+' % v
         if fn == 'IsOwner':
