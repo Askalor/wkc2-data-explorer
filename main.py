@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 from core import __version__                   # noqa: E402
 from core.cfg import cfg_parse, show          # noqa: E402
 from core.gamedata import build                # noqa: E402
-from core.map_images import map_image          # noqa: E402
+from core.map_images import map_image, quest_image  # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -114,6 +114,17 @@ class Api:
             b = map_image(self._fs, code)
             cache[code] = 'data:image/png;base64,' + base64.b64encode(b).decode() if b else None
         return cache[code]
+
+    def quest_image(self, code, tex):
+        """data URL of a quest's picture (map code + texture pattern from quest_summary 306), or None"""
+        if not self._fs:
+            return None
+        cache = self.__dict__.setdefault('_map_images', {})
+        key = code + '|' + tex
+        if key not in cache:
+            b = quest_image(self._fs, code, tex)
+            cache[key] = 'data:image/png;base64,' + base64.b64encode(b).decode() if b else None
+        return cache[key]
 
     def list_tables(self):
         if not self._fs:

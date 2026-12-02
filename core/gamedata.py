@@ -230,6 +230,10 @@ def build(fs, progress=lambda m: None):
             if len(p) > 2:
                 cur['d'] = any_desc.get(p[1])
                 cur['o'] = any_desc.get(p[2])
+        elif x['id'] == 306 and cur is not None and len(p) > 1:
+            cur['img'] = s.get(p[1])          # picture texture, e.g. 'wqi_{MAP_NAME}_00'
+        elif x['id'] == 307 and cur is not None and len(p) > 1 and (p[0] or p[1]):
+            cur['gr'], cur['lv'] = p[0], p[1]   # [GR required, recommended level, ?] — Likely
         elif x['id'] == 399:
             cur = None
 
@@ -243,9 +247,13 @@ def build(fs, progress=lambda m: None):
             mm = re.match(r'^(?:map_|quest_(q[a-z]+\d+)_)([a-z]\d\d[a-z]?)_\w+\.cfg\.bin$', nm)
             if mm:
                 map_codes.add(mm.group(2))
+                if mm.group(1) in quests:
+                    quests[mm.group(1)].setdefault('maps', set()).add(mm.group(2))
                 t = (quests.get(mm.group(1)) or {}).get('t') if (mm.group(1) or '').startswith('ql') else None
                 if t:
                     lobby.setdefault(mm.group(2), re.sub(r'\s*[—-]\s*Lobby$', '', t))
+    for q in quests.values():
+        q['maps'] = sorted(q.get('maps', ()))
     for code in sorted(map_codes):
         if not maps.get(code):
             maps[code] = sys_text.get(crc('map_name_' + code)) or lobby.get(code) or maps.get(code)
@@ -554,10 +562,25 @@ def build(fs, progress=lambda m: None):
     # ---------------- quest rewards ----------------
     # quest_<q>_result: 410 [rank, …] then 420 [item, weight] — reward lots per result rank (Likely)
     rewards = {}
+    # per grade: 410 [rank 1–5 (1 = S … 5 = D), gold?, GP?, min items?, max items?, entries] + 420 [item, weight];
+    # 510 [item, weight, condition] = extra rewards — Likely
     for m, (s, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_result\.cfg\.bin$')):
         q = m.group('q')
+        grades, extra, cur_g = [], [], None
         for x in e:
             p = x['params']
+            if x['id'] == 410 and len(p) >= 5:
+                cur_g = dict(g='SABCD'[p[0] - 1] if 1 <= p[0] <= 5 else str(p[0]), gold=p[1], gp=p[2], n=[p[3], p[4]], it=[])
+                grades.append(cur_g)
+            elif x['id'] == 420 and cur_g is not None and p and p[0] in items:
+                cur_g['it'].append([p[0], p[1] if len(p) > 1 else 0])
+            elif x['id'] == 430:
+                cur_g = None
+            elif x['id'] == 510 and p and p[0] in items:
+                cond = describe(s.get(p[2]), lambda i: (items.get(i) or {}).get('n')) if len(p) > 2 and x['types'][2] == 0 else None
+                extra.append([p[0], p[1] if len(p) > 1 else 0, cond])
+        if q in quests and (grades or extra):
+            quests[q]['rw'] = dict(grades=grades, extra=extra)
             # 420 [item, weight] = rank reward lots; 510 [item, weight, condition] = extra rewards — Likely
             if x['id'] in (420, 510) and p and p[0] in items:
                 rewards.setdefault(q, {})

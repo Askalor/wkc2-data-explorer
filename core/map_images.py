@@ -18,6 +18,20 @@ SOURCES = [
 PLACEHOLDER = {'f07'}
 
 
+def quest_image(fs, code, tex, lang='en'):
+    """PNG bytes of a quest's picture: quest_summary 306 names a quest-menu texture such as
+    'wqi_{MAP_NAME}_00', filled in with the quest's map"""
+    tex = tex.replace('{MAP_NAME}', code)
+    base = '/data/menu/%s/wqi_%s_%s' % (lang, code, lang)
+    try:
+        ts = TextureSet(fs.read(base + '.p3img'), fs.read(base + '.p3igg'))
+        w, h, rgba = ts.rgba(tex)
+    except Exception:
+        return None
+    x, y, cw, ch = SOURCES[1][2]
+    return png(cw, ch, crop(w, rgba, x, y, cw, ch))
+
+
 def map_image(fs, code, lang='en'):
     """PNG bytes of a map's picture, or None"""
     for prefix, tex, (x, y, cw, ch) in SOURCES:

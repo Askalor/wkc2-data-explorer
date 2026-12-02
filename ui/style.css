@@ -229,3 +229,10 @@ td.n{font-variant-numeric:tabular-nums}
 .mapbanner .mappic.has{display:block;width:100%;max-width:704px;aspect-ratio:488/180;border-radius:var(--r);overflow:hidden;margin-bottom:18px;border:1px solid var(--line)}
 .card .ic:has(.mappic.has){width:100%;height:auto;aspect-ratio:488/180;padding:0;border:0;background:none;overflow:hidden;border-radius:10px}
 .card .ic .mappic.has{margin:0;border-radius:10px}
+
+/* quest page */
+.qpic{flex:none}
+.qpic img{width:220px;aspect-ratio:352/182;object-fit:cover;border-radius:12px;border:1px solid var(--line);display:block}
+.qreq{display:flex;gap:16px;margin-top:8px;font-size:14px;color:var(--mute)}
+.qreq b{color:var(--text)}
+.seg.grade a{font-weight:700;font-size:13px;padding:5px 14px}

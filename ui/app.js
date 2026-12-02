@@ -150,6 +150,8 @@ document.addEventListener('change', ev => {
 document.addEventListener('click', ev => {
   const s = ev.target.closest('[data-ts]');
   if (s) { const [id, i] = s.dataset.ts.split(':'); const st = TB[id].st; st.d = st.k === +i ? -st.d : 1; st.k = +i; $('#tb-' + id).innerHTML = tableBody(id); return; }
+  const gr = ev.target.closest('[data-grade]');
+  if (gr) { QGRADE = gr.dataset.grade; const y = $('#view').scrollTop; route(); $('#view').scrollTop = y; return; }
   const en = ev.target.closest('[data-enh]');
   if (en) { ENH_PATH = en.dataset.enh; const y = $('#view').scrollTop; route(); $('#view').scrollTop = y; return; }
   const m = ev.target.closest('[data-tm]');
@@ -591,8 +593,12 @@ P.quests = () => {
 P.quest = q => {
   const x = D.quests[q] || {}, qi = X.quests[q] || {maps: new Set(), enemies: [], gather: {}};
   crumbs([['Quests', '#/'], ['Quest List', '#/quests'], [x.t || q, '']]);
-  let h = `<div class="hero"><div class="ic">${icon('scroll')}</div><div><h1>${esc(x.t || q)}</h1><div class="meta"><span>code <code>${q}</code></span>${[...qi.maps].map(mlink).join(' ')}</div></div></div>`;
-  if (x.d) h += `<div class="box">${nl(x.d)}</div>`;
+  const qmap = (x.maps || []).find(m => m[0] === 'f') || (x.maps || [])[0] || [...qi.maps][0];
+  const pic = x.img && qmap ? questPic(qmap, x.img) : '';
+  const maps = [...new Set([...(x.maps || []).filter(m => D.maps[m] || X.maps[m]), ...qi.maps])];
+  let h = `<div class="hero">${pic || `<div class="ic">${icon('scroll')}</div>`}<div><h1>${esc(x.t || q)}</h1><div class="meta"><span>code <code>${q}</code></span>${maps.map(mlink).join(' ')}</div>` +
+    (x.lv || x.gr ? `<div class="qreq">${x.lv ? `<span>Recommended <b>Lv. ${x.lv}</b></span>` : ''}${x.gr ? `<span><b>GR ${x.gr}+</b></span>` : ''} ${PROV}</div>` : '') + `</div></div>`;
+  if (x.d) h += `<h3>Description</h3><div class="box">${nl(x.d)}</div>`;
   if (x.o) h += `<h3>Objective</h3><div class="box">${nl(x.o)}</div>`;
   if (qi.enemies.length) {
     const by = {};
@@ -608,9 +614,50 @@ P.quest = q => {
     {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
     {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
   ], g, {search: g.length > 12, sort: 1, dir: -1});
-  h += `<div class="note">Quest rewards are not read yet (gd_game_quest_result tables).</div>`;
-  return page(h);
+  h += questRewards(q, x.rw);
+  return page(h) + (pic ? loadQuestPics() : '');
 };
+// quest picture (quest-menu texture named in quest_summary 306), fetched after the page is drawn
+const QPIC = {};
+const questPic = (map, tex) => `<div class="qpic" data-qpic="${map}|${esc(tex)}">${QPIC[map + '|' + tex] ? `<img src="${QPIC[map + '|' + tex]}" alt="">` : `<div class="ic">${icon('scroll')}</div>`}</div>`;
+function loadQuestPics() {
+  setTimeout(async () => {
+    for (const el of document.querySelectorAll('[data-qpic]')) {
+      const k = el.dataset.qpic, [m, t] = k.split('|');
+      if (!(k in QPIC)) { try { QPIC[k] = await API.quest_image(m, t); } catch (e) { QPIC[k] = null; } }
+      if (QPIC[k]) el.innerHTML = `<img src="${QPIC[k]}" alt="">`;
+    }
+  });
+  return '';
+}
+// rewards by grade (S best … D), with each item's weight and its share of the grade's list
+let QGRADE = 'S';
+function questRewards(q, rw) {
+  if (!rw) return `<h3>Rewards</h3><p class="sub">No reward table found for this quest.</p>`;
+  let h = '';
+  const gs = rw.grades || [];
+  if (gs.length) {
+    const cur = gs.find(g => g.g === QGRADE) || gs[0];
+    const tot = cur.it.reduce((a, [, w]) => a + w, 0) || 1;
+    h += `<div class="enhh"><h3>Rewards by Grade</h3><div class="seg grade">${gs.map(g => `<a class="${g === cur ? 'on' : ''}" data-grade="${g.g}">${g.g}</a>`).join('')}</div></div>` +
+      `<p class="sub">Grade ${cur.g}: <b>${fmtN(cur.gold)} G</b> ${PROV}</p>` +
+      table('qrw', [
+        {l: 'Item', v: r => iname(r[0]), h: r => ilink(String(r[0]))},
+        {l: 'Weight', n: 1, v: r => r[1], h: r => fmtN(r[1])},
+        {l: 'Chance', n: 1, v: r => r[1], h: r => (100 * r[1] / tot).toFixed(1).replace(/\.0$/, '') + '%'},
+      ], cur.it, {search: false, sort: 1, dir: -1});
+  }
+  if (rw.extra?.length) {
+    const tot = rw.extra.reduce((a, [, w]) => a + w, 0) || 1;
+    h += `<h3>Extra Rewards</h3>` + table('qrx', [
+      {l: 'Item', v: r => iname(r[0]), h: r => ilink(String(r[0]))},
+      {l: 'Weight', n: 1, v: r => r[1], h: r => fmtN(r[1])},
+      {l: 'Chance', n: 1, v: r => r[1], h: r => (100 * r[1] / tot).toFixed(1).replace(/\.0$/, '') + '%'},
+      {l: 'Condition', v: r => r[2] || '', h: r => r[2] ? esc(r[2]) : '<span class="sub">—</span>'},
+    ], rw.extra, {search: false, sort: 1, dir: -1});
+  }
+  return h;
+}
 
 // ---------- crafting ----------
 P.craft = () => {
