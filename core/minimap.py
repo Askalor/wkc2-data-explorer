@@ -93,7 +93,7 @@ def layers(mmp):
     return out
 
 
-GRID = 1000.0   # world units per map grid square (letters A, B… across, numbers 1, 2… down) — Likely
+GRID = 1000.0   # world units per map grid square (letters A, B… across, numbers 1, 2… down) — Confirmed on f02
 _PICS = {}
 
 

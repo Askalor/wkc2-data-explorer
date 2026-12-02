@@ -739,7 +739,7 @@ const mmicon = g => /^G[1-9]$/.test(g) ? statIcon(+g.slice(1)) : /^I\d+$/.test(g
 const mmmark = (g, cls) => mmicon(g) ? `<img class="${cls} ic" src="${mmicon(g)}" alt="">`
   : `<i class="${cls}" style="background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`;
 // the map with its points; with a quest, the quest's version (its own gathering tables, entry points…).
-// el: the element to fill (id). A grid like the game's map screen: letters across, numbers down ${PROV}.
+// el: the element to fill (id). Grid as on the game's map screen: letters across, numbers down.
 const MMOFF = new Set(['EnemySpawnPoint', 'BossSpawnPoint']);   // many points: hidden until asked for
 const mmGet = async (code, q, images = true) => {
   const k = code + '|' + (q || '') + (images ? '' : '|n');
@@ -779,7 +779,7 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map') {
         a = `class="mmpt${ic ? ' ic' : ''}${hidden(g) ? ' off' : ''}" data-g="${g}" title="${tip(p)}"`;
         return ic ? `<img ${a} src="${ic}" alt="" style="${pos}">` : `<i ${a} style="${pos};background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`; }).join('') +
       `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>` +
-      `<p class="sub">Grid squares as on the game's map screen (letters across, numbers down) ${PROV}.</p>`;
+      `<p class="sub">Grid squares as on the game's map screen (letters across, numbers down).</p>`;
     el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) f.classList.toggle('zoom'); }));
     el.querySelectorAll('.mmkey').forEach(b => b.addEventListener('click', () => {
       const g = b.dataset.g, off = !hidden(g);
