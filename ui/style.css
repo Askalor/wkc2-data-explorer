@@ -260,3 +260,4 @@ details.ov summary{cursor:pointer;color:var(--mute);padding:3px 0}
 details.ov summary:hover{color:var(--text)}
 details.ov[open]{padding-bottom:4px}
 details.ov .drow{padding-left:12px}
+.dsub{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 2px;padding-top:6px;border-top:1px dashed var(--line)}

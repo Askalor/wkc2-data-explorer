@@ -534,7 +534,9 @@ function dropItems(br, span) {
     if (!r.ids.includes(id)) r.ids.push(id);
     r.ws.push(w); r.lv = [Math.min(r.lv[0], bl[0]), Math.max(r.lv[1], bl[1])]; r.n++;
   }); });
-  return [...rows.values()].map(r => {
+  // monster parts first; Pearls, Gems, shards, potions… under "Other Items"
+  const all = [...rows.values()], parts = all.filter(r => isParts(r.ids[0])), rest = all.filter(r => !isParts(r.ids[0]));
+  const row = r => {
     const lo = Math.min(...r.ws), hi = Math.max(...r.ws);
     const pct = `${fmtW(lo)}${lo !== hi ? '–' + fmtW(hi) : ''}%`;
     const whole = r.lv[0] <= span[0] && r.lv[1] >= span[1] && r.n === br.length;
@@ -543,7 +545,8 @@ function dropItems(br, span) {
     const name = r.base ? `<span${r.ids.length > 1 ? ' title="The level rises with the enemy\'s level"' : ''}>${esc(r.base)} Lv. ${r.ids.map(id => `<a href="#/item/${id}">${esc(iname(id).match(/\d+$/)[0])}</a>`).join('/')}</span>`
       : ilink(r.ids[0]);
     return `<div class="drow"><span>${r.base ? iimg(r.ids[0]) : ''}${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b>${pct}</b></div>`;
-  }).join('');
+  };
+  return parts.map(row).join('') + (parts.length && rest.length ? '<div class="dsub">Other Items</div>' : '') + rest.map(row).join('');
 }
 // where a drop table is used, in a few words
 function varLabel(v, places) {

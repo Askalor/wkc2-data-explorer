@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Enemy pages: each tier lists the monster parts first and Pearls, Gems, shards and potions under "Other Items".
 - Enemy pages: drops by Tier 1–4 side by side; tiers are found from the items (where the monster parts change), each with the enemy levels that give it, like the community wikis; items that only drop from part of a tier show their levels ("Lv 20+"), Pearls that rise with the enemy level are one row ("Lv. 5/6/7"), and quest or boss drop tables are folded inside each tier. "Variant N" is gone: where a quest uses its own drop table, it is named.
 - Quest pages: extra rewards follow the grade selector (some exist only at some grades); their conditions are read from the quest's own flags (bosses beaten, subquests, routes, weekday…), and repeated entries are added up.
 - Quest pages: each grade shows the quest points it needs (also on hover), the guilder it pays and how many items are received; guilder per grade now read from the right field (checked in game).
