@@ -18,6 +18,11 @@ COMMON = '/data/rc/pack/gd_common_0_29g.hpk'
 WORLD = '/data/rc/pack/gd_worldmap_0_23b.hpk'
 QCOMMON = '/data/rc/pack/game/quest/gd_game_quest_common_0_29f.hpk'
 SHOP = '/data/rc/pack/game/menu/gd_combinedshop_menu_0_29e.hpk'
+DIO = '/data/rc/pack/game/diorama/gd_dioramaedit_0_01.hpk'
+TMENU = '/data/menu/pack/target_menu_02_en.hpk'
+# Georama stats (resident Stats window): 1-9 gathering (Flowers…Insects), 10-18 monster families (Bugs…Lizards).
+# Names: target_menu_text rows in this order after the 6 jobs; icon of stat k = ico_dsta(k-1) — Confirmed.
+STAT_FIRST, JOB_FIRST = 2606169121, 1751660217   # key crc of the "Flowers" and "Farmer" rows
 
 CAT = {
     'item_weapon': ('Equipment', 'Weapons'),
@@ -177,6 +182,8 @@ def build(fs, progress=lambda m: None):
                 continue
             elif x['id'] == 1102:
                 cur['d'] = descs['item_text_en.cfg.bin'].get(p[0])
+            elif key == 'item_dioramaparts' and x['id'] == 1502:   # job part skills: [stat, value] × 4
+                cur['dsk'] = [[p[i], p[i + 1]] for i in range(0, len(p) - 1, 2) if p[i]]
             elif x['id'] == 1101:          # [type, subtype, index]
                 kind[0], kind[1] = p[0], p[1]
                 cur['o'] = p[2] if len(p) > 2 else 0   # position in the game's own list
@@ -207,6 +214,48 @@ def build(fs, progress=lambda m: None):
                     cur['s'] = sub
                     sub_order.setdefault(cat, SUB_ORDER.get(kind[0], []))
                 cur = None
+
+    # ---------------- Georama gstats ----------------
+    gstats, gjobs = [], []
+    try:
+        tm = fs.hpk(TMENU)
+        s, e = cfg_parse(next(d for n, d in tm.items() if n.endswith('target_menu_text_en.cfg.bin')))
+        rows = [x['params'] for x in e if x['id'] == 101 and len(x['params']) > 1]
+        keys = [r[0] for r in rows]
+        if STAT_FIRST in keys:
+            k = keys.index(STAT_FIRST)
+            gstats = [s.get(r[1], '') for r in rows[k:k + 18]]
+        if JOB_FIRST in keys:
+            k = keys.index(JOB_FIRST)
+            gjobs = [s.get(r[1], '') for r in rows[k:k + 6]]
+    except (KeyError, StopIteration, OSError):
+        pass
+    # job parts: {SKILL_TEXTn} in the description = n-th [stat, value] of row 1502, shown as the stat's icon + value
+    for it in items.values():
+        sk = it.pop('dsk', None)
+        if it.get('d') and '{SKILL_TEXT' in it['d']:
+            sk = sk or []
+            for i in range(1, 4):
+                v = '[ico_dsta%02d]%s +%d' % (sk[i - 1][0] - 1, gstats[sk[i - 1][0] - 1] if sk[i - 1][0] <= len(gstats) else '',
+                                             sk[i - 1][1]) if i <= len(sk) else ''
+                it['d'] = it['d'].replace('{SKILL_TEXT%d}' % i, v)
+            it['d'] = re.sub(r'(?:\s|\\n)+$', '', re.sub(r' +(\\n)', r'\1', it['d']))
+
+    # gathering categories: the Georama gathering tables (diorama_search_lot_table 220 [crc, stat 1-9, n],
+    # 240 [item, chance by level…]) put each gatherable item under one of the 9 gathering stats
+    gcat = {}
+    try:
+        s, e = table(DIO, 'diorama_search_lot_table.cfg.bin')
+        c = None
+        for x in e:
+            if x['id'] == 220 and len(x['params']) > 1:
+                c = x['params'][1]
+            elif x['id'] == 240 and c:
+                lst = gcat.setdefault(x['params'][0], [])
+                if c not in lst:
+                    lst.append(c)
+    except KeyError:
+        pass
 
     # ---------------- maps ----------------
     maps = {}
@@ -370,7 +419,7 @@ def build(fs, progress=lambda m: None):
         for x in e:
             p, t = x['params'], x['types']
             if x['id'] == 310:
-                cur = dict(map=mp, q=q, it=[])
+                cur = dict(map=mp, q=q, id=p[0], it=[])
                 gather.append(cur)
             elif x['id'] == 312 and cur is not None:
                 cur['it'].append([p[0], val(t[1], p[1])])
@@ -812,7 +861,7 @@ def build(fs, progress=lambda m: None):
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
-        enemies=enemies, drops=drops, gather=gather, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
+        enemies=enemies, drops=drops, gather=gather, gcat=gcat, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()},
         enhance={str(k): v for k, v in enhance.items()},
         enhance_tiers=tiers,
