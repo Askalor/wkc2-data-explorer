@@ -462,7 +462,7 @@ P.item = id => {
   const stepCols = w => GSTEPS.map((s, i) => ({l: GLBL[i], n: 1, v: r => w(r)[i] || 0, h: r => w(r)[i] ? fmtN(w(r)[i]) : '<span class="sub">·</span>'}));
   const dgp = D.items[id]?.dgp, poly = D.items[id]?.poly;
   const recruits = (D.residents || []).filter(r => r.need === id);
-  if (recruits.length) h += `<h3>Georama Residents</h3><p>Needed to bring ${recruits.map(r => `${rlink(D.residents.indexOf(r))} (${esc(GJOB(r.job))}, found in ${mlink(r.map)}${r.lv > 1 ? `, Georama Lv. ${r.lv}+` : ''})`).join(', ')} to live in your Georama.</p>`;
+  if (recruits.length) h += `<h3>Georama Residents</h3><p>Needed to bring ${recruits.map(r => `${rlink(D.residents.indexOf(r))} (${esc(GJOB(r.job))}, found in ${mlink(r.map)}${r.sq ? ' ' + r.sq : ''}${r.lv > 1 ? `, Georama Lv. ${r.lv}+` : ''})`).join(', ')} to live in your Georama.</p>`;
   if (poly?.[0]) h += `<h3>Polyn</h3><p>Placing this part uses <b>${poly[0]}</b> Polyn; each extra copy of it uses <b>${poly[1]}</b>.${D.items[id].cap ? ` It houses up to ${D.items[id].cap} residents.` : ''} <a href="#/georama/levels">Polyn limit by Georama level</a></p>`;
   if (dgp) h += `<h3>Georama Gathering Point</h3><p>Once placed in your town it can be searched for ${statImg(dgp[0])}${esc(statName(dgp[0]))} materials. Each time the point appears it can be gathered ${dgp[1]}–${dgp[2]} times (statues can add more). Each column is the item's weight at that ${esc(statName(dgp[0]))} level of your town.</p>` +
     table('idgp', [

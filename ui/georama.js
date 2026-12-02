@@ -11,6 +11,8 @@ const residentsReal = () => (D.residents || []).map((r, i) => ({...r, i})).filte
 const glv = lv => (D.glv || [])[lv - 1] || {poly: 1200 + 200 * (lv - 1)};
 const polyOf = id => D.items[id]?.poly || [0, 0];
 const polyTxt = id => { const [a, b] = polyOf(id); return a ? `${a} <span class="sub">/ ${b} per copy</span>` : ''; };
+// the map and grid square where the resident stands (start of its action path — likely)
+const foundIn = r => r.map ? `${mlink(r.map)}${r.sq ? ` <span class="pill" title="Grid square on the map screen (likely)">${esc(r.sq)}</span>` : ''}` : '';
 const rlink = i => `<a href="#/resident/${i}">${esc(D.residents[i]?.n || '?')}</a>`;
 const housing = () => Object.entries(D.items).filter(([, x]) => x.cap).map(([id, x]) => ({id, ...x}));
 const jobParts = () => Object.entries(D.items).filter(([, x]) => x.dsk?.length).map(([id, x]) => ({id, ...x}));
@@ -59,15 +61,14 @@ P.gResidents = () => {
   const cols = [
     {l: 'Name', v: r => r.n, h: r => `<b>${rlink(r.i)}</b>`},
     {l: 'Skills', s: r => r.sk.map(s => statName(s[0])).join(' '), v: r => r.sk.reduce((a, s) => a + s[1], 0), h: r => skillTxt(r.sk)},
-    {l: 'Total', n: 1, v: r => r.sk.reduce((a, s) => a + s[1], 0), h: r => r.sk.reduce((a, s) => a + s[1], 0)},
     {l: 'Georama Lv.', n: 1, v: r => r.lv || 0, h: r => r.lv || ''},
-    {l: 'Found In', v: r => r.map ? mname(r.map) : '', h: r => r.map ? mlink(r.map) : ''},
+    {l: 'Found In', v: r => r.map ? mname(r.map) + ' ' + (r.sq || '') : '', h: foundIn},
     {l: 'Item Needed', s: r => r.need ? iname(r.need) : '', v: r => r.need ? iname(r.need) : '', h: r => r.need ? ilink(r.need) : ''},
   ];
   return page(`<h1>Residents</h1><p class="lead">People you can bring to live in your Georama, by job, with their skills (from the game's scout list).
     A resident only agrees to move in once one of your Georamas has reached the level shown, and some also need you to have an item. At most 20 residents can live in your Georama.</p>
     <div class="chips">${GJOBS.map(j => `<a class="chip" href="#job${j}">${statImg(jobStats(j)[0])}${esc(GJOB(j))} <small>${rs.filter(r => r.job === j).length}</small></a>`).join('')}</div>` +
-    GJOBS.map(j => `<h3 id="job${j}">${esc(GJOB(j))}</h3>` + table('gres' + j, cols, rs.filter(r => r.job === j), {search: false, sort: 3})).join(''));
+    GJOBS.map(j => `<h3 id="job${j}">${esc(GJOB(j))}</h3>` + table('gres' + j, cols, rs.filter(r => r.job === j), {search: false, sort: 2})).join(''));
 };
 
 P.resident = i => {
@@ -81,7 +82,7 @@ P.resident = i => {
     ['Job', esc(GJOB(r.job))],
     ['Georama Level Needed', r.lv ? `Lv. ${r.lv}` : '—'],
     ['Item Needed', r.need ? ilink(r.need) : '<span class="sub">None</span>'],
-    ['Found In', r.map ? mlink(r.map) : '—'],
+    ['Found In', r.map ? foundIn(r) : '—'],
   ];
   return page(`<h1>${esc(r.n)}</h1><p class="lead">${esc(GJOB(r.job))} you can bring to live in your Georama, once your highest Georama level reaches the one below.</p>
     <div class="stats">${facts.map(([k, v]) => `<div class="stat"><small>${k}</small><b>${v}</b></div>`).join('')}</div>
@@ -92,9 +93,9 @@ P.resident = i => {
     (mates.length ? `<h3>Other ${esc(GJOB(r.job))}s</h3>` + table('rmates', [
       {l: 'Name', v: x => x.n, h: x => `<b>${rlink(x.i)}</b>`},
       {l: 'Skills', h: x => skillTxt(x.sk)},
-      {l: 'Total', n: 1, v: x => x.sk.reduce((a, s) => a + s[1], 0), h: x => x.sk.reduce((a, s) => a + s[1], 0)},
       {l: 'Georama Lv.', n: 1, v: x => x.lv || 0, h: x => x.lv || ''},
-    ], mates, {search: false, sort: 2, dir: -1}) : ''));
+      {l: 'Found In', v: x => x.map ? mname(x.map) : '', h: foundIn},
+    ], mates, {search: false, sort: 2}) : ''));
 };
 
 P.gHouses = () => {
@@ -261,7 +262,7 @@ P.gCalc = () => {
   setTimeout(gcRender);
   return page(`<h1>Georama Town Calculator</h1><p class="lead">List the stats you want, most important first. The calculator picks residents, houses and job parts to reach them, using the game's own rules (see <a href="#/georama/stats">Town Stats</a>).</p><div id="gcalc"></div>`);
 };
-const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
+const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(r.sq) : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
 const statOpts = sel => Array.from({length: 18}, (_, i) => `<option value="${i + 1}"${sel === i + 1 ? ' selected' : ''}>${esc(statName(i + 1))}</option>`).join('');
 function gcRender() {
   const el = document.getElementById('gcalc');

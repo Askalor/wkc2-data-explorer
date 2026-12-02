@@ -8,6 +8,7 @@ import re
 from collections import Counter
 
 from .conditions import describe, grade_set
+from . import minimap
 from .cfg import cfg_parse, crc, val
 from .icons import build_icons, build_item_icons, item_icon_key
 from .subcategories import ORDER as SUB_ORDER, subcategory
@@ -577,6 +578,16 @@ def build(fs, progress=lambda m: None):
     # [id, ?, nameKey, ?, pack, shop type, …]; the NPC name is in map_<map>_npc_text_en.
     progress('Reading shops…')
     npcs, scout = {}, {}
+
+    def resident_square(code, npc):
+        # where the NPC stands: the start of its action path in gd_game_map_<map>_npc_act (core.minimap.npc_position)
+        try:
+            act = fs.hpk('/data/rc/pack/game/map/gd_game_map_%s_npc_act.hpk' % code)
+            name = next((n for n in sorted(act) if n.endswith('_%s_act.pth.bin' % npc)), None)
+            pos = name and minimap.npc_position(act[name])
+            return minimap.square_at(fs, code, pos[0], pos[2]) if pos else ''
+        except Exception:
+            return ''
     for m, (s, e) in game_tables(re.compile(r'^map_(?P<m>\w+?)_npc\.cfg\.bin$')):
         for x in e:
             p = x['params']
@@ -584,11 +595,14 @@ def build(fs, progress=lambda m: None):
                 npcs[s.get(p[0])] = dict(map=m.group('m'), key=p[2], kind=p[5])
             if x['id'] == 101 and len(p) > 21 and p[21]:
                 # a resident you can bring to your Georama: … [19] Georama level needed, [20] item they ask for, [21] scout key
-                scout[p[21]] = dict(map=m.group('m'), lv=p[19], need=p[20])
+                scout[p[21]] = dict(map=m.group('m'), lv=p[19], need=p[20], npc=s.get(p[0]))
     for r in residents:
         sc = scout.get(r.get('id'))
         if sc:
             r['map'], r['lv'] = sc['map'], sc['lv']
+            sq = resident_square(sc['map'], sc['npc'])
+            if sq:
+                r['sq'] = sq
             if sc['need'] in items:
                 r['need'] = str(sc['need'])
     npc_names = {}

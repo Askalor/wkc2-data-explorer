@@ -168,6 +168,7 @@ The Georama general store: `diorama_text` "The goods available at your general s
 - **Polyn limit** (`0x3cfb8c`): `1200 +` the `240` row's 2nd value (200) for each level reached, so Lv. 1 = 1200 … Lv. 10 = 3000. The editor refuses a part that would go past it (`0x8f0b9c`).
 - **Level-ups:** `diorama_lvup_parameter` holds one block per land (`220 [land, 9]`, the same in all 18): `240 [gold, Polyn added, ?, condition script, text]`; the text (`diorama_system_text`) lists the requirements ("18,000G / 3+ Residents Assigned / 500+ Polyn Used"). The Georama level is per land; `GetNowMaxDioramaLevel` is the highest one.
 - **Residents:** at most 20 (`0x3cd49c` refuses a 21st; the 20 slots of 192 bytes). Each resident is an NPC in a town's `map_<map>_npc 101` row: `[19]` Georama level needed (checked against your highest Georama level), `[20]` an item hash (30 residents; the item you must have to recruit them, checked by `0x3ff294`; confirmed in game), `[21]` the `scout_npc_config` key; `[12]` job and `[13..18]` the three `[stat, value]` pairs repeat the scout list. Levels used: 1, 2, 4, 7, 8, 10.
+- **Where a resident stands** (Likely): the NPC's action path `gd_game_map_<map>_npc_act / npc_<map>_<area>_<kind>_<npc>_act.pth.bin` (named in `map_<map>_npc_appear_preset 221`). Its first `0x65` command holds the start position: `00 65 05 a9` + 8 bytes or `00 65 04 a9` + 4 bytes, then x, y, z (big-endian floats). Turned into a grid square like the gathering points (e.g. Leo on Balandor D5).
 
 ## 8. Crafting
 
