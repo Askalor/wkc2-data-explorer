@@ -450,16 +450,34 @@ P.item = id => {
       {l: 'Highest Weight', n: 1, v: r => Math.max(...r.br.map(d => d.w)), h: r => fmtW(Math.max(...r.br.map(d => d.w)))},
     ], Object.values(by), {search: false, sort: 2, dir: -1});
   }
+  // Georama stat steps (same as the shop thresholds); weight columns for Georama gathering tables
+  const GSTEPS = [1, 8, 18, 30, 40, 60];
+  const stepCols = w => GSTEPS.map((s, i) => ({l: s + '+', n: 1, v: r => w(r)[i] || 0, h: r => w(r)[i] ? fmtN(w(r)[i]) : '<span class="sub">·</span>'}));
+  const dgp = D.items[id]?.dgp;
+  if (dgp) h += `<h3>Georama Gathering Point</h3><p>Once placed in your town it can be searched for ${statImg(dgp[0])}${esc(statName(dgp[0]))} materials, ${dgp[1]}–${dgp[2]} per search ${PROV}. Each column is the weight at that ${esc(statName(dgp[0]))} stat ${PROV}.</p>` +
+    table('idgp', [
+      {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
+      ...stepCols(r => r[1]),
+    ], dgp[3], {search: false});
   const ga = X.gatherAt[id] || [];
   const gp = D.gprod?.[id], stat = D.statues?.[id];
   if (X.madeBy[id]) h += `<h3>How to Craft</h3>` + recipeTable('imade', X.madeBy[id]);
+  // Georama gathering: the parts whose gathering point can give it, weight per stat step (D.gdio)
+  const gd = D.gdio?.[id] || [];
+  if (gd.length) h += `<h3>Georama Gathering</h3><p>Gathered from these Georama parts once placed in your town. Each column is the weight at that ${statImg(gd[0][1])}${esc(statName(gd[0][1]))} stat ${PROV}.</p>` +
+    table('igdio', [
+      {l: 'Georama Part', v: r => iname(r[0]), h: r => ilink(r[0])},
+      {l: 'Items per Search', v: r => r[2], h: r => `${r[2]}–${r[3]} ${PROV}`},
+      ...stepCols(r => r[4]),
+    ], gd, {search: false, sort: 1});
   if (gp?.length) {
     // requirement: [stat, value] (+ second [stat, value]); job parts that raise each stat (item_dioramaparts 1502)
     const need = r => [r[0], r[1]].filter(s => s && s[0]).map(([k, v]) => `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>`).join(' and ');
     const stats = [...new Set(gp.flatMap(r => [r[0], r[1]].filter(s => s && s[0]).map(s => s[0])))];
     const parts = k => Object.entries(D.items).filter(([, x]) => (x.dsk || []).some(s => s[0] === k))
       .map(([pid, x]) => [pid, x.dsk.find(s => s[0] === k)[1]]).sort((a, b) => b[1] - a[1]);
-    h += `<h3>Georama Shop</h3><p>Sold in your Georama once its stats reach ${gp.map(need).join(', or ')}.</p>` +
+    h += `<h3>Georama Shop</h3><p>Sold at your Georama's general store once its stats reach ${gp.map(need).join(', or ')}` +
+      `${D.items[id]?.price ? ` for ${fmtN(D.items[id].price)} G ${PROV}` : ''}.</p>` +
       `<p class="sub">Stats as in a resident's Stats window. Whether one resident or the whole town must reach them is not confirmed ${PROV}.</p>` +
       stats.map(k => { const ps = parts(k); return ps.length ? `<details class="fold"><summary>${statImg(k)} Job Parts That Raise ${esc(statName(k))} <span class="sub">(${ps.length} parts)</span></summary>` +
         `<p>${ps.map(([pid, v]) => `${ilink(pid)} <span class="sub">+${v}</span>`).join(' · ')}</p></details>` : ''; }).join('');

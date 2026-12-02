@@ -129,7 +129,14 @@ Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, Tre
 - Field point → items: `map_<map>_sp` blocks `110 [point crc, type crc, ?]` … `112 [kind, table]`; kind 1 = gathering, table = `sp_item 310`. Kinds 2, 4, 5 are other things (Likely boards, town trade spots, scripted events).
 - Job parts (`item_dioramaparts`): `1505 [job, ?, ?]` (job 1–6 as above, 0 = none), `1502 [stat, value] × 4` → the description's `{SKILL_TEXT1-3}`. Shown as icon + "+value" (the in-game look of that line is Likely).
 
+### Georama gathering points — Confirmed links
+
+`item_dioramaparts 1503 [point]` → `diorama_searchpoint 420 [point, sp type, lot table, min, max]` → `diorama_search_lot_table` (`220 [table, stat, count]`, `240 [item, w0…w9]`). 25 parts have a point (Herb Garden, Black Boulder, Pine Tree…); each stat has two tables (basic parts `1 2`, better parts `2 3`). Columns 0–5 are used — Likely the stat steps 1 / 8 / 18 / 30 / 40 / 60 (they line up with the shop tiers: Ambrosia Petal only in column 5 and in the shop at Flowers 60). min–max: Likely items per search. `diorama_search_set_point 610 [part, crc]` lists the same 25 parts.
+
 ### Georama supplies (`diorama_shop`) — Confirmed as stat thresholds
+
+The Georama general store: `diorama_text` "The goods available at your general store have changed." Price: Likely the item's normal buy price (`1104`).
+
 
 Blocks `120 [stat, value]`, `130 [stat, value]` (0 = none), `140 [?]`, `150 [items…]`. Stats are the 18 Georama stats (1 Flowers … 18 Lizards); values 1–60. Each gathering stat has 7 tiers (1, 8, 18, 30, 40, 60, 60); from 40 a second stat is needed at 20 / 30 / 50 (Flowers + Plants, Ore + Automata, Insects + Mushrooms…). `140` is 41 on the top tier and 0 elsewhere — Unknown. Whether one resident or the town total must reach the values — Unknown.
 

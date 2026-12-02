@@ -182,6 +182,8 @@ def build(fs, progress=lambda m: None):
                 continue
             elif x['id'] == 1102:
                 cur['d'] = descs['item_text_en.cfg.bin'].get(p[0])
+            elif key == 'item_dioramaparts' and x['id'] == 1503 and p and p[0]:   # its Georama gathering point
+                cur['dsp'] = p[0]
             elif key == 'item_dioramaparts' and x['id'] == 1502:   # job part skills: [stat, value] × 4
                 cur['dsk'] = [[p[i], p[i + 1]] for i in range(0, len(p) - 1, 2) if p[i]]
             elif x['id'] == 1101:          # [type, subtype, index]
@@ -243,19 +245,36 @@ def build(fs, progress=lambda m: None):
 
     # gathering categories: the Georama gathering tables (diorama_search_lot_table 220 [crc, stat 1-9, n],
     # 240 [item, chance by level…]) put each gatherable item under one of the 9 gathering stats
-    gcat = {}
+    # Georama gathering: a part's row 1503 names its point (diorama_searchpoint 420 [point, type, table, min, max]);
+    # the table's 240 rows give each item a weight per stat bracket (10 columns; 1-6 used: Likely the same steps as
+    # the shop, stat 1/8/18/30/40/60). min-max: Likely items per search.
+    gcat, lots, gdio = {}, {}, {}
     try:
         s, e = table(DIO, 'diorama_search_lot_table.cfg.bin')
         c = None
         for x in e:
             if x['id'] == 220 and len(x['params']) > 1:
                 c = x['params'][1]
+                cur_lot = lots.setdefault(x['params'][0], dict(stat=c, it=[]))
             elif x['id'] == 240 and c:
                 lst = gcat.setdefault(x['params'][0], [])
                 if c not in lst:
                     lst.append(c)
+                cur_lot['it'].append([x['params'][0], x['params'][1:]])
+        s, e = table(DIO, 'diorama_searchpoint.cfg.bin')
+        points = {x['params'][0]: x['params'] for x in e if x['id'] == 420 and len(x['params']) >= 5}
+        for pid, it in items.items():
+            pt = points.get(it.get('dsp'))
+            lot = pt and lots.get(pt[2])
+            if not lot:
+                continue
+            it['dgp'] = [lot['stat'], pt[3], pt[4], [[i, w[:6]] for i, w in lot['it']]]
+            for i, w in lot['it']:
+                gdio.setdefault(i, []).append([pid, lot['stat'], pt[3], pt[4], w[:6]])
     except KeyError:
         pass
+    for it in items.values():
+        it.pop('dsp', None)
 
     # ---------------- maps ----------------
     maps = {}
@@ -871,7 +890,7 @@ def build(fs, progress=lambda m: None):
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
-        enemies=enemies, drops=drops, gather=gather, gcat=gcat, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
+        enemies=enemies, drops=drops, gather=gather, gcat=gcat, gdio=gdio, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()},
         enhance={str(k): v for k, v in enhance.items()},
         enhance_tiers=tiers,
