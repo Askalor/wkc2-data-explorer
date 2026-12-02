@@ -233,6 +233,23 @@ def build(fs, progress=lambda m: None):
         elif x['id'] == 399:
             cur = None
 
+    # maps without a world-map entry: the game's map_name_<map> text (g01 Guild HomeTown, e00 HomeTown),
+    # else the name of the lobby quest played there ("Under Balandor Town—Lobby" -> f03)
+    sys_text = names['system_text_en.cfg.bin']
+    lobby = {}
+    map_codes = set()
+    for path in fs.list('/data/rc/pack/', '.hpk'):
+        for nm in fs.hpk(path):
+            mm = re.match(r'^(?:map_|quest_(q[a-z]+\d+)_)([a-z]\d\d[a-z]?)_\w+\.cfg\.bin$', nm)
+            if mm:
+                map_codes.add(mm.group(2))
+                t = (quests.get(mm.group(1)) or {}).get('t') if (mm.group(1) or '').startswith('ql') else None
+                if t:
+                    lobby.setdefault(mm.group(2), re.sub(r'\s*[—-]\s*Lobby$', '', t))
+    for code in sorted(map_codes):
+        if not maps.get(code):
+            maps[code] = sys_text.get(crc('map_name_' + code)) or lobby.get(code) or maps.get(code)
+
     # ---------------- characters ----------------
     base_name = {}
     s, e = table(COMMON, 'chara_base.cfg.bin')
