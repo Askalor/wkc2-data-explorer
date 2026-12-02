@@ -165,7 +165,7 @@ function tableBody(id) {
     const c = cols[st.k], v = c.v || (() => '');
     out = [...out].sort((a, b) => { const x = v(a), y = v(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * st.d; });
   }
-  setTimeout(() => { const e = document.getElementById('tc-' + id); if (e) e.textContent = fmtN(out.length) + (out.length === 1 ? ' result' : ' results'); });
+  setTimeout(() => { const e = document.getElementById('tc-' + id); if (e) e.textContent = fmtN(out.length) + (out.length === 1 ? ' result' : ' results'); fillSquares(); });
   const head = cols.map((c, i) => `<th class="${c.n ? 'n ' : ''}${c.cls ? c.cls + ' ' : ''}${c.v ? 's' : ''}" ${c.v ? `data-ts="${id}:${i}"` : ''}>${esc(c.l)}${st.k === i ? `<span class="ar">${st.d > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
   const body = out.slice(0, st.lim).map(r => `<tr${opt.rowlink ? ` data-href="${opt.rowlink(r)}" style="cursor:pointer"` : ''}>${cols.map(c => `<td class="${c.n ? 'n' : ''}${c.cls ? ' ' + c.cls : ''}">${c.h(r)}</td>`).join('')}</tr>`).join('');
   return `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="sub">No results.</td></tr>`}</tbody></table>` +
@@ -741,10 +741,10 @@ const mmmark = (g, cls) => mmicon(g) ? `<img class="${cls} ic" src="${mmicon(g)}
 // the map with its points; with a quest, the quest's version (its own gathering tables, entry points…).
 // el: the element to fill (id). Grid as on the game's map screen: letters across, numbers down.
 const MMOFF = new Set(['EnemySpawnPoint', 'BossSpawnPoint']);   // many points: hidden until asked for
-const mmGet = async (code, q, images = true) => {
+const mmGet = (code, q, images = true) => {
   const k = code + '|' + (q || '') + (images ? '' : '|n');
-  if (!(k in MINIMAP)) { try { MINIMAP[k] = await API.minimap(code, q || null, images) || []; } catch (e) { MINIMAP[k] = []; } }
-  return MINIMAP[k];
+  // one request per map/quest, shared by everything that asks while it runs
+  return MINIMAP[k] ||= API.minimap(code, q || null, images).then(r => r || [], () => []);
 };
 function loadMinimap(code, q = null, elId = 'minimap', title = 'Map') {
   setTimeout(async () => {
@@ -795,20 +795,23 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map') {
   });
   return '';
 }
-// grid squares of the gathering points that give an item, per map/quest: fills [data-gsq="map|quest|item"] cells
-function loadSquares() {
-  setTimeout(async () => {
-    for (const el of document.querySelectorAll('[data-gsq]')) {
-      const [map, q, id] = el.dataset.gsq.split('|');
+// grid squares of the gathering points that give an item, per map/quest: fills [data-gsq="map|quest|item"] cells.
+// Runs after every table redraw (filter, sort, show more), so new cells get filled too.
+async function fillSquares() {
+  for (const el of document.querySelectorAll('[data-gsq]:not([data-done])')) {
+    el.dataset.done = '1';
+    const [map, q, id] = el.dataset.gsq.split('|');
+    try {
       const ls = await mmGet(map, q || null, false);
       const sq = new Set();
       ls.forEach(l => (l.points || []).forEach(p => { const g = p[0] === 'SearchPoint' && gtabOf(map, q, p[4]);
         if (g && g.it.some(([i]) => String(i) === id)) sq.add(p[6]); }));
-      el.innerHTML = sq.size ? [...sq].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})).map(s => `<span class="pill">${esc(s)}</span>`).join(' ') : '<span class="sub">—</span>';
-    }
-  });
-  return '';
+      el.innerHTML = sq.size ? [...sq].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})).map(s => `<span class="pill">${esc(s)}</span>`).join(' ')
+        : ls.length ? '<span class="sub" title="Its gathering table is not used by any point placed on this map">No point on the map</span>' : '<span class="sub" title="No map picture for this map">—</span>';
+    } catch (e) { el.innerHTML = '<span class="sub">—</span>'; }
+  }
 }
+function loadSquares() { setTimeout(fillSquares); return ''; }
 function loadMapPics() {
   setTimeout(async () => {
     for (const el of document.querySelectorAll('[data-mappic]')) {
