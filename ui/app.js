@@ -784,7 +784,7 @@ function varLabel(v, places) {
 }
 // weaknesses and resistances of the whole body (ene_btl_param 161, first part), by level bracket:
 // [[level min, max], [Slash, Thrust, Strike, Fire, Water, Wind, Earth]]; positive = resists (takes less damage),
-// negative = weak (takes more) — likely. Colours for the player: weak = good (green), resists = bad (red)
+// negative = weak (takes more). Colours for the player: weak = good (green), resists = bad (red)
 const RES_KIND = [['Slash', 'ico_attr_s'], ['Thrust', 'ico_attr_t'], ['Strike', 'ico_attr_a'], ['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e']];
 function resHtml(list) {
   // [low, high] over the body parts: Slash/Thrust/Strike change with the part that is hit
@@ -793,7 +793,7 @@ function resHtml(list) {
     const t = hi <= 0 && lo < 0 ? ['weak', 'Weak +' + pct(-hi || -lo, -lo)] : lo >= 0 && hi > 0 ? ['strong', 'Resists −' + pct(lo || hi, hi)]
       : lo < 0 && hi > 0 ? ['', `Weak +${-lo}% to Resists −${hi}%`] : ['', '—'];
     return `<div class="rescell ${t[0]}"${lo !== hi ? ' title="Depends on the body part that is hit"' : ''}>${ic ? gameIcon(ic, n) : ''}<span>${n}</span><b>${t[1]}</b></div>`; };
-  return `<h3>Weaknesses &amp; Resistances ${PROV}</h3><div class="note">Damage taken: Weak = more damage, Resists = less damage. A range depends on the body part that is hit.</div>` + list.map(([lv, r]) =>
+  return `<h3>Weaknesses &amp; Resistances</h3><div class="note">Damage taken: Weak = more damage, Resists = less damage. A range depends on the body part that is hit.</div>` + list.map(([lv, r]) =>
     `${list.length > 1 ? `<div class="sub">Lv ${lv[0] === lv[1] ? lv[0] : lv[0] + ' – ' + lv[1]}</div>` : ''}<div class="resrow"><div class="resgrp">${[0, 1, 2].map(k => cell(r, k)).join('')}</div><div class="resgrp">${[3, 4, 5, 6].map(k => cell(r, k)).join('')}</div></div>`).join('');
 }
 P.enemy = i => {
