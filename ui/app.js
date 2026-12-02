@@ -204,7 +204,7 @@ const NAV = [
   {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather']]},
   {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
-  {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Statues', '#/georama/statues']]},
+  {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
   {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Catalog', 'World']);

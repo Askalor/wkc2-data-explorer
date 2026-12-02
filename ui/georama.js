@@ -29,13 +29,17 @@ P.georama = sub => {
   if (sub === 'stats') return P.gStats();
   if (sub === 'levels') return P.gLevels();
   if (sub === 'packs') return P.gStatues();
+  if (sub === 'scenery') return P.gParts('Scenery Parts', 'scenery', 'Parts that decorate your town. They give no stats, but they use Polyn like any other part.');
+  if (sub === 'foundation') return P.gParts('Foundation Parts', 'foundation', 'The ground other parts stand on. They give no stats, but they use Polyn like any other part.');
   gcrumbs();
   return page(`<h1>Georama</h1><p class="lead">Your own town: residents, the parts you place and the stats they give.</p><div class="cards">
     ${card('#/georama/stats', icon('table'), 'Town Stats', 'how the 18 stats are counted')}
     ${card('#/georama/levels', icon('scroll'), 'Georama Levels', 'Polyn limit and what each level asks')}
     ${card('#/georama/residents', icon('crown'), 'Residents', count(residentsReal().length, 'resident', 'residents'))}
     ${card('#/georama/houses', icon('house'), 'Houses', count(housing().length, 'house', 'houses'))}
-    ${card('#/georama/jobs', icon('hammer'), 'Job Parts', count(jobParts().length, 'part', 'parts'))}
+    ${card('#/georama/jobs', icon('hammer'), 'Job Parts', count(partsOf('Job Parts').length, 'part', 'parts'))}
+    ${card('#/georama/scenery', icon('leaf'), 'Scenery Parts', count(partsOf('Scenery Parts').length, 'part', 'parts'))}
+    ${card('#/georama/foundation', icon('map'), 'Foundation Parts', count(partsOf('Foundation Parts').length, 'part', 'parts'))}
     ${card('#/georama/statues', icon('gem'), 'Statues', count((D.sbonus || []).length, 'bonus', 'bonuses'))}
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'reach the stats you want')}
   </div>`);
@@ -107,10 +111,10 @@ P.gJobParts = () => {
     table('gjob', [
       {l: 'Part', v: r => r.n, h: r => ilink(r.id) + dlcTag(r.id)},
       {l: 'Job', v: r => GJOB(r.djob), h: r => esc(r.djob ? GJOB(r.djob) : '')},
-      {l: 'Stats', s: r => r.dsk.map(s => statName(s[0])).join(' '), v: r => r.dsk.reduce((a, s) => a + s[1], 0), h: r => skillTxt(r.dsk)},
+      {l: 'Stats', s: r => (r.dsk || []).map(s => statName(s[0])).join(' '), v: r => (r.dsk || []).reduce((a, s) => a + s[1], 0), h: r => r.dsk ? skillTxt(r.dsk) : '<span class="sub">No stats (facility)</span>'},
       {l: 'Polyn', n: 1, v: r => polyOf(r.id)[0], h: r => polyTxt(r.id)},
       {l: 'Gathering Point', v: r => r.dgp ? statName(r.dgp[0]) : '', h: r => r.dgp ? `<span class="gt">${statImg(r.dgp[0])}${esc(statName(r.dgp[0]))}</span>` : ''},
-    ], jobParts(), {ph: 'Filter parts or stats…', sort: 0, filter: {opts: [['', 'All Jobs'], ...GJOBS.map(j => [String(j), GJOB(j)])], fn: (r, f) => r.djob === +f}}));
+    ], partsOf('Job Parts'), {ph: 'Filter parts or stats…', sort: 0, filter: {opts: [['', 'All Jobs'], ...GJOBS.map(j => [String(j), GJOB(j)])], fn: (r, f) => r.djob === +f}}));
 };
 
 P.gLevels = () => {
@@ -144,6 +148,17 @@ const packsHtml = () => {
         {l: 'Chance', n: 1, v: r => r.w, h: r => (r.w / tot * 100).toFixed(1) + '%'},
       ], packs[n], {search: false, sort: 3, dir: -1});
     }).join('');
+};
+
+const partsOf = sub => Object.entries(D.items).filter(([, x]) => x.c === 'Georama Parts' && x.s === sub).map(([id, x]) => ({id, ...x}));
+P.gParts = (sub, path, lead) => {
+  gcrumbs(sub, '#/georama/' + path);
+  const desc = r => (r.d || '').replace(/^[^\\]*\\n/, '');
+  return page(`<h1>${esc(sub)}</h1><p class="lead">${esc(lead)}</p>` + table('gp' + path, [
+    {l: 'Part', v: r => r.n, h: r => ilink(r.id) + dlcTag(r.id)},
+    {l: 'Polyn', n: 1, v: r => polyOf(r.id)[0], h: r => polyTxt(r.id)},
+    {l: 'Description', v: r => desc(r), h: r => `<span class="sub">${esc(desc(r))}</span>`},
+  ], partsOf(sub), {ph: 'Filter parts…', sort: 0}));
 };
 
 const statueCat = c => Object.entries(D.items).filter(([, x]) => x.s === 'Statues' && x.o === c).sort((a, b) => a[1].n.localeCompare(b[1].n));
