@@ -57,6 +57,10 @@ function buildIndex() {
 
   const mapI = m => (X.maps[m] ||= {code: m, enemies: [], quests: new Set(), gather: {}});
   const questI = q => (X.quests[q] ||= {code: q, maps: new Set(), enemies: [], gather: {}});
+  // every named map, even without enemies or gathering (most towns), plus the quests played there
+  for (const [m, name] of Object.entries(D.maps)) if (name) mapI(m);
+  for (const [q, x] of Object.entries(D.quests)) (x.maps || []).forEach(m => { if (X.maps[m]) X.maps[m].quests.add(q); });
+  for (const [sid, sh] of Object.entries(D.shops || {})) if (sh.map) (mapI(sh.map).shops ||= []).push({sid, ...sh});
   D.enemies.forEach((e, ei) => e.vars.forEach((v, vi) => {
     const t = D.drops[v.drop];
     if (t) t.forEach(b => b.it.forEach(([id, w]) => (X.dropBy[id] ||= []).push({ei, vi, b, w})));
@@ -518,14 +522,15 @@ P.enemy = (i, vsel) => {
 // ---------- maps ----------
 P.maps = () => {
   crumbs([['World', '#/'], ['Maps', '#/maps']]);
-  const all = Object.values(X.maps).sort((a, b) => a.code.localeCompare(b.code));
-  const kind = m => m.code[0] === 't' ? 'Towns' : m.code[0] === 'f' ? 'Fields' : 'Other';
+  // Greede's districts (t04l, t04r) are shown inside Greede (t04c); maps without a name are test maps
+  const all = Object.values(X.maps).filter(m => D.maps[m.code] && !GREEDE_PARTS.includes(m.code)).sort((a, b) => a.code.localeCompare(b.code));
+  const kind = m => m.code[0] === 't' ? 'Towns' : m.code[0] === 'f' ? 'Fields' : /^[deg]\d/.test(m.code) ? 'HomeTowns' : 'Other';
   return page(`<h1>Maps</h1><p class="lead">Game areas. Each map shows its field enemies, gathering points and the quests that take place there.</p>` +
-    ['Fields', 'Towns', 'Other'].map(k => {
+    ['Fields', 'Towns', 'HomeTowns', 'Other'].map(k => {
       const ms = all.filter(m => kind(m) === k);
       if (!ms.length) return '';
       return sec(k, count(ms.length, 'map', 'maps'), k === 'Fields' ? 'var(--green)' : k === 'Towns' ? 'var(--gold)' : 'var(--violet)') +
-        `<div class="cards">${ms.map(m => card('#/map/' + m.code, mapPic(m.code, icon(k === 'Towns' ? 'house' : 'map')), mname(m.code), `${m.code.toUpperCase()} · ${count(m.quests.size, 'quest', 'quests')}`)).join('')}</div>`;
+        `<div class="cards">${ms.map(m => card('#/map/' + m.code, mapPic(m.code, icon(k === 'Towns' || k === 'HomeTowns' ? 'house' : 'map')), mname(m.code), `${m.code.toUpperCase()} · ${count(m.quests.size, 'quest', 'quests')}`)).join('')}</div>`;
     }).join('')) + loadMapPics();
 };
 // map pictures (the game's quest-menu images) are fetched one by one after the page is drawn
@@ -541,11 +546,33 @@ function loadMapPics() {
   });
   return '';
 }
+const GREEDE_PARTS = ['t04l', 't04r'];
+P.shop = sid => {
+  const sh = D.shops?.[sid];
+  if (!sh) return page('<h1>Shop Not Found</h1>');
+  const map = sh.map && GREEDE_PARTS.includes(sh.map) ? 't04c' : sh.map;
+  crumbs([['World', '#/'], ['Maps', '#/maps'], ...(map ? [[mname(map), '#/map/' + map]] : []), [sh.kind || 'Shop', '']]);
+  const rows = sh.it.map(([id, cond]) => ({id: String(id), cond}));
+  return page(`<div class="hero"><div class="ic">${icon('house')}</div><div><h1>${esc(sh.kind || 'Shop')}${sh.npc ? ' — ' + esc(sh.npc) : ''}</h1>` +
+    `<div class="meta"><span>code <code>${sid}</code></span>${map ? mlink(map) : ''}<span>${count(rows.length, 'item', 'items')}</span></div></div></div>` +
+    table('shopit', [
+      {l: 'Item', v: r => iname(r.id), s: r => iname(r.id) + ' ' + (I(r.id)?.k || ''), h: r => ilink(r.id)},
+      {l: 'Category', v: r => I(r.id)?.s || I(r.id)?.c || '', h: r => `<span class="sub">${esc(I(r.id)?.s || I(r.id)?.c || '')}</span>`},
+      {l: 'Price', n: 1, v: r => I(r.id)?.price || 0, h: r => I(r.id)?.price ? fmtN(I(r.id).price) + ' G' : ''},
+      {l: 'Availability', v: r => typeof r.cond === 'string' ? r.cond : r.cond ? 'Condition' : '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? esc(r.cond) : '<span class="sub">After a condition</span>'},
+    ], rows, {ph: 'Filter items…'}));
+};
 P.map = code => {
   const m = X.maps[code];
   if (!m) return page('<h1>Map Not Found</h1>');
   crumbs([['World', '#/'], ['Maps', '#/maps'], [mname(code), '']]);
   let h = `<div class="mapbanner">${mapPic(code, '')}</div>${loadMapPics()}<div class="hero"><div class="ic">${icon('map')}</div><div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span><span>${count(m.quests.size, 'quest', 'quests')}</span>${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
+  const shops = [code, ...(code === 't04c' ? GREEDE_PARTS : [])].flatMap(c => X.maps[c]?.shops || []);
+  if (shops.length) h += `<h3>Shops</h3>` + table('mshop', [
+    {l: 'Shop', v: r => r.kind || r.sid, h: r => `${esc(r.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
+    {l: 'Merchant', v: r => r.npc || '', h: r => esc(r.npc || '—')},
+    {l: 'Items', n: 1, v: r => r.it.length, h: r => `<a href="#/shop/${r.sid}">${fmtN(r.it.length)} items</a>`},
+  ], shops, {search: false, sort: 0});
   if (m.enemies.length) h += `<h3>Field Enemies</h3>` + table('menemy', [
     {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei, r.vi)},
     {l: 'Level', n: 1, v: r => r.p.lv[0], h: r => lv(r.p.lv)},
@@ -777,6 +804,7 @@ function route() {
       : a === 'enemy' ? P.enemy(+b, c)
       : a === 'maps' ? P.maps()
       : a === 'map' ? P.map(b)
+      : a === 'shop' ? P.shop(b)
       : a === 'gather' ? P.gather()
       : a === 'quests' ? P.quests()
       : a === 'quest' ? P.quest(b)

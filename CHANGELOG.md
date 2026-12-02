@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Maps page lists every named map, including all towns (Balandor, Parma, Albana, Greede, Baccea, Faria) and the HomeTowns; town pages list their shops, and each shop has a page with its items, prices and availability.
 - Quest pages: the quest's picture, required GR, suggested level, time limit, maximum party size and how many members may use Incorruptus (checked against the game's quest window), Description / Clear Conditions / Grounds for Failure / Requirements, and rewards by grade (S, A, B, C, D) with each item's weight and chance, plus extra rewards with their conditions.
 - Map pictures on the Maps page and at the top of each map page: the game's world-map picture, or the quest-menu picture for maps that are not on the world map.
 - Names for the remaining maps: Guild HomeTown (g01), HomeTown (e00), Under Balandor Town (f03), Dogma Rift (Shrine) (f15).
