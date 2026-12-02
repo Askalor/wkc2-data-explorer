@@ -144,7 +144,7 @@ const tpill = t => `<span class="pill ${t}">${TYPE_LABEL[t] || t}</span>`;
 // ======================================================================
 const THC = {}, THQ = [];
 let thBusy = false;
-const thumbCell = id => { const m = I(id)?.mdl; return m ? `<span class="th3" data-mdl="${esc(m)}">${THC[m] ? `<img src="${THC[m]}" alt="">` : iimg(id, 'big')}</span>` : ''; };
+const thumbCell = id => { const m = I(id)?.mdl; return m ? `<span class="th3" data-mdl="${esc(m)}">${THC[m] ? `<img src="${THC[m]}" alt="">` : iimg(id, 'big')}</span>` : `<span class="th3">${iimg(id, 'big')}</span>`; };
 async function fillThumbs() {
   const els = [...document.querySelectorAll('.th3[data-mdl]:not([data-done])')];
   if (!els.length || !API) return;
@@ -477,24 +477,45 @@ P.item = id => {
   if (!it) return page('<h1>Item Not Found</h1>');
   crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
   const has3d = !!it.mdl;
-  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div class="hmain"><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div>${has3d ? `<div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><canvas></canvas><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
-  if (has3d) setTimeout(async () => {
+  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div class="hmain"><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div>${has3d ? `<div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
+  if (has3d) setTimeout(() => {
     const box = document.getElementById('m3d');
     if (!box) return;
-    let m = null;
-    try { m = await API.model(it.mdl); } catch (e) { m = null; }
-    if (!document.body.contains(box)) return;
-    if (!m || !m.meshes?.length) { box.remove(); return; }
-    box.querySelector('span').remove();
-    const v = viewModel(box.querySelector('canvas'), m);
-    // the page's icon becomes a picture of the model (only on this page)
-    if (v) v.ready.then(() => setTimeout(() => {
-      const ic = document.querySelector('.hero > .ic');
-      if (!ic || !document.body.contains(box)) return;
-      const url = v.snapshot();
-      ic.innerHTML = `<img class="m3dic" src="${url}" alt="">`;
-      if (!THC[it.mdl]) { THC[it.mdl] = url; API.save_thumb(it.mdl, url); }   // also the picture in item lists
-    }, 50));
+    // armor with a second body type (Likely: male / female): buttons to switch
+    if (it.mdl2) {
+      const sw = Object.assign(document.createElement('div'), {className: 'm3dsw'});
+      sw.innerHTML = `<a class="on" data-m="${esc(it.mdl)}">Male</a><a data-m="${esc(it.mdl2)}">Female</a>${PROV}`;
+      sw.addEventListener('pointerdown', e => e.stopPropagation());
+      sw.addEventListener('click', e => {
+        const a = e.target.closest('a[data-m]');
+        if (!a || a.classList.contains('on')) return;
+        sw.querySelectorAll('a').forEach(x => x.classList.toggle('on', x === a));
+        show(a.dataset.m, false);
+      });
+      box.appendChild(sw);
+    }
+    let cur = null;
+    async function show(path, icon) {
+      box.querySelector('canvas')?.remove();
+      if (cur) cur.dispose();
+      const cv = document.createElement('canvas');
+      box.prepend(cv);
+      let m = null;
+      try { m = await API.model(path); } catch (e) { m = null; }
+      if (!document.body.contains(box)) return;
+      if (!m || !m.meshes?.length) { if (icon) box.remove(); return; }
+      box.querySelector('span.sub')?.remove();
+      const v = cur = viewModel(cv, m);
+      // the page's icon becomes a picture of the model (only on this page)
+      if (v && icon) v.ready.then(() => setTimeout(() => {
+        const ic = document.querySelector('.hero > .ic');
+        if (!ic || !document.body.contains(box)) return;
+        const url = v.snapshot();
+        ic.innerHTML = `<img class="m3dic" src="${url}" alt="">`;
+        if (!THC[it.mdl]) { THC[it.mdl] = url; API.save_thumb(it.mdl, url); }   // also the picture in item lists
+      }, 50));
+    }
+    show(it.mdl, true);
   });
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
   if (it.d && !it.st) h += `<div class="box">${nl(it.d)}</div>`;

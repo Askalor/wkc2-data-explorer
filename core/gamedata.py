@@ -167,6 +167,8 @@ def build(fs, progress=lambda m: None):
     progress('Reading items…')
     items = {}
     sub_order = {}   # category -> subcategory labels in button order
+    # armor models: item row 1213 holds crc32 of the model name (e.g. p0001_20) for each of the 8 race/body types
+    chara = {crc(p.rsplit('/', 1)[-1][:-4]): p for p in fs.list('/data/character/editchara/mdl/body/', '.hpk')}
     for nm in sorted(fs.hpk(COMMON)):
         key = nm[:-8]
         if not (key.startswith('item_') and nm.endswith('.cfg.bin')):
@@ -200,6 +202,12 @@ def build(fs, progress=lambda m: None):
                 cur['o'] = p[2] if len(p) > 2 else 0   # position in the game's own list
             elif x['id'] == 1214 and p and x['types'][0] == 0 and key in ('item_weapon', 'item_armor_shield'):
                 cur['mdl'] = s.get(p[0])   # 3D model package (several items share one)
+            elif x['id'] == 1213 and key == 'item_armor_armor' and p:
+                ms = [chara[v] for v in p if v in chara]
+                if ms:
+                    cur['mdl'] = ms[0]   # values alternate between two body types (Likely: male, female)
+                    if len(ms) > 1 and ms[1] != ms[0]:
+                        cur['mdl2'] = ms[1]
             elif x['id'] == 1210:          # armor body part (2 body, 3 hands, 4 legs, 5 feet)
                 kind[2] = p[0]
             elif x['id'] == 1104 and len(p) > 3 and p[1]:   # [?, buyable, buy price, sell price, …] — Likely

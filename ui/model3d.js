@@ -37,8 +37,9 @@ function viewModel(canvas, model) {
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   model.meshes.forEach(m => { for (let k = 0; k < m.p.length; k += 3) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], m.p[k + c]); mx[c] = Math.max(mx[c], m.p[k + c]); } });
   const ctr = mn.map((v, c) => (v + mx[c]) / 2), ext = mx.map((v, c) => v - mn[c]), rad = Math.max(...ext) / 2 || 1;
-  // front view (icons): the longest side upright, looking through the thinnest side (the flat of a blade)
-  const front = (() => {
+  // front view (icons): the longest side upright, looking through the thinnest side (the flat of a blade);
+  // armor (model.upright) stands as the character wears it, seen from the front
+  const front = model.upright ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : (() => {
     const ax = [0, 1, 2].sort((a, b) => ext[a] - ext[b]), e = k => [0, 1, 2].map(c => +(c === k));
     const y = e(ax[2]), x = e(ax[1]), z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
     return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, 0, 0, 0, 1];

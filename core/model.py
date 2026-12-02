@@ -149,14 +149,17 @@ def load(pack):
         desc = 0x90 + u32(mms, cfg + 0x78)
         offs, ibits = struct.unpack('>4i', mms[desc:desc + 16]), struct.unpack('>4i', mms[desc + 16:desc + 32])
         vdata = mms[0x90 + vo:0x90 + vo + vsz]
-        n = min(nv, len(vdata) // 9)
+        # vertex size: x, y, z (u16 each) and 3 bytes per further attribute (normal, tangent); the first byte of
+        # the SPU config is the attribute count (2 → 9 bytes, 3 → 12 bytes)
+        vs = 3 + 3 * max(2, mms[cfg])
+        n = min(nv, len(vdata) // vs)
         pos = []
         for k in range(n):
-            raw = struct.unpack('>HHH', vdata[9 * k:9 * k + 6])
+            raw = struct.unpack('>HHH', vdata[vs * k:vs * k + 6])
             pos += [round((raw[c] + offs[c]) / float(1 << (16 - ibits[c])), 5) for c in range(3)]
         # a mesh that is not skinned hangs from one joint (entry +0x0c = its name hash) and its vertices are in
-        # that joint's space; skinned meshes (+0x04 != 0) are already in bind pose (inverse bind = inverse world)
-        m = bones.get(u32(mms, e + 0x0c)) if not u32(mms, e + 4) else None
+        # that joint's space; skinned meshes (+0x05 = joint count) are already in bind pose (inverse bind = inverse world)
+        m = bones.get(u32(mms, e + 0x0c)) if not mms[e + 5] else None
         if m and any(abs(m[r][c] - (r == c)) > 1e-6 for r in range(3) for c in range(4)):
             for k in range(0, len(pos), 3):
                 x, y, z = pos[k:k + 3]
@@ -174,6 +177,11 @@ def load(pack):
                 if stride >= 8:
                     u, v = struct.unpack('>HH', mmg[o + 4:o + 8]) if o + 8 <= len(mmg) else (0, 0)
                     uv2 += [round(_half(u), 5), round(_half(v), 5)]
+        # character parts (armor, bodies) keep one half: entry +0x04 = 1 means the game mirrors it to the other side
+        if mms[e + 4] == 1 and n:
+            pos += [(-v if k % 3 == 0 else v) for k, v in enumerate(pos)]
+            tris += [(a + n, c + n, b + n) for a, b, c in tris]
+            uv, uv2 = uv + uv, uv2 + uv2
         slots = mats.get(u32(mms, e + 0x10)) or []
         meshes.append(dict(p=pos, uv=uv, uv2=uv2, i=[x for t in tris for x in t], tex=slots[0] if slots else None, slots=slots))
     textures = {}
