@@ -10,6 +10,7 @@ import re
 import struct
 
 from .cfg import cfg_parse
+from .conditions import describe
 from .textures import TextureSet, png
 
 
@@ -24,7 +25,7 @@ def _hpk_of(fs, root, rx):
     return {}
 
 
-def _points(s, rows, lot, icon):
+def _points(s, rows, lot, icon, exch=None):
     out, grp = [], None
     for r in rows:
         q = r['params']
@@ -32,7 +33,7 @@ def _points(s, rows, lot, icon):
             grp = s.get(q[1], '?')
         elif r['id'] == 101 and len(q) >= 5 and grp:
             out.append(dict(group=grp, name=s.get(q[0], ''), crc=q[1], x=_f(q[2]), y=_f(q[3]), z=_f(q[4]),
-                            lot=lot.get(q[1], 0), icon=icon.get(q[1], -1)))
+                            lot=lot.get(q[1], 0), icon=icon.get(q[1], -1), alt=(exch or {}).get(q[1], [])))
     return out
 
 
@@ -45,6 +46,21 @@ def _sp(t):
         elif r['id'] == 112 and cur is not None and len(r['params']) > 1 and r['params'][0] == 1:
             lot[cur] = r['params'][1]
     return lot
+
+
+def _exchange(t):
+    """sp_exchange -> {point crc: [[table, condition text], …]}: 620 [point crc, n] then n × 640 [table, script]
+    — the point uses that table instead of its own while the condition holds (field maps: from a story chapter)"""
+    out, cur = {}, None
+    if not t:
+        return out
+    s, rows = cfg_parse(t)
+    for r in rows:
+        if r['id'] == 620 and r['params']:
+            cur = out.setdefault(r['params'][0], [])
+        elif r['id'] == 640 and cur is not None and len(r['params']) > 1:
+            cur.append([r['params'][0], describe(s.get(r['params'][1])) or 'a condition'])
+    return out
 
 
 def _icons(t):
@@ -66,7 +82,8 @@ def layout_points(fs, code, quest=None):
         return []
     s, rows = cfg_parse(t)
     if not quest:
-        return _points(s, rows, _sp(h.get('map_%s_sp.cfg.bin' % code)), _icons(h.get('map_%s_minimap.cfg.bin' % code)))
+        return _points(s, rows, _sp(h.get('map_%s_sp.cfg.bin' % code)), _icons(h.get('map_%s_minimap.cfg.bin' % code)),
+                       _exchange(h.get('map_%s_sp_exchange.cfg.bin' % code)))
     qh = _hpk_of(fs, '/data/rc/pack/game/quest/', r'gd_game_quest_%s_\d+_[0-9a-f]+\.hpk$' % re.escape(quest))
     lot = _sp(qh.get('quest_%s_%s_sp.cfg.bin' % (quest, code)))
     out = [p for p in _points(s, rows, lot, {}) if p['crc'] in lot]
@@ -140,7 +157,8 @@ def pictures(fs, code):
 def minimap(fs, code, quest=None, images=True):
     """-> list of dict(name, png, W, H, x0, y0, cell, points) for the map's layers; [] if the map has no picture.
     x0, y0: where the cropped picture starts in the layer's full grid (px); cell: grid square size in px.
-    points: [group, name, px %, py %, gathering table or 0, map icon number or -1, grid square], each on the layer
+    points: [group, name, px %, py %, gathering table or 0, map icon number or -1, grid square,
+    [[table used instead, condition], …]], each on the layer
     where it lands on a drawn tile"""
     built = pictures(fs, code)
     if not built:
@@ -177,7 +195,7 @@ def minimap(fs, code, quest=None, images=True):
             cell = GRID / b['ly']['scale']
             sq = square(int((px + b['x0']) // cell), int((py + b['y0']) // cell))
             res[k].append([pt['group'], pt['name'], round(px / b['W'] * 100, 2), round(py / b['H'] * 100, 2),
-                           pt['lot'], pt['icon'], sq])
+                           pt['lot'], pt['icon'], sq, pt.get('alt', [])])
     out = []
     for k, b in enumerate(built):
         if images and b['png'] is None:

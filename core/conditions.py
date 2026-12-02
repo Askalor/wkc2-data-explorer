@@ -42,7 +42,9 @@ def tokens(b):
             h = int.from_bytes(b[i + 1:i + 5], 'big')
             has_args = b[i + 6] == 0x0a
             out.append(('call', NAMES.get(h, '0x%08x' % h), has_args))
-            i += 9
+            # a call without arguments is usually closed by 32 (00 01 00 32); when another call follows at once
+            # it is not (sp_exchange: IsScenario() then GetPhase())
+            i += 8 if not has_args and i + 8 < len(b) and b[i + 8] == 0x35 else 9
         elif o == 0x00 and i + 1 < len(b) and b[i + 1] == 0x06 and i + 8 <= len(b):
             out.append(('num', int.from_bytes(b[i + 4:i + 8], 'big')))
             i += 8
@@ -117,6 +119,10 @@ def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None, fla
             lo = min(val(x[3]) for x in rank)
             hi = max(val(x[3]) for x in rank)
             return 'guild ranked %s' % ('#%d' % lo if lo == hi else 'top %d' % hi if lo == 1 else '#%d–#%d' % (lo, hi))
+        if kind == 'and' and any(x[0] == 'call' and x[1] == 'IsScenario' for x in n[1:3]):
+            # IsScenario(): playing the story (sp_exchange: gathering tables that change during the story) — Likely
+            other = next(x for x in n[1:3] if not (x[0] == 'call' and x[1] == 'IsScenario'))
+            return '%s (story mode)' % d(other)
         if kind in ('and', 'or'):
             # flatten a chain of the same operator: "A, B and C"
             parts, stack = [], [n]
