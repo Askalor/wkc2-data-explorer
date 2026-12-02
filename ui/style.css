@@ -238,3 +238,9 @@ td.n{font-variant-numeric:tabular-nums}
 .seg.grade a{font-weight:700;font-size:13px;padding:5px 14px}
 .qreq{flex-wrap:wrap;gap:6px 18px}
 .gradebar{display:flex;align-items:center;gap:16px;margin:0 0 10px;font-size:14px}
+.gradebar .sub b{color:var(--text)}
+.rwsum{display:flex;gap:28px;margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;font-size:14px}
+.rwsum>div{display:flex;flex-direction:column;gap:2px}
+.rwsum small{font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.rwsum b{font-size:16px}
+.rwsum .sub{font-size:12.5px}

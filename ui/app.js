@@ -676,8 +676,10 @@ function questRewards(q, rw) {
     const cur = gs.find(g => g.g === QGRADE) || gs[0];
     const tot = cur.it.reduce((a, [, w]) => a + w, 0) || 1;
     h += `<h3>Rewards by Grade</h3>` +
-      `<div class="gradebar"><div class="seg grade">${gs.map(g => `<a class="${g === cur ? 'on' : ''}" data-grade="${g.g}">${g.g}</a>`).join('')}</div>` +
-      `<span>Grade <b>${cur.g}</b>: <b>${fmtN(cur.need)} p</b> needed · <b>${fmtN(cur.gold)} G</b>${cur.n ? ` · <b>${cur.n[0] === cur.n[1] ? cur.n[0] : cur.n[0] + '–' + cur.n[1]}</b> items ${PROV}` : ''}</span></div>` +
+      `<div class="gradebar"><div class="seg grade">${gs.map(g => `<a class="${g === cur ? 'on' : ''}" data-grade="${g.g}" title="Grade ${g.g}: ${fmtN(g.need)} quest points needed">${g.g}</a>`).join('')}</div>` +
+      `<span class="sub">Grade <b>${cur.g}</b> needs <b>${fmtN(cur.need)}</b> quest points</span></div>` +
+      `<div class="rwsum"><div><small>Guilder</small><b>${fmtN(cur.gold)} G</b></div>` +
+      (cur.n ? `<div><small>Items Received ${PROV}</small><b>${cur.n[0] === cur.n[1] ? cur.n[0] : cur.n[0] + ' to ' + cur.n[1]}</b><span class="sub">each one drawn from the list below by weight</span></div>` : '') + `</div>` +
       table('qrw', [
         {l: 'Item', v: r => iname(r[0]), h: r => ilink(String(r[0]))},
         {l: 'Weight', n: 1, v: r => r[1], h: r => fmtN(r[1])},
