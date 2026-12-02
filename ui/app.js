@@ -377,11 +377,13 @@ P.cat = (name, sub, typ) => {
   rows.sort(stats ? (a, b) => (reqKey(a.st) - reqKey(b.st)) || (a.o - b.o)
                   : (a, b) => (/^[?(]/.test(a.n) - /^[?(]/.test(b.n)) || a.n.localeCompare(b.n));
   const pics = ids.some(id => I(id).mdl);   // weapons and armor: a picture of the 3D model
+  const col1 = order.length > 1 && !sub, col2 = typeLevel && on.length !== 1, typeCol = col1 || col2;
   const cols = [
     ...(pics ? [{l: '', cls: 'thc', h: r => thumbCell(r.id)}] : []),
-    {l: 'Name', v: r => r.n, s: r => r.n + ' ' + r.k, h: r => (pics ? `<a href="#/item/${r.id}" class="il">${esc(r.n)}</a>` : ilink(r.id)) + ` <code class="code">${esc(r.k)}</code>`},
-    ...(order.length > 1 && !sub ? [{l: 'Type', v: r => r.s, h: r => `<span class="sub">${esc(r.s)}</span>`}] : []),
-    ...(typeLevel && on.length !== 1 ? [{l: tOrder.some(t => ['Light', 'Medium', 'Heavy'].includes(t)) ? 'Weight' : 'Type', v: r => r.t, h: r => `<span class="sub">${esc(r.t)}</span>`}] : []),
+    // with model pictures, the game's item icon (it shows the class) goes beside the type, or the name when there is no type column
+    {l: 'Name', v: r => r.n, s: r => r.n + ' ' + r.k, h: r => (pics && typeCol ? `<a href="#/item/${r.id}" class="il">${esc(r.n)}</a>` : ilink(r.id)) + ` <code class="code">${esc(r.k)}</code>`},
+    ...(col1 ? [{l: 'Type', v: r => r.s, h: r => `<span class="sub tyi">${pics ? iimg(r.id) : ''}${esc(r.s)}</span>`}] : []),
+    ...(col2 ? [{l: tOrder.some(t => ['Light', 'Medium', 'Heavy'].includes(t)) ? 'Weight' : 'Type', v: r => r.t, h: r => `<span class="sub tyi">${pics && !col1 ? iimg(r.id) : ''}${esc(r.t)}</span>`}] : []),
     ...(stats ? [
       {l: 'Level', n: 1, v: r => reqKey(r.st), h: r => r.st ? r.st.lv : ''},
       {l: 'GR', n: 1, v: r => reqKey(r.st), h: r => r.st?.gr || ''},

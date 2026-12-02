@@ -11,7 +11,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 
 ### Added
 - Armor pages show the armor's 3D model too, as worn (both halves of the body), with a Male / Female switch when the game has two versions (likely). Armor lists show their pictures as well.
-- Weapon and shield lists show a picture of each item's 3D model, upright and from the front. Pictures are drawn the first time a list is opened and saved in the settings folder, so later visits are instant.
+- Weapon and shield lists show a picture of each item's 3D model, upright and from the front. The game's item icon (which shows the item class) stays beside the Type or Weight. Pictures are drawn the first time a list is opened and saved in the settings folder, so later visits are instant.
 - Weapon and shield pages show the item's 3D model (the model package each item names; several items share one) with its textures, read from the game files: drag to turn it, right-drag (or Shift+drag) to move it, scroll to zoom in where the pointer is, double-click to reset. The page's icon becomes a picture of the model, upright and from the front (the longest side up, looking at its flat side). Reflections, glow masks and the moving glow of crystal and magic parts are drawn too (an approximation of the game's shaders).
 - Georama: Scenery Parts and Foundation Parts pages (Polyn, description, DLC tag); Job Parts lists all 97 parts, including the facilities with no stats (Armory, General Store, forges…).
 - Statues page (was Statue Bonuses): the bonuses and the 10 statue packs of the Georama statue maker, with every statue, its group, weight and chance (each pack adds up to 10,000); hovering a group name lists its statues.

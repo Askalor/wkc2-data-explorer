@@ -346,3 +346,4 @@ td.thc{width:52px;padding:3px 6px}
 .m3dsw a{text-decoration:none;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:rgba(10,12,18,.7);color:var(--mut,#9aa3b2);cursor:pointer}
 .m3dsw a.on{color:#fff;border-color:#4b6bd6;background:rgba(60,90,200,.35)}
 .m3dsw .pill{margin-left:2px}
+.tyi{display:inline-flex;align-items:center;white-space:nowrap}
