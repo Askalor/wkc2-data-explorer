@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Town Calculator option "Prefer residents" (on by default): it uses residents before job parts, and job parts before statues, even when that costs a little more Polyn.
 - Town Calculator: choose which house sizes it may use (2 and 3 residents) and, if you like, how many of each you have.
 - Town Calculator is now an optimizer: it reaches the stats you ask for with as little Polyn as possible (the cheapest mix of 2- and 3-resident houses, cheapest parts), and picks the statues for the stat limit 60 and the job bonuses itself.
 - Town Calculator goals are the 18 town stats side by side, in the game's order, each with the value you want and a priority (High, Normal, Low); the result shows the value each stat reaches.

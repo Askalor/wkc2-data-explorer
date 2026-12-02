@@ -157,7 +157,7 @@ P.gStatues = () => {
 // Rules from the game code (docs/FORMATS.md): town stats, Polyn, statue bonuses.
 // ----------------------------------------------------------------------
 const PRIO = [['3', 'High'], ['2', 'Normal'], ['1', 'Low']], PW = {3: 1e6, 2: 1e3, 1: 1};
-const GC = {t: Array(19).fill(0), p: Array(19).fill(2), use: {2: true, 3: true}, maxH: {2: '', 3: ''}, level: 10, maxRes: 20, copies: 5, other: 0, statues: true, result: null};
+const GC = {t: Array(19).fill(0), p: Array(19).fill(2), use: {2: true, 3: true}, maxH: {2: '', 3: ''}, level: 10, maxRes: 20, copies: 5, other: 0, statues: true, prefer: true, result: null};
 // cheapest house part for each size
 const HF = {}, houseFor = cap => HF[cap] !== undefined ? HF[cap] : (HF[cap] = housing().filter(h => h.cap === cap).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || /House/.test(b.n) - /House/.test(a.n))[0] || null);
 // what one house adds to the town (foreman, workers and their +1s), before the stat limit
@@ -247,7 +247,9 @@ function solveRun(goals, K) {
       if (planPolyn(p) > lim) return;
       const g = goalScore(townStats(p), goals) - base;
       if (g <= 0) return;
-      const r = g / (Math.max(0, cost) + K);
+      // residents first (easier to get), then job parts, then statues
+      const pref = !GC.prefer ? 1 : what[0] === 'h' || what[0] === 'w' ? 4 : what[0] === 's' ? 0.5 : 1;
+      const r = pref * g / (Math.max(0, cost) + K);
       if (!best || r > best.r) best = {r, p, what};
     };
     // a worker in a house that has room (no Polyn)
@@ -323,7 +325,8 @@ function solveTown() {
   let best = null;
   for (const K of [1, 8, 30, 90, 250]) {
     const plan = solveRun(goals, K), st = townStats(plan);
-    const sc = [goalScore(st, goals), -planPolyn(plan), -resCount(plan)];
+    const extra = GC.prefer ? plan.statues.size * 60 + plan.parts.reduce((a, p) => a + p.n, 0) * 15 : 0;
+    const sc = [goalScore(st, goals), -(planPolyn(plan) + extra), -resCount(plan)];
     if (!best || sc[0] > best.sc[0] || (sc[0] === best.sc[0] && (sc[1] > best.sc[1] || (sc[1] === best.sc[1] && sc[2] > best.sc[2])))) best = {plan, sc};
   }
   const plan = best.plan, kinds = houseKinds(plan);
@@ -377,6 +380,7 @@ function gcRender() {
       <label>Copies per job part <input type="number" id="gcpar" min="1" max="5" value="${GC.copies}"></label>
       <label title="Polyn your other parts already use: foundations, shops, scenery…">Polyn used by other parts <input type="number" id="gcoth" min="0" max="3000" step="10" value="${GC.other}"></label>
       <label><input type="checkbox" id="gcsta"${GC.statues ? ' checked' : ''}> Use statues</label>
+      <label title="Residents are easier to get than job parts and statues"><input type="checkbox" id="gcpre"${GC.prefer ? ' checked' : ''}> Prefer residents</label>
     </div><div class="gcopt">${[3, 2].map(c => `<label><input type="checkbox" data-gu="${c}"${GC.use[c] ? ' checked' : ''}> ${c}-resident houses</label>
       <label title="Leave empty for no limit">at most <input type="number" min="0" max="20" placeholder="any" value="${GC.maxH[c]}" data-gm="${c}"${GC.use[c] ? '' : ' disabled'}></label>`).join('')}
     </div><button class="btn primary" id="gcgo">Calculate</button> <button class="btn" id="gcclr">Clear</button>${out}`;
@@ -389,6 +393,7 @@ function gcRender() {
   document.getElementById('gcoth').onchange = e => { GC.other = Math.max(0, Math.min(3000, +e.target.value || 0)); re(); };
   el.querySelectorAll('[data-gu]').forEach(b => b.onchange = () => { GC.use[+b.dataset.gu] = b.checked; re(); gcRender(); });
   el.querySelectorAll('[data-gm]').forEach(b => b.onchange = () => { GC.maxH[+b.dataset.gm] = b.value === '' ? '' : Math.max(0, Math.min(20, +b.value)); re(); });
+  document.getElementById('gcpre').onchange = e => { GC.prefer = e.target.checked; re(); };
   document.getElementById('gcsta').onchange = e => { GC.statues = e.target.checked; re(); };
   document.getElementById('gcclr').onclick = () => { GC.t.fill(0); GC.p.fill(2); GC.result = null; gcRender(); };
   document.getElementById('gcgo').onclick = () => { GC.result = solveTown(); gcRender(); };
