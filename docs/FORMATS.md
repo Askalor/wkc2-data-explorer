@@ -121,6 +121,13 @@ Per map: `map_XXX_sp` (points), `map_XXX_sp_type` (point type), `map_XXX_sp_item
 `sp_item`: `310 [tableId]`, `311 [n, ?, ?, ?, ?, ?]`, `312 [itemId, weight]` (items Confirmed, e.g. Pebble).
 Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, TreasureBox, SearchPoint, Board, LogicStone, MiniMapMarker, MiniMapIcon, EnemySpawnPoint…), then `101 [name, crc(name), x, y, z, rotation]` (floats). `map_<map>_sp 110` row's 1st value is the crc of a `SearchPoint` name (36 of 37 found on f02) — Confirmed against the map picture.
 
+### Gathering types (Georama stats) — Confirmed
+
+- Stat names: `target_menu_text` (`/data/menu/pack/target_menu_02_<LG>.hpk`) rows 101, in order: 6 jobs (Farmer, Miner, Lumberjack, Warrior, Mage, Chef), then 18 stats: 1 Flowers, 2 Cotton, 3 Mushrooms, 4 Ore, 5 Fossils, 6 Crystals, 7 Timber, 8 Lumber, 9 Insects, 10 Bugs, 11 Trolls, 12 Dragons, 13 Automata, 14 Plants, 15 Giants, 16 Greavers, 17 Beasts, 18 Lizards. Icon of stat k = `ico_dsta(k-1)` (matches the killer icons in weapon descriptions).
+- Item → gathering stat: `diorama_search_lot_table` (`gd_dioramaedit`): `220 [crc, stat 1–9, count]`, then `240 [item, chance by level × 10]`. Two tables per stat. 114 items; Rock is in Ore, Fossils and Crystals; Withered/Sturdy Branch and Shriveled Vine in Timber and Lumber. Items outside these tables (Pebble, quest items, monster parts) have no gathering stat.
+- Field point → items: `map_<map>_sp` blocks `110 [point crc, type crc, ?]` … `112 [kind, table]`; kind 1 = gathering, table = `sp_item 310`. Kinds 2, 4, 5 are other things (Likely boards, town trade spots, scripted events).
+- Job parts (`item_dioramaparts`): `1505 [job, ?, ?]` (job 1–6 as above, 0 = none), `1502 [stat, value] × 4` → the description's `{SKILL_TEXT1-3}`. Shown as icon + "+value" (the in-game look of that line is Likely).
+
 ## 8. Crafting
 
 `game/menu/gd_combinedshop_menu_0_29e.hpk / combined_item` — 1,759 recipes.

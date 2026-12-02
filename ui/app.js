@@ -14,6 +14,23 @@ const fmtW = w => String(Math.round(w * 100) / 100);
 const fmtN = n => Number(n).toLocaleString('en-US');
 const fmtSize = b => b > 1 << 30 ? (b / (1 << 30)).toFixed(2) + ' GB' : (b / (1 << 20)).toFixed(1) + ' MB';
 const PROV = '<span class="pill prov" title="Likely interpretation, not yet confirmed in the game code">likely</span>';
+// Georama stats (Flowers … Insects, Bugs … Lizards) with the game's icons; gathering items belong to stats 1-9
+// through the Georama gathering tables (D.gcat). Items outside them (Pebble, quest items, monster parts) are "Other".
+const statName = k => D.gstats?.[k - 1] || `Stat ${k}`;
+const statIcon = k => D.icons?.['ico_dsta' + String(k - 1).padStart(2, '0')] || '';
+const statImg = (k, cls = 'gi') => statIcon(k) ? `<img class="${cls}" src="${statIcon(k)}" alt="" title="${esc(statName(k))}">` : '';
+const gcats = id => D.gcat?.[String(id).split('@')[0]] || [];
+const gtype = id => { const c = gcats(id); return c.length ? c.map(k => `<span class="gt">${statImg(k)}${esc(statName(k))}</span>`).join(' ') : '<span class="sub">Other</span>'; };
+// filter used by every gathering table: rows give their item with r => id
+const gfilter = idOf => ({opts: [['', 'All Types'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => [String(k), statName(k)]), ['0', 'Other']],
+  fn: (r, f) => f === '0' ? !gcats(idOf(r)).length : gcats(idOf(r)).includes(+f)});
+// main type of a gathering point: the stat with the most weight among its items (items in several stats count little)
+function spotType(g) {
+  const sc = {};
+  (g?.it || []).forEach(([id, w]) => { const c = gcats(id); c.forEach(k => { sc[k] = (sc[k] || 0) + (c.length === 1 ? w : w / 100); }); });
+  const best = Object.entries(sc).sort((a, b) => b[1] - a[1])[0];
+  return best ? +best[0] : 0;
+}
 const WEIGHT_NOTE = 'Weight = value from the game table. It looks like a % chance, but this is not confirmed yet.';
 
 // ======================================================================
@@ -70,7 +87,9 @@ function buildIndex() {
       if (p.q) { m.quests.add(p.q); const q = questI(p.q); q.maps.add(p.map); q.enemies.push({ei, vi, p}); }
     });
   }));
+  X.gtab = {};
   D.gather.forEach(g => {
+    if (!g.q && g.id) X.gtab[g.map + '|' + g.id] = g;
     const m = mapI(g.map);
     const tgt = g.q ? questI(g.q).gather : m.gather;
     if (g.q) { m.quests.add(g.q); questI(g.q).maps.add(g.map); }
@@ -422,7 +441,7 @@ P.item = id => {
     ], Object.values(by), {search: false, sort: 2, dir: -1});
   }
   const ga = X.gatherAt[id] || [];
-  if (ga.length) h += `<h3>Gathering</h3>` + table('igather', [
+  if (ga.length) h += `<h3>Gathering</h3><p class="sub">Type: ${gtype(id)}</p>` + table('igather', [
     {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},
     {l: 'Where', v: r => r.q || '', h: r => r.q ? qlink(r.q) : tpill('field')},
     {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
@@ -676,7 +695,7 @@ const mapPic = (code, fallback) => `<span class="mappic" data-mappic="${code}">$
 const MINIMAP = {};
 // points placed on the map (map_layout_<map>), by the game's group names; colors and labels are placeholders for now
 const MMPT = {
-  SearchPoint: ['Search Points (Gathering)', '#4fd67a'], TreasureBox: ['Treasure Boxes', '#f2c94c'],
+  SearchPoint: ['Search Points (Not Gathering)', '#4fd67a'], TreasureBox: ['Treasure Boxes', '#f2c94c'],
   InitPos: ['Entry Points', '#5aa0ff'], LogicStone: ['Logic Stones', '#b07cff'], Board: ['Boards', '#ff9f43'],
   EnemySpawnPoint: ['Enemy Spawn Points', '#ff5b5b'], MiniMapIcon: ['Map Icons', '#ff7ac6'],
   MiniMapMarker: ['Map Exits', '#e0e0e0'], FreePoint: ['Free Points', '#8a94a6'],
@@ -684,18 +703,28 @@ const MMPT = {
 };
 const MMHIDE = new Set();
 const mmpt = g => MMPT[g] || [g, '#c0c0c0'];
+// a point's legend key: gathering points go under the Georama stat of their items (G1…G9; G0 = other items)
+const mmkey = (code, p) => { const g = p[0] === 'SearchPoint' && p[4] && X.gtab[code + '|' + p[4]]; return g ? 'G' + spotType(g) : p[0]; };
+const mmlabel = g => g[0] === 'G' && /^G\d+$/.test(g) ? (+g.slice(1) ? statName(+g.slice(1)) : 'Gathering (Other Items)') : mmpt(g)[0];
+const mmmark = (g, cls) => /^G[1-9]$/.test(g) && statIcon(+g.slice(1)) ? `<img class="${cls} ic" src="${statIcon(+g.slice(1))}" alt="">`
+  : `<i class="${cls}" style="background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`;
 function loadMinimap(code) {
   setTimeout(async () => {
     if (!(code in MINIMAP)) { try { MINIMAP[code] = await API.minimap(code) || []; } catch (e) { MINIMAP[code] = []; } }
     const el = document.getElementById('minimap'), ls = MINIMAP[code];
     if (!el || !ls.length) return;
     const cnt = {};
-    ls.forEach(l => (l.points || []).forEach(p => { cnt[p[0]] = (cnt[p[0]] || 0) + 1; }));
-    const groups = Object.keys(MMPT).filter(g => cnt[g]).concat(Object.keys(cnt).filter(g => !MMPT[g]));
+    ls.forEach(l => (l.points || []).forEach(p => { p.key = mmkey(code, p); cnt[p.key] = (cnt[p.key] || 0) + 1; }));
+    const order = [...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(k => 'G' + k), ...Object.keys(MMPT)];
+    const groups = order.filter(g => cnt[g]).concat(Object.keys(cnt).filter(g => !order.includes(g)));
+    const tip = p => { const g = p[4] && X.gtab[code + '|' + p[4]];
+      return esc(mmlabel(p.key)) + ': ' + esc(p[1]) + (g ? '\n' + g.it.map(([id, w]) => `${iname(id)} (${fmtW(w)})`).map(esc).join('\n') : ''); };
     const legend = groups.length ? `<div class="mmleg">${groups.map(g => `<button class="mmkey${MMHIDE.has(g) ? ' off' : ''}" data-g="${g}" title="Show or hide">` +
-      `<i style="background:${mmpt(g)[1]}"></i>${esc(mmpt(g)[0])} <span class="mute">${cnt[g]}</span></button>`).join('')}</div>` : '';
+      `${mmmark(g, 'mk')}${esc(mmlabel(g))} <span class="mute">${cnt[g]}</span></button>`).join('')}</div>` : '';
     el.innerHTML = `<h3>Map</h3>${legend}<div class="mmaps">${ls.map((l, k) => `<figure class="mmap"><div class="mmwrap"><img src="${l.url}" alt="" title="Click to zoom">` +
-      (l.points || []).map(p => `<i class="mmpt${MMHIDE.has(p[0]) ? ' off' : ''}" data-g="${p[0]}" style="left:${p[2]}%;top:${p[3]}%;background:${mmpt(p[0])[1]}" title="${esc(mmpt(p[0])[0])}: ${esc(p[1])}"></i>`).join('') +
+      (l.points || []).map(p => { const g = p.key, ic = /^G[1-9]$/.test(g) && statIcon(+g.slice(1)), pos = `left:${p[2]}%;top:${p[3]}%`,
+        a = `class="mmpt${ic ? ' ic' : ''}${MMHIDE.has(g) ? ' off' : ''}" data-g="${g}" title="${tip(p)}"`;
+        return ic ? `<img ${a} src="${ic}" alt="" style="${pos}">` : `<i ${a} style="${pos};background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`; }).join('') +
       `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
     el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) f.classList.toggle('zoom'); }));
     el.querySelectorAll('.mmkey').forEach(b => b.addEventListener('click', () => {
@@ -757,9 +786,10 @@ P.map = code => {
   const g = Object.entries(m.gather);
   if (g.length) h += `<h3>Field Gathering</h3>` + table('mgather', [
     {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
+    {l: 'Type', v: r => gcats(r[0]).map(statName).join(' ') || '~', h: r => gtype(r[0])},
     {l: 'Tables', n: 1, v: r => r[1].n, h: r => r[1].n},
     {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
-  ], g, {sort: 2, dir: -1, ph: 'Filter items…'}) + `<div class="note">Each gathering point uses one table; "Tables" is how many of this map's tables include the item. Point positions are not decoded yet.</div>`;
+  ], g, {sort: 3, dir: -1, ph: 'Filter items…', filter: gfilter(r => r[0])}) + `<div class="note">Each gathering point uses one table; "Tables" is how many of this map's tables include the item. Type = the Georama stat the item belongs to.</div>`;
   const mqc = [
     {l: 'Quest', v: r => qname(r.q), h: r => qlink(r.q)},
     {l: 'Info', s: r => D.quests[r.q]?.d || '', h: r => `<span class="sub">${nl(D.quests[r.q]?.d || '')}</span>`},
@@ -777,11 +807,11 @@ P.gather = () => {
   const rows = Object.entries(X.gatherAt).map(([id, list]) => ({id, list, field: list.filter(x => !x.q), w: Math.max(...list.map(x => x.w))}));
   return page(`<h1>Gathering Points</h1><p class="lead">Items that can be gathered and the maps where they appear.</p>` + table('ga', [
     {l: 'Item', v: r => iname(r.id), h: r => ilink(r.id)},
-    {l: 'Category', v: r => I(r.id)?.c || '', h: r => `<span class="sub">${esc(I(r.id)?.c || '')}</span>`},
+    {l: 'Type', v: r => gcats(r.id).map(statName).join(' ') || '~', h: r => gtype(r.id)},
     {l: 'Maps (Open Field)', s: r => r.field.map(x => mname(x.map)).join(' '), h: r => r.field.map(x => mlink(x.map)).join(', ') || '<span class="sub">Quests only</span>'},
     {l: 'Quests', n: 1, v: r => r.list.length - r.field.length, h: r => r.list.length - r.field.length || ''},
     {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
-  ], rows, {sort: 0, ph: 'Filter by item or map…', rowlink: r => '#/item/' + r.id}));
+  ], rows, {sort: 0, ph: 'Filter by item or map…', rowlink: r => '#/item/' + r.id, filter: gfilter(r => r.id)}));
 };
 
 // ---------- quests ----------
@@ -847,8 +877,9 @@ P.quest = q => {
   const g = Object.entries(qi.gather);
   if (g.length) h += `<h3>Gathering in This Quest</h3>` + table('qg', [
     {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
+    {l: 'Type', v: r => gcats(r[0]).map(statName).join(' ') || '~', h: r => gtype(r[0])},
     {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
-  ], g, {search: g.length > 12, sort: 1, dir: -1});
+  ], g, {search: g.length > 12, sort: 2, dir: -1, filter: g.length > 12 ? gfilter(r => r[0]) : undefined});
   h += questRewards(q, x.rw);
   return page(h) + (pic ? loadQuestPics() : '');
 };
