@@ -70,7 +70,7 @@ P.gResidents = () => {
   ];
   return page(`<h1>Residents</h1><p class="lead">People you can bring to live in your Georama, by job, with their skills (from the game's scout list).
     A resident only agrees to move in once one of your Georamas has reached the level shown, and some also need you to have an item. At most 20 residents can live in your Georama.</p>
-    <div class="chips">${GJOBS.map(j => `<a class="chip" href="#job${j}">${statImg(jobStats(j)[0])}${esc(GJOB(j))} <small>${rs.filter(r => r.job === j).length}</small></a>`).join('')}</div>` +
+    <div class="chips">${GJOBS.map(j => `<a class="chip" href="javascript:void(0)" onclick="document.getElementById('job${j}')?.scrollIntoView({block: 'start'})">${statImg(jobStats(j)[0])}${esc(GJOB(j))} <small>${rs.filter(r => r.job === j).length}</small></a>`).join('')}</div>` +
     GJOBS.map(j => `<h3 id="job${j}">${esc(GJOB(j))}</h3>` + table('gres' + j, cols, rs.filter(r => r.job === j), {search: false, sort: 2})).join(''));
 };
 
@@ -129,7 +129,7 @@ const SGROUP = {15: 'Insects & Giants', 16: 'Scorpions, Lizards & Golems', 17: '
   19: 'Elementals & Demons', 20: 'Beasts & Greavers', 21: 'Gigas', 22: 'Knights & Incorruptus'};
 const statueCat = c => Object.entries(D.items).filter(([, x]) => x.s === 'Statues' && x.o === c).sort((a, b) => a[1].n.localeCompare(b[1].n));
 const sgName = c => SGROUP[c] || `Group ${c}`;
-const sgLink = c => `<a href="#/georama/statues" onclick="setTimeout(() => document.getElementById('sg${c}')?.scrollIntoView({behavior: 'smooth'}), 50); return false">${esc(sgName(c))}</a>`;
+const sgLink = c => `<a href="#/georama/statues" onclick="setTimeout(() => document.getElementById('sg${c}')?.scrollIntoView({block: 'start'}), 50); return false">${esc(sgName(c))}</a>`;
 P.gStatues = () => {
   gcrumbs('Statue Bonuses', '#/georama/statues');
   const all = [...new Set(Object.values(D.items).filter(x => x.s === 'Statues').map(x => x.o))].sort((a, b) => a - b);

@@ -947,6 +947,7 @@ def build(fs, progress=lambda m: None):
     except Exception:
         e = []
     need = {}
+    spack = 0
     for x in e:
         p = x['params']
         if x['id'] in (120, 130, 140):
@@ -961,9 +962,12 @@ def build(fs, progress=lambda m: None):
                     gprod[iid].append(req)
             need = {}
         elif x['id'] == 310 and p:
+            # 310 [pack text, statues in the pack] starts a statue pack; 320 [statue, weight] — Likely the chance of
+            # getting that statue when you commission the pack (Incorruptus 110–120, bosses 310–340, others 810–900)
             sgroup = p[0]
+            spack += 1
         elif x['id'] == 320 and p and p[0] in items:
-            statues[p[0]] = p[1] if len(p) > 1 else 0
+            statues[p[0]] = [spack, p[1] if len(p) > 1 else 0]
             sgroups.setdefault(sgroup, []).append(p[0])   # statue group (statue bonus 150 [group, count])
 
     # online-store packs that give Georama parts: "Large Rustic House (3)" -> Large Rustic House
