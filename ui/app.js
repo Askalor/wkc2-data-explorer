@@ -23,7 +23,8 @@ const gcats = id => D.gcat?.[String(id).split('@')[0]] || [];
 const gtype = id => { const c = gcats(id); return c.length ? c.map(k => `<span class="gt">${statImg(k)}${esc(statName(k))}</span>`).join(' ') : '<span class="sub">Other</span>'; };
 // filter used by every gathering table: rows give their item with r => id
 const gfilter = idOf => ({opts: [['', 'All Types'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => [String(k), statName(k)]), ['0', 'Other']],
-  fn: (r, f) => f === '0' ? !gcats(idOf(r)).length : gcats(idOf(r)).includes(+f)});
+  fn: (r, f) => f === '0' ? !gcats(idOf(r)).length : gcats(idOf(r)).includes(+f),
+  icon: v => +v ? statImg(+v, 'ii') : ''});
 // main type of a gathering point: the stat with the most weight among its items (items in several stats count little)
 function spotType(g) {
   const sc = {};
@@ -145,8 +146,13 @@ function table(id, cols, rows, opt = {}) {
   TB[id] = {cols, rows, opt, st: {k: opt.sort ?? null, d: opt.dir ?? 1, q: '', f: '', lim: opt.limit || 300}};
   rows.forEach(r => { r._s ??= cols.map(c => c.s ? c.s(r) : (c.v ? c.v(r) : '')).join(' ').toLowerCase(); });
   const st = TB[id].st;
-  const tools = opt.search === false ? '' : `<div class="tools"><input data-tq="${id}" placeholder="${esc(opt.ph || 'Filter…')}" value="${esc(st.q)}">${
-    opt.filter ? `<select data-tf="${id}">${opt.filter.opts.map(([v, l]) => `<option value="${v}"${st.f === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''
+  // filter as chips (icon + name + count) instead of a drop-down when the filter gives icons
+  const fc = opt.filter?.icon ? `<div class="chips sm tchips" data-tcid="${id}">` + opt.filter.opts.map(([v, l]) => {
+    const n = v ? rows.filter(r => opt.filter.fn(r, v)).length : rows.length;
+    return n || !v ? `<a class="chip${st.f === v ? ' on' : ''}" data-tc="${id}" data-v="${v}">${opt.filter.icon(v)}${esc(l)} <small>${fmtN(n)}</small></a>` : '';
+  }).join('') + `</div>` : '';
+  const tools = opt.search === false ? fc : fc + `<div class="tools"><input data-tq="${id}" placeholder="${esc(opt.ph || 'Filter…')}" value="${esc(st.q)}">${
+    opt.filter && !opt.filter.icon ? `<select data-tf="${id}">${opt.filter.opts.map(([v, l]) => `<option value="${v}"${st.f === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''
   }<span class="count" id="tc-${id}"></span></div>`;
   return `${tools}<div class="tbl" id="tb-${id}">${tableBody(id)}</div>`;
 }
@@ -180,6 +186,10 @@ document.addEventListener('click', ev => {
   if (gr) { QGRADE = gr.dataset.grade; const y = $('#view').scrollTop; route(); $('#view').scrollTop = y; return; }
   const en = ev.target.closest('[data-enh]');
   if (en) { ENH_PATH = en.dataset.enh; const y = $('#view').scrollTop; route(); $('#view').scrollTop = y; return; }
+  const tc = ev.target.closest('[data-tc]');
+  if (tc) { const id = tc.dataset.tc; TB[id].st.f = tc.dataset.v; TB[id].st.lim = TB[id].opt.limit || 300;
+    document.querySelectorAll(`[data-tc="${id}"]`).forEach(c => c.classList.toggle('on', c.dataset.v === tc.dataset.v));
+    $('#tb-' + id).innerHTML = tableBody(id); return; }
   const m = ev.target.closest('[data-tm]');
   if (m) { TB[m.dataset.tm].st.lim += 500; $('#tb-' + m.dataset.tm).innerHTML = tableBody(m.dataset.tm); return; }
   const r = ev.target.closest('tr[data-href]');
