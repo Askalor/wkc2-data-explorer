@@ -110,7 +110,9 @@ def layers(mmp):
     return out
 
 
-GRID = 1000.0   # world units per map grid square (letters A, B… across, numbers 1, 2… down) — Confirmed on f02
+# map grid square (letters A, B… across, numbers 1, 2… down): 8 tiles = 256 px of the map picture. Confirmed on
+# f02 (scale 3.90625: 1000 world units); towns draw at twice the detail (t01 scale 1.953125: 500 units) — Likely
+GRID_PX = 256.0
 _PICS = {}
 
 
@@ -192,7 +194,7 @@ def minimap(fs, code, quest=None, images=True):
         if hit:
             k, (px, py) = hit
             b = built[k]
-            cell = GRID / b['ly']['scale']
+            cell = GRID_PX
             sq = square(int((px + b['x0']) // cell), int((py + b['y0']) // cell))
             res[k].append([pt['group'], pt['name'], round(px / b['W'] * 100, 2), round(py / b['H'] * 100, 2),
                            pt['lot'], pt['icon'], sq, pt.get('alt', [])])
@@ -201,7 +203,7 @@ def minimap(fs, code, quest=None, images=True):
         if images and b['png'] is None:
             b['png'] = png(b['W'], b['H'], bytes(b['buf']))
         out.append(dict(name=b['ly']['name'], png=b['png'] if images else None, W=b['W'], H=b['H'], x0=b['x0'],
-                        y0=b['y0'], cell=round(GRID / b['ly']['scale'], 3), points=res[k]))
+                        y0=b['y0'], cell=GRID_PX, points=res[k]))
     return out
 
 
@@ -212,7 +214,7 @@ def locate(fs, code, x, z):
         ly = b['ly']
         px, py = (x + ly['ox']) / ly['scale'], (z + ly['oz']) / ly['scale']
         if 0 <= px - b['x0'] < b['W'] and 0 <= py - b['y0'] < b['H']:
-            cell = GRID / ly['scale']
+            cell = GRID_PX
             return square(int(px // cell), int(py // cell)), k, round(px, 1), round(py, 1)
     return None
 
