@@ -1,6 +1,6 @@
 'use strict';
 // Small WebGL viewer for item models (no libraries): drag to turn, right-drag (or Shift+drag) to move,
-// wheel to zoom at the pointer, double-click to reset. Returns {draw, set, ready, snapshot}.
+// wheel to zoom at the pointer, double-click to reset. Returns {draw, set, ready, snapshot, dispose}.
 // model = {meshes: [{p: [x,y,z…], uv: [u,v…], i: [a,b,c…], tex: name}], textures: {name: url}}
 function viewModel(canvas, model) {
   const gl = canvas.getContext('webgl', {antialias: true, preserveDrawingBuffer: true});
@@ -36,7 +36,13 @@ function viewModel(canvas, model) {
   // bounds, centre and size
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   model.meshes.forEach(m => { for (let k = 0; k < m.p.length; k += 3) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], m.p[k + c]); mx[c] = Math.max(mx[c], m.p[k + c]); } });
-  const ctr = mn.map((v, c) => (v + mx[c]) / 2), rad = Math.max(...mx.map((v, c) => v - mn[c])) / 2 || 1;
+  const ctr = mn.map((v, c) => (v + mx[c]) / 2), ext = mx.map((v, c) => v - mn[c]), rad = Math.max(...ext) / 2 || 1;
+  // front view (icons): the longest side upright, looking through the thinnest side (the flat of a blade)
+  const front = (() => {
+    const ax = [0, 1, 2].sort((a, b) => ext[a] - ext[b]), e = k => [0, 1, 2].map(c => +(c === k));
+    const y = e(ax[2]), x = e(ax[1]), z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+    return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, 0, 0, 0, 1];
+  })();
   const texs = {}, loads = [];
   Object.entries(model.textures || {}).forEach(([name, url]) => {
     const t = gl.createTexture(), img = new Image();
@@ -75,7 +81,7 @@ function viewModel(canvas, model) {
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
     // rotation (yaw about y, then pitch about x), column-major
-    const R = [cy, sy * sp, -sy * cp, 0, 0, cp, sp, 0, sy, -cy * sp, cy * cp, 0, 0, 0, 0, 1];
+    const R = view.rot || [cy, sy * sp, -sy * cp, 0, 0, cp, sp, 0, sy, -cy * sp, cy * cp, 0, 0, 0, 0, 1];
     const s = 1 / rad * view.zoom, asp = canvas.width / canvas.height;
     const T = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -ctr[0], -ctr[1], -ctr[2], 1];
     const kx = s * 0.9 * (asp > 1 ? 1 / asp : 1), ky = s * 0.9 * (asp > 1 ? 1 : asp);
@@ -127,13 +133,15 @@ function viewModel(canvas, model) {
     requestAnimationFrame(tick);
   }
   draw();
-  // picture of the model with all its textures, at an icon-like angle (PNG data URL)
-  const snapshot = (v = {yaw: 0.5, pitch: 0.2, roll: -0.75, zoom: 1.3, px: 0, py: 0}) => {
+  // picture of the model with all its textures, upright and from the front (PNG data URL)
+  const snapshot = (v = {rot: front, zoom: 1.05, px: 0, py: 0}) => {
     const keep = {...view};
     view = {...home, ...v}; draw();
     const url = canvas.toDataURL('image/png');
     view = keep; draw();
     return url;
   };
-  return {draw, set: v => { Object.assign(view, v); draw(); }, ready: Promise.all(loads), snapshot};
+  // free the WebGL context (browsers keep only a few at a time)
+  const dispose = () => { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); };
+  return {draw, set: v => { Object.assign(view, v); draw(); }, ready: Promise.all(loads), snapshot, dispose};
 }

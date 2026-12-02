@@ -139,6 +139,46 @@ const TYPE_LABEL = {field: 'Field', quest: 'Quest', boss: 'Boss'};
 const tpill = t => `<span class="pill ${t}">${TYPE_LABEL[t] || t}</span>`;
 
 // ======================================================================
+// model pictures in item lists: saved ones come from the settings folder; missing ones are drawn here,
+// one at a time, from the item's 3D model, and saved for the next time
+// ======================================================================
+const THC = {}, THQ = [];
+let thBusy = false;
+const thumbCell = id => { const m = I(id)?.mdl; return m ? `<span class="th3" data-mdl="${esc(m)}">${THC[m] ? `<img src="${THC[m]}" alt="">` : iimg(id, 'big')}</span>` : ''; };
+async function fillThumbs() {
+  const els = [...document.querySelectorAll('.th3[data-mdl]:not([data-done])')];
+  if (!els.length || !API) return;
+  const want = [...new Set(els.map(e => e.dataset.mdl))].filter(p => !THC[p]);
+  if (want.length) Object.assign(THC, await API.thumbs(want) || {});
+  els.forEach(e => { const p = e.dataset.mdl; if (THC[p]) { e.innerHTML = `<img src="${THC[p]}" alt="">`; e.dataset.done = 1; } });
+  want.filter(p => !THC[p] && !THQ.includes(p)).forEach(p => THQ.push(p));
+  if (!thBusy) drawThumbs();
+}
+async function drawThumbs() {
+  thBusy = true;
+  while (THQ.length) {
+    const p = THQ.shift();
+    if (THC[p] || !document.querySelector(`.th3[data-mdl="${CSS.escape(p)}"]`)) continue;   // left the page
+    const box = Object.assign(document.createElement('div'), {style: 'position:fixed;left:-10000px;top:0;width:192px;height:192px'});
+    box.innerHTML = '<canvas style="width:192px;height:192px"></canvas>';
+    document.body.appendChild(box);
+    try {
+      const m = await API.model(p, false);
+      const v = m?.meshes?.length ? viewModel(box.firstChild, m) : null;
+      if (v) {
+        await v.ready;
+        THC[p] = v.snapshot();
+        v.dispose();
+        API.save_thumb(p, THC[p]);
+      }
+    } catch (e) { /* keep the class icon */ }
+    box.remove();
+    document.querySelectorAll(`.th3[data-mdl="${CSS.escape(p)}"]`).forEach(e => { e.dataset.done = 1; if (THC[p]) e.innerHTML = `<img src="${THC[p]}" alt="">`; });
+  }
+  thBusy = false;
+}
+
+// ======================================================================
 // generic table (click a header to sort, type to filter)
 // ======================================================================
 const TB = {};
@@ -165,7 +205,7 @@ function tableBody(id) {
     const c = cols[st.k], v = c.v || (() => '');
     out = [...out].sort((a, b) => { const x = v(a), y = v(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * st.d; });
   }
-  setTimeout(() => { const e = document.getElementById('tc-' + id); if (e) e.textContent = fmtN(out.length) + (out.length === 1 ? ' result' : ' results'); fillSquares(); });
+  setTimeout(() => { const e = document.getElementById('tc-' + id); if (e) e.textContent = fmtN(out.length) + (out.length === 1 ? ' result' : ' results'); fillSquares(); fillThumbs(); });
   const head = cols.map((c, i) => `<th class="${c.n ? 'n ' : ''}${c.cls ? c.cls + ' ' : ''}${c.v ? 's' : ''}" ${c.v ? `data-ts="${id}:${i}"` : ''}>${esc(c.l)}${st.k === i ? `<span class="ar">${st.d > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
   const body = out.slice(0, st.lim).map(r => `<tr${opt.rowlink ? ` data-href="${opt.rowlink(r)}" style="cursor:pointer"` : ''}>${cols.map(c => `<td class="${c.n ? 'n' : ''}${c.cls ? ' ' + c.cls : ''}">${c.h(r)}</td>`).join('')}</tr>`).join('');
   return `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="sub">No results.</td></tr>`}</tbody></table>` +
@@ -336,8 +376,10 @@ P.cat = (name, sub, typ) => {
   // weapons: the game lists them by level, then GR, then its own order; other items by name
   rows.sort(stats ? (a, b) => (reqKey(a.st) - reqKey(b.st)) || (a.o - b.o)
                   : (a, b) => (/^[?(]/.test(a.n) - /^[?(]/.test(b.n)) || a.n.localeCompare(b.n));
+  const pics = ids.some(id => I(id).mdl);   // weapons and armor: a picture of the 3D model
   const cols = [
-    {l: 'Name', v: r => r.n, s: r => r.n + ' ' + r.k, h: r => ilink(r.id) + ` <code class="code">${esc(r.k)}</code>`},
+    ...(pics ? [{l: '', cls: 'thc', h: r => thumbCell(r.id)}] : []),
+    {l: 'Name', v: r => r.n, s: r => r.n + ' ' + r.k, h: r => (pics ? `<a href="#/item/${r.id}" class="il">${esc(r.n)}</a>` : ilink(r.id)) + ` <code class="code">${esc(r.k)}</code>`},
     ...(order.length > 1 && !sub ? [{l: 'Type', v: r => r.s, h: r => `<span class="sub">${esc(r.s)}</span>`}] : []),
     ...(typeLevel && on.length !== 1 ? [{l: tOrder.some(t => ['Light', 'Medium', 'Heavy'].includes(t)) ? 'Weight' : 'Type', v: r => r.t, h: r => `<span class="sub">${esc(r.t)}</span>`}] : []),
     ...(stats ? [
@@ -448,7 +490,10 @@ P.item = id => {
     // the page's icon becomes a picture of the model (only on this page)
     if (v) v.ready.then(() => setTimeout(() => {
       const ic = document.querySelector('.hero > .ic');
-      if (ic && document.body.contains(box)) ic.innerHTML = `<img class="m3dic" src="${v.snapshot()}" alt="">`;
+      if (!ic || !document.body.contains(box)) return;
+      const url = v.snapshot();
+      ic.innerHTML = `<img class="m3dic" src="${url}" alt="">`;
+      if (!THC[it.mdl]) { THC[it.mdl] = url; API.save_thumb(it.mdl, url); }   // also the picture in item lists
     }, 50));
   });
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox

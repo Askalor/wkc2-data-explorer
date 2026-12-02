@@ -8,6 +8,7 @@ Run:  python main.py          (requires: pip install pywebview cryptography)
 import base64
 import json
 import os
+import re
 import sys
 import threading
 import traceback
@@ -27,6 +28,17 @@ _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
 CONF_DIR = os.path.join(_APPDATA, 'WKC2DataExplorer')
 OLD_CONF = os.path.join(_APPDATA, 'WKC2Wiki', 'config.json')  # settings saved by 0.1.0 pre-release builds
 CONF = os.path.join(CONF_DIR, 'config.json')
+
+
+THUMB_VER = 1   # raise when the look of the model pictures changes, so they are made again
+
+
+def _thumb_file(path):
+    """file of the saved picture of a model package (in the settings folder), or None"""
+    p = str(path or '').strip('/')
+    if not p.startswith('data/character/') or '..' in p:
+        return None
+    return os.path.join(CONF_DIR, 'thumbs', 'v%d' % THUMB_VER, re.sub(r'[^\w.-]', '_', p) + '.png')
 
 
 def load_conf():
@@ -117,13 +129,15 @@ class Api:
             cache[code] = 'data:image/png;base64,' + base64.b64encode(b).decode() if b else None
         return cache[code]
 
-    def model(self, path):
+    def model(self, path, keep=True):
         """3D model of an item from its model package (item row 1214, e.g. data/character/weapon/ws08/ws08_256/ws08_256.hpk):
-        {meshes: [{p, uv, i, tex}], textures: {name: data URL}} (cached), or None"""
-        if not self._fs or not path or not path.strip('/').startswith('data/character/weapon/'):
+        {meshes: [{p, uv, i, tex}], textures: {name: data URL}} (cached unless keep is False), or None"""
+        if not self._fs or not path or not path.strip('/').startswith('data/character/'):
             return None
         path = '/' + path.strip('/')
         cache = self.__dict__.setdefault('_models', {})
+        if not keep and path not in cache:
+            cache = {}
         if path not in cache:
             try:
                 m = model3d.load(self._fs.hpk(path)) if self._fs.exists(path) else None
@@ -134,6 +148,29 @@ class Api:
                 m['textures'] = {k: 'data:image/png;base64,' + base64.b64encode(v).decode() for k, v in m['textures'].items()}
             cache[path] = m
         return cache[path]
+
+    def thumbs(self, paths):
+        """saved model pictures for item lists: {model path: PNG data URL} for those already made"""
+        out = {}
+        for p in paths or []:
+            f = _thumb_file(p)
+            if f and os.path.isfile(f):
+                with open(f, 'rb') as fh:
+                    out[p] = 'data:image/png;base64,' + base64.b64encode(fh.read()).decode()
+        return out
+
+    def save_thumb(self, path, url):
+        """keep a model picture made by the page (PNG data URL) for the next time"""
+        f = _thumb_file(path)
+        if not f or not str(url).startswith('data:image/png;base64,'):
+            return False
+        try:
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, 'wb') as fh:
+                fh.write(base64.b64decode(url.split(',', 1)[1]))
+            return True
+        except Exception:
+            return False
 
     def minimap(self, code, quest=None, images=True):
         """the map screen picture(s) of a map, with the points placed on it (for a quest: the quest's version):
