@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Shop and recipe unlock conditions decoded from the game's condition scripts: story chapter, GR, game cleared, owned items, guild level/ranking, online data, PSP import.
 - "Used to Enhance" on material pages: each weapon or armor that uses the material in its enhancement, the levels where it is used and the total needed (normal path and, for gems, each elemental path).
 - Enhancement table on weapon and armor pages: for each level (+1 … +20) the resulting ATK/MAG (DEF/RES) and stat bonuses, what changed, and the materials it takes (Chromium/Guardian level and quantities). Verified against the game wiki. A selector shows the same table for an elemental enhancement path (Fire, Water, Wind, Earth) used on every level.
 - Armor stats: level, GR, DEF, RES and stat bonuses, in armor lists and pages; elemental resistance next to DEF and ailment resistances (Poison, Paralysis, Sleep, Silence) with the game's icons.

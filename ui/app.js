@@ -424,7 +424,7 @@ P.item = id => {
     {l: 'Merchant', v: r => r.sh.npc || '', h: r => esc(r.sh.npc || '—')},
     {l: 'Place', v: r => r.sh.map ? mname(r.sh.map) : '', h: r => r.sh.map ? mlink(r.sh.map) : '<span class="sub">—</span>'},
     {l: 'Price', n: 1, v: r => it.price || 0, h: r => it.price ? fmtN(it.price) + ' G' : ''},
-    {l: 'Availability', v: r => r.cond, h: r => r.cond ? `<span class="sub">After a condition ${PROV}</span>` : 'Always'},
+    {l: 'Availability', v: r => r.cond || '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? `${esc(r.cond)} ${PROV}` : `<span class="sub">After a condition</span>`},
   ], so, {search: false, sort: 2});
   const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
   const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
@@ -616,7 +616,7 @@ P.recipe = i => {
   const r = D.recipes[i];
   if (!r) return page('<h1>Recipe Not Found</h1>');
   crumbs([['Items & Forge', '#/'], ['Crafting Recipes', '#/craft'], [iname(r.out), '']]);
-  return page(`<div class="hero"><div class="ic">${iicon(r.out)}</div><div><h1>${esc(iname(r.out))}${r.qty > 1 ? ' ×' + r.qty : ''}</h1><div class="meta"><span>Crafting Recipe</span>${r.cond ? '<span class="pill">Has an unlock condition</span>' : ''}</div></div></div>
+  return page(`<div class="hero"><div class="ic">${iicon(r.out)}</div><div><h1>${esc(iname(r.out))}${r.qty > 1 ? ' ×' + r.qty : ''}</h1><div class="meta"><span>Crafting Recipe</span>${r.cond ? `<span class="pill">${typeof r.cond === 'string' ? 'Unlocks: ' + esc(r.cond) : 'Has an unlock condition'}</span>` : ''}</div></div></div>
   <div class="stats"><div class="stat"><small>Cost</small><b>${fmtN(r.cost)} G</b></div><div class="stat"><small>Value 113 (rank?) ${PROV}</small><b>${r.rank}</b></div></div>
   <h3>Materials</h3>` + table('rm', [
     {l: 'Item', h: x => ilink(x[0])},

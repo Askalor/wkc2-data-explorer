@@ -211,8 +211,14 @@ Confirmed against the game wiki's table for *true king's sword* (all 20 levels: 
 - Stat table `410 [id, levels]` + `412 [level, ATK (DEF) add, MAG (RES) add, 4 element values]`. The four element values are always equal in every table. An elemental level adds that value to the element and leaves ATK unchanged — Confirmed in game on several weapons. It uses the tier's element material (`210` columns 3–6: fire, water, wind, earth) in place of the gem — Likely.
 - Bonus table `510 [id, n]` + `511 [level, HP, MP, STR, VIT, INT, SPR, AGI, DEX adds]`.
 
+### Condition scripts
+Shop `210`, `combined_item 114`, `combined_jewel 113` and many other tables hold base64 conditions. Decoded by `core/conditions.py`:
+`00 00 00 00 | length | count | tokens`, postfix. `35 <crc32 of function name> <4 bytes>` calls a function (names found in the EBOOT: `GetPhase`, `GetGuildRank`, `IsGameClear`, `HasItem`, `GetTSSBitFlag`, `GetRoomsGuildLevel`, …); `00 <3-byte int>` and `00 06 02 3x <u32>` are literals; `32` closes an argument list; operators `6e <`, `6f <=`, `70 !=`, `71 >=`, `78 ==` (Confirmed by use, e.g. `IsGameClear != 0` on post-game recipes), `8f` and, `90` or (Likely).
+- `GetPhase` values are `X00Y0` (20010 … 120020); X matches the story quest groups `qmX…`, shown as "story chapter X" — Likely.
+- `GetTSSBitFlag(n) == 1`: content unlocked by data downloaded from the online server.
+
 ### Where items come from
-- Shops: `/data/rc/shop/shop_<npc>.cfg.bin` — `200 [item]`, then `210 [condition]` (0 = always, otherwise an encoded unlock condition, not decoded). The NPC with that id is in `map_<map>_npc 101 [id, ?, nameKey, ?, pack, shop type, …]` (name in `map_<map>_npc_text_en`). Shop type by what each sells: 1 Armory, 2 General Store, 4 Jeweler, 5 Quest Counter — Likely. `sg0001`, `sv0001`, `oruro001` and `t_shop` have no NPC in the maps read.
+- Shops: `/data/rc/shop/shop_<npc>.cfg.bin` — `200 [item]`, then `210 [condition]` (0 = always, otherwise a condition script, see above). The NPC with that id is in `map_<map>_npc 101 [id, ?, nameKey, ?, pack, shop type, …]` (name in `map_<map>_npc_text_en`). Shop type by what each sells: 1 Armory, 2 General Store, 4 Jeweler, 5 Quest Counter — Likely. `sg0001`, `sv0001`, `oruro001` and `t_shop` have no NPC in the maps read.
 - Treasure chests: `map_<map>_tbox` and `quest_<q>_<map>_tbox` — `402 [item, quantity]` — Likely.
 - Vellgander chests: `quest_<q>_<map>_ex_tbox` (qs2001–qs2010, and qs2000) — chests `1020 [lots, chest, type]` with `1040 [lot, weight]`; lots `1120 [lot, type]` with `1170 [item, weight, qty, ?]`. This is where the unidentified "? ? ?" equipment comes from. Read in the EBOOT (routine at `0x4afff8`, which names the chests `extbox_%04d`) — Confirmed:
   - `1050 [min, max]`: how many chests of that kind are placed (`rand(min, max)` = 4). Positions come from `1220 [count, group]` + `1240 [position]`: 5 groups of 8 = the 5 floors and their 8 rooms, shuffled per run, so 4 of the 8 rooms get a chest. The 8 chest kinds use 5 groups; the 4 kinds sharing the first group are alternatives chosen by the `405` condition. A run has 5 × 4 = 20 chests — matches the game.

@@ -6,6 +6,7 @@ anything only "likely" is marked that way in the interface too.
 import os
 import re
 
+from .conditions import describe
 from .cfg import cfg_parse, crc, val
 from .icons import build_icons, build_item_icons, item_icon_key
 from .subcategories import ORDER as SUB_ORDER, subcategory
@@ -409,7 +410,8 @@ def build(fs, progress=lambda m: None):
             if x['id'] == 200 and x['params'][0] in items:
                 sh['it'].append([x['params'][0], 0])
             elif x['id'] == 210 and sh['it'] and x['types'][0] == 0:
-                sh['it'][-1][1] = 1   # sold only after a condition (not decoded yet)
+                # sold only when a condition holds (decoded by core.conditions; 1 if unreadable)
+                sh['it'][-1][1] = describe(s.get(x['params'][0]), lambda i: (items.get(i) or {}).get('n')) or 1
 
     # ---------------- enhancement (upgrades) ----------------
     # gd_gradeshop_menu / grade_item — checked against the game's wiki table for true king's sword
@@ -592,7 +594,7 @@ def build(fs, progress=lambda m: None):
         elif x['id'] == 113:
             cur['rank'] = p[0]
         elif x['id'] == 114:
-            cur['cond'] = 1
+            cur['cond'] = (describe(s.get(p[0]), lambda i: (items.get(i) or {}).get('n')) if t and t[0] == 0 else None) or 1
         elif 115 <= x['id'] <= 118 and t and t[0] == 0:
             # [material, quantity, required upgrade level] — confirmed: Vajra Greathammer needs Adamant Greathammer+5
             cur['mats'].append([crc(s.get(p[0], '')), p[1], p[2] if len(p) > 2 else 0])
@@ -620,7 +622,7 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 112:
                 cur['cost'] = p[0]
             elif x['id'] == 113:
-                cur['cond'] = 1
+                cur['cond'] = (describe(s.get(p[0]), lambda i: (items.get(i) or {}).get('n')) if t and t[0] == 0 else None) or 1
             elif 114 <= x['id'] < close and t and t[0] == 0 and s.get(p[0]) not in (None, 'None'):
                 cur['mats'].append([crc(s.get(p[0], '')), p[1], 0])
             elif x['id'] == close:
