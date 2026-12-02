@@ -328,4 +328,6 @@ ol.rules li{margin:6px 0}
 .gct input{width:52px;background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-radius:6px;padding:3px 6px;font:inherit}
 .gct select{background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-radius:6px;padding:3px 4px;font:inherit;font-size:12px}
 .gct select:disabled{opacity:.35}
-.gcstats.gc6{grid-template-columns:repeat(6,1fr)}
+.gcstats.gc6{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(9,auto);grid-auto-flow:column;max-width:900px;gap:6px 14px}
+.gc6 .gct{flex-wrap:nowrap;padding:5px 10px}.gc6 .gct span{flex:1}.gc6 .gct b{min-width:44px;text-align:right}
+.gcopt input[type=checkbox]{width:auto;margin:0 6px 0 0}
