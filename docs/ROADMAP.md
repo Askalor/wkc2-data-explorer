@@ -35,3 +35,13 @@ Separate, across the whole app, what is in the released game from unreleased or 
 items, quests, enemies). Started on the Maps page ("Unreleased & Test Content": maps the game never names).
 Signs collected so far: no name or placeholder text, Japanese-only names (配信用…), "Debug" items, development
 placeholder pictures (f07's world-map picture).
+
+## Open Questions
+
+Things to work out later, mostly by testing in game:
+
+- **Extra rewards:** how many extras a quest gives (one, several, or sometimes none), and what "no condition" really means to the player.
+  - Today the app shows "None", meaning the item has no condition and is always in the extra draw, but this still reads as confusing.
+  - Find a clearer way to show it once we know how extras are drawn.
+  - Also check whether repeated entries (same item and condition) really add their weights.
+- **Items received per grade:** confirm that `410` fields 4–5 are the min/max number of reward items. Next test: a run without the Results Ticket.
