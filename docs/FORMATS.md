@@ -138,7 +138,7 @@ Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, Tre
 The Georama general store: `diorama_text` "The goods available at your general store have changed." Price: Likely the item's normal buy price (`1104`).
 
 
-Blocks `120 [stat, value]`, `130 [stat, value]` (0 = none), `140 [?]`, `150 [items…]`. Stats are the 18 Georama stats (1 Flowers … 18 Lizards); values 1–60. Each gathering stat has 7 tiers (1, 8, 18, 30, 40, 60, 60); from 40 a second stat is needed at 20 / 30 / 50 (Flowers + Plants, Ore + Automata, Insects + Mushrooms…). `140` is 41 on the top tier and 0 elsewhere — Unknown. Whether one resident or the town total must reach the values — Unknown.
+Blocks `120 [stat, value]`, `130 [stat, value]` (0 = none), `140 [?]`, `150 [items…]`. Stats are the 18 Georama stats (1 Flowers … 18 Lizards); values 1–60. Each gathering stat has 7 tiers (1, 8, 18, 30, 40, 60, 60); from 40 a second stat is needed at 20 / 30 / 50 (Flowers + Plants, Ore + Automata, Insects + Mushrooms…). `140` is 41 on the top tier and 0 elsewhere — Unknown. The values are the town's stats (confirmed in game by the user); how the town stat is built from residents and parts — Unknown (next: the Georama system). EBOOT: tables are handed to the search object at manager +184 (`0x444d08` searchpoint, `0x444cc4` sp type, `0x444ce0` lot table) and the shop at +180 (`0x4471e4`) by the type switch at `0x37d4f8`.
 
 ## 8. Crafting
 

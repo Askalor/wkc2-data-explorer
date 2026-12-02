@@ -477,7 +477,7 @@ P.item = id => {
     }
     const store = Object.entries(D.items).find(([, x]) => x.k === 'dp02_2405');
     const keeper = store && /run by ([^.]+)\./.exec(store[1].d || '');
-    h += `<h3>Georama</h3><p class="sub">Unlocks in your town when its stats reach (stats as in a resident's Stats window; one resident or the whole town: ${PROV}):</p><ul class="gunl">` +
+    h += `<h3>Georama</h3><p class="sub">Unlocks when your town's stats reach:</p><ul class="gunl">` +
       (gd.length ? `<li><b>Gathering</b> — ${gUnlock}</li>` : '') +
       (gp?.length ? `<li><b>Shop</b> — ${gp.map(need).join(', or ')}</li>` : '') + `</ul>`;
     if (gd.length) h += `<h4>Gathering</h4><p>${gd.map(r => `${ilink(r[0])} <span class="sub">${r[2]}–${r[3]} per search</span>`).join(' · ')} ${PROV}</p>` +
