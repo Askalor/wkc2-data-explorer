@@ -6,7 +6,7 @@
 
 Items, enemies and drop tables, maps, gathering points, quests and crafting recipes — decoded from the PS3 archives and presented in a clean, searchable desktop app.
 
-![Version](https://img.shields.io/badge/version-0.1.0--dev-3d7cf5)
+![Version](https://img.shields.io/badge/version-0.1.0--alpha.1-3d7cf5)
 ![Platform](https://img.shields.io/badge/platform-Windows-0b0d12)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![License](https://img.shields.io/badge/license-MIT-3fbf7f)
@@ -42,11 +42,13 @@ The app is **read-only**: it never modifies game files. Editing support (a moddi
 ## Features
 
 - **Reads the game folder directly** — decrypts SDAT packages block by block and stacks base packages and updates in the same order the game does. No extraction step, no copies on disk.
-- **Items** — 5,300+ items grouped by category, with descriptions and every known source: drops, gathering and crafting.
+- **Items** — 5,300+ items grouped by category, with descriptions, stats, enhancement paths and every known source: drops, chests, shops, quest rewards, appraisal, gathering and crafting.
+- **3D models** — weapons, shields, armor and Artifacts (Incorruptus equipment) are shown as 3D models read from the game files, with their textures, reflections and glowing parts. Turn, move and zoom them; item lists show a picture of each model.
+- **Artifacts** — Incorruptus weapons, armor, shields and accessories with their stats.
 - **Enemies** — levels, locations (field, quest or boss), HP and drop tables per enemy-level bracket.
-- **Maps** — field enemies, gathering points and the quests that take place on each map.
-- **Quests** — titles, descriptions, objectives, enemies and gathering per quest.
-- **Georama** — residents, houses, job parts, statue bonuses, and a **Town Calculator** that plans residents and parts for the stats you want.
+- **Maps** — field enemies, gathering points, towns, shops and the quests that take place on each map, with the game's map pictures.
+- **Quests** — titles, descriptions, objectives, enemies, gathering and rewards by grade per quest.
+- **Georama** — residents (with where to find them), houses, job, scenery and foundation parts, Polyn costs, statue bonuses and statue packs, and a **Town Calculator** that finds the cheapest mix of residents, parts and statues for the stats you want.
 - **Crafting recipes** — results, materials, required upgrade level (e.g. *Adamant Greathammer +5*) and cost.
 - **Game icons** — every item shows its in-game type icon, and status/attribute icons inside descriptions are drawn with the game's own textures.
 - **Quick search** — `Ctrl + K` searches items, enemies, maps and quests at once.
@@ -66,10 +68,18 @@ The app is **read-only**: it never modifies game files. Editing support (a moddi
 ## Requirements
 
 - **Windows 10 or 11** (the window uses Microsoft Edge WebView2, included in Windows).
-- **Python 3.10+** — [python.org](https://www.python.org/downloads/) (check *"Add Python to PATH"* during setup).
 - **Your own copy of the game**, installed or dumped (US version `BLUS30784` is the tested target).
+- Only to run from the source code: **Python 3.10+** — [python.org](https://www.python.org/downloads/) (check *"Add Python to PATH"* during setup).
 
-## Getting Started
+## Download
+
+1. Download `WKC2-Data-Explorer-v…-windows.zip` from the [Releases](../../releases) page.
+2. Extract it anywhere and open **`WKC2 Data Explorer.exe`** inside the extracted folder (keep the `_internal` folder next to it). No installation and no Python needed.
+3. Click **Open Game Folder** and choose the game folder (see below).
+
+> Some antivirus programs flag apps packed with PyInstaller by mistake. The `.exe` is built from the code in this repository.
+
+## Getting Started (from the source code)
 
 1. Download or clone this repository.
 2. Double-click **`Open WKC2 Data Explorer.bat`**. On the first run it installs the two dependencies (`pywebview`, `cryptography`).
@@ -98,7 +108,7 @@ pyinstaller --noconfirm --windowed --name "WKC2 Data Explorer" --add-data "ui;ui
 The app is created in `dist\WKC2 Data Explorer\` and runs without Python.
 </details>
 
-> **Tip:** keep a read-only copy of the original game files and point the app to it. If your installed game has been modded, you can still compare against the original using **Tools → Loaded Files**.
+> **Tip:** point the app to a **copy** of the game folder instead of the one RPCS3 uses (copy `dev_hdd0\game\BLUS30784` somewhere else). The app never writes to the game files, but a copy keeps your installed game safe and lets you keep the original data even after you mod the game. If your installed game has been modded, you can still compare against the original using **Tools → Loaded Files**.
 
 ## How It Works
 
@@ -153,17 +163,19 @@ Highlights — see [docs/ROADMAP.md](docs/ROADMAP.md) for the full list.
 - [x] Required upgrade levels in recipes
 - [x] Inline text icons from the game textures
 - [x] Item type icons, chosen with the game's own rule
-- [ ] Equipment stats and upgrade paths
-- [ ] Quest rewards, chests and shops
+- [x] Equipment stats and upgrade paths
+- [x] Quest rewards, chests and shops
+- [x] Georama data and Town Calculator
+- [x] 3D models of weapons, shields, armor and Artifacts
 - [ ] Map viewer with spawn and gathering positions
 - [ ] Compare two versions of the game data (e.g. original vs. modded)
 - [ ] Editing and repacking — a modding toolkit
 
 ## Versioning
 
-This project follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`. While in `0.x`, anything may change between minor versions. Development builds carry a `-dev` suffix (e.g. `0.1.0-dev`); every release is tagged (`v0.1.0`, …) and described in the [changelog](CHANGELOG.md).
+This project follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`. While in `0.x`, anything may change between minor versions. Development builds carry a `-dev` suffix (e.g. `0.1.0-dev`); every release is tagged (`v0.1.0-alpha.1`, …) and described in the [changelog](CHANGELOG.md).
 
-**No release has been published yet** — the app is in early development.
+The app is in **early development**: the first releases are previews (alpha). Values marked **likely** in the app are read from the game files but not yet confirmed in the game, so they may be wrong.
 
 ## Legal Notice
 

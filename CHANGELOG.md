@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
+## [0.1.0-alpha.1] - 2026-12-02
+
+First preview release (early development).
 
 ### Added
 - Armor pages show the armor's 3D model too, as worn (both halves of the body), with a Male / Female switch when the game has two versions (likely). Armor lists show their pictures as well.
@@ -100,5 +102,5 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 - Table inspector for any raw `.cfg.bin` table in the game.
 - Documentation of the game data formats (`docs/FORMATS.md`).
 
-[Unreleased]: https://github.com/__OWNER__/wkc2-data-explorer/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/__OWNER__/wkc2-data-explorer/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.0-alpha.1...HEAD
+[0.1.0-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/releases/tag/v0.1.0-alpha.1
