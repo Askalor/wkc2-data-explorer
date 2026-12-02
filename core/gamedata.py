@@ -230,10 +230,18 @@ def build(fs, progress=lambda m: None):
             if len(p) > 2:
                 cur['d'] = any_desc.get(p[1])
                 cur['o'] = any_desc.get(p[2])
+            if len(p) > 3 and any_desc.get(p[3]):
+                cur['f'] = any_desc.get(p[3])           # Grounds for Failure
+            if len(p) > 5 and any_desc.get(p[5]):
+                cur['req'] = any_desc.get(p[5])         # extra requirement, e.g. "Sun Crest required."
+        elif x['id'] == 308 and cur is not None and len(p) > 1 and p[1]:
+            cur['time'] = p[1]                          # time limit in minutes (The Meddlers: 30 = 00:30:00)
+        elif x['id'] == 402 and cur is not None and len(p) > 2 and p[1]:
+            cur['party'], cur['knights'] = p[1], p[2]   # maximum party size, members who may use Incorruptus
         elif x['id'] == 306 and cur is not None and len(p) > 1:
             cur['img'] = s.get(p[1])          # picture texture, e.g. 'wqi_{MAP_NAME}_00'
         elif x['id'] == 307 and cur is not None and len(p) > 1 and (p[0] or p[1]):
-            cur['gr'], cur['lv'] = p[0], p[1]   # [GR required, recommended level, ?] — Likely
+            cur['gr'], cur['lv'] = p[0], p[1]   # [Required GR, Suggested Level, ?] — Confirmed (The Meddlers 17+, 60+)
         elif x['id'] == 399:
             cur = None
 

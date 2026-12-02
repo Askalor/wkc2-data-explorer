@@ -597,9 +597,14 @@ P.quest = q => {
   const pic = x.img && qmap ? questPic(qmap, x.img) : '';
   const maps = [...new Set([...(x.maps || []).filter(m => D.maps[m] || X.maps[m]), ...qi.maps])];
   let h = `<div class="hero">${pic || `<div class="ic">${icon('scroll')}</div>`}<div><h1>${esc(x.t || q)}</h1><div class="meta"><span>code <code>${q}</code></span>${maps.map(mlink).join(' ')}</div>` +
-    (x.lv || x.gr ? `<div class="qreq">${x.lv ? `<span>Recommended <b>Lv. ${x.lv}</b></span>` : ''}${x.gr ? `<span><b>GR ${x.gr}+</b></span>` : ''} ${PROV}</div>` : '') + `</div></div>`;
+    `<div class="qreq">${x.gr ? `<span>Required GR <b>${x.gr}+</b></span>` : ''}${x.lv ? `<span>Suggested Level <b>${x.lv}+</b></span>` : ''}` +
+    `${x.time ? `<span>Time Limit <b>${String(Math.floor(x.time / 60)).padStart(2, '0')}:${String(x.time % 60).padStart(2, '0')}:00</b></span>` : ''}` +
+    `${x.party ? `<span>Maximum Party Size <b>${x.party}</b></span>` : ''}` +
+    `${x.party ? `<span>${x.knights ? `Up to <b>${x.knights}</b> member${x.knights > 1 ? 's' : ''} may use Incorruptus` : 'Incorruptus not allowed'}</span>` : ''}</div>` + `</div></div>`;
   if (x.d) h += `<h3>Description</h3><div class="box">${nl(x.d)}</div>`;
-  if (x.o) h += `<h3>Objective</h3><div class="box">${nl(x.o)}</div>`;
+  if (x.o) h += `<h3>Clear Conditions</h3><div class="box">${nl(x.o)}</div>`;
+  if (x.f) h += `<h3>Grounds for Failure</h3><div class="box">${nl(x.f)}</div>`;
+  if (x.req) h += `<h3>Requirements</h3><div class="box">${nl(x.req)}</div>`;
   if (qi.enemies.length) {
     const by = {};
     qi.enemies.forEach(r => { const k = r.ei + ':' + r.vi + ':' + r.p.t; const o = (by[k] ||= {...r, lv: [...r.p.lv]}); o.lv = [Math.min(o.lv[0], r.p.lv[0]), Math.max(o.lv[1], r.p.lv[1])]; });
