@@ -507,6 +507,13 @@ function tierItems(b) {
 // split a table into (at most) four tiers at the three biggest changes of tier items between level brackets;
 // ties go to the usual tier lines (Lv 36, 51, 81)
 function dropCols(tab) {
+  // no monster parts at all (human enemies: potions, Pearls, Gems): the usual tier lines, Lv 36, 51 and 81
+  if (!tab.some(b => b.it.some(([id]) => isParts(id)))) {
+    return TIERS.map(([a, z], k) => {
+      const br = tab.filter(b => b.lv[0] >= a && b.lv[0] <= z);
+      return br.length ? {t: k + 1, br, lv: [br[0].lv[0], br[br.length - 1].lv[1]]} : null;
+    }).filter(Boolean);
+  }
   const sets = tab.map(tierItems);
   const cuts = [];
   for (let k = 1; k < tab.length; k++) {
@@ -530,16 +537,16 @@ function dropItems(br, span) {
   br.forEach(b => { const bl = [Math.max(b.lv[0], span[0]), Math.min(b.lv[1], span[1])]; b.it.forEach(([id, w]) => {
     const n = iname(id), base = n.replace(/ Lv\. \d+$/, '');
     const k = base !== n ? 'g:' + base : 'i:' + id;
-    const r = rows.get(k) || rows.set(k, {base: base !== n ? base : null, ids: [], ws: [], lv: [...bl], n: 0}).get(k);
+    const r = rows.get(k) || rows.set(k, {base: base !== n ? base : null, ids: [], ws: [], lv: [...bl], bs: new Set()}).get(k);
     if (!r.ids.includes(id)) r.ids.push(id);
-    r.ws.push(w); r.lv = [Math.min(r.lv[0], bl[0]), Math.max(r.lv[1], bl[1])]; r.n++;
+    r.ws.push(w); r.lv = [Math.min(r.lv[0], bl[0]), Math.max(r.lv[1], bl[1])]; r.bs.add(b);
   }); });
   // monster parts first; Pearls, Gems, shards, potions… under "Other Items"
   const all = [...rows.values()], parts = all.filter(r => isParts(r.ids[0])), rest = all.filter(r => !isParts(r.ids[0]));
   const row = r => {
     const lo = Math.min(...r.ws), hi = Math.max(...r.ws);
     const pct = `${fmtW(lo)}${lo !== hi ? '–' + fmtW(hi) : ''}%`;
-    const whole = r.lv[0] <= span[0] && r.lv[1] >= span[1] && r.n === br.length;
+    const whole = r.lv[0] <= span[0] && r.lv[1] >= span[1] && r.bs.size === br.length;
     const when = whole ? '' : r.lv[1] >= span[1] ? `Lv ${r.lv[0]}+` : `Lv ${lv(r.lv)}`;
     // "Chromium Pearl Lv. 5/6/7": each level links to its item; the level rises with the enemy's level
     const name = r.base ? `<span${r.ids.length > 1 ? ' title="The level rises with the enemy\'s level"' : ''}>${esc(r.base)} Lv. ${r.ids.map(id => `<a href="#/item/${id}">${esc(iname(id).match(/\d+$/)[0])}</a>`).join('/')}</span>`

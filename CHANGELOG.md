@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Enemy pages: human enemies (no monster parts) use the usual tier lines Lv 36, 51 and 81, so Pearls and Gems are no longer in the same tier.
 - Enemy pages: quests and bosses with their own drop table are shown under the tier whose parts they give, not the tier of their level (Ahwahnee Lv 81 in qe2051 gives Tier 3 parts).
 - Enemy pages: each tier lists the monster parts first and Pearls, Gems, shards and potions under "Other Items".
 - Enemy pages: drops by Tier 1–4 side by side; tiers are found from the items (where the monster parts change), each with the enemy levels that give it, like the community wikis; items that only drop from part of a tier show their levels ("Lv 20+"), Pearls that rise with the enemy level are one row ("Lv. 5/6/7"), and quest or boss drop tables are folded inside each tier. "Variant N" is gone: where a quest uses its own drop table, it is named.
