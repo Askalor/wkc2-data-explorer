@@ -756,8 +756,11 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map') {
     const order = [...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(k => 'G' + k), ...Object.keys(MMPT), ...Object.keys(MMINAME).map(k => 'I' + k)];
     const groups = order.filter(g => cnt[g]).concat(Object.keys(cnt).filter(g => !order.includes(g)));
     const items = g => g ? '\n' + g.it.map(([id, w]) => `${iname(id)} (${fmtW(w)})`).map(esc).join('\n') : '';
-    const tip = p => esc(mmlabel(p.key)) + ' · ' + esc(p[6]) + ' · ' + esc(p[1]) + items(gtabOf(code, q, p[4])) +
-      (p[7] || []).map(([lot, cond]) => gtabOf(code, q, lot) ? '\n\nFrom ' + esc(cond[0].toLowerCase() + cond.slice(1)) + ':' + items(gtabOf(code, q, lot)) : '').join('');
+    // a point that switches tables: its own list until the story chapter, then the other one
+    const chap = (c, pre) => { const m = /chapter (\d+)/i.exec(c); return m ? (pre ? `Chapter 1–${m[1] - 1}` : `Chapter ${m[1]}+`) : (pre ? 'Before: ' : 'When: ') + c; };
+    const tip = p => esc(mmlabel(p.key)) + ' · ' + esc(p[6]) + ' · ' + esc(p[1]) +
+      ((p[7] || []).length && gtabOf(code, q, p[4]) ? '\n\n' + esc(chap(p[7][0][1], true)) + ':' : '') + items(gtabOf(code, q, p[4])) +
+      (p[7] || []).map(([lot, cond]) => gtabOf(code, q, lot) ? '\n\n' + esc(chap(cond, false)) + ':' + items(gtabOf(code, q, lot)) : '').join('');
     const legend = groups.length ? `<div class="mmleg">${groups.map(g => `<button class="mmkey${hidden(g) ? ' off' : ''}" data-g="${g}" title="Show or hide">` +
       `${mmmark(g, 'mk')}${esc(mmlabel(g))} <span class="mute">${cnt[g]}</span></button>`).join('')}</div>` : '';
     const grid = l => {
@@ -808,12 +811,19 @@ async function fillSquares() {
       const by = {}, has = lot => { const g = gtabOf(map, q, lot); return g && g.it.some(([i]) => String(i) === id); };
       ls.forEach(l => (l.points || []).forEach(p => {
         if (p[0] !== 'SearchPoint') return;
-        if (has(p[4])) (by[''] ||= new Set()).add(p[6]);
-        (p[7] || []).forEach(([lot, cond]) => { if (has(lot)) (by[cond] ||= new Set()).add(p[6]); });
+        // a point that switches tables keeps its own one only until then
+        const alt = p[7] || [];
+        if (has(p[4])) (by[alt.length ? 'pre|' + alt[0][1] : ''] ||= new Set()).add(p[6]);
+        alt.forEach(([lot, cond]) => { if (has(lot)) (by[cond] ||= new Set()).add(p[6]); });
       }));
       const pills = s => [...s].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})).map(x => `<span class="pill">${esc(x)}</span>`).join(' ');
-      const keys = Object.keys(by).sort();
-      el.innerHTML = keys.length ? keys.map(k => (k ? `<span class="sub">From ${esc(k[0].toLowerCase() + k.slice(1))}:</span> ` : '') + pills(by[k])).join('<br>')
+      // "Story chapter 8 (story mode)" -> Chapter 1–7 / Chapter 8+; anything else as written
+      const label = k => { const pre = k.startsWith('pre|'), c = pre ? k.slice(4) : k, m = /chapter (\d+)/i.exec(c);
+        const txt = m ? (pre ? (+m[1] > 2 ? `Chapter 1–${m[1] - 1}` : 'Chapter 1') : `Chapter ${m[1]}+`) : (pre ? 'Before: ' : 'When: ') + c;
+        return `<span class="sub" title="${esc(pre ? 'Until: ' + c : c)}">${esc(txt)}:</span> `; };
+      const rank = k => k === '' ? 0 : k.startsWith('pre|') ? 1 : 2;
+      const keys = Object.keys(by).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+      el.innerHTML = keys.length ? keys.map(k => (k ? label(k) : '') + pills(by[k])).join('<br>')
         : ls.length ? '<span class="sub" title="Its gathering table is not used by any point placed on this map">No point on the map</span>' : '<span class="sub" title="No map picture for this map">—</span>';
     } catch (e) { el.innerHTML = '<span class="sub">—</span>'; }
   }
