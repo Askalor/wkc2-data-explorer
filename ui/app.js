@@ -219,7 +219,7 @@ P.home = () => {
   ${sec('World', '', 'var(--green)')}<div class="cards">
     ${card('#/maps', icon('map'), 'Maps', count(Object.keys(X.maps).length, 'map', 'maps'))}
     ${card('#/gather', icon('leaf'), 'Gathering Points', count(Object.keys(X.gatherAt).length, 'gatherable item', 'gatherable items'))}
-    ${card('#/quests', icon('scroll'), 'Quests', count(Object.keys(D.quests).length, 'quest', 'quests'))}
+    ${card('#/quests', icon('scroll'), 'Quests', count(Object.keys(D.quests).filter(isQuest).length, 'quest', 'quests'))}
   </div>
   ${sec('Items & Forge', '', 'var(--gold)')}<div class="cards">
     ${card('#/craft', icon('hammer'), 'Crafting Recipes', count(D.recipes.length, 'recipe', 'recipes'))}
@@ -666,7 +666,7 @@ P.maps = () => {
       if (!ms.length) return '';
       return sec(k, count(ms.length, 'map', 'maps'), k === 'Fields' ? 'var(--green)' : k === 'Towns' ? 'var(--gold)' : k.startsWith('Unreleased') ? 'var(--mute)' : 'var(--violet)') +
         (k.startsWith('Unreleased') ? `<p class="sub">Maps the game never names or shows (no world-map entry, no name text, no lobby quest): left over from development.</p>` : '') +
-        `<div class="cards">${ms.map(m => card('#/map/' + m.code, mapPic(m.code, icon(k === 'Towns' || k === 'HomeTowns' ? 'house' : 'map')), mname(m.code), `${m.code.toUpperCase()} · ${count(m.quests.size, 'quest', 'quests')}`)).join('')}</div>`;
+        `<div class="cards">${ms.map(m => card('#/map/' + m.code, mapPic(m.code, icon(k === 'Towns' || k === 'HomeTowns' ? 'house' : 'map')), mname(m.code), `${m.code.toUpperCase()}${[...m.quests].some(isQuest) ? ' · ' + count([...m.quests].filter(isQuest).length, 'quest', 'quests') : ''}`)).join('')}</div>`;
     }).join('')) + loadMapPics();
 };
 // map pictures (the game's quest-menu images) are fetched one by one after the page is drawn
@@ -702,7 +702,7 @@ P.map = code => {
   const m = X.maps[code];
   if (!m) return page('<h1>Map Not Found</h1>');
   crumbs([['World', '#/'], ['Maps', '#/maps'], [mname(code), '']]);
-  let h = `<div class="mapbanner">${mapPic(code, '')}</div>${loadMapPics()}<div class="hero"><div class="ic">${icon('map')}</div><div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span><span>${count(m.quests.size, 'quest', 'quests')}</span>${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
+  let h = `<div class="mapbanner">${mapPic(code, '')}</div>${loadMapPics()}<div class="hero"><div class="ic">${icon('map')}</div><div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span>${[...m.quests].some(isQuest) ? `<span>${count([...m.quests].filter(isQuest).length, 'quest', 'quests')}</span>` : ''}${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
   const shops = [code, ...(code === 't04c' ? GREEDE_PARTS : [])].flatMap(c => X.maps[c]?.shops || []);
   if (shops.length) h += `<h3>Shops</h3>` + table('mshop', [
     {l: 'Shop', v: r => r.kind || r.sid, h: r => `${esc(r.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
@@ -719,10 +719,14 @@ P.map = code => {
     {l: 'Tables', n: 1, v: r => r[1].n, h: r => r[1].n},
     {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
   ], g, {sort: 2, dir: -1, ph: 'Filter items…'}) + `<div class="note">Each gathering point uses one table; "Tables" is how many of this map's tables include the item. Point positions are not decoded yet.</div>`;
-  if (m.quests.size) h += `<h3>Quests on This Map</h3>` + table('mq', [
+  const mqc = [
     {l: 'Quest', v: r => qname(r.q), h: r => qlink(r.q)},
     {l: 'Info', s: r => D.quests[r.q]?.d || '', h: r => `<span class="sub">${nl(D.quests[r.q]?.d || '')}</span>`},
-  ], [...m.quests].sort().map(q => ({q})), {ph: 'Filter quests…'});
+  ];
+  const realQ = [...m.quests].filter(isQuest);
+  if (realQ.length) h += `<h3>Quests on This Map</h3>` + table('mq', mqc, realQ.sort().map(q => ({q})), {ph: 'Filter quests…'});
+  if (realQ.length < m.quests.size) h += `<h3>Other Entries</h3><p class="sub">Registered as quests in the game files, but not quests players take.</p>` +
+    internalQuests([...m.quests], mqc);
   return page(h);
 };
 
@@ -740,10 +744,27 @@ P.gather = () => {
 };
 
 // ---------- quests ----------
-const QTYPE = {qm: 'Story', qs: 'Guild / Side', qe: 'Online / Event', qf: 'Free', qd: 'Debug', co: 'Debug', du: 'Debug'};
+// The game files call everything a quest: real quests (qs, qe) but also story chapters (qm), free roaming of a map
+// (qf), online lobbies (ql) and test entries. Only real quests are counted and listed as quests.
+const QTYPE = {qs: 'Guild / Side', qe: 'Online / Event'};
+const QKIND = [['qm', 'Story Chapters'], ['qf', 'Free Roaming'], ['ql', 'Online Lobbies'], ['', 'Unreleased & Test Content']];
+const isQuest = q => q.slice(0, 2) in QTYPE;
+const qkind = q => (QKIND.find(([p]) => p && q.startsWith(p)) || QKIND[3])[1];
+// folded sections for the entries that are not real quests
+function internalQuests(list, cols) {
+  const by = {};
+  list.filter(q => !isQuest(q)).forEach(q => (by[qkind(q)] ||= []).push(q));
+  return QKIND.filter(([, k]) => by[k]).map(([, k]) => `<details class="fold"><summary>${k} <span class="sub">${by[k].length}</span></summary>` +
+    table('qi' + k.replace(/\W/g, ''), cols, by[k].sort().map(q => ({q, x: D.quests[q] || {}})), {search: by[k].length > 12, rowlink: r => '#/quest/' + r.q}) + `</details>`).join('');
+}
 P.quests = () => {
   crumbs([['Quests', '#/'], ['Quest List', '#/quests']]);
-  const rows = Object.entries(D.quests).map(([q, x]) => ({q, x, maps: [...(X.quests[q]?.maps || [])], type: QTYPE[q.slice(0, 2)] || q.slice(0, 2)}));
+  const rows = Object.entries(D.quests).filter(([q]) => isQuest(q)).map(([q, x]) => ({q, x, maps: [...(X.quests[q]?.maps || [])], type: QTYPE[q.slice(0, 2)]}));
+  const icols = [
+    {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
+    {l: 'Title', v: r => r.x.t || '', h: r => `<a href="#/quest/${r.q}">${esc(r.x.t || r.q)}</a>`},
+    {l: 'Maps', s: r => [...(X.quests[r.q]?.maps || [])].map(mname).join(' '), h: r => [...(X.quests[r.q]?.maps || [])].map(mlink).join(', ')},
+  ];
   return page(`<h1>Quests</h1><p class="lead">Quests registered in the game catalog (quest_summary). The type comes from the code prefix ${PROV}.</p>` + table('qs', [
     {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
     {l: 'Title', v: r => r.x.t || '', h: r => `<a href="#/quest/${r.q}">${esc(r.x.t || r.q)}</a>`},
@@ -753,7 +774,9 @@ P.quests = () => {
     {l: 'Maps', s: r => r.maps.map(mname).join(' '), h: r => r.maps.map(mlink).join(', ')},
     {l: 'Info', s: r => r.x.d || '', h: r => `<span class="sub">${nl(r.x.d || '')}</span>`},
   ], rows, {sort: 0, ph: 'Filter quests…', rowlink: r => '#/quest/' + r.q, limit: 500,
-    filter: {opts: [['', 'All Types'], ...[...new Set(Object.values(QTYPE))].map(v => [v, v])], fn: (r, f) => r.type === f}}));
+    filter: {opts: [['', 'All Types'], ...[...new Set(Object.values(QTYPE))].map(v => [v, v])], fn: (r, f) => r.type === f}}) +
+    `<h3>Other Entries</h3><p class="sub">The game files also register these as quests, but players never take them as quests.</p>` +
+    internalQuests(Object.keys(D.quests), icols));
 };
 P.quest = q => {
   const x = D.quests[q] || {}, qi = X.quests[q] || {maps: new Set(), enemies: [], gather: {}};
