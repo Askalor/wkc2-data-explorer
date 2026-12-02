@@ -698,6 +698,9 @@ def build(fs, progress=lambda m: None):
     for it in items.values():
         if it.get('n'):
             it['n'] = title_name(it['n'])
+            # unidentified equipment shares one name per type ("? ? ? Axe" x9): add its level to tell them apart
+            if it['n'].startswith('? ? ?') and (it.get('st') or {}).get('lv'):
+                it['n'] += ' (Lv. %d)' % it['st']['lv']
 
     return dict(
         icons=icons, item_icons=item_icons, sub_order=sub_order,
