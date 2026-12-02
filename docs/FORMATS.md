@@ -137,16 +137,26 @@ Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, Tre
 - When the town places its points (`0x2ff4xx`): number of points = parameter + statue bonus 1 ("Room item-harvest points +N", town value `0x3cbd88(1)`); each point gets `randRange(min + F, max + F)` gatherings (`0x4a3690`), F = statue bonus 2 ("Room item-harvest frequency +N"). So `min–max` = how many times a point can be gathered once it appears.
 - Search object: manager `+184` (`0x444d08` points, `0x444cc4` sp type, `0x444ce0` lot table); type switch `0x37d4f8`.
 
-### Georama town stats — Confirmed (EBOOT `0x3cea20`…`0x3cf16c`)
+### Georama town stats — Confirmed (EBOOT `0x3cea24`…`0x3cf16c`)
 
-Stored per town as 19 entries of 3 bytes `[stat, value, has-any]` (`0x3cba84`). Rebuilt from zero:
-1. Statue job bonuses (below) per stat.
-2. Every resident who lives in a house: + each of their (up to 3) skill values (resident `+164..166` stats, `+167..169` values; scout list `scout_npc_config`: `109 [job, …]`, `110 [stat, value]`).
-3. For each housemate (`+176`, `+180`): same job (`+185`) → + the housemate's skill values again; in any case + 1 to each of the resident's own skills (resident text: "If I live with someone who has the same job as me, I'll get even better at my job!").
-4. Every placed job part with workers (up to 5): the first worker (foreman) adds the part's `1502` values; every other worker adds 1 to each of the part's stats.
-Each addition is capped at 50, or 60 when statue bonus 3 ("Max Georama stat raised (to 60)") is active (`0x3cbaec`).
+Stored per town as 19 entries of 3 bytes `[stat, value, has]` (`0x3cba84`), rebuilt from zero each time:
 
-Statue bonuses (`statue_bonus_parameter`): `140 [text, bonus type, value]`, `150 [statue group, count]` or `160 [statues…]` = what you must own. Types: 1 harvest points, 2 harvest frequency, 3 stat limit 60, 4–9 Farmer…Chef stat bonus (+1…+9) on the stats in `260` (4 → 1–3, 5 → 4–6, … 9 → 16–18).
+1. **Statue job bonuses** — `statue_bonus_parameter` types 4–9 (Farmer…Chef stat bonus +N) add N to that job's 3 stats (town values `+9278 + 2·stat`).
+2. **Houses** — residents are 20 slots of 192 bytes (`+164..166` skill stats, `+167..169` skill values, `+172` house, `+176/+180` the other two residents of the house, `+185` job — shown with `tm_job_%02d`, `+186` bits: `0x80` foreman, `0x40` lives in a house). The loop runs once per house, over its **foreman** (`0x3cb3e0`, both bits set):
+   - the foreman's skill values are added in full;
+   - for each other resident of the house (1 in a 2-resident house, 2 in a 3-resident one):
+     - **same job as the foreman** → that resident's skill values are added in full;
+     - **any job** → +1 to each of the foreman's skills whose value is not 0.
+   - A resident whose job differs from the foreman's adds **nothing of their own**: only the +1s on the foreman's skills.
+   (Resident text: "If I live with someone who has the same job as me, I'll get even better at my job! … You wanna put me with someone who has a different job? ...Yeah, I don't know about that. I guess I could teach 'em to plow a field, but I'm not much good beyond that.")
+3. **Job parts** — placed parts are 384 slots `[?, part id]` (`+3840`). Per part type: the first copy adds its `item_dioramaparts 1502` values; each further copy of the same part adds 1 to each of its stats; at most 5 copies count.
+4. Every addition is capped at 50, or 60 with statue bonus 3 ("Max Georama stat raised (to 60)") (`0x3cbaec`).
+
+`has` is set only by real skill values (step 2: foreman skills and same-job residents); the shop check needs it (`0x3cf2c0`). The ★ in the Stats window: the stat has reached the cap once (user, in game).
+
+Scout list (`scout_npc_config`, 171 residents incl. Marsha/Harry/Gaspard): `101 [name key…]` (`scout_npc_text`), `109 [job, ?, ?, ?]`, `110 [stat, value]` × 3. Skill values 0–9.
+
+Statue bonuses (`statue_bonus_parameter`): `140 [text, bonus type, value]`, `150 [statue group, count]` or `160 [statues…]` = what you must have. Types: 1 harvest points, 2 harvest frequency, 3 stat limit 60, 4–9 Farmer…Chef stat bonus on the stats in `260` (4 → 1–3, 5 → 4–6, … 9 → 16–18).
 
 ### Georama supplies (`diorama_shop`) — Confirmed (EBOOT `0x3cf220`)
 

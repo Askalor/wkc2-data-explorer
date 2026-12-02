@@ -498,7 +498,7 @@ P.item = id => {
       h += `<h4>Shop</h4><p>${store ? ilink(store[0]) : 'General Store'}${keeper ? ` <span class="sub">(${esc(keeper[1])})</span>` : ''}` +
         `${D.items[id]?.price ? ` · ${fmtN(D.items[id].price)} G ${PROV}` : ''}</p>` +
         stats.map(k => { const ps = parts(k); return ps.length ? `<details class="fold"><summary>${statImg(k)} Job Parts That Raise ${esc(statName(k))} <span class="sub">(${ps.length} parts)</span></summary>` +
-          `<p class="sub">The part's foreman adds the value shown; each other worker there adds 1.</p><p>${ps.map(([pid, v]) => `${ilink(pid)} <span class="sub">+${v}</span>`).join(' · ')}</p></details>` : ''; }).join('');
+          `<p class="sub">The first one placed adds the value shown; each extra copy of the same part adds 1 (up to 5 copies).</p><p>${ps.map(([pid, v]) => `${ilink(pid)} <span class="sub">+${v}</span>`).join(' · ')}</p></details>` : ''; }).join('');
     }
   }
   if (ga.length) h += `<h3>Gathering</h3><p class="sub">Type: ${gtype(id)}</p>` + table('igather', [
