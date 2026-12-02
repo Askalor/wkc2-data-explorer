@@ -113,12 +113,15 @@ P.gLevels = () => {
   gcrumbs('Georama Levels', '#/georama/levels');
   const rows = D.glv || [];
   return page(`<h1>Georama Levels</h1><p class="lead">Every part you place uses <b>Polyn</b>. The first copy of a part uses its full Polyn; each extra copy of the same part uses less.
-    You can't place parts past your Polyn limit, which starts at 1200 and grows with your Georama's level.</p>` +
+    You can't place parts past your Polyn limit, which starts at 1200 and grows with your Georama's level.
+    Some residents only agree to move in once your highest Georama level is high enough: the last column counts the residents you can recruit at each level.</p>` +
     table('glv', [
       {l: 'Level', n: 1, v: r => r.lv, h: r => `<b>${r.lv}</b>`},
       {l: 'Polyn Limit', n: 1, v: r => r.poly, h: r => r.poly},
       {l: 'To Reach This Level', v: r => r.gold || 0, h: r => r.t ? esc(r.t).replace(/\\n/g, ' · ') : '<span class="sub">Start</span>'},
-      {l: 'Residents Unlocked', n: 1, v: r => residentsReal().filter(x => x.lv === r.lv).length, h: r => residentsReal().filter(x => x.lv === r.lv).length || ''},
+      {l: 'Residents You Can Recruit', n: 1, v: r => residentsReal().filter(x => (x.lv || 1) <= r.lv).length,
+        h: r => { const all = residentsReal().filter(x => (x.lv || 1) <= r.lv).length, nw = residentsReal().filter(x => (x.lv || 1) === r.lv).length;
+          return `${all} of ${residentsReal().length}${nw && r.lv > 1 ? ` <span class="sub">(+${nw} new)</span>` : ''}`; }},
     ], rows, {search: false, sort: 0}));
 };
 
