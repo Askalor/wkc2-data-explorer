@@ -279,7 +279,7 @@ function catIcon(c) {
 }
 function itemSources(id) {
   return [D.start?.[id] && 'Starting Equipment', (I(id)?.c === 'Trade Goods' || D.packs?.[id]) && 'Online Store', X.gift.has(String(id)) && 'Georama Gift',
-    D.gprod?.[id]?.length && 'Georama Shop', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
+    (D.gprod?.[id]?.length || D.gdio?.[id]) && 'Georama', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
     X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
 }
 // icon shown for a group of items: the most common game icon among them
@@ -463,24 +463,37 @@ P.item = id => {
   const gp = D.gprod?.[id], stat = D.statues?.[id];
   if (X.madeBy[id]) h += `<h3>How to Craft</h3>` + recipeTable('imade', X.madeBy[id]);
   // Georama gathering: the parts whose gathering point can give it, weight per stat step (D.gdio)
+  // Georama: what unlocks it in your town (gathering at its parts, the general store), then the details
   const gd = D.gdio?.[id] || [];
-  if (gd.length) h += `<h3>Georama Gathering</h3><p>Gathered from these Georama parts once placed in your town. Each column is the weight at that ${statImg(gd[0][1])}${esc(statName(gd[0][1]))} stat ${PROV}.</p>` +
-    table('igdio', [
-      {l: 'Georama Part', v: r => iname(r[0]), h: r => ilink(r[0])},
-      {l: 'Items per Search', v: r => r[2], h: r => `${r[2]}–${r[3]} ${PROV}`},
-      ...stepCols(r => r[4]),
-    ], gd, {search: false, sort: 1});
-  if (gp?.length) {
-    // requirement: [stat, value] (+ second [stat, value]); job parts that raise each stat (item_dioramaparts 1502)
-    const need = r => [r[0], r[1]].filter(s => s && s[0]).map(([k, v]) => `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>`).join(' and ');
-    const stats = [...new Set(gp.flatMap(r => [r[0], r[1]].filter(s => s && s[0]).map(s => s[0])))];
-    const parts = k => Object.entries(D.items).filter(([, x]) => (x.dsk || []).some(s => s[0] === k))
-      .map(([pid, x]) => [pid, x.dsk.find(s => s[0] === k)[1]]).sort((a, b) => b[1] - a[1]);
-    h += `<h3>Georama Shop</h3><p>Sold at your Georama's general store once its stats reach ${gp.map(need).join(', or ')}` +
-      `${D.items[id]?.price ? ` for ${fmtN(D.items[id].price)} G ${PROV}` : ''}.</p>` +
-      `<p class="sub">Stats as in a resident's Stats window. Whether one resident or the whole town must reach them is not confirmed ${PROV}.</p>` +
-      stats.map(k => { const ps = parts(k); return ps.length ? `<details class="fold"><summary>${statImg(k)} Job Parts That Raise ${esc(statName(k))} <span class="sub">(${ps.length} parts)</span></summary>` +
-        `<p>${ps.map(([pid, v]) => `${ilink(pid)} <span class="sub">+${v}</span>`).join(' · ')}</p></details>` : ''; }).join('');
+  if (gd.length || gp?.length) {
+    const sImg = (k, v) => `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>`;
+    const need = r => [r[0], r[1]].filter(s => s && s[0]).map(([k, v]) => sImg(k, v)).join(' + ');
+    // gathering: from the first stat step with a weight, until the step after the last one (if it stops)
+    let gUnlock = '';
+    if (gd.length) {
+      const cols = gd.flatMap(r => r[4].map((w, i) => w ? i : -1)).filter(i => i >= 0);
+      const lo = Math.min(...cols), hi = Math.max(...cols);
+      gUnlock = sImg(gd[0][1], GSTEPS[lo]) + (hi < GSTEPS.length - 1 ? ` <span class="sub">(until ${esc(statName(gd[0][1]))} ${GSTEPS[hi + 1] - 1})</span>` : '');
+    }
+    const store = Object.entries(D.items).find(([, x]) => x.k === 'dp02_2405');
+    const keeper = store && /run by ([^.]+)\./.exec(store[1].d || '');
+    h += `<h3>Georama</h3><p class="sub">Unlocks in your town when its stats reach (stats as in a resident's Stats window; one resident or the whole town: ${PROV}):</p><ul class="gunl">` +
+      (gd.length ? `<li><b>Gathering</b> — ${gUnlock}</li>` : '') +
+      (gp?.length ? `<li><b>Shop</b> — ${gp.map(need).join(', or ')}</li>` : '') + `</ul>`;
+    if (gd.length) h += `<h4>Gathering</h4><p>${gd.map(r => `${ilink(r[0])} <span class="sub">${r[2]}–${r[3]} per search</span>`).join(' · ')} ${PROV}</p>` +
+      `<details class="fold"><summary>Weight at Each ${esc(statName(gd[0][1]))} Step</summary>` + table('igdio', [
+        {l: 'Georama Part', v: r => iname(r[0]), h: r => ilink(r[0])},
+        ...stepCols(r => r[4]),
+      ], gd, {search: false}) + `</details>`;
+    if (gp?.length) {
+      const stats = [...new Set(gp.flatMap(r => [r[0], r[1]].filter(s => s && s[0]).map(s => s[0])))];
+      const parts = k => Object.entries(D.items).filter(([, x]) => (x.dsk || []).some(s => s[0] === k))
+        .map(([pid, x]) => [pid, x.dsk.find(s => s[0] === k)[1]]).sort((a, b) => b[1] - a[1]);
+      h += `<h4>Shop</h4><p>${store ? ilink(store[0]) : 'General Store'}${keeper ? ` <span class="sub">(${esc(keeper[1])})</span>` : ''}` +
+        `${D.items[id]?.price ? ` · ${fmtN(D.items[id].price)} G ${PROV}` : ''}</p>` +
+        stats.map(k => { const ps = parts(k); return ps.length ? `<details class="fold"><summary>${statImg(k)} Job Parts That Raise ${esc(statName(k))} <span class="sub">(${ps.length} parts)</span></summary>` +
+          `<p>${ps.map(([pid, v]) => `${ilink(pid)} <span class="sub">+${v}</span>`).join(' · ')}</p></details>` : ''; }).join('');
+    }
   }
   if (ga.length) h += `<h3>Gathering</h3><p class="sub">Type: ${gtype(id)}</p>` + table('igather', [
     {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},

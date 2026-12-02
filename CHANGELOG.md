@@ -18,6 +18,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 - Maps: the game's map screen grid (letters across, numbers down); spawn points start hidden.
 - Quest pages: the quest's own version of each map, with its gathering points, entry points and Logic Stones.
 - Grid squares of the gathering points on item, map and quest pages; quest pages also get the type buttons.
+- Georama: one section on item pages — what unlocks it in your town (gathering: stat step it starts and stops at; shop: stats needed), the Georama parts to gather it from, and the General Store (Harry) with the price.
 - Georama Gathering: item pages list the Georama parts whose gathering point gives the item, with the weight at each stat step; part pages (Herb Garden, Black Boulder…) list what their point gives. Georama Shop shows the price.
 - Item pages: How to Craft and Georama Shop now come before the (often long) Gathering list.
 - Georama Shop (was Georama Production): each item shows the Georama stats it needs (e.g. Flowers 60 and Plants 50) with the game's icons, and the job parts that raise those stats. The old "Georama level" reading was wrong.
