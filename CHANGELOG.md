@@ -12,7 +12,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 ### Added
 - Georama Levels page: the Polyn limit of each level (1200 to 3000) and what each level-up asks for, from the game's tables.
 - Polyn cost of every Georama part (first copy and each extra copy) on part pages, Houses and Job Parts.
-- Residents: the Georama level each one needs, the town where you find them and the item some of them ask for (likely).
+- Residents: the Georama level each one needs, the town where you find them and the item some of them need before they move in; item pages show which resident they recruit.
 - Town Calculator: Georama level (only residents you can get at that level; Polyn limit), Polyn used by your other parts, copies per job part (5 by default, the most that counts) and the Polyn the result uses; houses are the cheapest parts in Polyn.
 - Enemy pages: each tier shows the levels the enemy really has there and the Guild Rank of those quests (as the wikis do; DLC and Free Monster quests, which need only GR 1, are left out of the range). Tiers the enemy never reaches say "Does not appear at these levels".
 - Enemy pages: human enemies (no monster parts) use the usual tier lines Lv 36, 51 and 81, so Pearls and Gems are no longer in the same tier.

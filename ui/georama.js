@@ -56,13 +56,13 @@ P.gResidents = () => {
   gcrumbs('Residents', '#/georama/residents');
   const rs = residentsReal();
   return page(`<h1>Residents</h1><p class="lead">People you can bring to live in your Georama, with their job and skills (from the game's scout list).
-    A resident only agrees to move in once one of your Georamas has reached the level shown. At most 20 residents can live in your Georama.</p>` +
+    A resident only agrees to move in once one of your Georamas has reached the level shown, and some also need you to have an item. At most 20 residents can live in your Georama.</p>` +
     table('gres', [
       {l: 'Name', v: r => r.n, h: r => `<b>${esc(r.n)}</b>`},
       {l: 'Job', v: r => r.job, h: r => esc(GJOB(r.job))},
       {l: 'Georama Lv.', n: 1, v: r => r.lv || 0, h: r => r.lv || ''},
       {l: 'Found In', v: r => r.map ? mname(r.map) : '', h: r => r.map ? mlink(r.map) : ''},
-      {l: 'Asks For', s: r => r.need ? iname(r.need) : '', v: r => r.need ? iname(r.need) : '', h: r => r.need ? `${ilink(r.need)} <span class="sub">(likely)</span>` : ''},
+      {l: 'Item Needed', s: r => r.need ? iname(r.need) : '', v: r => r.need ? iname(r.need) : '', h: r => r.need ? ilink(r.need) : ''},
       {l: 'Skills', s: r => r.sk.map(s => statName(s[0])).join(' '), v: r => r.sk.reduce((a, s) => a + s[1], 0), h: r => skillTxt(r.sk)},
       {l: 'Total', n: 1, v: r => r.sk.reduce((a, s) => a + s[1], 0), h: r => r.sk.reduce((a, s) => a + s[1], 0)},
     ], rs, {ph: 'Filter by name or skill…', sort: 1, filter: {opts: [['', 'All Jobs'], ...GJOBS.map(j => [String(j), GJOB(j)])], fn: (r, f) => r.job === +f}}));
@@ -232,7 +232,7 @@ P.gCalc = () => {
   setTimeout(gcRender);
   return page(`<h1>Georama Town Calculator</h1><p class="lead">List the stats you want, most important first. The calculator picks residents, houses and job parts to reach them, using the game's own rules (see <a href="#/georama/stats">Town Stats</a>).</p><div id="gcalc"></div>`);
 };
-const resTxt = r => `<b>${esc(r.n)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Asks for ${ilink(r.need)} (likely)</span>` : ''}<br>${skillTxt(r.sk)}`;
+const resTxt = r => `<b>${esc(r.n)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
 const statOpts = sel => Array.from({length: 18}, (_, i) => `<option value="${i + 1}"${sel === i + 1 ? ' selected' : ''}>${esc(statName(i + 1))}</option>`).join('');
 function gcRender() {
   const el = document.getElementById('gcalc');
