@@ -104,7 +104,19 @@ def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None):
             hi = max(val(x[3]) for x in rank)
             return 'guild ranked %s' % ('#%d' % lo if lo == hi else 'top %d' % hi if lo == 1 else '#%d–#%d' % (lo, hi))
         if kind in ('and', 'or'):
-            return '%s %s %s' % (d(n[1]), kind, d(n[2]))
+            # flatten a chain of the same operator: "A, B and C"
+            parts, stack = [], [n]
+            while stack:
+                x = stack.pop()
+                if x[0] == kind and not (kind == 'and' and len([y for y in x[1:3] if y[0] == 'cmp' and y[2][0] == 'call' and y[2][1] == 'GetRoomsGuildRanking']) == 2):
+                    stack += [x[2], x[1]]
+                else:
+                    parts.append(d(x))
+            if len(parts) == 1:
+                return parts[0]
+            if kind == 'or' and any(' and ' in x for x in parts):
+                return ', or '.join(parts)          # "A, or B and C": keeps the and-group together
+            return ', '.join(parts[:-1]) + ' %s %s' % (kind, parts[-1])
         if kind == 'call':
             return n[1]
         if kind != 'cmp':
@@ -143,5 +155,6 @@ def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None):
             return 'guild %s' % ('emblem' if fn == 'GetEmblemNo' else 'concierge')
         return '%s %s %s' % (fn or '?', op, v)
 
-    out = d(tree).replace('guild member and ', '')   # a guild level or ranking already implies membership
+    # a guild level or ranking already implies membership
+    out = d(tree).replace('guild member and ', '').replace('guild member, ', '').replace('Guild member and ', '').replace('Guild member, ', '')
     return out[:1].upper() + out[1:]
