@@ -434,7 +434,18 @@ P.item = id => {
   const it = I(id);
   if (!it) return page('<h1>Item Not Found</h1>');
   crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
-  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div></div>`;
+  const has3d = /^ws\d/.test(it.k || '');
+  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div class="hmain"><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div>${has3d ? `<div class="m3d" id="m3d" title="Drag to turn, scroll to zoom, double-click to reset"><canvas></canvas><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
+  if (has3d) setTimeout(async () => {
+    const box = document.getElementById('m3d');
+    if (!box) return;
+    let m = null;
+    try { m = await API.model(it.k); } catch (e) { m = null; }
+    if (!document.body.contains(box)) return;
+    if (!m || !m.meshes?.length) { box.remove(); return; }
+    box.querySelector('span').remove();
+    viewModel(box.querySelector('canvas'), m);
+  });
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
   if (it.d && !it.st) h += `<div class="box">${nl(it.d)}</div>`;
   h += statBox(it.st);

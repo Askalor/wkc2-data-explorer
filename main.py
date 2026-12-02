@@ -19,6 +19,7 @@ from core import __version__                   # noqa: E402
 from core.cfg import cfg_parse, show          # noqa: E402
 from core.gamedata import build                # noqa: E402
 from core.map_images import map_image, quest_image  # noqa: E402
+from core import model as model3d             # noqa: E402
 from core.minimap import minimap
 from core.vfs import GameFS, find_usrdir       # noqa: E402
 
@@ -114,6 +115,24 @@ class Api:
         if code not in cache:
             b = map_image(self._fs, code)
             cache[code] = 'data:image/png;base64,' + base64.b64encode(b).decode() if b else None
+        return cache[code]
+
+    def model(self, code):
+        """3D model of an item (weapons and shields: /data/character/weapon/<type>/<code>/<code>.hpk):
+        {meshes: [{p, uv, i, tex}], textures: {name: data URL}} (cached), or None"""
+        if not self._fs or not code or not code.startswith('ws'):
+            return None
+        cache = self.__dict__.setdefault('_models', {})
+        if code not in cache:
+            path = '/data/character/weapon/%s/%s/%s.hpk' % (code[:4], code, code)
+            try:
+                m = model3d.load(self._fs.hpk(path)) if self._fs.exists(path) else None
+            except Exception:
+                traceback.print_exc()
+                m = None
+            if m:
+                m['textures'] = {k: 'data:image/png;base64,' + base64.b64encode(v).decode() for k, v in m['textures'].items()}
+            cache[code] = m
         return cache[code]
 
     def minimap(self, code, quest=None, images=True):
