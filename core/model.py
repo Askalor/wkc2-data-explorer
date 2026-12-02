@@ -69,7 +69,7 @@ def triangles(blk, ntris):
 
 
 def _materials(msh):
-    """-> {material hash: diffuse texture name}"""
+    """-> {material hash: [texture slot names]} (the first one is the colour texture)"""
     B = 0xf0
     u32 = lambda o: struct.unpack('>I', msh[o:o + 4])[0]
     moff, mcnt, msize = struct.unpack('>IHH', msh[0x34:0x3c])
@@ -85,8 +85,8 @@ def _materials(msh):
     for m in range(mcnt):
         r = msh[B + moff + m * msize:B + moff + (m + 1) * msize]
         n = struct.unpack('>H', r[10:12])[0]
-        first = struct.unpack('>H', r[0x18:0x1a])[0] if n and len(r) >= 0x1a else None
-        out[hashes[m]] = slots[first] if first is not None and first < len(slots) else None
+        ids = [struct.unpack('>H', r[0x18 + 4 * k:0x1a + 4 * k])[0] for k in range(n) if 0x1a + 4 * k <= len(r)]
+        out[hashes[m]] = [slots[k] for k in ids if k < len(slots)]
     return out
 
 
@@ -121,13 +121,17 @@ def load(pack):
         # texture coordinates: first attribute of the RSX stream (half float u, v)
         rsx = 0x90 + u32(mms, e + 0x30)
         stride, dof = struct.unpack('>H', mms[rsx + 2:rsx + 4])[0], u32(mms, rsx + 4)
-        uv = []
+        uv, uv2 = [], []
         if mmg and stride:
             for k in range(n):
                 o = dof + k * stride
                 u, v = struct.unpack('>HH', mmg[o:o + 4]) if o + 4 <= len(mmg) else (0, 0)
                 uv += [round(_half(u), 5), round(_half(v), 5)]
-        meshes.append(dict(p=pos, uv=uv, i=[x for t in tris for x in t], tex=mats.get(u32(mms, e + 0x10))))
+                if stride >= 8:
+                    u, v = struct.unpack('>HH', mmg[o + 4:o + 8]) if o + 8 <= len(mmg) else (0, 0)
+                    uv2 += [round(_half(u), 5), round(_half(v), 5)]
+        slots = mats.get(u32(mms, e + 0x10)) or []
+        meshes.append(dict(p=pos, uv=uv, uv2=uv2, i=[x for t in tris for x in t], tex=slots[0] if slots else None, slots=slots))
     textures = {}
     if img and igg:
         ts = TextureSet(img, igg)
@@ -143,9 +147,20 @@ def load(pack):
             alt = alt or sorted(n for n in ts.textures if 'txsc' in n and '_al' not in n and usable(n))
             return alt[0] if alt else None
 
+        # extra maps of the game's shaders (by texture name ending; the look is an approximation — Likely):
+        #   …am = how much the surface reflects, …ammap = the reflection (sphere map), …gl = glow mask;
+        #   a placeholder colour (…dm) = glowing part: …txsc_01 scrolls over it, …txsc_al01 is drawn on top
         for m in meshes:
-            m['tex'] = colour(m['tex'])
-        for name in {m['tex'] for m in meshes if m['tex']}:
+            first = m['tex']
+            m['tex'] = colour(first)
+            pick = lambda end: next((n for n in m['slots'] if n.endswith(end) and usable(n)), None)
+            m['am'], m['env'], m['gl'] = pick('am'), pick('ammap'), pick('gl')
+            if first and not usable(first):
+                m['glow'] = 1
+                over = sorted(n for n in ts.textures if 'txsc_al' in n and usable(n))
+                m['over'] = over[0] if over else None
+            del m['slots']
+        for name in {x for m in meshes for x in (m['tex'], m.get('am'), m.get('env'), m.get('gl'), m.get('over')) if x}:
             if name in ts.textures:
                 try:
                     w, h, rgba = ts.rgba(name)

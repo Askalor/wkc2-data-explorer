@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
-- Weapon and shield pages show the item's 3D model (the model package each item names; several items share one) with its textures, read from the game files: drag to turn it, right-drag (or Shift+drag) to move it, scroll to zoom in where the pointer is, double-click to reset. The page's icon becomes a picture of the model.
+- Weapon and shield pages show the item's 3D model (the model package each item names; several items share one) with its textures, read from the game files: drag to turn it, right-drag (or Shift+drag) to move it, scroll to zoom in where the pointer is, double-click to reset. The page's icon becomes a picture of the model. Reflections, glow masks and the moving glow of crystal and magic parts are drawn too (an approximation of the game's shaders).
 - Georama: Scenery Parts and Foundation Parts pages (Polyn, description, DLC tag); Job Parts lists all 97 parts, including the facilities with no stats (Armory, General Store, forges…).
 - Statues page (was Statue Bonuses): the bonuses and the 10 statue packs of the Georama statue maker, with every statue, its group, weight and chance (each pack adds up to 10,000); hovering a group name lists its statues.
 - Statue pages: the statue pack it comes from and the chance of getting it when you commission that pack, instead of a number that was not a price.

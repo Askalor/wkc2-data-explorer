@@ -7,15 +7,32 @@ function viewModel(canvas, model) {
   if (!gl) { canvas.replaceWith(Object.assign(document.createElement('p'), {className: 'sub', textContent: 'This view needs WebGL.'})); return; }
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram();
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, `attribute vec3 p; attribute vec3 n; attribute vec2 t; uniform mat4 m; uniform mat3 r;
-    varying vec3 vn; varying vec2 vt; void main() { gl_Position = m * vec4(p, 1.0); vn = r * n; vt = t; }`));
-  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 vn; varying vec2 vt; uniform sampler2D tx; uniform float ht;
-    void main() { vec4 c = ht > 0.5 ? texture2D(tx, vt) : vec4(0.75, 0.75, 0.78, 1.0); if (c.a < 0.3) discard;
-      vec3 l = normalize(vec3(0.4, 0.6, 0.7)); float d = abs(dot(normalize(vn), l));
-      gl_FragColor = vec4(c.rgb * (0.6 + 0.65 * d), 1.0); }`));
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, `attribute vec3 p; attribute vec3 n; attribute vec2 t; attribute vec2 t2; uniform mat4 m; uniform mat3 r;
+    varying vec3 vn; varying vec2 vt; varying vec2 vt2; void main() { gl_Position = m * vec4(p, 1.0); vn = r * n; vt = t; vt2 = t2; }`));
+  // approximations of the game's shaders: colour × light, sphere-map reflection (…ammap) scaled by …am,
+  // glow mask (…gl); glowing parts: a scrolling colour (…txsc_01) under a pattern (…txsc_al01), unlit
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 vn; varying vec2 vt; varying vec2 vt2;
+    uniform sampler2D tx; uniform sampler2D am; uniform sampler2D env; uniform sampler2D glm; uniform sampler2D ov;
+    uniform float ht; uniform float hAm; uniform float hEnv; uniform float hGl; uniform float glow; uniform float hOv; uniform float time;
+    void main() {
+      vec3 N = normalize(vn); if (!gl_FrontFacing) N = -N;
+      if (glow > 0.5) {
+        vec3 c = texture2D(tx, vt + vec2(0.0, -time * 0.12)).rgb;
+        if (hOv > 0.5) { vec4 o = texture2D(ov, vt2); c = mix(c, o.rgb, o.a); }
+        float f = pow(1.0 - abs(N.z), 2.0);
+        gl_FragColor = vec4(c * (1.05 + 0.7 * f) + vec3(0.08) * f, 1.0); return;
+      }
+      vec4 c = ht > 0.5 ? texture2D(tx, vt) : vec4(0.75, 0.75, 0.78, 1.0); if (c.a < 0.3) discard;
+      vec3 l = normalize(vec3(0.4, 0.6, 0.7)); float d = max(dot(N, l), 0.0) * 0.8 + abs(dot(N, l)) * 0.2;
+      vec3 col = c.rgb * (0.55 + 0.7 * d);
+      if (hEnv > 0.5) { vec3 e = texture2D(env, N.xy * 0.5 + 0.5).rgb; float k = hAm > 0.5 ? dot(texture2D(am, vt).rgb, vec3(0.33)) : 0.45; col += e * k * 0.9; }
+      if (hGl > 0.5) col += c.rgb * texture2D(glm, vt).r * 0.6;
+      gl_FragColor = vec4(col, 1.0);
+    }`));
   gl.linkProgram(prog); gl.useProgram(prog);
-  const loc = {p: gl.getAttribLocation(prog, 'p'), n: gl.getAttribLocation(prog, 'n'), t: gl.getAttribLocation(prog, 't'),
-    m: gl.getUniformLocation(prog, 'm'), r: gl.getUniformLocation(prog, 'r'), ht: gl.getUniformLocation(prog, 'ht')};
+  const loc = {p: gl.getAttribLocation(prog, 'p'), n: gl.getAttribLocation(prog, 'n'), t: gl.getAttribLocation(prog, 't'), t2: gl.getAttribLocation(prog, 't2')};
+  ['m', 'r', 'ht', 'hAm', 'hEnv', 'hGl', 'glow', 'hOv', 'time', 'tx', 'am', 'env', 'glm', 'ov'].forEach(u => { loc[u] = gl.getUniformLocation(prog, u); });
+  gl.uniform1i(loc.tx, 0); gl.uniform1i(loc.am, 1); gl.uniform1i(loc.env, 2); gl.uniform1i(loc.glm, 3); gl.uniform1i(loc.ov, 4);
   // bounds, centre and size
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   model.meshes.forEach(m => { for (let k = 0; k < m.p.length; k += 3) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], m.p[k + c]); mx[c] = Math.max(mx[c], m.p[k + c]); } });
@@ -43,7 +60,9 @@ function viewModel(canvas, model) {
     const buf = data => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; };
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(m.i), gl.STATIC_DRAW);
     const uv = m.uv.length ? new Float32Array(m.uv) : new Float32Array(m.p.length / 3 * 2);
-    return {p: buf(new Float32Array(m.p)), n: buf(n), t: buf(uv), ib, count: m.i.length, tex: texs[m.tex]};
+    const uv2 = m.uv2?.length ? new Float32Array(m.uv2) : uv;
+    return {p: buf(new Float32Array(m.p)), n: buf(n), t: buf(uv), t2: buf(uv2), ib, count: m.i.length, tex: texs[m.tex],
+      am: texs[m.am], env: texs[m.env], gl: texs[m.gl], ov: texs[m.over], glow: m.glow ? 1 : 0};
   });
   // view: turn around the vertical axis, tilt, zoom
   const home = {yaw: 0.6, pitch: 0.25, zoom: 1, px: 0, py: 0, roll: 0};
@@ -67,12 +86,17 @@ function viewModel(canvas, model) {
     const P = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, view.px, view.py, 0, 1];
     const M = mul(P, mul(S, mul(Z, mul(R, T))));
     gl.uniformMatrix4fv(loc.m, false, new Float32Array(M));
+    gl.uniform1f(loc.time, (performance.now() - t0) / 1000);
     gl.uniformMatrix3fv(loc.r, false, new Float32Array([R[0], R[1], R[2], R[4], R[5], R[6], R[8], R[9], R[10]]));
     for (const pt of parts) {
       const at = (l, b, n) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); };
-      at(loc.p, pt.p, 3); at(loc.n, pt.n, 3); if (loc.t >= 0) at(loc.t, pt.t, 2);
-      gl.uniform1f(loc.ht, pt.tex ? 1 : 0);
-      if (pt.tex) gl.bindTexture(gl.TEXTURE_2D, pt.tex);
+      at(loc.p, pt.p, 3); at(loc.n, pt.n, 3); if (loc.t >= 0) at(loc.t, pt.t, 2); if (loc.t2 >= 0) at(loc.t2, pt.t2, 2);
+      gl.uniform1f(loc.ht, pt.tex ? 1 : 0); gl.uniform1f(loc.glow, pt.glow);
+      [['tex', 0, null], ['am', 1, 'hAm'], ['env', 2, 'hEnv'], ['gl', 3, 'hGl'], ['ov', 4, 'hOv']].forEach(([k, unit, flag]) => {
+        gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, pt[k] || null);
+        if (flag) gl.uniform1f(loc[flag], pt[k] ? 1 : 0);
+      });
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.ib);
       gl.drawElements(gl.TRIANGLES, pt.count, gl.UNSIGNED_SHORT, 0);
     }
@@ -96,6 +120,12 @@ function viewModel(canvas, model) {
     view.px = cx - (cx - view.px) * f; view.py = cy - (cy - view.py) * f; view.zoom = z; draw();
   }, {passive: false});
   canvas.addEventListener('dblclick', () => { view = {...home}; draw(); });
+  // glowing parts move: redraw every frame while the viewer is on the page
+  const t0 = performance.now();
+  if (parts.some(pt => pt.glow)) {
+    const tick = () => { if (!document.body.contains(canvas)) return; draw(); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
   draw();
   // picture of the model with all its textures, at an icon-like angle (PNG data URL)
   const snapshot = (v = {yaw: 0.5, pitch: 0.2, roll: -0.75, zoom: 1.3, px: 0, py: 0}) => {
