@@ -133,7 +133,7 @@ const packsHtml = () => {
   Object.entries(D.statues || {}).forEach(([id, v]) => { if (Array.isArray(v)) (packs[v[0]] ||= []).push({id, w: v[1]}); });
   const nums = Object.keys(packs).map(Number).sort((a, b) => a - b);
   return `<h2 id="packs">Statue Packs</h2><p>The statue maker in your Georama makes statues from these packs. Each commission gives one statue of the pack;
-    the chance is the statue's weight out of 10,000 ${PROV}. The Group column is the statue group the bonuses ask for.</p>
+    the chance is the statue's weight out of 10,000 (every pack adds up to exactly 10,000). The Group column is the statue group the bonuses ask for.</p>
     <div class="chips">${nums.map(n => `<a class="chip" href="javascript:void(0)" onclick="document.getElementById('pack${n}')?.scrollIntoView({block: 'start'})">Pack ${n} <small>${packs[n].length}</small></a>`).join('')}</div>` +
     nums.map(n => {
       const tot = packs[n].reduce((a, r) => a + r.w, 0);

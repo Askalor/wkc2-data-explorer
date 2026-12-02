@@ -162,7 +162,7 @@ Statue bonuses (`statue_bonus_parameter`): `140 [text, bonus type, value]`, `150
 
 The Georama general store: `diorama_text` "The goods available at your general store have changed." A block is added to the stock when: stat 1 ≥ value 1, stat 2 (if any) ≥ value 2 (each stat must have something), and the `140` condition script holds (GR 23+ on 42 blocks; Georama Lv. 8/9/10+ in your own Georama on 18 each). Each stat has 7 tiers (1, 8, 18, 30, 40, 60, 60); from 40 a second stat is needed. Price: Likely the item's normal buy price (`1104`).
 
-Statue commission (`diorama_shop` 300–330): `310 [pack text, statues]` starts a statue pack (10 packs, 16–17 statues each), `320 [statue, weight]` lists its statues. Likely the weight is the chance of getting that statue when you commission the pack (a commission costs 100 Dahlia or a DLC ticket): Incorruptus 110–120, bosses 310–340, big monsters 520–540, others 810–900 — e.g. Polkan 880 of 10,000 in Pack 1, about 8.8%. Packs are numbered in table order (Likely Statue Pack 1–10).
+Statue commission (`diorama_shop` 300–330): `310 [pack text, statues]` starts a statue pack (10 packs, 16–17 statues each), `320 [statue, weight]` lists its statues. The weight is the chance of getting that statue when you commission the pack — Confirmed (every pack adds up to exactly 10,000, and in game a commission gives a random statue of the pack) (a commission costs 100 Dahlia or a DLC ticket): Incorruptus 110–120, bosses 310–340, big monsters 520–540, others 810–900 — e.g. Polkan 880 of 10,000 in Pack 1, about 8.8%. Packs are numbered in table order (Statue Pack 1–10; which in-game pack name goes with which is Unknown).
 
 ### Polyn and Georama levels — Confirmed (EBOOT)
 

@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
-- Statues page (was Statue Bonuses): the bonuses and the 10 statue packs of the Georama statue maker, with every statue, its group, weight and chance (likely); hovering a group name lists its statues.
-- Statue pages: the statue pack it comes from and the chance of getting it when you commission that pack (likely), instead of a number that was not a price.
+- Statues page (was Statue Bonuses): the bonuses and the 10 statue packs of the Georama statue maker, with every statue, its group, weight and chance (each pack adds up to 10,000); hovering a group name lists its statues.
+- Statue pages: the statue pack it comes from and the chance of getting it when you commission that pack, instead of a number that was not a price.
 - Town Calculator option "Use DLC parts" (off by default): houses and job parts that only come from Online Store packs are left out unless it is on. Houses, Job Parts and the calculator mark those parts with a DLC tag.
 - Town Calculator option "Prefer residents" (on by default): it uses residents before job parts, and job parts before statues, even when that costs a little more Polyn.
 - Town Calculator: choose which house sizes it may use (2 and 3 residents) and, if you like, how many of each you have.
