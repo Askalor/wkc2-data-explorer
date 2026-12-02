@@ -73,6 +73,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 - New item sources: shops (with merchant, town and price), treasure chests, quest rewards and appraisal (unidentified "? ? ?" equipment and what it can become).
 
 ### Changed
+- Items now list every quest that can give them (How to Obtain and the item page). Before, only one reward per quest was counted, so most quest rewards, including the "? ? ?" equipment, were missing.
 - 3D viewer: parts of a weapon that hang from a joint of its skeleton are drawn where the joint puts them (before, they could float away from the weapon, e.g. on the Adamant Greathammer).
 - Unidentified "? ? ?" equipment shows its level in the name, e.g. "? ? ? Axe (Lv. 30)".
 - Item types inside a subcategory: weapons by the game's type names (Sword, Shortsword, Cleaver, Longsword, Katana, Axe, Cudgel…), armor, shields and accessories by weight (Light, Medium, Heavy, read from the description). They appear as a second row of buttons; several can be selected at once (All shows everything).

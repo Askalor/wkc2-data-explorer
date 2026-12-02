@@ -822,10 +822,10 @@ def build(fs, progress=lambda m: None):
                 extra.append([p[0], p[1] if len(p) > 1 else 0, cond, grade_set(sc) if cond else None])
         if q in quests and (grades or extra):
             quests[q]['rw'] = dict(grades=grades, extra=extra)
-            # 420 [item, weight] = rank reward lots; 510 [item, weight, condition] = extra rewards — Likely
-            if x['id'] in (420, 510) and p and p[0] in items:
-                rewards.setdefault(q, {})
-                rewards[q][p[0]] = max(rewards[q].get(p[0], 0), p[1] if len(p) > 1 else 0)
+        # every item a quest can give (grade lots and extra rewards), for the items' "How to Obtain"
+        for i, w in [r for g in grades for r in g['it']] + [r[:2] for r in extra]:
+            rewards.setdefault(q, {})
+            rewards[q][i] = max(rewards[q].get(i, 0), w)
     rewards = {q: [[i, w] for i, w in r.items()] for q, r in rewards.items()}
 
     # ---------------- appraisal ----------------
