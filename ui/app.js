@@ -781,8 +781,7 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map') {
       (l.points || []).map(p => { const g = p.key, ic = mmicon(g), pos = `left:${p[2]}%;top:${p[3]}%`,
         a = `class="mmpt${ic ? ' ic' : ''}${hidden(g) ? ' off' : ''}" data-g="${g}" title="${tip(p)}"`;
         return ic ? `<img ${a} src="${ic}" alt="" style="${pos}">` : `<i ${a} style="${pos};background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`; }).join('') +
-      `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>` +
-      `<p class="sub">Grid squares as on the game's map screen (letters across, numbers down).</p>`;
+      `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
     el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) f.classList.toggle('zoom'); }));
     el.querySelectorAll('.mmkey').forEach(b => b.addEventListener('click', () => {
       const g = b.dataset.g, off = !hidden(g);
