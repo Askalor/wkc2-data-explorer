@@ -551,7 +551,7 @@ function dropItems(br, span) {
     // "Chromium Pearl Lv. 5/6/7": each level links to its item; the level rises with the enemy's level
     const name = r.base ? `<span${r.ids.length > 1 ? ' title="The level rises with the enemy\'s level"' : ''}>${esc(r.base)} Lv. ${r.ids.map(id => `<a href="#/item/${id}">${esc(iname(id).match(/\d+$/)[0])}</a>`).join('/')}</span>`
       : ilink(r.ids[0]);
-    return `<div class="drow"><span>${r.base ? iimg(r.ids[0]) : ''}${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b>${pct}</b></div>`;
+    return `<div class="drow"><span>${r.base ? iimg(r.ids[0]) : ''}${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b title="Weight in the game table: ${fmtW(lo)}${lo !== hi ? ' to ' + fmtW(hi) : ''}. Read as a % chance (likely).">${pct}</b></div>`;
   };
   return parts.map(row).join('') + (parts.length && rest.length ? '<div class="dsub">Other Items</div>' : '') + rest.map(row).join('');
 }
