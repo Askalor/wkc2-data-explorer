@@ -19,6 +19,7 @@ from core import __version__                   # noqa: E402
 from core.cfg import cfg_parse, show          # noqa: E402
 from core.gamedata import build                # noqa: E402
 from core.map_images import map_image, quest_image  # noqa: E402
+from core.minimap import minimap
 from core.vfs import GameFS, find_usrdir       # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -113,6 +114,19 @@ class Api:
         if code not in cache:
             b = map_image(self._fs, code)
             cache[code] = 'data:image/png;base64,' + base64.b64encode(b).decode() if b else None
+        return cache[code]
+
+    def minimap(self, code):
+        """the map screen picture(s) of a map: list of {name, url} (cached)"""
+        if not self._fs:
+            return []
+        cache = self.__dict__.setdefault('_minimaps', {})
+        if code not in cache:
+            try:
+                cache[code] = [dict(name=n, url='data:image/png;base64,' + base64.b64encode(b).decode())
+                               for n, b in minimap(self._fs, code)]
+            except Exception:
+                cache[code] = []
         return cache[code]
 
     def quest_image(self, code, tex):

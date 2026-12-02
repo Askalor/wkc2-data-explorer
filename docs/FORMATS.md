@@ -287,3 +287,13 @@ The game's equipment lists are ordered by level, then GR; the app uses the same 
 ## Resource Types (`/data/rc/game_data_memory_0_38c.cfg.bin`)
 
 Rows `301 [id, type, ?, ?, ?, ?, package path, file name]` map the resource type numbers the EBOOT loader switches on (`0x385900`) to files, with `{RC_PATH}`, `{MAP_NAME}`, `{QUEST_NAME}` and `<LG>` placeholders. E.g. 1401 = `map_{MAP_NAME}_sp`, 1511 = `quest_{QUEST_NAME}_{MAP_NAME}_logicstone`, 1712 = `common_livetalk`, 4101 = `target_monster_text_<LG>`, 4200 = `outside_param`. Each loader runs the table rows through a command table `{row id, handler}` (8-byte entries, id first). Useful to find which code reads which table.
+
+## Map Screen Pictures (`/data/minimap/<map>.hpk`)
+
+The map shown with R2 is built from tiles, as the game does (`core/minimap.py`). Most packages are in `d00h`.
+
+- `<map>.mmp` (`MMP_PS3`): `u16 @0x0a` = number of layers, `u32 @0x0c` = first layer header, `u32 @0x10` = start of tile data.
+- Layer header (`0xa4` bytes): name `+0x00` (e.g. `f02_bkname`), part name `+0x40` (`f02_00`, `f02_01`), `+0x60` = `u8 tile width, u8 tile height, u16 columns, u16 rows` (32 × 32 tiles; f02 64 × 72, t01 96 × 96), then the layer's world bounds as floats.
+- Tile data, per layer, `columns × rows` entries of 4 bytes `[0, tile, page, 1]`, row by row; tile 0 on page 0 = empty.
+- Pages: textures `mmp_<map>_00…05` (512 × 512, 8-bit palette, 16 × 16 tiles each).
+- Some maps have more than one layer (Balastor Plain: 2) — what each extra layer is (cave, floor) — Likely a separate area.

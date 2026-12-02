@@ -672,6 +672,24 @@ P.maps = () => {
 // map pictures (the game's quest-menu images) are fetched one by one after the page is drawn
 const MAPPIC = {};
 const mapPic = (code, fallback) => `<span class="mappic" data-mappic="${code}">${MAPPIC[code] ? `<img src="${MAPPIC[code]}" alt="">` : fallback}</span>`;
+// the map screen (R2) picture, built from /data/minimap (core/minimap.py); click to see it full size
+const MINIMAP = {};
+function loadMinimap(code) {
+  setTimeout(async () => {
+    if (!(code in MINIMAP)) { try { MINIMAP[code] = await API.minimap(code) || []; } catch (e) { MINIMAP[code] = []; } }
+    const el = document.getElementById('minimap'), ls = MINIMAP[code];
+    if (!el || !ls.length) return;
+    el.innerHTML = `<h3>Map</h3><div class="mmaps">${ls.map((l, k) => `<figure class="mmap"><img src="${l.url}" alt="" title="Click to zoom">` +
+      `${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
+    el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', () => f.classList.toggle('zoom')));
+    // every part at the same scale, the biggest one fitting in 560 px
+    const imgs = [...el.querySelectorAll('.mmap img')];
+    await Promise.all(imgs.map(i => i.decode().catch(() => {})));
+    const k = Math.min(1, 560 / Math.max(...imgs.map(i => Math.max(i.naturalWidth, i.naturalHeight))));
+    imgs.forEach(i => { i.style.width = Math.round(i.naturalWidth * k) + 'px'; });
+  });
+  return '';
+}
 function loadMapPics() {
   setTimeout(async () => {
     for (const el of document.querySelectorAll('[data-mappic]')) {
@@ -702,7 +720,8 @@ P.map = code => {
   const m = X.maps[code];
   if (!m) return page('<h1>Map Not Found</h1>');
   crumbs([['World', '#/'], ['Maps', '#/maps'], [mname(code), '']]);
-  let h = `${loadMapPics()}<div class="hero">${mapPic(code, `<div class="ic">${icon('map')}</div>`)}<div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span>${[...m.quests].some(isQuest) ? `<span>${count([...m.quests].filter(isQuest).length, 'quest', 'quests')}</span>` : ''}${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
+  let h = `${loadMapPics()}${loadMinimap(code)}<div class="hero">${mapPic(code, `<div class="ic">${icon('map')}</div>`)}<div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span>${[...m.quests].some(isQuest) ? `<span>${count([...m.quests].filter(isQuest).length, 'quest', 'quests')}</span>` : ''}${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
+  h += `<div id="minimap"></div>`;
   const shops = [code, ...(code === 't04c' ? GREEDE_PARTS : [])].flatMap(c => X.maps[c]?.shops || []);
   if (shops.length) h += `<h3>Shops</h3>` + table('mshop', [
     {l: 'Shop', v: r => r.kind || r.sid, h: r => `${esc(r.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
