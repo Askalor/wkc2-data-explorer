@@ -566,21 +566,42 @@ P.enemy = i => {
   if (main) {
     const cols = dropCols(D.drops[main.drop]);
     const others = e.vars.filter(v => v !== main);
-    h += `<h3>Drops</h3><div class="tiers">${cols.map(c => {
+    // other tables (quests, bosses) go to the tier whose monster parts they give, not the tier of their level:
+    // a Lv 81 enemy in a quest whose table gives Tier 3 parts is shown under Tier 3
+    const colSets = cols.map(c => new Set(c.br.flatMap(x => [...tierItems(x)])));
+    const byLv = l => Math.max(0, cols.findIndex(c => l >= c.lv[0] && l <= c.lv[1]));
+    const slot = cols.map(() => []);
+    others.forEach(v => {
+      if (!v.drop) {     // no drop table: shown where its levels fall
+        v.places.forEach(p => { const k = byLv(p.lv[0]); let s = slot[k].find(x => x.v === v); if (!s) slot[k].push(s = {v, br: [], pl: []}); s.pl.push(p); });
+        return;
+      }
+      D.drops[v.drop].forEach(b => {
+        const pl = v.places.filter(p => p.lv[1] >= b.lv[0] && p.lv[0] <= b.lv[1]);
+        if (!pl.length) return;
+        const S = tierItems(b);
+        let k = -1, best = 0;
+        colSets.forEach((C, j) => { const same = [...S].filter(x => C.has(x)).length, sc = same / (new Set([...S, ...C]).size || 1); if (sc > best) { best = sc; k = j; } });
+        if (k < 0) k = byLv(Math.max(b.lv[0], Math.min(...pl.map(p => p.lv[0]))));
+        let s = slot[k].find(x => x.v === v);
+        if (!s) slot[k].push(s = {v, br: [], pl: []});
+        s.br.push(b); pl.forEach(p => { if (!s.pl.includes(p)) s.pl.push(p); });
+      });
+    });
+    h += `<h3>Drops</h3><div class="tiers">${cols.map((c, k) => {
       const span = [c.lv[0], c.lv[1]];
-      const ov = others.map(v => {
-        const pl = v.places.filter(p => p.lv[1] >= span[0] && p.lv[0] <= span[1]);
-        if (!pl.length) return '';
-        const lo = Math.min(...pl.map(p => p.lv[0])), hi = Math.max(...pl.map(p => p.lv[1]));
-        const br = v.drop ? D.drops[v.drop].filter(b => b.lv[1] >= lo && b.lv[0] <= hi) : [];
+      const ov = slot[k].map(({v, br, pl}) => {
+        // the levels of those enemies that use these brackets
+        const lo = Math.max(Math.min(...pl.map(p => p.lv[0])), br.length ? br[0].lv[0] : 0);
+        const hi = Math.min(Math.max(...pl.map(p => p.lv[1])), br.length ? br[br.length - 1].lv[1] : 999);
         // a table that gives the same drops as the main one at these levels adds nothing
-        const same = br.length && dropItems(br, [lo, hi]) === dropItems(c.br.filter(b => b.lv[1] >= lo && b.lv[0] <= hi), [lo, hi]);
+        const same = br.length && dropItems(br, [lo, hi]) === dropItems(D.drops[main.drop].filter(b => b.lv[1] >= lo && b.lv[0] <= hi), [lo, hi]);
         if (same) return '';
         return `<details class="ov"><summary>${varLabel(v, pl)} <span class="sub">${lvTxt([lo, hi])}</span></summary>${
           br.length ? dropItems(br, [lo, hi]) : '<div class="sub">No drops</div>'}</details>`;
       }).join('');
       return `<div class="tier"><div class="th"><b>${cols.length > 1 ? 'Tier ' + c.t : 'All Levels'}</b> <span>${lvTxt(span)}</span></div>${dropItems(c.br, span)}${
-        ov ? `<div class="ovs"><small>Other drops at these levels</small>${ov}</div>` : ''}</div>`;
+        ov ? `<div class="ovs"><small>Quests With Their Own Drops</small>${ov}</div>` : ''}</div>`;
     }).join('')}</div>` +
       `<div class="note">Tiers follow the drops: a new tier starts where the monster parts change, and shows the enemy levels that give it. A level next to an item means it only drops from enemies of those levels. % = value from the game table ${PROV}.</div>`;
   } else h += `<h3>Drops</h3><div class="note">No drop table. Common for story enemies and bosses.</div>`;
