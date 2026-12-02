@@ -324,3 +324,8 @@ ol.rules li{margin:6px 0}
 .gcs small{color:var(--mute);font-size:11px;margin-left:4px}
 .gcs.ok{border-color:#3fbf7f}.gcs.miss{border-color:#e5675a}
 .mmpin{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#ff4d5e;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 12px rgba(255,77,94,.8);pointer-events:auto;z-index:3}
+.gct{flex-wrap:wrap}.gct span{min-width:70px}
+.gct input{width:52px;background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-radius:6px;padding:3px 6px;font:inherit}
+.gct select{background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-radius:6px;padding:3px 4px;font:inherit;font-size:12px}
+.gct select:disabled{opacity:.35}
+.gcstats.gc6{grid-template-columns:repeat(6,1fr)}
