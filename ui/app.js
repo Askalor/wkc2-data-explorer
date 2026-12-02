@@ -595,8 +595,18 @@ P.enemy = i => {
         s.br.push(b); pl.forEach(p => { if (!s.pl.includes(p)) s.pl.push(p); });
       });
     });
+    // only the levels this enemy really has: brackets no place uses are left out (the wiki's "does not exist at
+    // this level"), and each tier shows the Guild Rank of the quests where it gives those drops
+    const mpl = main.places;
+    // DLC and Free Monster quests need only GR 1 whatever their level, so they are left out of the GR range
+    const grOf = q => { const x = D.quests[q]; return x?.gr && !(x.gr === 1 && (x.lv || 0) > 20) ? x.gr : null; };
+    const grTxt = pl => { const g = [...new Set(pl.map(p => grOf(p.q)).filter(x => x))].sort((a, b) => a - b);
+      return g.length ? `GR ${g[0] === g[g.length - 1] ? g[0] : g[0] + '–' + g[g.length - 1]}` : ''; };
     h += `<h3>Drops</h3><div class="tiers">${cols.map((c, k) => {
-      const span = [c.lv[0], c.lv[1]];
+      const pl = mpl.filter(p => p.lv[1] >= c.lv[0] && p.lv[0] <= c.lv[1]);
+      const used = c.br.filter(b => pl.some(p => p.lv[1] >= b.lv[0] && p.lv[0] <= b.lv[1]));
+      const span = pl.length ? [Math.max(c.lv[0], Math.min(...pl.map(p => p.lv[0]))), Math.min(c.lv[1], Math.max(...pl.map(p => p.lv[1])))] : [c.lv[0], c.lv[1]];
+      const gr = grTxt(pl);
       const ov = slot[k].map(({v, br, pl}) => {
         // the levels of those enemies that use these brackets
         const lo = Math.max(Math.min(...pl.map(p => p.lv[0])), br.length ? br[0].lv[0] : 0);
@@ -607,10 +617,12 @@ P.enemy = i => {
         return `<details class="ov"><summary>${varLabel(v, pl)} <span class="sub">${lvTxt([lo, hi])}</span></summary>${
           br.length ? dropItems(br, [lo, hi]) : '<div class="sub">No drops</div>'}</details>`;
       }).join('');
-      return `<div class="tier"><div class="th"><b>${cols.length > 1 ? 'Tier ' + c.t : 'All Levels'}</b> <span>${lvTxt(span)}</span></div>${dropItems(c.br, span)}${
+      const head = `<div class="th"><b>${cols.length > 1 ? 'Tier ' + c.t : 'All Levels'}</b> <span>${lvTxt(span)}${gr ? ' · ' + gr : ''}</span></div>`;
+      if (!used.length && !ov) return `<div class="tier off">${head.replace(lvTxt(span), lvTxt(c.lv))}<div class="sub">Does not appear at these levels</div></div>`;
+      return `<div class="tier">${head}${used.length ? dropItems(used, span) : '<div class="sub">Only in the quests below</div>'}${
         ov ? `<div class="ovs"><small>Quests With Their Own Drops</small>${ov}</div>` : ''}</div>`;
     }).join('')}</div>` +
-      `<div class="note">Tiers follow the drops: a new tier starts where the monster parts change, and shows the enemy levels that give it. A level next to an item means it only drops from enemies of those levels. % = value from the game table ${PROV}.</div>`;
+      `<div class="note">Tiers follow the drops: a new tier starts where the monster parts change. Each tier shows the levels this enemy really has there and the Guild Rank of those quests (drops depend on the enemy's level). A level next to an item means it only drops from enemies of those levels. % = value from the game table ${PROV}.</div>`;
   } else h += `<h3>Drops</h3><div class="note">No drop table. Common for story enemies and bosses.</div>`;
   const places = e.vars.flatMap(v => v.places.map(p => ({...p, own: v !== main, nd: !v.drop})));
   h += `<h3>Where It Appears</h3>` + table('eplaces', [
