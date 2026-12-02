@@ -129,16 +129,28 @@ Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, Tre
 - Field point → items: `map_<map>_sp` blocks `110 [point crc, type crc, ?]` … `112 [kind, table]`; kind 1 = gathering, table = `sp_item 310`. Kinds 2, 4, 5 are other things (Likely boards, town trade spots, scripted events).
 - Job parts (`item_dioramaparts`): `1505 [job, ?, ?]` (job 1–6 as above, 0 = none), `1502 [stat, value] × 4` → the description's `{SKILL_TEXT1-3}`. Shown as icon + "+value" (the in-game look of that line is Likely).
 
-### Georama gathering points — Confirmed links
+### Georama gathering points — Confirmed (EBOOT)
 
-`item_dioramaparts 1503 [point]` → `diorama_searchpoint 420 [point, sp type, lot table, min, max]` → `diorama_search_lot_table` (`220 [table, stat, count]`, `240 [item, w0…w9]`). 25 parts have a point (Herb Garden, Black Boulder, Pine Tree…); each stat has two tables (basic parts `1 2`, better parts `2 3`). Columns 0–5 are used — Likely the stat steps 1 / 8 / 18 / 30 / 40 / 60 (they line up with the shop tiers: Ambrosia Petal only in column 5 and in the shop at Flowers 60). min–max: Likely items per search. `diorama_search_set_point 610 [part, crc]` lists the same 25 parts.
+`item_dioramaparts 1503 [point]` → `diorama_searchpoint 420 [point, sp type, lot table, min, max]` → `diorama_search_lot_table` (`220 [table, stat, count]`, `240 [item, w0…w9]`, `510` steps 7, 17, 29, 39, 50, 60). 25 parts have a point; each stat has two tables (basic parts `1 2`, better parts `2 3`).
 
-### Georama supplies (`diorama_shop`) — Confirmed as stat thresholds
+- Column used (`0x444a0c`): the number of steps below the town stat → 1–7, 8–17, 18–29, 30–39, 40–50, 51+ (columns 0–5).
+- When the town places its points (`0x2ff4xx`): number of points = parameter + statue bonus 1 ("Room item-harvest points +N", town value `0x3cbd88(1)`); each point gets `randRange(min + F, max + F)` gatherings (`0x4a3690`), F = statue bonus 2 ("Room item-harvest frequency +N"). So `min–max` = how many times a point can be gathered once it appears.
+- Search object: manager `+184` (`0x444d08` points, `0x444cc4` sp type, `0x444ce0` lot table); type switch `0x37d4f8`.
 
-The Georama general store: `diorama_text` "The goods available at your general store have changed." Price: Likely the item's normal buy price (`1104`).
+### Georama town stats — Confirmed (EBOOT `0x3cea20`…`0x3cf16c`)
 
+Stored per town as 19 entries of 3 bytes `[stat, value, has-any]` (`0x3cba84`). Rebuilt from zero:
+1. Statue job bonuses (below) per stat.
+2. Every resident who lives in a house: + each of their (up to 3) skill values (resident `+164..166` stats, `+167..169` values; scout list `scout_npc_config`: `109 [job, …]`, `110 [stat, value]`).
+3. For each housemate (`+176`, `+180`): same job (`+185`) → + the housemate's skill values again; in any case + 1 to each of the resident's own skills (resident text: "If I live with someone who has the same job as me, I'll get even better at my job!").
+4. Every placed job part with workers (up to 5): the first worker (foreman) adds the part's `1502` values; every other worker adds 1 to each of the part's stats.
+Each addition is capped at 50, or 60 when statue bonus 3 ("Max Georama stat raised (to 60)") is active (`0x3cbaec`).
 
-Blocks `120 [stat, value]`, `130 [stat, value]` (0 = none), `140 [?]`, `150 [items…]`. Stats are the 18 Georama stats (1 Flowers … 18 Lizards); values 1–60. Each gathering stat has 7 tiers (1, 8, 18, 30, 40, 60, 60); from 40 a second stat is needed at 20 / 30 / 50 (Flowers + Plants, Ore + Automata, Insects + Mushrooms…). `140` is 41 on the top tier and 0 elsewhere — Unknown. The values are the town's stats (confirmed in game by the user); how the town stat is built from residents and parts — Unknown (next: the Georama system). EBOOT: tables are handed to the search object at manager +184 (`0x444d08` searchpoint, `0x444cc4` sp type, `0x444ce0` lot table) and the shop at +180 (`0x4471e4`) by the type switch at `0x37d4f8`.
+Statue bonuses (`statue_bonus_parameter`): `140 [text, bonus type, value]`, `150 [statue group, count]` or `160 [statues…]` = what you must own. Types: 1 harvest points, 2 harvest frequency, 3 stat limit 60, 4–9 Farmer…Chef stat bonus (+1…+9) on the stats in `260` (4 → 1–3, 5 → 4–6, … 9 → 16–18).
+
+### Georama supplies (`diorama_shop`) — Confirmed (EBOOT `0x3cf220`)
+
+The Georama general store: `diorama_text` "The goods available at your general store have changed." A block is added to the stock when: stat 1 ≥ value 1, stat 2 (if any) ≥ value 2 (each stat must have something), and the `140` condition script holds (GR 23+ on 42 blocks; Georama Lv. 8/9/10+ in your own Georama on 18 each). Each stat has 7 tiers (1, 8, 18, 30, 40, 60, 60); from 40 a second stat is needed. Price: Likely the item's normal buy price (`1104`).
 
 ## 8. Crafting
 

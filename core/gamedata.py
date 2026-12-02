@@ -838,7 +838,7 @@ def build(fs, progress=lambda m: None):
         pass
 
     # ---------------- Georama production and statues (diorama_shop) ----------------
-    # diorama_shop: blocks 120 [stat, value] 130 [stat, value] 140 [?] 150 [items] — items residents can supply once
+    # diorama_shop: blocks 120 [stat, value] 130 [stat, value] 140 [condition] 150 [items] — items residents can supply once
     # the Georama stats reach the values (stats as in target_menu_text: 1 Flowers … 18 Lizards; row 130 0 = none) —
     # Confirmed as stat thresholds (all 18 stats, values 1-60); 140 (0 or 41 on the top tier) Unknown
     # 310 [statue group, n] + 320 [statue part, price] — monster statues commissioned in the Georama — Likely
@@ -853,7 +853,10 @@ def build(fs, progress=lambda m: None):
         if x['id'] in (120, 130, 140):
             need[x['id']] = p
         elif x['id'] == 150:
-            req = [need.get(120, [0, 0])[:2], need.get(130, [0, 0])[:2], (need.get(140) or [0])[0]]
+            # 140: condition script (string) or 0 — GR 23+, or Georama Lv. 8/9/10+ in your own Georama
+            c = need.get(140)
+            cond = describe(s.get(c[0])) if c and c[0] and isinstance(s.get(c[0]), str) else 0
+            req = [need.get(120, [0, 0])[:2], need.get(130, [0, 0])[:2], cond or 0]
             for iid in p:
                 if iid in items and req not in gprod.setdefault(iid, []):
                     gprod[iid].append(req)

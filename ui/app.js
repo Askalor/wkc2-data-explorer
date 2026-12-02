@@ -451,10 +451,12 @@ P.item = id => {
     ], Object.values(by), {search: false, sort: 2, dir: -1});
   }
   // Georama stat steps (same as the shop thresholds); weight columns for Georama gathering tables
-  const GSTEPS = [1, 8, 18, 30, 40, 60];
-  const stepCols = w => GSTEPS.map((s, i) => ({l: s + '+', n: 1, v: r => w(r)[i] || 0, h: r => w(r)[i] ? fmtN(w(r)[i]) : '<span class="sub">·</span>'}));
+  // the gathering table's column = how many of its steps (diorama_search_lot_table 510: 7, 17, 29, 39, 50, 60) are
+  // below the town stat (EBOOT 0x444a0c): 1–7, 8–17, 18–29, 30–39, 40–50, 51+
+  const GSTEPS = [1, 8, 18, 30, 40, 51], GLBL = ['1–7', '8–17', '18–29', '30–39', '40–50', '51+'];
+  const stepCols = w => GSTEPS.map((s, i) => ({l: GLBL[i], n: 1, v: r => w(r)[i] || 0, h: r => w(r)[i] ? fmtN(w(r)[i]) : '<span class="sub">·</span>'}));
   const dgp = D.items[id]?.dgp;
-  if (dgp) h += `<h3>Georama Gathering Point</h3><p>Once placed in your town it can be searched for ${statImg(dgp[0])}${esc(statName(dgp[0]))} materials, ${dgp[1]}–${dgp[2]} per search ${PROV}. Each column is the weight at that ${esc(statName(dgp[0]))} stat ${PROV}.</p>` +
+  if (dgp) h += `<h3>Georama Gathering Point</h3><p>Once placed in your town it can be searched for ${statImg(dgp[0])}${esc(statName(dgp[0]))} materials. Each time the point appears it can be gathered ${dgp[1]}–${dgp[2]} times (statues can add more). Each column is the item's weight at that ${esc(statName(dgp[0]))} level of your town.</p>` +
     table('idgp', [
       {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
       ...stepCols(r => r[1]),
@@ -479,9 +481,13 @@ P.item = id => {
     const keeper = store && /run by ([^.]+)\./.exec(store[1].d || '');
     h += `<h3>Georama</h3><p class="sub">Unlocks when your town's stats reach:</p><ul class="gunl">` +
       (gd.length ? `<li><b>Gathering</b> — ${gUnlock}</li>` : '') +
-      (gp?.length ? `<li><b>Shop</b> — ${gp.map(need).join(', or ')}</li>` : '') + `</ul>`;
-    if (gd.length) h += `<h4>Gathering</h4><p>${gd.map(r => `${ilink(r[0])} <span class="sub">${r[2]}–${r[3]} per search</span>`).join(' · ')} ${PROV}</p>` +
-      `<details class="fold"><summary>Weight at Each ${esc(statName(gd[0][1]))} Step</summary>` + table('igdio', [
+      (gp?.length ? `<li><b>Shop</b> — ${gp.map(r => need(r) + (r[2] ? ` <span class="sub">and ${esc(r[2][0].toLowerCase() === r[2][0] || /^GR|^Georama/.test(r[2]) ? r[2] : r[2][0].toLowerCase() + r[2].slice(1))}</span>` : '')).join(', or ')}</li>` : '') + `</ul>` +
+      // town stats stop at 50 unless a statue bonus raises the limit to 60 (EBOOT 0x3cbaec; statue_bonus_parameter)
+      ((gd.length && GSTEPS[Math.min(...gd.flatMap(r => r[4].map((w, i) => w ? i : 9)))] > 50) || gp?.some(r => [r[0], r[1]].some(s => s && s[1] > 50))
+        ? `<p class="sub">Town stats stop at 50 until a statue gives the bonus "Max Georama stat raised (to 60)".</p>` : '');
+    if (gd.length) h += `<h4>Gathering</h4><p>${gd.map(r => `${ilink(r[0])} <span class="sub">${r[2]}–${r[3]} times</span>`).join(' · ')}</p>` +
+      `<p class="sub">Times = how often each point can be gathered once it appears (statues can add more).</p>` +
+      `<details class="fold"><summary>Weight at Each ${esc(statName(gd[0][1]))} Level</summary>` + table('igdio', [
         {l: 'Georama Part', v: r => iname(r[0]), h: r => ilink(r[0])},
         ...stepCols(r => r[4]),
       ], gd, {search: false}) + `</details>`;
@@ -492,7 +498,7 @@ P.item = id => {
       h += `<h4>Shop</h4><p>${store ? ilink(store[0]) : 'General Store'}${keeper ? ` <span class="sub">(${esc(keeper[1])})</span>` : ''}` +
         `${D.items[id]?.price ? ` · ${fmtN(D.items[id].price)} G ${PROV}` : ''}</p>` +
         stats.map(k => { const ps = parts(k); return ps.length ? `<details class="fold"><summary>${statImg(k)} Job Parts That Raise ${esc(statName(k))} <span class="sub">(${ps.length} parts)</span></summary>` +
-          `<p>${ps.map(([pid, v]) => `${ilink(pid)} <span class="sub">+${v}</span>`).join(' · ')}</p></details>` : ''; }).join('');
+          `<p class="sub">The part's foreman adds the value shown; each other worker there adds 1.</p><p>${ps.map(([pid, v]) => `${ilink(pid)} <span class="sub">+${v}</span>`).join(' · ')}</p></details>` : ''; }).join('');
     }
   }
   if (ga.length) h += `<h3>Gathering</h3><p class="sub">Type: ${gtype(id)}</p>` + table('igather', [
