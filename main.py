@@ -117,14 +117,14 @@ class Api:
             cache[code] = 'data:image/png;base64,' + base64.b64encode(b).decode() if b else None
         return cache[code]
 
-    def model(self, code):
-        """3D model of an item (weapons and shields: /data/character/weapon/<type>/<code>/<code>.hpk):
+    def model(self, path):
+        """3D model of an item from its model package (item row 1214, e.g. data/character/weapon/ws08/ws08_256/ws08_256.hpk):
         {meshes: [{p, uv, i, tex}], textures: {name: data URL}} (cached), or None"""
-        if not self._fs or not code or not code.startswith('ws'):
+        if not self._fs or not path or not path.strip('/').startswith('data/character/weapon/'):
             return None
+        path = '/' + path.strip('/')
         cache = self.__dict__.setdefault('_models', {})
-        if code not in cache:
-            path = '/data/character/weapon/%s/%s/%s.hpk' % (code[:4], code, code)
+        if path not in cache:
             try:
                 m = model3d.load(self._fs.hpk(path)) if self._fs.exists(path) else None
             except Exception:
@@ -132,8 +132,8 @@ class Api:
                 m = None
             if m:
                 m['textures'] = {k: 'data:image/png;base64,' + base64.b64encode(v).decode() for k, v in m['textures'].items()}
-            cache[code] = m
-        return cache[code]
+            cache[path] = m
+        return cache[path]
 
     def minimap(self, code, quest=None, images=True):
         """the map screen picture(s) of a map, with the points placed on it (for a quest: the quest's version):

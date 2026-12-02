@@ -198,6 +198,8 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 1101:          # [type, subtype, index]
                 kind[0], kind[1] = p[0], p[1]
                 cur['o'] = p[2] if len(p) > 2 else 0   # position in the game's own list
+            elif x['id'] == 1214 and p and x['types'][0] == 0 and key in ('item_weapon', 'item_armor_shield'):
+                cur['mdl'] = s.get(p[0])   # 3D model package (several items share one)
             elif x['id'] == 1210:          # armor body part (2 body, 3 hands, 4 legs, 5 feet)
                 kind[2] = p[0]
             elif x['id'] == 1104 and len(p) > 3 and p[1]:   # [?, buyable, buy price, sell price, …] — Likely

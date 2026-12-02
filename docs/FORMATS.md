@@ -354,7 +354,7 @@ The map shown with R2 is built from tiles, as the game does (`core/minimap.py`).
 
 ## Weapon models (`.p3mms`) — Likely (decoded and drawn correctly, with textures, for 19 weapons; shown on weapon and shield pages)
 
-Each weapon has `/data/character/weapon/<type>/<code>/<code>.hpk` (code = the item's internal name, e.g. `ws01_001`) holding a text `.cfg` (`SCALE`, `PACK_MODEL` list, `PACK_TEXTURE`), the textures (`.p3img`/`.p3igg`, already readable), the skeleton (`.p3msk`), materials (`.p3msh`), the per-vertex RSX stream (`.p3mmg`: texture coordinates as half floats) and the geometry (`.p3mms`). The geometry is Sony Edge style (SPU-compressed):
+Each weapon and shield names its model package in item row `1214` (e.g. True King's Axe `ws08_308` → `data/character/weapon/ws08/ws08_256/ws08_256.hpk`; several items share one; 467 packages for 664 items) holding a text `.cfg` (`SCALE`, `PACK_MODEL` list, `PACK_TEXTURE`), the textures (`.p3img`/`.p3igg`, already readable), the skeleton (`.p3msk`), materials (`.p3msh`), the per-vertex RSX stream (`.p3mmg`: texture coordinates as half floats) and the geometry (`.p3mms`). The geometry is Sony Edge style (SPU-compressed):
 
 - `.p3mms` header (0x90 bytes, big endian, u32 words): [12] `.p3mmg` size, [13] file size, [14] strings size, [15] mesh entry size (0x50), [16] mesh count. Strings start at 0x90; mesh entries follow them. Every offset below is relative to 0x90.
 - Mesh entry: +0x14 offset of the mesh config, +0x30 offset of its RSX stream description (attribute count, stride, data offset and size in `.p3mmg`).
