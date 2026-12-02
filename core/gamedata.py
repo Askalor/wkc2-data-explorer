@@ -155,6 +155,26 @@ def artifact_row(cur, rid, p, s, knight):
         del cur['st']
 
 
+def _hp_enc(v):
+    """the game keeps HP in 16 bits: above 32767 as 0x8000 | (HP - 32767) / 100 (EBOOT 0x43825c)"""
+    return v if v <= 32767 else 0x8000 | ((v - 32767) // 100)
+
+
+def _hp_dec(e):
+    """EBOOT 0x438288"""
+    return (e & 0x7fff) * 100 + 32767 if e & 0x8000 else e
+
+
+def enemy_hp(lv, hp, level):
+    """an enemy's max HP at a level, as EBOOT 0x3a932c works it out — Confirmed (game code): the bracket's HP at its
+    lowest and highest level (ene_btl_param 151 [0], [1]) are stored 16-bit, the HP in between is
+    low + trunc((high - low) / (lvMax - lvMin) * (level - lvMin) + 0.5), and the result is stored 16-bit again"""
+    lo, hi = _hp_dec(_hp_enc(hp[0])), _hp_dec(_hp_enc(hp[1]))
+    if lv[1] <= lv[0]:
+        return lo
+    return _hp_dec(_hp_enc(lo + int((hi - lo) / (lv[1] - lv[0]) * (level - lv[0]) + 0.5)))
+
+
 RX_GRP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+)(?P<b>_boss)?)_ene_grp\.cfg\.bin$')
 RX_SP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))_sp_item\.cfg\.bin$')
 RX_DROP = re.compile(r'^quest_(?P<q>q[a-z]+\d+)_[a-z0-9]+(?:_boss)?_ene_drop\.cfg\.bin$')
@@ -492,7 +512,7 @@ def build(fs, progress=lambda m: None):
             elif cur is None:
                 continue
             # one level bracket per 150 (140 = bracket count): 150 [level min, max], 151 stats at those two
-            # levels (pair 1 HP, Likely), 161 parts (first = whole body)
+            # levels (pair 1 HP — Confirmed, EBOOT 0x450354 / 0x3a932c), 161 parts (first = whole body)
             elif x['id'] == 150:
                 br = dict(lv=p[:2])
                 cur['br'].append(br)
@@ -561,15 +581,14 @@ def build(fs, progress=lambda m: None):
             scope = m.string[:-len('_ene_grp.cfg.bin')]
             st = (stats.get((scope, btl)) or stats.get((scope.replace('_boss', ''), btl))
                   or stats.get(('map_' + place['map'], btl)) or stats.get(('common', btl)))
-            # the bracket for the enemy's level; HP between the bracket's two values by level (Likely).
+            # the bracket for the enemy's level; HP between the bracket's two values by level (game code).
             # A few rows give an enemy another monster's stats (e.g. a Fire Giant with e0052's): left out
             num = lambda t: (re.search(r'[a-z]+0*(\d+)', t or '') or [None, None])[1]
             if st and bn[0] and num(st.get('mdl')) != num(bn[0][5:]):
                 st = None
             br = next((b for b in (st or {}).get('br', []) if b['lv'][0] <= lvl <= b['lv'][1]), None)
             if br and 'hp' in br:
-                (l0, l1), (h0, h1) = br['lv'], br['hp']
-                v['hp'].add((lvl, round(h0 + (h1 - h0) * (lvl - l0) / (l1 - l0)) if l1 > l0 else h0))
+                v['hp'].add((lvl, enemy_hp(br['lv'], br['hp'], lvl)))
             if br and 'res' in br:
                 g.setdefault('res', {}).setdefault(br['res'], set()).add(lvl)
             pk = (place['t'], place['map'], place.get('q', ''))

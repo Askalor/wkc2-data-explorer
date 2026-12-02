@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Enemy HP was the value of the lowest level range only, and could come from another table using the same id. It is now read for the levels the enemy appears at (likely), e.g. Fire Giant 875 at Lv 10 up to 142,569 at Lv 110.
+- Enemy HP was the value of the lowest level range only, and could come from another table using the same id. It is now worked out exactly as the game does (formula found in the game code, no longer marked likely), e.g. Fire Giant 875 at Lv 10 up to 142,567 at Lv 110.
 
 ### Changed
 

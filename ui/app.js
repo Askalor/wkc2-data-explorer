@@ -783,7 +783,7 @@ P.enemy = i => {
   let h = `<div class="hero"><div class="ic">${icon('skull')}</div><div><h1>${esc(e.n)}</h1><div class="meta"><span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div></div></div>`;
   // HP at the lowest and highest level the enemy appears at (with its main drop table)
   if (main?.hp.length) { const [l0, h0, l1, h1] = main.hp;
-    h += `<div class="stats"><div class="stat"><small>HP ${PROV}</small><b>${l0 === l1 ? fmtN(h0) : `${fmtN(h0)} – ${fmtN(h1)}`}</b><small>${l0 === l1 ? `Lv ${l0}` : `Lv ${l0} – Lv ${l1}`}</small></div></div>`; }
+    h += `<div class="stats"><div class="stat"><small>HP</small><b>${l0 === l1 ? fmtN(h0) : `${fmtN(h0)} – ${fmtN(h1)}`}</b><small>${l0 === l1 ? `Lv ${l0}` : `Lv ${l0} – Lv ${l1}`}</small></div></div>`; }
   if (e.res?.length) h += resHtml(e.res);
   if (main) {
     const cols = dropCols(D.drops[main.drop]);
