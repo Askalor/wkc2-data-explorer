@@ -127,6 +127,34 @@ def weapon_row(st, rid, p):
         st.setdefault('eff', []).extend([k, EFFECT_ICONS[k]] for k in named(EFFECTS, p))
 
 
+def artifact_row(cur, rid, p, s, knight):
+    """Artifact (Incorruptus equipment, item_jewel_*) rows — Likely, see docs/FORMATS.md"""
+    st = cur.setdefault('st', {})
+    if rid == 1651 and len(p) > 3:      # [?, level, ?, GR]
+        if p[1] > 1:
+            st['lv'] = p[1]
+        if p[3] > 1:
+            st['gr'] = p[3]
+    elif rid == 1652:                   # stat bonuses [HP, MP, STR, VIT, INT, SPR, AGI, DEX, …]
+        b = {k: v for k, v in zip(BONUS, [i32(v) for v in p[:8]]) if v}
+        if b:
+            st['bonus'] = b
+    elif rid == 1653 and p and p[0]:    # weapons [ATK, MAG, ?]
+        st['atk'] = p[0]
+        if len(p) > 1 and p[1]:
+            st['mag'] = p[1]
+    elif rid == 1658 and p and (p[0] or (len(p) > 1 and p[1])):   # armor and shields [DEF, RES, …]
+        st['def'] = p[0]
+        if len(p) > 1 and p[1]:
+            st['res'] = p[1]
+    elif rid == 1657 and p:             # weapons and shields: model package
+        cur['mdl'] = s.get(p[0])
+    elif rid == 1665 and p and p[0] in knight:   # armor: crc32 of the model name
+        cur['mdl'] = knight[p[0]]
+    if not st:
+        del cur['st']
+
+
 RX_GRP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+)(?P<b>_boss)?)_ene_grp\.cfg\.bin$')
 RX_SP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))_sp_item\.cfg\.bin$')
 RX_DROP = re.compile(r'^quest_(?P<q>q[a-z]+\d+)_[a-z0-9]+(?:_boss)?_ene_drop\.cfg\.bin$')
@@ -171,6 +199,12 @@ def build(fs, progress=lambda m: None):
     sub_order = {}   # category -> subcategory labels in button order
     # armor models: item row 1213 holds crc32 of the model name (e.g. p0001_20) for each of the 8 race/body types
     chara = {crc(p.rsplit('/', 1)[-1][:-4]): p for p in fs.list('/data/character/editchara/mdl/body/', '.hpk')}
+    # Artifact (Incorruptus) armor: row 1665 = crc32 of the model name (e.g. k601_10); a few use the inverted crc32
+    knight = {}
+    for p in fs.list('/data/character/knight/', '.hpk'):
+        h = crc(p.rsplit('/', 1)[-1][:-4])
+        knight.setdefault(h, p)
+        knight.setdefault(h ^ 0xffffffff, p)
     for nm in sorted(fs.hpk(COMMON)):
         key = nm[:-8]
         if not (key.startswith('item_') and nm.endswith('.cfg.bin')):
@@ -210,6 +244,8 @@ def build(fs, progress=lambda m: None):
                     cur['mdl'] = ms[0]   # values alternate between two body types (Likely: male, female)
                     if len(ms) > 1 and ms[1] != ms[0]:
                         cur['mdl2'] = ms[1]
+            elif key.startswith('item_jewel_') and 1650 <= x['id'] <= 1665:
+                artifact_row(cur, x['id'], p, s, knight)
             elif x['id'] == 1210:          # armor body part (2 body, 3 hands, 4 legs, 5 feet)
                 kind[2] = p[0]
             elif x['id'] == 1104 and len(p) > 3 and p[1]:   # [?, buyable, buy price, sell price, …] — Likely

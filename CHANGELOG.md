@@ -74,6 +74,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 
 ### Changed
 - "Jewels" are now "Artifacts", the game's name for Incorruptus equipment: Artifact Weapons, Artifact Armor, Artifact Shields and Artifact Accessories.
+- Artifact lists and pages show the stats (level, GR, ATK, MAG, DEF, RES, stat bonuses; accessories: bonus and effect text) and the 3D model of Artifact weapons, shields and armor (likely field meanings).
 - Items now list every quest that can give them (How to Obtain and the item page). Before, only one reward per quest was counted, so most quest rewards, including the "? ? ?" equipment, were missing.
 - 3D viewer: parts of a weapon that hang from a joint of its skeleton are drawn where the joint puts them (before, they could float away from the weapon, e.g. on the Adamant Greathammer).
 - Unidentified "? ? ?" equipment shows its level in the name, e.g. "? ? ? Axe (Lv. 30)".

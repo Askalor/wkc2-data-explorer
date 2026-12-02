@@ -371,7 +371,7 @@ P.cat = (name, sub, typ) => {
     order.map(g => `<a class="chip${sub === g ? ' on' : ''}" href="${base}/${encodeURIComponent(g)}">${groupIcon(groups[g])}${esc(g)} <small>${fmtN(groups[g].length)}</small></a>`).join('') +
     `</div>` : '';
   const rows = ids.map(id => ({id, n: iname(id), k: I(id).k, s: I(id).s || '', t: tOf(id), st: I(id).st, o: I(id).o || 0}));
-  const stats = rows.some(r => r.st?.lv);
+  const stats = rows.some(r => r.st?.lv || r.st?.bonus || r.st?.atk || r.st?.def);   // equipment and Artifacts
   const armor = stats && rows.some(r => r.st && 'def' in r.st);
   // weapons: the game lists them by level, then GR, then its own order; other items by name
   rows.sort(stats ? (a, b) => (reqKey(a.st) - reqKey(b.st)) || (a.o - b.o)
@@ -385,20 +385,24 @@ P.cat = (name, sub, typ) => {
     ...(col1 ? [{l: 'Type', v: r => r.s, h: r => `<span class="sub tyi">${pics ? iimg(r.id) : ''}${esc(r.s)}</span>`}] : []),
     ...(col2 ? [{l: tOrder.some(t => ['Light', 'Medium', 'Heavy'].includes(t)) ? 'Weight' : 'Type', v: r => r.t, h: r => `<span class="sub tyi">${pics && !col1 ? iimg(r.id) : ''}${esc(r.t)}</span>`}] : []),
     ...(stats ? [
-      {l: 'Level', n: 1, v: r => reqKey(r.st), h: r => r.st ? r.st.lv : ''},
-      {l: 'GR', n: 1, v: r => reqKey(r.st), h: r => r.st?.gr || ''},
+      ...(rows.some(r => r.st?.lv || r.st?.gr) ? [
+        {l: 'Level', n: 1, v: r => reqKey(r.st), h: r => r.st?.lv || ''},
+        {l: 'GR', n: 1, v: r => reqKey(r.st), h: r => r.st?.gr || ''}] : []),
       ...(armor ? [
         {l: 'DEF', n: 1, v: r => r.st?.def ?? -1, h: r => r.st?.def || ''},
         {l: '', cls: 'elc', v: r => elemText(r.st), h: r => elemHtml(r.st)},   // elemental resistance, beside DEF
         {l: 'RES', n: 1, v: r => r.st?.res ?? -1, h: r => r.st?.res || ''},
         {l: 'Attributes', v: r => bonusText(r.st), h: r => bonusHtml(r.st)},
         {l: 'Resists', v: r => (r.st?.ares || []).map(a => a[0]).join(' '), h: r => (r.st?.ares || []).map(([n, v, ic]) => gameIcon(ic, `${n} +${v}`)).join('')},
-      ] : [
+      ] : rows.some(r => r.st?.atk) ? [
         {l: 'ATK', n: 1, v: r => r.st?.atk ?? -1, h: r => r.st?.atk || ''},
         {l: '', cls: 'elc', v: r => elemText(r.st), h: r => elemHtml(r.st)},   // elemental damage, beside ATK as in the game
         {l: 'MAG', n: 1, v: r => r.st?.mag ?? -1, h: r => r.st?.mag || ''},
         {l: 'Attributes', v: r => bonusText(r.st), h: r => bonusHtml(r.st)},
         {l: 'Effects', v: r => effText(r.st), h: r => effIcons(r.st)},
+      ] : [
+        {l: 'Attributes', v: r => bonusText(r.st), h: r => bonusHtml(r.st)},   // Artifact accessories
+        {l: 'Effect', v: r => I(r.id).d || '', h: r => `<span class="sub">${nl(I(r.id).d || '')}</span>`},
       ]),
     ] : []),
     {l: 'How to Obtain', v: r => itemSources(r.id), h: r => `<span class="sub">${itemSources(r.id) || '—'}</span>`},
@@ -456,9 +460,9 @@ function enhanceBox(id, st) {
 function statBox(st) {
   if (!st) return '';
   const row = h => `<div class="irow">${h}</div>`;
-  const main = 'def' in st ? `DEF <b>${st.def}</b>${st.res ? ` &nbsp;RES <b>${st.res}</b>` : ''} ${elemHtml(st)}` : `ATK <b>${st.atk}</b>${st.mag ? ` &nbsp;MAG <b>${st.mag}</b>` : ''} ${elemHtml(st)}`;
-  const p1 = row(`<b>Lv. ${st.lv}+</b>${st.gr ? `<b>GR ${st.gr}+</b>` : ''}`) +
-    row(main) +
+  const main = 'def' in st ? `DEF <b>${st.def}</b>${st.res ? ` &nbsp;RES <b>${st.res}</b>` : ''} ${elemHtml(st)}` : 'atk' in st ? `ATK <b>${st.atk}</b>${st.mag ? ` &nbsp;MAG <b>${st.mag}</b>` : ''} ${elemHtml(st)}` : '';
+  const p1 = (st.lv || st.gr ? row(`${st.lv ? `<b>Lv. ${st.lv}+</b>` : ''}${st.gr ? `<b>GR ${st.gr}+</b>` : ''}`) : '') +
+    (main ? row(main) : '') +
     (bonusList(st).length ? row(bonusHtml(st)) : '');
   const p2 = (st.wt ? row(`Weight: ${esc(st.wt)}`) : '') +
     (st.eff || []).map(([n, ic]) => row(`Added Effect: ${gameIcon(ic, n)}${esc(n)}`)).join('') +
@@ -520,7 +524,7 @@ P.item = id => {
     show(it.mdl, true);
   });
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
-  if (it.d && !it.st) h += `<div class="box">${nl(it.d)}</div>`;
+  if (it.d && (!it.st || it.g === 'Artifacts')) h += `<div class="box">${nl(it.d)}</div>`;   // Artifacts: the description is the effect
   h += statBox(it.st);
   h += enhanceBox(id, it.st);
   if (it.base) h += `<div class="note">Quest-specific item: it only exists in ${it.qs.map(qlink).join(', ')}. The game stores it in the generic slot ${ilink(it.base)} and gives it this name inside the quest.</div>`;
