@@ -498,11 +498,16 @@ def build(fs, progress=lambda m: None):
                 cur['br'].append(br)
             elif br is not None and x['id'] == 151 and 'hp' not in br:
                 br['hp'] = p[:2]
-            elif br is not None and x['id'] == 161 and 'res' not in br and len(p) >= 10:
-                # [HP min, max, Slash, Pierce, Crush, ?, Fire, Water, Wind, Earth, ?]; positive = resists,
-                # negative = weak (% of damage) — Likely, see docs/FORMATS.md
+            elif br is not None and x['id'] == 161 and len(p) >= 10:
+                # one per body part: [HP min, max, Slash, Pierce, Crush, ?, Fire, Water, Wind, Earth, ?]; positive =
+                # resists, negative = weak (% of damage) — Likely, see docs/FORMATS.md. The first part has no
+                # Slash/Pierce/Crush values: those depend on the part that is hit
                 v = [i32(a) for a in p[2:10]]
-                br['res'] = tuple(v[0:3] + v[4:8])
+                br.setdefault('parts', []).append(v[0:3] + v[4:8])
+                # each kind: [lowest, highest] over the parts (Slash/Pierce/Crush leave out the first part)
+                ps = br['parts']
+                br['res'] = tuple((min(q[k] for q in (ps[1:] if k < 3 and len(ps) > 1 else ps)),
+                                   max(q[k] for q in (ps[1:] if k < 3 and len(ps) > 1 else ps))) for k in range(7))
             elif x['id'] == 149:
                 cur = None
 
@@ -578,8 +583,8 @@ def build(fs, progress=lambda m: None):
             hp = sorted(v['hp'])     # (level, HP) -> [lowest level, its HP, highest level, its HP]
             vs.append(dict(drop=v['drop'], places=pls, hp=[hp[0][0], min(h for _, h in hp), hp[-1][0], max(h for _, h in hp)] if hp else []))
         vs.sort(key=lambda v: (v['drop'] is None, min(p['lv'][0] for p in v['places'])))
-        # weaknesses by the levels the enemy has them at: [[level min, max], [Slash … Earth]]
-        res = sorted(([min(l), max(l)], list(r)) for r, l in g.get('res', {}).items())
+        # weaknesses by the levels the enemy has them at: [[level min, max], [[low, high] for Slash … Earth]]
+        res = sorted(([min(l), max(l)], [list(k) for k in r]) for r, l in g.get('res', {}).items())
         enemies.append(dict(n=g['n'], bases=sorted(g['bases']), vars=vs, res=[[a, b] for a, b in res]))
 
     # ---------------- gathering ----------------
