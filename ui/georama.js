@@ -157,7 +157,7 @@ P.gStatues = () => {
 // Rules from the game code (docs/FORMATS.md): town stats, Polyn, statue bonuses.
 // ----------------------------------------------------------------------
 const PRIO = [['3', 'High'], ['2', 'Normal'], ['1', 'Low']], PW = {3: 1e6, 2: 1e3, 1: 1};
-const GC = {t: Array(19).fill(0), p: Array(19).fill(2), level: 10, maxRes: 20, copies: 5, other: 0, statues: true, result: null};
+const GC = {t: Array(19).fill(0), p: Array(19).fill(2), use: {2: true, 3: true}, maxH: {2: '', 3: ''}, level: 10, maxRes: 20, copies: 5, other: 0, statues: true, result: null};
 // cheapest house part for each size
 const HF = {}, houseFor = cap => HF[cap] !== undefined ? HF[cap] : (HF[cap] = housing().filter(h => h.cap === cap).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || /House/.test(b.n) - /House/.test(a.n))[0] || null);
 // what one house adds to the town (foreman, workers and their +1s), before the stat limit
@@ -204,15 +204,18 @@ function townStats(plan) {
   st.limit = limit;
   return st;
 }
-// houses: all of one kind is cheapest (each extra copy costs less); a 2-resident kind only pays off for several small houses
+// houses: each house has a size (h.cap 2 or 3) and uses the cheapest part of that size; extra copies of the same part
+// cost less, so every house of one size is the same part
 const H3 = () => houseFor(3), H2 = () => houseFor(2);
 function houseKinds(plan) {
-  const n = plan.houses.length, small = plan.houses.filter(h => 1 + h.w.length <= 2).length, big = n - small;
-  if (!n) return {cost: 0, kind: () => null};
-  const [a3, b3] = polyOf(H3()?.id), [a2, b2] = polyOf(H2()?.id);
-  const all3 = a3 + b3 * (n - 1), mix = (big ? a3 + b3 * (big - 1) : 0) + (small ? a2 + b2 * (small - 1) : 0);
-  return mix < all3 ? {cost: mix, kind: h => (1 + h.w.length <= 2 ? H2() : H3())} : {cost: all3, kind: () => H3()};
+  let cost = 0;
+  for (const [cap, H] of [[3, H3()], [2, H2()]]) {
+    const n = plan.houses.filter(h => h.cap === cap).length;
+    if (n && H) cost += polyOf(H.id)[0] + polyOf(H.id)[1] * (n - 1);
+  }
+  return {cost, kind: h => (h.cap === 2 ? H2() : H3())};
 }
+const sizesOk = plan => [3, 2].every(c => GC.use[c] ? (GC.maxH[c] === '' || plan.houses.filter(h => h.cap === c).length <= GC.maxH[c]) : !plan.houses.some(h => h.cap === c));
 function planPolyn(plan) {
   let c = houseKinds(plan).cost;
   plan.parts.forEach(p => { const [a, b] = polyOf(p.id); c += a + b * (p.n - 1); });
@@ -221,7 +224,7 @@ function planPolyn(plan) {
 }
 const polyLimit = () => glv(GC.level).poly - GC.other;
 const resCount = plan => plan.houses.reduce((a, h) => a + 1 + h.w.length, 0);
-const clone = plan => ({houses: plan.houses.map(h => ({f: h.f, w: h.w.slice()})), parts: plan.parts.map(p => ({...p})), statues: new Set(plan.statues)});
+const clone = plan => ({houses: plan.houses.map(h => ({f: h.f, w: h.w.slice(), cap: h.cap})), parts: plan.parts.map(p => ({...p})), statues: new Set(plan.statues)});
 const gcGoals = () => Array.from({length: 18}, (_, i) => i + 1).filter(k => GC.t[k] > 0).map(k => ({k, t: GC.t[k], w: PW[GC.p[k]] || 1}));
 const goalScore = (st, goals) => goals.reduce((a, g) => a + Math.min(st[g.k], g.t) * g.w, 0);
 const goalsMet = (st, goals) => goals.every(g => st[g.k] >= g.t);
@@ -239,7 +242,7 @@ function solveRun(goals, K) {
     if (goalsMet(st0, goals)) break;
     let best = null;
     const tryPlan = (p, what) => {
-      if (resCount(p) > GC.maxRes) return;
+      if (resCount(p) > GC.maxRes || !sizesOk(p)) return;
       const cost = planPolyn(p) - poly0;
       if (planPolyn(p) > lim) return;
       const g = goalScore(townStats(p), goals) - base;
@@ -249,7 +252,7 @@ function solveRun(goals, K) {
     };
     // a worker in a house that has room (no Polyn)
     plan.houses.forEach((h, hi) => {
-      if (1 + h.w.length >= 3) return;
+      if (1 + h.w.length >= h.cap) return;
       pool.filter(r => r.job === h.f.job && !used.has(r.i)).sort((a, b) => b._v - a._v).slice(0, 8).forEach(r => {
         const p = clone(plan); p.houses[hi].w.push(r); tryPlan(p, ['w', r]);
       });
@@ -259,8 +262,8 @@ function solveRun(goals, K) {
       const free = pool.filter(r => r.job === j && !used.has(r.i)).sort((a, b) => b._v - a._v);
       for (const f of free.slice(0, 8)) {
         const ws = free.filter(r => r !== f).slice(0, 2);
-        for (let n = 0; n <= ws.length; n++) {
-          const p = clone(plan); p.houses.push({f, w: ws.slice(0, n)}); tryPlan(p, ['h', f, ws.slice(0, n)]);
+        for (const cap of [3, 2]) for (let n = 0; n <= Math.min(ws.length, cap - 1); n++) {
+          const p = clone(plan); p.houses.push({f, w: ws.slice(0, n), cap}); tryPlan(p, ['h', f, ws.slice(0, n)]);
         }
       }
     }
@@ -301,6 +304,16 @@ function solveRun(goals, K) {
   for (let i = 0; i < plan.houses.length; i++) for (let k = plan.houses[i].w.length - 1; k >= 0; k--) {
     const p = clone(plan); p.houses[i].w.splice(k, 1); if (keep(p)) plan = p;
   }
+  // house sizes: switch a house to the other size when that saves Polyn (it must still fit its residents)
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < plan.houses.length; i++) {
+      const p = clone(plan), h = p.houses[i], cap = h.cap === 3 ? 2 : 3;
+      if (1 + h.w.length > cap) continue;
+      h.cap = cap;
+      if (sizesOk(p) && planPolyn(p) < planPolyn(plan) && planPolyn(p) <= lim) { plan = p; again = true; }
+    }
+  }
   return plan;
 }
 // several runs; best = most of the goals, then least Polyn, then fewest residents
@@ -314,7 +327,7 @@ function solveTown() {
     if (!best || sc[0] > best.sc[0] || (sc[0] === best.sc[0] && (sc[1] > best.sc[1] || (sc[1] === best.sc[1] && sc[2] > best.sc[2])))) best = {plan, sc};
   }
   const plan = best.plan, kinds = houseKinds(plan);
-  plan.houses.forEach(h => { h.id = kinds.kind(h)?.id; h.cap = D.items[h.id]?.cap || 3; });
+  plan.houses.forEach(h => { h.id = kinds.kind(h)?.id; });
   return plan;
 }
 
@@ -364,6 +377,8 @@ function gcRender() {
       <label>Copies per job part <input type="number" id="gcpar" min="1" max="5" value="${GC.copies}"></label>
       <label title="Polyn your other parts already use: foundations, shops, scenery…">Polyn used by other parts <input type="number" id="gcoth" min="0" max="3000" step="10" value="${GC.other}"></label>
       <label><input type="checkbox" id="gcsta"${GC.statues ? ' checked' : ''}> Use statues</label>
+    </div><div class="gcopt">${[3, 2].map(c => `<label><input type="checkbox" data-gu="${c}"${GC.use[c] ? ' checked' : ''}> ${c}-resident houses</label>
+      <label title="Leave empty for no limit">at most <input type="number" min="0" max="20" placeholder="any" value="${GC.maxH[c]}" data-gm="${c}"${GC.use[c] ? '' : ' disabled'}></label>`).join('')}
     </div><button class="btn primary" id="gcgo">Calculate</button> <button class="btn" id="gcclr">Clear</button>${out}`;
   const re = () => { GC.result = null; };
   el.querySelectorAll('[data-gt]').forEach(s => s.onchange = () => { const k = +s.dataset.gt; GC.t[k] = Math.max(0, Math.min(60, +s.value || 0)); re(); gcRender(); });
@@ -372,6 +387,8 @@ function gcRender() {
   document.getElementById('gcres').onchange = e => { GC.maxRes = Math.max(1, Math.min(20, +e.target.value || 20)); re(); };
   document.getElementById('gcpar').onchange = e => { GC.copies = Math.max(1, Math.min(5, +e.target.value || 5)); re(); };
   document.getElementById('gcoth').onchange = e => { GC.other = Math.max(0, Math.min(3000, +e.target.value || 0)); re(); };
+  el.querySelectorAll('[data-gu]').forEach(b => b.onchange = () => { GC.use[+b.dataset.gu] = b.checked; re(); gcRender(); });
+  el.querySelectorAll('[data-gm]').forEach(b => b.onchange = () => { GC.maxH[+b.dataset.gm] = b.value === '' ? '' : Math.max(0, Math.min(20, +b.value)); re(); });
   document.getElementById('gcsta').onchange = e => { GC.statues = e.target.checked; re(); };
   document.getElementById('gcclr').onclick = () => { GC.t.fill(0); GC.p.fill(2); GC.result = null; gcRender(); };
   document.getElementById('gcgo').onclick = () => { GC.result = solveTown(); gcRender(); };
