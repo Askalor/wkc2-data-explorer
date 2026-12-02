@@ -205,28 +205,30 @@ def minimap(fs, code, quest=None, images=True):
     return out
 
 
-def square_at(fs, code, x, z):
-    """grid square (e.g. D4) of a world position on the map's picture, as the game's map screen shows it; '' if none"""
-    built = pictures(fs, code)
-    for b in built or []:
+def locate(fs, code, x, z):
+    """where a world position falls on the map picture: (grid square e.g. D4, layer index, px, py in the layer's
+    full grid) or None"""
+    for k, b in enumerate(pictures(fs, code) or []):
         ly = b['ly']
         px, py = (x + ly['ox']) / ly['scale'], (z + ly['oz']) / ly['scale']
         if 0 <= px - b['x0'] < b['W'] and 0 <= py - b['y0'] < b['H']:
             cell = GRID / ly['scale']
-            return square(int(px // cell), int(py // cell))
-    return ''
+            return square(int(px // cell), int(py // cell)), k, round(px, 1), round(py, 1)
+    return None
 
 
-def npc_position(data):
-    """first spot of an NPC action path (.pth.bin): the 0x65 move command, -> (x, y, z) or None — Likely"""
+def npc_path(data):
+    """positions of an NPC action path (.pth.bin), in order: its 0x65 move commands -> [(x, y, z), …] — Likely.
+    `00 65 05 a9` + 8 bytes or `00 65 04 a9` + 4 bytes, then x, y, z as big-endian floats"""
+    out = []
     i = data.find(b'\x00\x65')
     while i != -1:
         if i + 4 <= len(data) and data[i + 3] == 0xa9 and data[i + 2] in (4, 5):
             o = i + (12 if data[i + 2] == 5 else 8)
             if o + 12 <= len(data):
-                return struct.unpack('>3f', data[o:o + 12])
+                out.append(struct.unpack('>3f', data[o:o + 12]))
         i = data.find(b'\x00\x65', i + 1)
-    return None
+    return out
 
 
 def square(col, row):

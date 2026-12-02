@@ -9,6 +9,7 @@ from collections import Counter
 
 from .conditions import describe, grade_set
 from . import minimap
+from .minimap import npc_path
 from .cfg import cfg_parse, crc, val
 from .icons import build_icons, build_item_icons, item_icon_key
 from .subcategories import ORDER as SUB_ORDER, subcategory
@@ -579,15 +580,23 @@ def build(fs, progress=lambda m: None):
     progress('Reading shops…')
     npcs, scout = {}, {}
 
-    def resident_square(code, npc):
-        # where the NPC stands: the start of its action path in gd_game_map_<map>_npc_act (core.minimap.npc_position)
+    def resident_spot(code, npc):
+        # where the NPC starts: the first position of its action path in gd_game_map_<map>_npc_act
+        # (core.minimap.npc_path); it walks around when the path has more than one spot or is a "move" path
         try:
             act = fs.hpk('/data/rc/pack/game/map/gd_game_map_%s_npc_act.hpk' % code)
             name = next((n for n in sorted(act) if n.endswith('_%s_act.pth.bin' % npc)), None)
-            pos = name and minimap.npc_position(act[name])
-            return minimap.square_at(fs, code, pos[0], pos[2]) if pos else ''
+            path = npc_path(act[name]) if name else []
+            if not path:
+                return {}
+            out = dict(mv=1) if '_move' in name or len({(round(x), round(z)) for x, _, z in path}) > 1 else {}
+            at = minimap.locate(fs, code, path[0][0], path[0][2])
+            if at:
+                out.update(sq=at[0], pt=list(at[1:]))
+            return out
         except Exception:
-            return ''
+            return {}
+
     for m, (s, e) in game_tables(re.compile(r'^map_(?P<m>\w+?)_npc\.cfg\.bin$')):
         for x in e:
             p = x['params']
@@ -600,9 +609,7 @@ def build(fs, progress=lambda m: None):
         sc = scout.get(r.get('id'))
         if sc:
             r['map'], r['lv'] = sc['map'], sc['lv']
-            sq = resident_square(sc['map'], sc['npc'])
-            if sq:
-                r['sq'] = sq
+            r.update(resident_spot(sc['map'], sc['npc']))
             if sc['need'] in items:
                 r['need'] = str(sc['need'])
     npc_names = {}

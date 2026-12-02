@@ -323,3 +323,4 @@ ol.rules li{margin:6px 0}
 .gcs .gi{width:20px;height:20px}.gcs span{flex:1;font-size:13px}.gcs b{font-size:15px}
 .gcs small{color:var(--mute);font-size:11px;margin-left:4px}
 .gcs.ok{border-color:#3fbf7f}.gcs.miss{border-color:#e5675a}
+.mmpin{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#ff4d5e;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 12px rgba(255,77,94,.8);pointer-events:auto;z-index:3}

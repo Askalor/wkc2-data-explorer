@@ -462,7 +462,7 @@ P.item = id => {
   const stepCols = w => GSTEPS.map((s, i) => ({l: GLBL[i], n: 1, v: r => w(r)[i] || 0, h: r => w(r)[i] ? fmtN(w(r)[i]) : '<span class="sub">·</span>'}));
   const dgp = D.items[id]?.dgp, poly = D.items[id]?.poly;
   const recruits = (D.residents || []).filter(r => r.need === id);
-  if (recruits.length) h += `<h3>Georama Residents</h3><p>Needed to bring ${recruits.map(r => `${rlink(D.residents.indexOf(r))} (${esc(GJOB(r.job))}, found in ${mlink(r.map)}${r.sq ? ' ' + r.sq : ''}${r.lv > 1 ? `, Georama Lv. ${r.lv}+` : ''})`).join(', ')} to live in your Georama.</p>`;
+  if (recruits.length) h += `<h3>Georama Residents</h3><p>Needed to bring ${recruits.map(r => `${rlink(D.residents.indexOf(r))} (${esc(GJOB(r.job))}, found in ${mlink(r.map)}${r.sq ? ' ' + r.sq : ''}${r.mv ? ', moves around the town' : ''}${r.lv > 1 ? `, Georama Lv. ${r.lv}+` : ''})`).join(', ')} to live in your Georama.</p>`;
   if (poly?.[0]) h += `<h3>Polyn</h3><p>Placing this part uses <b>${poly[0]}</b> Polyn; each extra copy of it uses <b>${poly[1]}</b>.${D.items[id].cap ? ` It houses up to ${D.items[id].cap} residents.` : ''} <a href="#/georama/levels">Polyn limit by Georama level</a></p>`;
   if (dgp) h += `<h3>Georama Gathering Point</h3><p>Once placed in your town it can be searched for ${statImg(dgp[0])}${esc(statName(dgp[0]))} materials. Each time the point appears it can be gathered ${dgp[1]}–${dgp[2]} times (statues can add more). Each column is the item's weight at that ${esc(statName(dgp[0]))} level of your town.</p>` +
     table('idgp', [
@@ -790,9 +790,11 @@ const mmGet = (code, q, images = true) => {
   // one request per map/quest, shared by everything that asks while it runs
   return MINIMAP[k] ||= API.minimap(code, q || null, images).then(r => r || [], () => []);
 };
-function loadMinimap(code, q = null, elId = 'minimap', title = 'Map') {
+// pin: {k: layer, px, py: position in the layer's full grid, label} — only that layer and one marker, no legend
+function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null) {
   setTimeout(async () => {
-    const ls = await mmGet(code, q);
+    let ls = await mmGet(code, q);
+    if (pin) ls = ls[pin.k] ? [{...ls[pin.k], points: [], pin}] : [];
     const el = document.getElementById(elId);
     if (!el || !ls.length || !ls[0].url) return;
     const cnt = {};
@@ -806,7 +808,7 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map') {
     const tip = p => esc(mmlabel(p.key)) + ' · ' + esc(p[6]) + ' · ' + esc(p[1]) +
       ((p[7] || []).length && gtabOf(code, q, p[4]) ? '\n\n' + esc(chap(p[7][0][1], true)) + ':' : '') + items(gtabOf(code, q, p[4])) +
       (p[7] || []).map(([lot, cond]) => gtabOf(code, q, lot) ? '\n\n' + esc(chap(cond, false)) + ':' + items(gtabOf(code, q, lot)) : '').join('');
-    const legend = groups.length ? `<div class="mmleg">${groups.map(g => `<button class="mmkey${hidden(g) ? ' off' : ''}" data-g="${g}" title="Show or hide">` +
+    const legend = !pin && groups.length ? `<div class="mmleg">${groups.map(g => `<button class="mmkey${hidden(g) ? ' off' : ''}" data-g="${g}" title="Show or hide">` +
       `${mmmark(g, 'mk')}${esc(mmlabel(g))} <span class="mute">${cnt[g]}</span></button>`).join('')}</div>` : '';
     const grid = l => {
       const c = l.cell, X0 = l.x0, Y0 = l.y0, out = [];
@@ -826,6 +828,7 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map') {
       (l.points || []).map(p => { const g = p.key, ic = mmicon(g), pos = `left:${p[2]}%;top:${p[3]}%`,
         a = `class="mmpt${ic ? ' ic' : ''}${hidden(g) ? ' off' : ''}" data-g="${g}" title="${tip(p)}"`;
         return ic ? `<img ${a} src="${ic}" alt="" style="${pos}">` : `<i ${a} style="${pos};background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`; }).join('') +
+      (l.pin ? `<i class="mmpin" style="left:${(l.pin.px - l.x0) / l.W * 100}%;top:${(l.pin.py - l.y0) / l.H * 100}%" title="${esc(l.pin.label || '')}"></i>` : '') +
       `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
     el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) f.classList.toggle('zoom'); }));
     el.querySelectorAll('.mmkey').forEach(b => b.addEventListener('click', () => {
