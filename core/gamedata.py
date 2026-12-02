@@ -5,6 +5,7 @@ anything only "likely" is marked that way in the interface too.
 """
 import os
 import re
+from collections import Counter
 
 from .conditions import describe, grade_set
 from .cfg import cfg_parse, crc, val
@@ -262,9 +263,16 @@ def build(fs, progress=lambda m: None):
                     lobby.setdefault(mm.group(2), re.sub(r'\s*[—-]\s*Lobby$', '', t))
     for q in quests.values():
         q['maps'] = sorted(q.get('maps', ()))
+    # last fallback: the title most quests played only on that map share (t06 -> Sinca)
+    only = {}
+    for q in quests.values():
+        if len(q['maps']) == 1 and q.get('t'):
+            only.setdefault(q['maps'][0], Counter())[q['t']] += 1
     for code in sorted(map_codes):
         if not maps.get(code):
             maps[code] = sys_text.get(crc('map_name_' + code)) or lobby.get(code) or maps.get(code)
+        if not maps.get(code) and only.get(code):
+            maps[code] = only[code].most_common(1)[0][0]
 
     # ---------------- characters ----------------
     base_name = {}

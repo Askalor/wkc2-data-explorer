@@ -212,7 +212,7 @@ Confirmed against the game wiki's table for *true king's sword* (all 20 levels: 
 - Bonus table `510 [id, n]` + `511 [level, HP, MP, STR, VIT, INT, SPR, AGI, DEX adds]`.
 
 ### Map names
-`world_map 411/412` name most maps. The others use the system text key `map_name_<map>` (`g01` Guild HomeTown, `e00` HomeTown — the Georama) or, failing that, the title of the lobby quest played there minus "—Lobby" (`f03` Under Balandor Town from ql2003, `f15` Dogma Rift (Shrine) from ql2028). Still unnamed: `f00`, `t00`, `t06`, `t11`, `x00`, `x01` (probably test maps).
+`world_map 411/412` name most maps. The others use the system text key `map_name_<map>` (`g01` Guild HomeTown, `e00` HomeTown — the Georama) or, failing that, the title of the lobby quest played there minus "—Lobby" (`f03` Under Balandor Town from ql2003, `f15` Dogma Rift (Shrine) from ql2028). Last fallback: the title most quests played only on that map share (`t06` Sinca — the town of the "Sinca Reincarnation Pilgrimage" quest; `t11` Inside Balandor Castle). Still unnamed: `f00`, `t00`, `x00`, `x01` (probably test maps).
 
 ### Map pictures
 - World map: `/data/menu/<lang>/wmp_<map>_<lang>.p3img/.p3igg`, texture `wmi_<map>_d` (512×256, picture in the top-left 488×180, grey padding around) — the picture shown when a map is picked on the world map; `wmn_f_<map>` is its name banner. 22 maps (fields and towns on the world map). `f07`'s is a development placeholder ("(仮)f07 精神世界"). Confirmed.
