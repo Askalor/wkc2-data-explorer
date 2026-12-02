@@ -65,7 +65,7 @@ function buildIndex() {
     }
     Object.values(acc).forEach(a => (X.upgradeUse[a.mat] ||= []).push(a));
   }
-  const GROUPS = ['Equipment', 'Consumables', 'Materials', 'Jewels', 'Other'];
+  const GROUPS = ['Equipment', 'Consumables', 'Materials', 'Artifacts', 'Other'];
   for (const [id, it] of Object.entries(D.items)) {
     if (!it.n) continue;
     (X.cats[it.c] ||= {name: it.c, g: it.g, ids: []}).ids.push(id);
@@ -307,7 +307,7 @@ P.home = () => {
 // ---------- items ----------
 P.items = () => {
   crumbs([['Catalog', '#/'], ['Items', '#/items']]);
-  const COL = {Equipment: 'var(--accent)', Consumables: 'var(--green)', Materials: 'var(--teal)', Jewels: 'var(--violet)', Other: 'var(--gold)'};
+  const COL = {Equipment: 'var(--accent)', Consumables: 'var(--green)', Materials: 'var(--teal)', Artifacts: 'var(--violet)', Other: 'var(--gold)'};
   return page(`<h1>Item Categories</h1><p class="lead">Game items organized by type. Click a category to see its items.</p>` +
     X.groups.map(g => sec(g.g, count(g.cats.length, 'category', 'categories'), COL[g.g]) +
       `<div class="cards">${g.cats.map(c => card('#/items/' + encodeURIComponent(c.name), catIcon(c), c.name, count(c.ids.length, 'item', 'items'))).join('')}</div>`).join(''));

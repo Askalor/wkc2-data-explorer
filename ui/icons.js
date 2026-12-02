@@ -44,7 +44,7 @@ function icon(name, color) {
 }
 const CAT_ICON = {
   'Weapons': 'sword', 'Armor': 'armor', 'Shields': 'shield', 'Accessories': 'ring', 'Consumables': 'potion',
-  'Materials': 'ore', 'Weapon Jewels': 'gem', 'Armor Jewels': 'gem', 'Shield Jewels': 'gem',
-  'Accessory Jewels': 'gem', 'Key Items': 'key', 'Trade Goods': 'coin', 'Special Parts': 'puzzle',
+  'Materials': 'ore', 'Artifact Weapons': 'gem', 'Artifact Armor': 'gem', 'Artifact Shields': 'gem',
+  'Artifact Accessories': 'gem', 'Key Items': 'key', 'Trade Goods': 'coin', 'Special Parts': 'puzzle',
   'Quest Tokens': 'token', 'Georama Parts': 'house',
 };
