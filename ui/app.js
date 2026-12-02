@@ -702,7 +702,7 @@ P.map = code => {
   const m = X.maps[code];
   if (!m) return page('<h1>Map Not Found</h1>');
   crumbs([['World', '#/'], ['Maps', '#/maps'], [mname(code), '']]);
-  let h = `<div class="mapbanner">${mapPic(code, '')}</div>${loadMapPics()}<div class="hero"><div class="ic">${icon('map')}</div><div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span>${[...m.quests].some(isQuest) ? `<span>${count([...m.quests].filter(isQuest).length, 'quest', 'quests')}</span>` : ''}${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
+  let h = `${loadMapPics()}<div class="hero">${mapPic(code, `<div class="ic">${icon('map')}</div>`)}<div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span>${[...m.quests].some(isQuest) ? `<span>${count([...m.quests].filter(isQuest).length, 'quest', 'quests')}</span>` : ''}${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
   const shops = [code, ...(code === 't04c' ? GREEDE_PARTS : [])].flatMap(c => X.maps[c]?.shops || []);
   if (shops.length) h += `<h3>Shops</h3>` + table('mshop', [
     {l: 'Shop', v: r => r.kind || r.sid, h: r => `${esc(r.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},

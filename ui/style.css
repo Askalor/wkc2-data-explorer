@@ -269,3 +269,5 @@ details.ov .drow{padding-left:12px}
 details.fold{margin:6px 0;border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;background:var(--panel)}
 details.fold summary{cursor:pointer;font-weight:600}
 details.fold[open] summary{margin-bottom:8px}
+.hero > .mappic{flex:none}
+.hero > .mappic.has{display:block;width:220px;aspect-ratio:488/180;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
