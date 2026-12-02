@@ -107,7 +107,7 @@ function buildIndex() {
   for (const m of Object.values(X.maps)) {
     if (D.maps[m.code]) continue;
     const votes = {};
-    m.quests.forEach(q => { const a = /Area: ([^\\\n]+)/.exec(D.quests[q]?.d || ''); if (a) votes[a[1].trim()] = (votes[a[1].trim()] || 0) + 1; });
+    m.quests.forEach(q => { const a = /Area: ([^\\\n]+)/.exec(D.quests[q]?.info || D.quests[q]?.d || ''); if (a) votes[a[1].trim()] = (votes[a[1].trim()] || 0) + 1; });
     const best = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
     if (best) X.mapGuess[m.code] = best[0];
   }
@@ -454,6 +454,7 @@ P.item = id => {
   if (ga.length) h += `<h3>Gathering</h3><p class="sub">Type: ${gtype(id)}</p>` + table('igather', [
     {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},
     {l: 'Where', v: r => r.q || '', h: r => r.q ? qlink(r.q) : tpill('field')},
+    {l: 'GR', n: 1, v: r => r.q ? D.quests[r.q]?.gr ?? -1 : -1, h: r => r.q && D.quests[r.q]?.gr ? D.quests[r.q].gr + '+' : ''},
     {l: 'Grid Squares', h: r => `<span data-gsq="${r.map}|${r.q || ''}|${id}"><span class="sub">…</span></span>`},
     {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
   ], ga, {search: ga.length > 12, sort: 1}) + loadSquares();
@@ -492,9 +493,7 @@ P.item = id => {
     {l: 'Quantity', n: 1, v: r => r.n, h: r => r.n},
   ], ch, {search: false, sort: 0});
   // the reward tables mix two lists whose weights are on different scales, so only the quests are shown
-  if (rw.length) h += `<h3>Quest Reward</h3>` + table('ireward', [
-    {l: 'Quest', v: r => r.q, h: r => qlink(r.q)},
-  ], rw, {search: false, sort: 0});
+  if (rw.length) h += `<h3>Quest Reward</h3>` + table('ireward', questCols(true), rw, {search: rw.length > 12, sort: 2, rowlink: r => '#/quest/' + r.q});
   if (ap.length) h += `<h3>From Appraisal</h3><p class="sub">Appraising one of these unidentified items can give this one.</p>` + ap.map(ilink).join(' · ');
   if (apTo.length) h += `<h3>Appraisal Results</h3><p class="sub">Take it to an appraiser: it becomes one of these.</p>` + table('iappr', [
     {l: 'Item', v: r => iname(r.id), h: r => ilink(r.id)},
@@ -862,12 +861,9 @@ P.map = code => {
     {l: 'Tables', n: 1, v: r => r[1].n, h: r => r[1].n},
     {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
   ], g, {sort: 4, dir: -1, ph: 'Filter items…', filter: gfilter(r => r[0])}) + loadSquares() + `<div class="note">Each gathering point uses one table; "Tables" is how many of this map's tables include the item. Type = the Georama stat the item belongs to.</div>`;
-  const mqc = [
-    {l: 'Quest', v: r => qname(r.q), h: r => qlink(r.q)},
-    {l: 'Info', s: r => D.quests[r.q]?.d || '', h: r => `<span class="sub">${nl(D.quests[r.q]?.d || '')}</span>`},
-  ];
+  const mqc = questCols(false);
   const realQ = [...m.quests].filter(isQuest);
-  if (realQ.length) h += `<h3>Quests on This Map</h3>` + table('mq', mqc, realQ.sort().map(q => ({q})), {ph: 'Filter quests…'});
+  if (realQ.length) h += `<h3>Quests on This Map</h3>` + table('mq', mqc, realQ.sort().map(q => ({q})), {ph: 'Filter quests…', sort: 2, rowlink: r => '#/quest/' + r.q});
   if (realQ.length < m.quests.size) h += `<h3>Other Entries</h3><p class="sub">Registered as quests in the game files, but not quests players take.</p>` +
     internalQuests([...m.quests], mqc);
   return page(h);
@@ -895,6 +891,15 @@ P.gather = () => {
 const QTYPE = {2: 'Quest', 3: 'DLC Quest (likely)', 8: 'Special Quest'};
 const QKIND = [[0, 'Story Chapters'], [1, 'Free Roaming'], [4, 'Online Lobbies'], [-1, 'Unreleased & Test Content']];
 const isQuest = q => D.quests[q]?.k in QTYPE;
+// columns for quest tables (rows {q}); withMaps: also the maps (left out on a map's own page)
+const questCols = (withMaps = true) => [
+  {l: 'Quest', v: r => qname(r.q), h: r => qlink(r.q)},
+  {l: 'Type', v: r => QTYPE[D.quests[r.q]?.k] || '', h: r => `<span class="sub">${esc(QTYPE[D.quests[r.q]?.k] || '')}</span>`},
+  {l: 'GR', n: 1, v: r => D.quests[r.q]?.gr ?? -1, h: r => D.quests[r.q]?.gr ? D.quests[r.q].gr + '+' : ''},
+  {l: 'Level', n: 1, v: r => D.quests[r.q]?.lv ?? -1, h: r => D.quests[r.q]?.lv ? D.quests[r.q].lv + '+' : ''},
+  ...(withMaps ? [{l: 'Maps', s: r => [...(X.quests[r.q]?.maps || [])].map(mname).join(' '), h: r => [...(X.quests[r.q]?.maps || [])].map(mlink).join(', ')}] : []),
+  {l: 'Description', s: r => D.quests[r.q]?.d || '', h: r => `<span class="sub clamp">${nl(D.quests[r.q]?.d || '')}</span>`},
+];
 const qkind = q => { const k = D.quests[q]?.k; return (k === 1 && !q.startsWith('qf')) || !QKIND.some(([n]) => n === k) ? QKIND[3][1] : QKIND.find(([n]) => n === k)[1]; };
 // folded sections for the entries that are not real quests
 function internalQuests(list, cols) {
@@ -912,14 +917,8 @@ P.quests = () => {
     {l: 'Maps', s: r => [...(X.quests[r.q]?.maps || [])].map(mname).join(' '), h: r => [...(X.quests[r.q]?.maps || [])].map(mlink).join(', ')},
   ];
   return page(`<h1>Quests</h1><p class="lead">Quests registered in the game catalog (quest_summary), with the kind the game gives them.</p>` + table('qs', [
-    {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
-    {l: 'Title', v: r => r.x.t || '', h: r => `<a href="#/quest/${r.q}">${esc(r.x.t || r.q)}</a>`},
-    {l: 'Type', v: r => r.type, h: r => `<span class="sub">${esc(r.type)}</span>`},
-    {l: 'GR', n: 1, v: r => r.x.gr ?? -1, h: r => r.x.gr ? r.x.gr + '+' : ''},
-    {l: 'Level', n: 1, v: r => r.x.lv ?? -1, h: r => r.x.lv ? r.x.lv + '+' : ''},
-    {l: 'Maps', s: r => r.maps.map(mname).join(' '), h: r => r.maps.map(mlink).join(', ')},
-    {l: 'Info', s: r => r.x.d || '', h: r => `<span class="sub">${nl(r.x.d || '')}</span>`},
-  ], rows, {sort: 0, ph: 'Filter quests…', rowlink: r => '#/quest/' + r.q, limit: 500,
+    ...questCols(true),
+  ], rows, {ph: 'Filter quests…', rowlink: r => '#/quest/' + r.q, limit: 500,
     filter: {opts: [['', 'All Types'], ...[...new Set(Object.values(QTYPE))].map(v => [v, v])], fn: (r, f) => r.type === f}}) +
     `<h3>Other Entries</h3><p class="sub">The game files also register these as quests, but players never take them as quests.</p>` +
     internalQuests(Object.keys(D.quests), icols));

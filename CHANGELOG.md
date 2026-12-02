@@ -13,6 +13,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 - Enemy pages: each tier shows the levels the enemy really has there and the Guild Rank of those quests (as the wikis do; DLC and Free Monster quests, which need only GR 1, are left out of the range). Tiers the enemy never reaches say "Does not appear at these levels".
 - Enemy pages: human enemies (no monster parts) use the usual tier lines Lv 36, 51 and 81, so Pearls and Gems are no longer in the same tier.
 - Enemy pages: quests and bosses with their own drop table are shown under the tier whose parts they give, not the tier of their level (Ahwahnee Lv 81 in qe2051 gives Tier 3 parts).
+- Quest tables (quest list, map pages, quest rewards): Type, GR, Level and the quest's real description; the "Area / Suggested Level / Guild Rank" card text is no longer shown as the description.
 - Maps: the game's map screen grid (letters across, numbers down); spawn points start hidden.
 - Quest pages: the quest's own version of each map, with its gathering points, entry points and Logic Stones.
 - Grid squares of the gathering points on item, map and quest pages; quest pages also get the type buttons.

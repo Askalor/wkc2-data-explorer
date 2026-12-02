@@ -280,7 +280,12 @@ def build(fs, progress=lambda m: None):
         elif x['id'] == 301 and cur is not None:
             cur['t'] = descs['quest_common_text_en.cfg.bin'].get(p[0])
             if len(p) > 2:
-                cur['d'] = any_desc.get(p[1])
+                # the same text key holds the quest's description (quest_text) and, for most quests, a short card
+                # "Area: … Suggested Level: … Required Guild Rank: …" (item_text)
+                cur['d'] = descs['quest_text_en.cfg.bin'].get(p[1]) or any_desc.get(p[1])
+                card = descs['item_text_en.cfg.bin'].get(p[1])
+                if card and card != cur['d']:
+                    cur['info'] = card
                 cur['o'] = any_desc.get(p[2])
             if len(p) > 3 and any_desc.get(p[3]):
                 cur['f'] = any_desc.get(p[3])           # Grounds for Failure

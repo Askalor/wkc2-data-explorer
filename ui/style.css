@@ -301,3 +301,4 @@ details.fold[open] summary{margin-bottom:8px}
 .mmwrap .gx{top:8px}
 .mmwrap .gy{left:8px}
 .mmap.zoom .mmwrap .gn{font-size:15px}
+.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
