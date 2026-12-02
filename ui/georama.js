@@ -28,7 +28,7 @@ P.georama = sub => {
   if (sub === 'statues') return P.gStatues();
   if (sub === 'stats') return P.gStats();
   if (sub === 'levels') return P.gLevels();
-  if (sub === 'packs') return P.gPacks();
+  if (sub === 'packs') return P.gStatues();
   gcrumbs();
   return page(`<h1>Georama</h1><p class="lead">Your own town: residents, the parts you place and the stats they give.</p><div class="cards">
     ${card('#/georama/stats', icon('table'), 'Town Stats', 'how the 18 stats are counted')}
@@ -36,8 +36,7 @@ P.georama = sub => {
     ${card('#/georama/residents', icon('crown'), 'Residents', count(residentsReal().length, 'resident', 'residents'))}
     ${card('#/georama/houses', icon('house'), 'Houses', count(housing().length, 'house', 'houses'))}
     ${card('#/georama/jobs', icon('hammer'), 'Job Parts', count(jobParts().length, 'part', 'parts'))}
-    ${card('#/georama/packs', icon('box'), 'Statue Packs', 'what each statue commission can give')}
-    ${card('#/georama/statues', icon('gem'), 'Statue Bonuses', count((D.sbonus || []).length, 'bonus', 'bonuses'))}
+    ${card('#/georama/statues', icon('gem'), 'Statues', count((D.sbonus || []).length, 'bonus', 'bonuses'))}
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'reach the stats you want')}
   </div>`);
 };
@@ -129,13 +128,12 @@ P.gLevels = () => {
 // statue groups: item_dioramaparts 1101 [96, 3, group]; names describe what is in them (the game shows none)
 const SGROUP = {15: 'Insects & Giants', 16: 'Scorpions, Lizards & Golems', 17: 'Plants, Birds & Wyverns', 18: 'Spiders & Dragons',
   19: 'Elementals & Demons', 20: 'Beasts & Greavers', 21: 'Gigas', 22: 'Knights & Incorruptus'};
-P.gPacks = () => {
-  gcrumbs('Statue Packs', '#/georama/packs');
+const packsHtml = () => {
   const packs = {};
   Object.entries(D.statues || {}).forEach(([id, v]) => { if (Array.isArray(v)) (packs[v[0]] ||= []).push({id, w: v[1]}); });
   const nums = Object.keys(packs).map(Number).sort((a, b) => a - b);
-  return page(`<h1>Statue Packs</h1><p class="lead">The statue maker in your Georama makes statues from these packs. Each commission gives one statue of the pack;
-    the chance is the statue's weight out of the pack's total ${PROV}.</p>
+  return `<h2 id="packs">Statue Packs</h2><p>The statue maker in your Georama makes statues from these packs. Each commission gives one statue of the pack;
+    the chance is the statue's weight out of 10,000 ${PROV}. The Group column is the statue group the bonuses ask for.</p>
     <div class="chips">${nums.map(n => `<a class="chip" href="javascript:void(0)" onclick="document.getElementById('pack${n}')?.scrollIntoView({block: 'start'})">Pack ${n} <small>${packs[n].length}</small></a>`).join('')}</div>` +
     nums.map(n => {
       const tot = packs[n].reduce((a, r) => a + r.w, 0);
@@ -145,14 +143,13 @@ P.gPacks = () => {
         {l: 'Weight', n: 1, v: r => r.w, h: r => fmtN(r.w)},
         {l: 'Chance', n: 1, v: r => r.w, h: r => (r.w / tot * 100).toFixed(1) + '%'},
       ], packs[n], {search: false, sort: 3, dir: -1});
-    }).join(''));
+    }).join('');
 };
 
 const statueCat = c => Object.entries(D.items).filter(([, x]) => x.s === 'Statues' && x.o === c).sort((a, b) => a[1].n.localeCompare(b[1].n));
 const sgName = c => SGROUP[c] || `Group ${c}`;
-const sgLink = c => `<a href="#/georama/statues" onclick="setTimeout(() => document.getElementById('sg${c}')?.scrollIntoView({block: 'start'}), 50); return false">${esc(sgName(c))}</a>`;
+const sgLink = c => `<b title="${esc(statueCat(c).map(([, x]) => x.n).join(', '))}">${esc(sgName(c))}</b>`;
 P.gStatues = () => {
-  gcrumbs('Statue Bonuses', '#/georama/statues');
   const all = [...new Set(Object.values(D.items).filter(x => x.s === 'Statues').map(x => x.o))].sort((a, b) => a - b);
   // same bonus from every group with the same count = any statues at all
   const rows = [];
@@ -167,13 +164,14 @@ P.gStatues = () => {
   const need = r => r.g ? (all.every(c => r.g.includes(c)) ? `Any ${r.n} statue${r.n > 1 ? 's' : ''}`
       : `${r.n} different statue${r.n > 1 ? 's' : ''} from ${r.g.map(sgLink).join(' or ')}`)
     : r.st.map(ilink).join(' <b class="sub">+</b> ');
-  return page(`<h1>Statue Bonuses</h1><p class="lead">Statues placed in your town give these bonuses. A bonus needs either a number of different statues from one statue group, or every statue listed together (A + B + C).
+  gcrumbs('Statues', '#/georama/statues');
+  return page(`<h1>Statues</h1><h2>Statue Bonuses</h2><p class="lead">Statues placed in your town give these bonuses. A bonus needs either a number of different statues from one statue group, or every statue listed together (A + B + C).
     Bonuses of the same kind don't add up: the best one you have counts (with Farmer +3 and Farmer +7, your Farmers get +7).</p>` +
     table('gsb', [
       {l: 'Bonus', v: r => r.t, h: r => esc(r.t)},
       {l: 'What You Need', s: r => (r.st || []).map(iname).join(' ') + (r.g || []).map(sgName).join(' '), h: need},
     ], rows, {ph: 'Filter bonuses or statues…'}) +
-    `<h3>Statue Groups</h3>` + all.map(c => `<h4 id="sg${c}">${esc(sgName(c))} <span class="sub">${statueCat(c).length} statues</span></h4><p>${statueCat(c).map(([i]) => ilink(i)).join(', ')}</p>`).join(''));
+    packsHtml());
 };
 
 // ----------------------------------------------------------------------
@@ -362,7 +360,7 @@ P.gCalc = () => {
   crumbs([['Tools', '#/'], ['Town Calculator', '#/tools/georama']]);
   setTimeout(gcRender);
   return page(`<h1>Georama Town Calculator</h1><p class="lead">Type the value you want for each stat and how important it is. The calculator picks residents, houses, job parts and statues
-    to reach them using as little Polyn as possible, with the game's own rules (see <a href="#/georama/stats">Town Stats</a> and <a href="#/georama/statues">Statue Bonuses</a>).</p><div id="gcalc"></div>`);
+    to reach them using as little Polyn as possible, with the game's own rules (see <a href="#/georama/stats">Town Stats</a> and <a href="#/georama/statues">Statues</a>).</p><div id="gcalc"></div>`);
 };
 const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(r.sq) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
 function gcRender() {
