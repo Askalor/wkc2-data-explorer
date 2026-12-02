@@ -53,7 +53,7 @@ WEAPON_TYPE = {2: 'Sword', 1: 'Shortsword', 3: 'Cleaver', 18: 'Longsword', 22: '
 RX_WEIGHT = re.compile(r'Weight:\s*(Light|Medium|Heavy)')
 SHOP_KIND = {1: 'Armory', 2: 'General Store', 4: 'Jeweler', 5: 'Quest Counter'}   # NPC type, by what each shop sells — Likely
 ELEMENTS = ('Fire', 'Earth', 'Wind', 'Water')              # 1203 / 1209 order — Confirmed by weapon names
-DAMAGE = ('Slash', 'Pierce', 'Crush', '?')                 # 1205 — Likely (daggers/spears/bows pierce, maces/staves/hammers crush)
+DAMAGE = ('Slash', 'Thrust', 'Strike', '?')               # 1205 — Likely (daggers/spears/bows thrust, maces/staves/hammers strike); names and icons from the game texts ([ico_attr_s/t/a])
 BONUS = ('HP', 'MP', 'STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX')   # 1202[0:8] — Likely
 EFFECTS = ('Poison', 'Paralysis', 'Sleep', 'Silence')      # 1207 — Confirmed by the "Added Effect" line of 104 descriptions
 EFFECT_ICONS = {'Poison': 'ico_ab_poi', 'Paralysis': 'ico_ab_par', 'Sleep': 'ico_ab_sle', 'Silence': 'ico_ab_sil'}
@@ -519,12 +519,12 @@ def build(fs, progress=lambda m: None):
             elif br is not None and x['id'] == 151 and 'hp' not in br:
                 br['hp'] = p[:2]
             elif br is not None and x['id'] == 161 and len(p) >= 10:
-                # one per body part: [HP min, max, Slash, Pierce, Crush, ?, Fire, Water, Wind, Earth, ?]; positive =
+                # one per body part: [HP min, max, Slash, Thrust, Strike, ?, Fire, Water, Wind, Earth, ?]; positive =
                 # resists, negative = weak (% of damage) — Likely, see docs/FORMATS.md. The first part has no
-                # Slash/Pierce/Crush values: those depend on the part that is hit
+                # Slash/Thrust/Strike values: those depend on the part that is hit
                 v = [i32(a) for a in p[2:10]]
                 br.setdefault('parts', []).append(v[0:3] + v[4:8])
-                # each kind: [lowest, highest] over the parts (Slash/Pierce/Crush leave out the first part)
+                # each kind: [lowest, highest] over the parts (Slash/Thrust/Strike leave out the first part)
                 ps = br['parts']
                 br['res'] = tuple((min(q[k] for q in (ps[1:] if k < 3 and len(ps) > 1 else ps)),
                                    max(q[k] for q in (ps[1:] if k < 3 and len(ps) > 1 else ps))) for k in range(7))

@@ -761,11 +761,11 @@ function varLabel(v, places) {
   return `${ty}: ${what}`;
 }
 // weaknesses and resistances of the whole body (ene_btl_param 161, first part), by level bracket:
-// [[level min, max], [Slash, Pierce, Crush, Fire, Water, Wind, Earth]]; positive = resists (takes less damage),
+// [[level min, max], [Slash, Thrust, Strike, Fire, Water, Wind, Earth]]; positive = resists (takes less damage),
 // negative = weak (takes more) — likely. Colours for the player: weak = good (green), resists = bad (red)
-const RES_KIND = [['Slash'], ['Pierce'], ['Crush'], ['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e']];
+const RES_KIND = [['Slash', 'ico_attr_s'], ['Thrust', 'ico_attr_t'], ['Strike', 'ico_attr_a'], ['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e']];
 function resHtml(list) {
-  // [low, high] over the body parts: Slash/Pierce/Crush change with the part that is hit
+  // [low, high] over the body parts: Slash/Thrust/Strike change with the part that is hit
   const pct = (a, b) => a === b ? a + '%' : `${a}–${b}%`;
   const cell = (r, k) => { const [lo, hi] = r[k], [n, ic] = RES_KIND[k];
     const t = hi <= 0 && lo < 0 ? ['weak', 'Weak +' + pct(-hi || -lo, -lo)] : lo >= 0 && hi > 0 ? ['strong', 'Resists −' + pct(lo || hi, hi)]

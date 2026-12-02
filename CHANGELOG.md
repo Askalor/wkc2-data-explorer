@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Enemy pages show weaknesses and resistances (Slash, Pierce, Crush, Fire, Water, Wind, Earth) by level range, as the game changes them with the enemy's level; Slash, Pierce and Crush are read from the body parts and shown as a range when they differ by part (likely).
+- Enemy pages show weaknesses and resistances (Slash, Thrust, Strike, Fire, Water, Wind, Earth, with the game's names and icons) by level range, as the game changes them with the enemy's level; Slash, Thrust and Strike are read from the body parts and shown as a range when they differ by part (likely).
 
 ### Fixed
 
