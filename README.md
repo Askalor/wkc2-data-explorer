@@ -46,6 +46,7 @@ The app is **read-only**: it never modifies game files. Editing support (a moddi
 - **Enemies** — levels, locations (field, quest or boss), HP and drop tables per enemy-level bracket.
 - **Maps** — field enemies, gathering points and the quests that take place on each map.
 - **Quests** — titles, descriptions, objectives, enemies and gathering per quest.
+- **Georama** — residents, houses, job parts, statue bonuses, and a **Town Calculator** that plans residents and parts for the stats you want.
 - **Crafting recipes** — results, materials, required upgrade level (e.g. *Adamant Greathammer +5*) and cost.
 - **Game icons** — every item shows its in-game type icon, and status/attribute icons inside descriptions are drawn with the game's own textures.
 - **Quick search** — `Ctrl + K` searches items, enemies, maps and quests at once.

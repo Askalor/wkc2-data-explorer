@@ -182,6 +182,11 @@ def build(fs, progress=lambda m: None):
                 continue
             elif x['id'] == 1102:
                 cur['d'] = descs['item_text_en.cfg.bin'].get(p[0])
+            elif key == 'item_dioramaparts' and x['id'] == 1505 and len(p) > 2:   # [job, ?, residents - 1]
+                if p[0]:
+                    cur['djob'] = p[0]
+                if kind[1] == 2:                    # housing part: how many residents
+                    cur['cap'] = p[2] + 1
             elif key == 'item_dioramaparts' and x['id'] == 1503 and p and p[0]:   # its Georama gathering point
                 cur['dsp'] = p[0]
             elif key == 'item_dioramaparts' and x['id'] == 1502:   # job part skills: [stat, value] × 4
@@ -242,6 +247,58 @@ def build(fs, progress=lambda m: None):
                                              sk[i - 1][1]) if i <= len(sk) else ''
                 it['d'] = it['d'].replace('{SKILL_TEXT%d}' % i, v)
             it['d'] = re.sub(r'(?:\s|\\n)+$', '', re.sub(r' +(\\n)', r'\1', it['d']))
+
+    # Georama residents (scout_npc_config): 101 [?, name key, …] 109 [job, ?, ?, ?] 110 [stat, value] × 3;
+    # names in scout_npc_text 201 [key, ?, ?, name, name]
+    residents = []
+    try:
+        s, e = table(DIO, 'scout_npc_config.cfg.bin')
+        th = next((pth for pth in fs.list('/data/rc/pack/text/', '.hpk') if 'diorama_system_text_en' in pth), None)
+        rnames = {}
+        if th:
+            s2, e2 = cfg_parse(fs.hpk(th)['scout_npc_text_en.cfg.bin'])
+            for x in e2:
+                q = x['params']
+                if x['id'] == 201 and len(q) > 3:
+                    rnames[q[0]] = s2.get(q[3]) or s2.get(q[2]) or ''
+        cur = None
+        for x in e:
+            q = x['params']
+            if x['id'] == 101:
+                cur = dict(n=rnames.get(q[1], '') if len(q) > 1 else '', job=0, sk=[])
+                residents.append(cur)
+            elif x['id'] == 109 and cur is not None and q:
+                cur['job'] = q[0]
+                cur['m'] = q[1:]
+            elif x['id'] == 110 and cur is not None and len(q) > 1 and q[0]:
+                cur['sk'].append([q[0], q[1]])
+    except (KeyError, StopIteration, OSError):
+        pass
+    # statue bonuses (statue_bonus_parameter): 140 [text, type, value] 150 [statue group, count] 160 [statues…];
+    # types: 1 harvest points, 2 harvest frequency, 3 stat limit 60, 4-9 Farmer…Chef stat bonus (stats in 260)
+    sbonus = []
+    try:
+        s, e = table(DIO, 'statue_bonus_parameter.cfg.bin')
+        th = next((pth for pth in fs.list('/data/rc/pack/text/', '.hpk') if 'diorama_system_text_en' in pth), None)
+        btxt = {}
+        if th:
+            s2, e2 = cfg_parse(fs.hpk(th)['diorama_system_text_en.cfg.bin'])
+            for x in e2:
+                q = x['params']
+                if len(q) > 1 and isinstance(s2.get(q[1]), str):
+                    btxt[q[0]] = s2[q[1]]
+        cur = None
+        for x in e:
+            q = x['params']
+            if x['id'] == 140 and len(q) > 2:
+                cur = dict(t=btxt.get(q[0], ''), k=q[1], v=q[2], grp=[0, 0], st=[])
+                sbonus.append(cur)
+            elif x['id'] == 150 and cur is not None and len(q) > 1:
+                cur['grp'] = q[:2]
+            elif x['id'] == 160 and cur is not None:
+                cur['st'] = [i for i in q if i]
+    except (KeyError, StopIteration, OSError):
+        pass
 
     # gathering categories: the Georama gathering tables (diorama_search_lot_table 220 [crc, stat 1-9, n],
     # 240 [item, chance by level…]) put each gatherable item under one of the 9 gathering stats
@@ -842,7 +899,7 @@ def build(fs, progress=lambda m: None):
     # the Georama stats reach the values (stats as in target_menu_text: 1 Flowers … 18 Lizards; row 130 0 = none) —
     # Confirmed as stat thresholds (all 18 stats, values 1-60); 140 (0 or 41 on the top tier) Unknown
     # 310 [statue group, n] + 320 [statue part, price] — monster statues commissioned in the Georama — Likely
-    gprod, statues = {}, {}
+    gprod, statues, sgroups, sgroup = {}, {}, {}, 0
     try:
         s, e = table('/data/rc/pack/game/diorama/gd_dioramaedit_0_01.hpk', 'diorama_shop.cfg.bin')
     except Exception:
@@ -861,8 +918,11 @@ def build(fs, progress=lambda m: None):
                 if iid in items and req not in gprod.setdefault(iid, []):
                     gprod[iid].append(req)
             need = {}
+        elif x['id'] == 310 and p:
+            sgroup = p[0]
         elif x['id'] == 320 and p and p[0] in items:
             statues[p[0]] = p[1] if len(p) > 1 else 0
+            sgroups.setdefault(sgroup, []).append(p[0])   # statue group (statue bonus 150 [group, count])
 
     # online-store packs that give Georama parts: "Large Rustic House (3)" -> Large Rustic House
     part_by_name = {it['n']: iid for iid, it in items.items() if it['c'] == 'Georama Parts' and it.get('n')}
@@ -893,7 +953,7 @@ def build(fs, progress=lambda m: None):
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
-        enemies=enemies, drops=drops, gather=gather, gcat=gcat, gdio=gdio, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
+        enemies=enemies, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()},
         enhance={str(k): v for k, v in enhance.items()},
         enhance_tiers=tiers,

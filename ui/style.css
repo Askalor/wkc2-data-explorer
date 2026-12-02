@@ -305,3 +305,21 @@ details.fold[open] summary{margin-bottom:8px}
 .gunl{margin:4px 0 12px;padding-left:20px}
 .gunl li{margin:4px 0}
 h4{margin:14px 0 6px;font-size:13px;color:var(--text)}
+/* Georama */
+.gt.zero{opacity:.45}
+ol.rules{padding-left:22px;line-height:1.6;max-width:900px}
+ol.rules li{margin:6px 0}
+.gcgoals{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.gcrow{display:flex;align-items:center;gap:8px}
+.gcrow .gi{width:20px;height:20px}
+.gcrow select,.gcopt select,.gcrow input,.gcopt input{background:var(--panel);color:var(--text);border:1px solid var(--line2);border-radius:6px;padding:5px 8px;font:inherit}
+.gcrow input{width:64px}.gcopt input{width:58px;margin-left:4px}
+.gcopt{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:6px 0 12px}
+.mini{background:var(--panel);color:var(--text);border:1px solid var(--line2);border-radius:6px;padding:3px 8px;cursor:pointer}
+.mini:disabled{opacity:.3;cursor:default}
+#gcalc .btn{margin-top:4px}
+.gcstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0 18px}
+.gcs{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.gcs .gi{width:20px;height:20px}.gcs span{flex:1;font-size:13px}.gcs b{font-size:15px}
+.gcs small{color:var(--mute);font-size:11px;margin-left:4px}
+.gcs.ok{border-color:#3fbf7f}.gcs.miss{border-color:#e5675a}

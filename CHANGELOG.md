@@ -18,6 +18,8 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 - Maps: the game's map screen grid (letters across, numbers down); spawn points start hidden.
 - Quest pages: the quest's own version of each map, with its gathering points, entry points and Logic Stones.
 - Grid squares of the gathering points on item, map and quest pages; quest pages also get the type buttons.
+- Georama section in the sidebar: Town Stats (how the game counts them), Residents (168, with job and skills), Houses (2 or 3 residents), Job Parts, Statue Bonuses.
+- Tools → Town Calculator: list the stats you want in order of priority; it suggests houses (foreman and same-job workers) and job parts using the game's town stat rules, with stat limit, resident count, part copies and statue job bonuses as options.
 - Georama, from the game code: gathering levels 1–7 / 8–17 / 18–29 / 30–39 / 40–50 / 51+; points can be gathered min–max times; shop needs include their extra condition (GR 23+, Georama Lv.); note when a stat above 50 needs the statue bonus; job part foreman/worker rule.
 - Georama: one section on item pages — what unlocks it in your town (gathering: stat step it starts and stops at; shop: stats needed), the Georama parts to gather it from, and the General Store (Harry) with the price.
 - Georama Gathering: item pages list the Georama parts whose gathering point gives the item, with the weight at each stat step; part pages (Herb Garden, Black Boulder…) list what their point gives. Georama Shop shows the price.

@@ -204,7 +204,8 @@ const NAV = [
   {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather']]},
   {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
-  {t: 'Tools', i: 'tool', items: [['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Statue Bonuses', '#/georama/statues']]},
+  {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Catalog', 'World']);
 function renderNav() {
@@ -253,7 +254,11 @@ P.home = () => {
   ${sec('Items & Forge', '', 'var(--gold)')}<div class="cards">
     ${card('#/craft', icon('hammer'), 'Crafting Recipes', count(D.recipes.length, 'recipe', 'recipes'))}
   </div>
+  ${sec('Georama', '', 'var(--accent)')}<div class="cards">
+    ${card('#/georama', icon('house'), 'Georama', 'residents, houses, job parts, stats')}
+  </div>
   ${sec('Tools', '', 'var(--violet)')}<div class="cards">
+    ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama stats planner')}
     ${card('#/tools/files', icon('file'), 'Loaded Files', count(D.game.packages.length, 'package', 'packages'))}
     ${card('#/tools/inspector', icon('table'), 'Table Inspector', 'raw game tables')}
   </div>`);
@@ -1189,6 +1194,8 @@ function route() {
       : a === 'quest' ? P.quest(b)
       : a === 'craft' ? P.craft()
       : a === 'recipe' ? P.recipe(+b)
+      : a === 'georama' ? P.georama(b)
+      : a === 'tools' && b === 'georama' ? P.gCalc()
       : a === 'tools' && b === 'files' ? P.files()
       : a === 'tools' && b === 'inspector' ? P.inspector(c, d)
       : P.home();
