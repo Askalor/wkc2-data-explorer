@@ -160,8 +160,16 @@ ICONS = {
     'ico_woman': ('ft_gaiji', 86, 208, 32, 32),
 }
 
-# map screen icons (mmapicon atlas, 24 x 24 cells); not in the EBOOT icon tables, so named here
-ICONS['mm_logicstone'] = ('mmapicon', 72, 88, 24, 24)
+# map screen icons (texture mmapicon). EBOOT: sprite rectangles at 0x11b3b78 (19 x, y, w, h floats each, copied at
+# 0x5daf20); the icon number of map_<map>_minimap row 120 picks the sprite in the switch at 0x5dbd08:
+# 0-7 -> sprites 2-9, 8 -> 10, 9 -> 14, 11 -> 16, 12 -> 17, 13 -> 18. Named mm_icon<number>.
+MM_SPRITES = [(26, 36, 12, 14), (38, 36, 12, 16), (0, 64, 24, 24), (24, 64, 24, 24), (48, 64, 24, 24), (72, 64, 24, 24),
+              (96, 64, 24, 24), (0, 88, 24, 24), (24, 88, 24, 24), (48, 88, 24, 24), (72, 88, 24, 24), (104, 24, 24, 24),
+              (0, 38, 26, 26), (22, 0, 8, 8), (96, 88, 24, 24), (104, 0, 24, 24), (0, 152, 42, 40), (0, 112, 24, 24),
+              (104, 0, 24, 24)]
+MM_ICON_SPRITE = {0: 2, 1: 3, 2: 4, 3: 5, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 14, 11: 16, 12: 17, 13: 18}
+for _n, _s in MM_ICON_SPRITE.items():
+    ICONS['mm_icon%02d' % _n] = ('mmapicon',) + MM_SPRITES[_s]
 
 TEXTURES = {
     'CM_top_01': ('/data/menu/pack/chmake_menu_03_<LG>.hpk', 'chmake07_<LG>.p3img'),

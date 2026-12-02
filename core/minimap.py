@@ -35,13 +35,19 @@ def layout_points(fs, code):
                 cur = r['params'][0]
             elif r['id'] == 112 and cur is not None and len(r['params']) > 1 and r['params'][0] == 1:
                 lot[cur] = r['params'][1]
+        icon = {}
+        mm = fs.hpk(p).get('map_%s_minimap.cfg.bin' % code)
+        for r in (cfg_parse(mm)[1] if mm else []):
+            if r['id'] == 120 and len(r['params']) > 1:   # [point crc, icon number, …]
+                icon[r['params'][0]] = r['params'][1]
         out, grp = [], None
         for r in rows:
             q = r['params']
             if r['id'] == 100 and len(q) >= 2:
                 grp = s.get(q[1], '?')
             elif r['id'] == 101 and len(q) >= 5 and grp:
-                out.append(dict(group=grp, name=s.get(q[0], ''), x=_f(q[2]), y=_f(q[3]), z=_f(q[4]), lot=lot.get(q[1], 0)))
+                out.append(dict(group=grp, name=s.get(q[0], ''), x=_f(q[2]), y=_f(q[3]), z=_f(q[4]), lot=lot.get(q[1], 0),
+                                icon=icon.get(q[1], -1)))
         return out
     return []
 
@@ -64,7 +70,7 @@ def layers(mmp):
 
 def minimap(fs, code):
     """-> list of dict(name, png, points) for the map's layers, cropped to what is drawn; [] if none.
-    points: [group, name, px %, py %, gathering table or 0] in the cropped picture, each point on the layer where it lands on a drawn tile"""
+    points: [group, name, px %, py %, gathering table or 0, map icon number or -1] in the cropped picture, each point on the layer where it lands on a drawn tile"""
     path = '/data/minimap/%s.hpk' % code
     if not fs.exists(path):
         return []
@@ -129,5 +135,5 @@ def minimap(fs, code):
         hit = next(((b, xy) for b, xy in spots if drawn(b, xy)), None) or (spots[0] if spots else None)
         if hit:
             b, (px, py) = hit
-            b['points'].append([pt['group'], pt['name'], round(px / b['W'] * 100, 2), round(py / b['H'] * 100, 2), pt['lot']])
+            b['points'].append([pt['group'], pt['name'], round(px / b['W'] * 100, 2), round(py / b['H'] * 100, 2), pt['lot'], pt['icon']])
     return [dict(name=b['ly']['name'], png=png(b['W'], b['H'], bytes(b['buf'])), points=b['points']) for b in built]

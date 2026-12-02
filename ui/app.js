@@ -697,18 +697,21 @@ const MINIMAP = {};
 const MMPT = {
   SearchPoint: ['Search Points (Not Gathering)', '#4fd67a'], TreasureBox: ['Treasure Boxes', '#f2c94c'],
   InitPos: ['Entry Points', '#5aa0ff'], LogicStone: ['Logic Stones', '#b07cff'], Board: ['Boards', '#ff9f43'],
-  EnemySpawnPoint: ['Enemy Spawn Points', '#ff5b5b'], MiniMapIcon: ['Map Icons', '#ff7ac6'],
+  EnemySpawnPoint: ['Enemy Spawn Points', '#ff5b5b'], MiniMapIcon: ['Other Map Icons', '#ff7ac6'],
   MiniMapMarker: ['Map Exits', '#e0e0e0'], FreePoint: ['Free Points', '#8a94a6'],
   NextEpisodeMarker: ['Next Episode Markers', '#38d9d9'], Gateway: ['Gateways', '#ffffff'],
 };
 const MMHIDE = new Set();
 const mmpt = g => MMPT[g] || [g, '#c0c0c0'];
 // a point's legend key: gathering points go under the Georama stat of their items (G1…G9; G0 = other items)
-const mmkey = (code, p) => { const g = p[0] === 'SearchPoint' && p[4] && X.gtab[code + '|' + p[4]]; return g ? 'G' + spotType(g) : p[0]; };
-const mmlabel = g => g[0] === 'G' && /^G\d+$/.test(g) ? (+g.slice(1) ? statName(+g.slice(1)) : 'Gathering (Other Items)') : mmpt(g)[0];
+const mmkey = (code, p) => { const g = p[0] === 'SearchPoint' && p[4] && X.gtab[code + '|' + p[4]]; return g ? 'G' + spotType(g) : p[0] === 'MiniMapIcon' && p[5] >= 0 ? 'I' + p[5] : p[0]; };
+const mmlabel = g => /^G\d+$/.test(g) ? (+g.slice(1) ? statName(+g.slice(1)) : 'Gathering (Other Items)') : /^I\d+$/.test(g) ? MMINAME[g.slice(1)] || 'Map Icon ' + g.slice(1) : mmpt(g)[0];
 // the game's own map screen icon for a kind of point, where we have it
-const MMICON = {LogicStone: 'mm_logicstone'};
-const mmicon = g => /^G[1-9]$/.test(g) ? statIcon(+g.slice(1)) : D.icons?.[MMICON[g]] || '';
+// MiniMapIcon points carry the game's icon number (map_<map>_minimap 120): key I<number>
+const MMICON = {LogicStone: 'mm_icon08'};
+const MMINAME = {0: 'Weapon Shops', 1: 'Item Shops', 2: 'Elemendyme Shops', 3: 'Jewelers', 4: 'Guilds', 5: 'Bars', 6: 'Map Icon 6',
+  7: 'Map Icon 7', 8: 'Logic Stones', 9: 'Hapital Shops', 10: 'Map Icon 10', 11: 'Target Monsters', 12: 'Darkgates', 13: 'Workshops'};
+const mmicon = g => /^G[1-9]$/.test(g) ? statIcon(+g.slice(1)) : /^I\d+$/.test(g) ? D.icons?.['mm_icon' + g.slice(1).padStart(2, '0')] || '' : D.icons?.[MMICON[g]] || '';
 const mmmark = (g, cls) => mmicon(g) ? `<img class="${cls} ic" src="${mmicon(g)}" alt="">`
   : `<i class="${cls}" style="background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`;
 function loadMinimap(code) {
@@ -718,7 +721,7 @@ function loadMinimap(code) {
     if (!el || !ls.length) return;
     const cnt = {};
     ls.forEach(l => (l.points || []).forEach(p => { p.key = mmkey(code, p); cnt[p.key] = (cnt[p.key] || 0) + 1; }));
-    const order = [...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(k => 'G' + k), ...Object.keys(MMPT)];
+    const order = [...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(k => 'G' + k), ...Object.keys(MMPT), ...Object.keys(MMINAME).map(k => 'I' + k)];
     const groups = order.filter(g => cnt[g]).concat(Object.keys(cnt).filter(g => !order.includes(g)));
     const tip = p => { const g = p[4] && X.gtab[code + '|' + p[4]];
       return esc(mmlabel(p.key)) + ': ' + esc(p[1]) + (g ? '\n' + g.it.map(([id, w]) => `${iname(id)} (${fmtW(w)})`).map(esc).join('\n') : ''); };
