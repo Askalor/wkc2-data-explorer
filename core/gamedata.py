@@ -232,7 +232,7 @@ def build(fs, progress=lambda m: None):
         pass
     # job parts: {SKILL_TEXTn} in the description = n-th [stat, value] of row 1502, shown as the stat's icon + value
     for it in items.values():
-        sk = it.pop('dsk', None)
+        sk = it.get('dsk')
         if it.get('d') and '{SKILL_TEXT' in it['d']:
             sk = sk or []
             for i in range(1, 4):
@@ -814,23 +814,26 @@ def build(fs, progress=lambda m: None):
         pass
 
     # ---------------- Georama production and statues (diorama_shop) ----------------
-    # 120 [resource type, Georama level?] … 150 [items] — what residents produce (1 flowers, 2 cotton, 3 mushrooms,
-    # 4 ore, …; types match the residents' specialties in target_menu_text) — Likely
+    # diorama_shop: blocks 120 [stat, value] 130 [stat, value] 140 [?] 150 [items] — items residents can supply once
+    # the Georama stats reach the values (stats as in target_menu_text: 1 Flowers … 18 Lizards; row 130 0 = none) —
+    # Confirmed as stat thresholds (all 18 stats, values 1-60); 140 (0 or 41 on the top tier) Unknown
     # 310 [statue group, n] + 320 [statue part, price] — monster statues commissioned in the Georama — Likely
     gprod, statues = {}, {}
     try:
         s, e = table('/data/rc/pack/game/diorama/gd_dioramaedit_0_01.hpk', 'diorama_shop.cfg.bin')
     except Exception:
         e = []
-    glv = 0
+    need = {}
     for x in e:
         p = x['params']
-        if x['id'] == 120 and len(p) > 1:
-            glv = p[1]
+        if x['id'] in (120, 130, 140):
+            need[x['id']] = p
         elif x['id'] == 150:
+            req = [need.get(120, [0, 0])[:2], need.get(130, [0, 0])[:2], (need.get(140) or [0])[0]]
             for iid in p:
-                if iid in items:
-                    gprod[iid] = min(gprod.get(iid, glv), glv)
+                if iid in items and req not in gprod.setdefault(iid, []):
+                    gprod[iid].append(req)
+            need = {}
         elif x['id'] == 320 and p and p[0] in items:
             statues[p[0]] = p[1] if len(p) > 1 else 0
 

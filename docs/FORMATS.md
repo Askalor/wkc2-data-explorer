@@ -128,6 +128,10 @@ Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, Tre
 - Field point → items: `map_<map>_sp` blocks `110 [point crc, type crc, ?]` … `112 [kind, table]`; kind 1 = gathering, table = `sp_item 310`. Kinds 2, 4, 5 are other things (Likely boards, town trade spots, scripted events).
 - Job parts (`item_dioramaparts`): `1505 [job, ?, ?]` (job 1–6 as above, 0 = none), `1502 [stat, value] × 4` → the description's `{SKILL_TEXT1-3}`. Shown as icon + "+value" (the in-game look of that line is Likely).
 
+### Georama supplies (`diorama_shop`) — Confirmed as stat thresholds
+
+Blocks `120 [stat, value]`, `130 [stat, value]` (0 = none), `140 [?]`, `150 [items…]`. Stats are the 18 Georama stats (1 Flowers … 18 Lizards); values 1–60. Each gathering stat has 7 tiers (1, 8, 18, 30, 40, 60, 60); from 40 a second stat is needed at 20 / 30 / 50 (Flowers + Plants, Ore + Automata, Insects + Mushrooms…). `140` is 41 on the top tier and 0 elsewhere — Unknown. Whether one resident or the town total must reach the values — Unknown.
+
 ## 8. Crafting
 
 `game/menu/gd_combinedshop_menu_0_29e.hpk / combined_item` — 1,759 recipes.
