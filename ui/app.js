@@ -675,8 +675,9 @@ function questRewards(q, rw) {
   if (gs.length) {
     const cur = gs.find(g => g.g === QGRADE) || gs[0];
     const tot = cur.it.reduce((a, [, w]) => a + w, 0) || 1;
-    h += `<div class="enhh"><h3>Rewards by Grade</h3><div class="seg grade">${gs.map(g => `<a class="${g === cur ? 'on' : ''}" data-grade="${g.g}">${g.g}</a>`).join('')}</div></div>` +
-      `<p class="sub">Grade ${cur.g}: <b>${fmtN(cur.gold)} G</b> ${PROV}</p>` +
+    h += `<h3>Rewards by Grade</h3>` +
+      `<div class="gradebar"><div class="seg grade">${gs.map(g => `<a class="${g === cur ? 'on' : ''}" data-grade="${g.g}">${g.g}</a>`).join('')}</div>` +
+      `<span>Grade <b>${cur.g}</b>: <b>${fmtN(cur.gold)} G</b>${cur.n ? ` · <b>${cur.n[0] === cur.n[1] ? cur.n[0] : cur.n[0] + '–' + cur.n[1]}</b> items` : ''} ${PROV}</span></div>` +
       table('qrw', [
         {l: 'Item', v: r => iname(r[0]), h: r => ilink(String(r[0]))},
         {l: 'Weight', n: 1, v: r => r[1], h: r => fmtN(r[1])},

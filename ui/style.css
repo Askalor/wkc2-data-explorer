@@ -237,3 +237,4 @@ td.n{font-variant-numeric:tabular-nums}
 .qreq b{color:var(--text)}
 .seg.grade a{font-weight:700;font-size:13px;padding:5px 14px}
 .qreq{flex-wrap:wrap;gap:6px 18px}
+.gradebar{display:flex;align-items:center;gap:16px;margin:0 0 10px;font-size:14px}
