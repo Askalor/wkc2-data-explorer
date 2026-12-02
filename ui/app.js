@@ -204,7 +204,7 @@ const NAV = [
   {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather']]},
   {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
-  {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Statue Bonuses', '#/georama/statues']]},
+  {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Statue Packs', '#/georama/packs'], ['Statue Bonuses', '#/georama/statues']]},
   {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Catalog', 'World']);
@@ -529,7 +529,7 @@ P.item = id => {
   if (pk) h += `<h3>Online Store</h3><p>Comes in these Online Store packs: ${pk.map(ilink).join(' · ')}</p>`;
   if (Array.isArray(stat)) {
     const tot = Object.values(D.statues).filter(v => v[0] === stat[0]).reduce((a, v) => a + v[1], 0);
-    h += `<h3>Statue Commission</h3><p>In <b>Statue Pack ${stat[0]}</b> at the Georama statue maker: ${tot ? `about <b>${(stat[1] / tot * 100).toFixed(1)}%</b> chance each time you commission that pack` : ''} ${PROV}.</p>`;
+    h += `<h3>Statue Commission</h3><p>In <a href="#/georama/packs"><b>Statue Pack ${stat[0]}</b></a> at the Georama statue maker: ${tot ? `about <b>${(stat[1] / tot * 100).toFixed(1)}%</b> chance each time you commission that pack` : ''} ${PROV}.</p>`;
   }
   if (stG) h += `<h3>Starting Equipment</h3><p>Equipped at the start by ${stG.map(esc).join(', ')}.</p>`;
   if (store) h += `<h3>Online Store</h3><p>Sold in the game's Online Store (downloadable content).</p>`;

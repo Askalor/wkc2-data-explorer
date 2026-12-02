@@ -28,6 +28,7 @@ P.georama = sub => {
   if (sub === 'statues') return P.gStatues();
   if (sub === 'stats') return P.gStats();
   if (sub === 'levels') return P.gLevels();
+  if (sub === 'packs') return P.gPacks();
   gcrumbs();
   return page(`<h1>Georama</h1><p class="lead">Your own town: residents, the parts you place and the stats they give.</p><div class="cards">
     ${card('#/georama/stats', icon('table'), 'Town Stats', 'how the 18 stats are counted')}
@@ -35,6 +36,7 @@ P.georama = sub => {
     ${card('#/georama/residents', icon('crown'), 'Residents', count(residentsReal().length, 'resident', 'residents'))}
     ${card('#/georama/houses', icon('house'), 'Houses', count(housing().length, 'house', 'houses'))}
     ${card('#/georama/jobs', icon('hammer'), 'Job Parts', count(jobParts().length, 'part', 'parts'))}
+    ${card('#/georama/packs', icon('box'), 'Statue Packs', 'what each statue commission can give')}
     ${card('#/georama/statues', icon('gem'), 'Statue Bonuses', count((D.sbonus || []).length, 'bonus', 'bonuses'))}
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'reach the stats you want')}
   </div>`);
@@ -127,6 +129,25 @@ P.gLevels = () => {
 // statue groups: item_dioramaparts 1101 [96, 3, group]; names describe what is in them (the game shows none)
 const SGROUP = {15: 'Insects & Giants', 16: 'Scorpions, Lizards & Golems', 17: 'Plants, Birds & Wyverns', 18: 'Spiders & Dragons',
   19: 'Elementals & Demons', 20: 'Beasts & Greavers', 21: 'Gigas', 22: 'Knights & Incorruptus'};
+P.gPacks = () => {
+  gcrumbs('Statue Packs', '#/georama/packs');
+  const packs = {};
+  Object.entries(D.statues || {}).forEach(([id, v]) => { if (Array.isArray(v)) (packs[v[0]] ||= []).push({id, w: v[1]}); });
+  const nums = Object.keys(packs).map(Number).sort((a, b) => a - b);
+  return page(`<h1>Statue Packs</h1><p class="lead">The statue maker in your Georama makes statues from these packs. Each commission gives one statue of the pack;
+    the chance is the statue's weight out of the pack's total ${PROV}.</p>
+    <div class="chips">${nums.map(n => `<a class="chip" href="javascript:void(0)" onclick="document.getElementById('pack${n}')?.scrollIntoView({block: 'start'})">Pack ${n} <small>${packs[n].length}</small></a>`).join('')}</div>` +
+    nums.map(n => {
+      const tot = packs[n].reduce((a, r) => a + r.w, 0);
+      return `<h3 id="pack${n}">Statue Pack ${n}</h3>` + table('spk' + n, [
+        {l: 'Statue', v: r => iname(r.id), h: r => ilink(r.id)},
+        {l: 'Group', v: r => sgName(D.items[r.id]?.o), h: r => esc(sgName(D.items[r.id]?.o))},
+        {l: 'Weight', n: 1, v: r => r.w, h: r => fmtN(r.w)},
+        {l: 'Chance', n: 1, v: r => r.w, h: r => (r.w / tot * 100).toFixed(1) + '%'},
+      ], packs[n], {search: false, sort: 3, dir: -1});
+    }).join(''));
+};
+
 const statueCat = c => Object.entries(D.items).filter(([, x]) => x.s === 'Statues' && x.o === c).sort((a, b) => a[1].n.localeCompare(b[1].n));
 const sgName = c => SGROUP[c] || `Group ${c}`;
 const sgLink = c => `<a href="#/georama/statues" onclick="setTimeout(() => document.getElementById('sg${c}')?.scrollIntoView({block: 'start'}), 50); return false">${esc(sgName(c))}</a>`;
