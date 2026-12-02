@@ -204,7 +204,7 @@ const NAV = [
   {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather']]},
   {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
-  {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Statue Bonuses', '#/georama/statues']]},
+  {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Statue Bonuses', '#/georama/statues']]},
   {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Catalog', 'World']);
@@ -460,7 +460,8 @@ P.item = id => {
   // below the town stat (EBOOT 0x444a0c): 1–7, 8–17, 18–29, 30–39, 40–50, 51+
   const GSTEPS = [1, 8, 18, 30, 40, 51], GLBL = ['1–7', '8–17', '18–29', '30–39', '40–50', '51+'];
   const stepCols = w => GSTEPS.map((s, i) => ({l: GLBL[i], n: 1, v: r => w(r)[i] || 0, h: r => w(r)[i] ? fmtN(w(r)[i]) : '<span class="sub">·</span>'}));
-  const dgp = D.items[id]?.dgp;
+  const dgp = D.items[id]?.dgp, poly = D.items[id]?.poly;
+  if (poly?.[0]) h += `<h3>Polyn</h3><p>Placing this part uses <b>${poly[0]}</b> Polyn; each extra copy of it uses <b>${poly[1]}</b>.${D.items[id].cap ? ` It houses up to ${D.items[id].cap} residents.` : ''} <a href="#/georama/levels">Polyn limit by Georama level</a></p>`;
   if (dgp) h += `<h3>Georama Gathering Point</h3><p>Once placed in your town it can be searched for ${statImg(dgp[0])}${esc(statName(dgp[0]))} materials. Each time the point appears it can be gathered ${dgp[1]}–${dgp[2]} times (statues can add more). Each column is the item's weight at that ${esc(statName(dgp[0]))} level of your town.</p>` +
     table('idgp', [
       {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},

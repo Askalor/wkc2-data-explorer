@@ -189,6 +189,8 @@ def build(fs, progress=lambda m: None):
                     cur['cap'] = p[2] + 1
             elif key == 'item_dioramaparts' and x['id'] == 1503 and p and p[0]:   # its Georama gathering point
                 cur['dsp'] = p[0]
+            elif key == 'item_dioramaparts' and x['id'] == 1501 and len(p) > 4:   # [model, ?, ?, Polyn, Polyn of a copy, ?]
+                cur['poly'] = [p[3], p[4]]
             elif key == 'item_dioramaparts' and x['id'] == 1502:   # job part skills: [stat, value] × 4
                 cur['dsk'] = [[p[i], p[i + 1]] for i in range(0, len(p) - 1, 2) if p[i]]
             elif x['id'] == 1101:          # [type, subtype, index]
@@ -265,7 +267,7 @@ def build(fs, progress=lambda m: None):
         for x in e:
             q = x['params']
             if x['id'] == 101:
-                cur = dict(n=rnames.get(q[1], '') if len(q) > 1 else '', job=0, sk=[])
+                cur = dict(id=q[0], n=rnames.get(q[1], '') if len(q) > 1 else '', job=0, sk=[])
                 residents.append(cur)
             elif x['id'] == 109 and cur is not None and q:
                 cur['job'] = q[0]
@@ -276,7 +278,7 @@ def build(fs, progress=lambda m: None):
         pass
     # statue bonuses (statue_bonus_parameter): 140 [text, type, value] 150 [statue group, count] 160 [statues…];
     # types: 1 harvest points, 2 harvest frequency, 3 stat limit 60, 4-9 Farmer…Chef stat bonus (stats in 260)
-    sbonus = []
+    sbonus, glv = [], []
     try:
         s, e = table(DIO, 'statue_bonus_parameter.cfg.bin')
         th = next((pth for pth in fs.list('/data/rc/pack/text/', '.hpk') if 'diorama_system_text_en' in pth), None)
@@ -297,6 +299,16 @@ def build(fs, progress=lambda m: None):
                 cur['grp'] = q[:2]
             elif x['id'] == 160 and cur is not None:
                 cur['st'] = [i for i in q if i]
+        # Georama levels (diorama_lvup_parameter, same for every land): 240 [gold, Polyn added, ?, condition, text]
+        # per level-up; the game's Polyn limit is 1200 + the Polyn added by each level reached (0x3cfb8c)
+        s, e = table(DIO, 'diorama_lvup_parameter.cfg.bin')
+        glv = [dict(lv=1, poly=1200)]
+        for x in e:
+            q = x['params']
+            if x['id'] == 230:
+                break
+            if x['id'] == 240 and len(q) > 4:
+                glv.append(dict(lv=len(glv) + 1, poly=glv[-1]['poly'] + q[1], gold=q[0], t=btxt.get(q[4], '')))
     except (KeyError, StopIteration, OSError):
         pass
 
@@ -564,12 +576,21 @@ def build(fs, progress=lambda m: None):
     # unlock condition). The shop belongs to the NPC with that id in map_<map>_npc 101
     # [id, ?, nameKey, ?, pack, shop type, …]; the NPC name is in map_<map>_npc_text_en.
     progress('Reading shops…')
-    npcs = {}
+    npcs, scout = {}, {}
     for m, (s, e) in game_tables(re.compile(r'^map_(?P<m>\w+?)_npc\.cfg\.bin$')):
         for x in e:
             p = x['params']
             if x['id'] == 101 and len(p) > 5:
                 npcs[s.get(p[0])] = dict(map=m.group('m'), key=p[2], kind=p[5])
+            if x['id'] == 101 and len(p) > 21 and p[21]:
+                # a resident you can bring to your Georama: … [19] Georama level needed, [20] item they ask for, [21] scout key
+                scout[p[21]] = dict(map=m.group('m'), lv=p[19], need=p[20])
+    for r in residents:
+        sc = scout.get(r.get('id'))
+        if sc:
+            r['map'], r['lv'] = sc['map'], sc['lv']
+            if sc['need'] in items:
+                r['need'] = str(sc['need'])
     npc_names = {}
     for m, (s, e) in game_tables(re.compile(r'^map_\w+?_npc_text_en\.cfg\.bin$'), '/data/rc/pack/text/'):
         for x in e:
@@ -953,7 +974,7 @@ def build(fs, progress=lambda m: None):
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
-        enemies=enemies, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
+        enemies=enemies, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()},
         enhance={str(k): v for k, v in enhance.items()},
         enhance_tiers=tiers,

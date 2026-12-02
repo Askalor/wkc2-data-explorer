@@ -162,6 +162,13 @@ Statue bonuses (`statue_bonus_parameter`): `140 [text, bonus type, value]`, `150
 
 The Georama general store: `diorama_text` "The goods available at your general store have changed." A block is added to the stock when: stat 1 ≥ value 1, stat 2 (if any) ≥ value 2 (each stat must have something), and the `140` condition script holds (GR 23+ on 42 blocks; Georama Lv. 8/9/10+ in your own Georama on 18 each). Each stat has 7 tiers (1, 8, 18, 30, 40, 60, 60); from 40 a second stat is needed. Price: Likely the item's normal buy price (`1104`).
 
+### Polyn and Georama levels — Confirmed (EBOOT)
+
+- **Polyn per part:** `item_dioramaparts 1501 [model, ?, ?, Polyn, Polyn per copy, ?]` (houses 130/80 or 150/100). Placing a part (`0x3d1e88`) adds the full value when no copy of that part is placed yet, otherwise the copy value; removing (`0x3d138c`) does the reverse. The running total is town `+9152` (script `GetNowPolynValue`).
+- **Polyn limit** (`0x3cfb8c`): `1200 +` the `240` row's 2nd value (200) for each level reached, so Lv. 1 = 1200 … Lv. 10 = 3000. The editor refuses a part that would go past it (`0x8f0b9c`).
+- **Level-ups:** `diorama_lvup_parameter` holds one block per land (`220 [land, 9]`, the same in all 18): `240 [gold, Polyn added, ?, condition script, text]`; the text (`diorama_system_text`) lists the requirements ("18,000G / 3+ Residents Assigned / 500+ Polyn Used"). The Georama level is per land; `GetNowMaxDioramaLevel` is the highest one.
+- **Residents:** at most 20 (`0x3cd49c` refuses a 21st; the 20 slots of 192 bytes). Each resident is an NPC in a town's `map_<map>_npc 101` row: `[19]` Georama level needed (checked against your highest Georama level), `[20]` an item hash (30 residents; Likely the item you must have to scout them, checked by `0x3ff294`), `[21]` the `scout_npc_config` key; `[12]` job and `[13..18]` the three `[stat, value]` pairs repeat the scout list. Levels used: 1, 2, 4, 7, 8, 10.
+
 ## 8. Crafting
 
 `game/menu/gd_combinedshop_menu_0_29e.hpk / combined_item` — 1,759 recipes.
