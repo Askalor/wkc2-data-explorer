@@ -14,6 +14,9 @@ const polyTxt = id => { const [a, b] = polyOf(id); return a ? `${a} <span class=
 // the map and grid square where the resident stands (start of its action path — likely)
 const foundIn = r => r.map ? `${mlink(r.map)}${r.sq ? ` <span class="pill" title="Grid square on the map screen${r.mv ? ' where they start' : ''} (likely)">${esc(r.sq)}</span>` : ''}${r.mv ? '<br><small class="sub" style="font-weight:400">Moves around the town (square where they start)</small>' : ''}` : '';
 const rlink = i => `<a href="#/resident/${i}">${esc(D.residents[i]?.n || '?')}</a>`;
+// parts sold only in the Online Store packs (downloadable content)
+const isDlc = id => !!D.packs?.[id];
+const dlcTag = id => isDlc(id) ? ' <span class="pill" title="Comes from Online Store packs (downloadable content)">DLC</span>' : '';
 const housing = () => Object.entries(D.items).filter(([, x]) => x.cap).map(([id, x]) => ({id, ...x}));
 const jobParts = () => Object.entries(D.items).filter(([, x]) => x.dsk?.length).map(([id, x]) => ({id, ...x}));
 const gcrumbs = (l, h) => crumbs([['Georama', '#/georama'], ...(l ? [[l, h || '']] : [])]);
@@ -91,7 +94,7 @@ P.gHouses = () => {
   gcrumbs('Houses', '#/georama/houses');
   return page(`<h1>Houses</h1><p class="lead">Housing parts and how many residents each can take. The first one to move in is the house's foreman.</p>` +
     table('ghouse', [
-      {l: 'House', v: r => r.n, h: r => ilink(r.id)},
+      {l: 'House', v: r => r.n, h: r => ilink(r.id) + dlcTag(r.id)},
       {l: 'Residents', n: 1, v: r => r.cap, h: r => r.cap},
       {l: 'Polyn', n: 1, v: r => polyOf(r.id)[0], h: r => polyTxt(r.id)},
     ], housing(), {ph: 'Filter houses…', sort: 0}));
@@ -101,7 +104,7 @@ P.gJobParts = () => {
   gcrumbs('Job Parts', '#/georama/jobs');
   return page(`<h1>Job Parts</h1><p class="lead">Parts that raise your town's stats. The first copy adds the values shown; each extra copy of the same part adds 1 to each stat (up to 5 copies).</p>` +
     table('gjob', [
-      {l: 'Part', v: r => r.n, h: r => ilink(r.id)},
+      {l: 'Part', v: r => r.n, h: r => ilink(r.id) + dlcTag(r.id)},
       {l: 'Job', v: r => GJOB(r.djob), h: r => esc(r.djob ? GJOB(r.djob) : '')},
       {l: 'Stats', s: r => r.dsk.map(s => statName(s[0])).join(' '), v: r => r.dsk.reduce((a, s) => a + s[1], 0), h: r => skillTxt(r.dsk)},
       {l: 'Polyn', n: 1, v: r => polyOf(r.id)[0], h: r => polyTxt(r.id)},
@@ -157,9 +160,9 @@ P.gStatues = () => {
 // Rules from the game code (docs/FORMATS.md): town stats, Polyn, statue bonuses.
 // ----------------------------------------------------------------------
 const PRIO = [['3', 'High'], ['2', 'Normal'], ['1', 'Low']], PW = {3: 1e6, 2: 1e3, 1: 1};
-const GC = {t: Array(19).fill(0), p: Array(19).fill(2), use: {2: true, 3: true}, maxH: {2: '', 3: ''}, level: 10, maxRes: 20, copies: 5, other: 0, statues: true, prefer: true, result: null};
+const GC = {t: Array(19).fill(0), p: Array(19).fill(2), use: {2: true, 3: true}, maxH: {2: '', 3: ''}, level: 10, maxRes: 20, copies: 5, other: 0, statues: true, prefer: true, dlc: false, result: null};
 // cheapest house part for each size
-const HF = {}, houseFor = cap => HF[cap] !== undefined ? HF[cap] : (HF[cap] = housing().filter(h => h.cap === cap).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || /House/.test(b.n) - /House/.test(a.n))[0] || null);
+const HF = {}, houseFor = cap => HF[cap + '' + GC.dlc] !== undefined ? HF[cap + '' + GC.dlc] : (HF[cap + '' + GC.dlc] = housing().filter(h => h.cap === cap && (GC.dlc || !isDlc(h.id))).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || /House/.test(b.n) - /House/.test(a.n))[0] || null);
 // what one house adds to the town (foreman, workers and their +1s), before the stat limit
 function houseStats(h) {
   const st = Array(19).fill(0);
@@ -234,7 +237,7 @@ function solveRun(goals, K) {
   let plan = {houses: [], parts: [], statues: new Set()};
   const lim = polyLimit(), maxCopies = Math.max(1, Math.min(5, GC.copies));
   const pool = residentsReal().filter(r => (r.lv || 1) <= GC.level);
-  const used = new Set(), parts = jobParts(), sts = GC.statues ? statues() : [];
+  const used = new Set(), parts = jobParts().filter(pt => GC.dlc || !isDlc(pt.id)), sts = GC.statues ? statues().filter(id => GC.dlc || !isDlc(id)) : [];
   const val = r => goalScore(townStats({houses: [{f: r, w: []}], parts: [], statues: new Set()}), goals);
   pool.forEach(r => { r._v = val(r); });
   for (let step = 0; step < 200; step++) {
@@ -358,13 +361,13 @@ function gcRender() {
     out = `<h3>Result</h3><p><b>${met} of ${goals.length}</b> goals reached · ${resCount(r)} residents in ${r.houses.length} houses · ${r.parts.reduce((a, p) => a + p.n, 0)} job parts · ${r.statues.size} statues
       · <b>${planPolyn(r)}</b> Polyn${GC.other ? ` + ${GC.other} other` : ''} of ${glv(GC.level).poly} (Georama Lv. ${GC.level}) · stat limit ${st.limit}</p>` +
       `<h3>Houses</h3>` + (r.houses.length ? table('gch', [
-        {l: 'House', h: h => `${h.id ? ilink(h.id) : ''}<br><span class="sub">${1 + h.w.length} of ${h.cap} residents</span>`},
+        {l: 'House', h: h => `${h.id ? ilink(h.id) + dlcTag(h.id) : ''}<br><span class="sub">${1 + h.w.length} of ${h.cap} residents</span>`},
         {l: 'Foreman', h: h => resTxt(h.f)},
         {l: 'Workers', h: h => h.w.map(resTxt).join('<br>') || '<span class="sub">—</span>'},
         {l: 'Total', h: h => { const hs = houseStats(h); return hs.map((v, k) => v ? `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>` : '').filter(Boolean).join('<br>'); }},
       ], r.houses, {search: false}) : '<p class="sub">No houses needed.</p>') +
       `<h3>Job Parts</h3>` + (r.parts.length ? table('gcp', [
-        {l: 'Part', h: p => ilink(p.id)},
+        {l: 'Part', h: p => ilink(p.id) + dlcTag(p.id)},
         {l: 'Copies', n: 1, v: p => p.n, h: p => p.n},
         {l: 'Polyn (All Copies)', n: 1, h: p => { const [a, b] = polyOf(p.id); return `<span title="${p.n > 1 ? `${a} for the first copy + ${p.n - 1} × ${b}` : `${a} for one copy`}">${a + b * (p.n - 1)}</span>`; }},
         {l: 'Stats per Copy', h: p => skillTxt(D.items[p.id].dsk)},
@@ -380,6 +383,7 @@ function gcRender() {
       <label>Copies per job part <input type="number" id="gcpar" min="1" max="5" value="${GC.copies}"></label>
       <label title="Polyn your other parts already use: foundations, shops, scenery…">Polyn used by other parts <input type="number" id="gcoth" min="0" max="3000" step="10" value="${GC.other}"></label>
       <label><input type="checkbox" id="gcsta"${GC.statues ? ' checked' : ''}> Use statues</label>
+      <label title="Parts that only come from Online Store packs (downloadable content)"><input type="checkbox" id="gcdlc"${GC.dlc ? ' checked' : ''}> Use DLC parts</label>
       <label title="Residents are easier to get than job parts and statues"><input type="checkbox" id="gcpre"${GC.prefer ? ' checked' : ''}> Prefer residents</label>
     </div><div class="gcopt">${[3, 2].map(c => `<label><input type="checkbox" data-gu="${c}"${GC.use[c] ? ' checked' : ''}> ${c}-resident houses</label>
       <label title="Leave empty for no limit">at most <input type="number" min="0" max="20" placeholder="any" value="${GC.maxH[c]}" data-gm="${c}"${GC.use[c] ? '' : ' disabled'}></label>`).join('')}
@@ -393,6 +397,7 @@ function gcRender() {
   document.getElementById('gcoth').onchange = e => { GC.other = Math.max(0, Math.min(3000, +e.target.value || 0)); re(); };
   el.querySelectorAll('[data-gu]').forEach(b => b.onchange = () => { GC.use[+b.dataset.gu] = b.checked; re(); gcRender(); });
   el.querySelectorAll('[data-gm]').forEach(b => b.onchange = () => { GC.maxH[+b.dataset.gm] = b.value === '' ? '' : Math.max(0, Math.min(20, +b.value)); re(); });
+  document.getElementById('gcdlc').onchange = e => { GC.dlc = e.target.checked; re(); };
   document.getElementById('gcpre').onchange = e => { GC.prefer = e.target.checked; re(); };
   document.getElementById('gcsta').onchange = e => { GC.statues = e.target.checked; re(); };
   document.getElementById('gcclr').onclick = () => { GC.t.fill(0); GC.p.fill(2); GC.result = null; gcRender(); };

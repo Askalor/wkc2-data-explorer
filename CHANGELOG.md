@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Work towards the first release (`0.1.0`). Development builds show version `0.1.0-dev`.
 
 ### Added
+- Town Calculator option "Use DLC parts" (off by default): houses and job parts that only come from Online Store packs are left out unless it is on. Houses, Job Parts and the calculator mark those parts with a DLC tag.
 - Town Calculator option "Prefer residents" (on by default): it uses residents before job parts, and job parts before statues, even when that costs a little more Polyn.
 - Town Calculator: choose which house sizes it may use (2 and 3 residents) and, if you like, how many of each you have.
 - Town Calculator is now an optimizer: it reaches the stats you ask for with as little Polyn as possible (the cheapest mix of 2- and 3-resident houses, cheapest parts), and picks the statues for the stat limit 60 and the job bonuses itself.
