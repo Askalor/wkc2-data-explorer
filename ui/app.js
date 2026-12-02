@@ -744,12 +744,13 @@ P.gather = () => {
 };
 
 // ---------- quests ----------
-// The game files call everything a quest: real quests (qs, qe) but also story chapters (qm), free roaming of a map
-// (qf), online lobbies (ql) and test entries. Only real quests are counted and listed as quests.
-const QTYPE = {qs: 'Guild / Side', qe: 'Online / Event'};
-const QKIND = [['qm', 'Story Chapters'], ['qf', 'Free Roaming'], ['ql', 'Online Lobbies'], ['', 'Unreleased & Test Content']];
-const isQuest = q => q.slice(0, 2) in QTYPE;
-const qkind = q => (QKIND.find(([p]) => p && q.startsWith(p)) || QKIND[3])[1];
+// The game files call everything a quest. quest_summary 300 [code, ?, kind] tells them apart: 2, 3 and 8 are the
+// quests players take; 0 = story chapters, 1 = free roaming of a map, 4 = online lobbies, 5 = debug. Entries of
+// kind 1 that are not qf maps (SinKnight placeholders, Japanese-only names) are left-over test content.
+const QTYPE = {2: 'Quest', 3: 'DLC Quest (likely)', 8: 'Special Quest'};
+const QKIND = [[0, 'Story Chapters'], [1, 'Free Roaming'], [4, 'Online Lobbies'], [-1, 'Unreleased & Test Content']];
+const isQuest = q => D.quests[q]?.k in QTYPE;
+const qkind = q => { const k = D.quests[q]?.k; return (k === 1 && !q.startsWith('qf')) || !QKIND.some(([n]) => n === k) ? QKIND[3][1] : QKIND.find(([n]) => n === k)[1]; };
 // folded sections for the entries that are not real quests
 function internalQuests(list, cols) {
   const by = {};
@@ -759,13 +760,13 @@ function internalQuests(list, cols) {
 }
 P.quests = () => {
   crumbs([['Quests', '#/'], ['Quest List', '#/quests']]);
-  const rows = Object.entries(D.quests).filter(([q]) => isQuest(q)).map(([q, x]) => ({q, x, maps: [...(X.quests[q]?.maps || [])], type: QTYPE[q.slice(0, 2)]}));
+  const rows = Object.entries(D.quests).filter(([q]) => isQuest(q)).map(([q, x]) => ({q, x, maps: [...(X.quests[q]?.maps || [])], type: QTYPE[x.k]}));
   const icols = [
     {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
     {l: 'Title', v: r => r.x.t || '', h: r => `<a href="#/quest/${r.q}">${esc(r.x.t || r.q)}</a>`},
     {l: 'Maps', s: r => [...(X.quests[r.q]?.maps || [])].map(mname).join(' '), h: r => [...(X.quests[r.q]?.maps || [])].map(mlink).join(', ')},
   ];
-  return page(`<h1>Quests</h1><p class="lead">Quests registered in the game catalog (quest_summary). The type comes from the code prefix ${PROV}.</p>` + table('qs', [
+  return page(`<h1>Quests</h1><p class="lead">Quests registered in the game catalog (quest_summary), with the kind the game gives them.</p>` + table('qs', [
     {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
     {l: 'Title', v: r => r.x.t || '', h: r => `<a href="#/quest/${r.q}">${esc(r.x.t || r.q)}</a>`},
     {l: 'Type', v: r => r.type, h: r => `<span class="sub">${esc(r.type)}</span>`},

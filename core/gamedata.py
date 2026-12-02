@@ -225,7 +225,9 @@ def build(fs, progress=lambda m: None):
     for x in e:
         p = x['params']
         if x['id'] == 300:
-            cur = quests[s.get(p[0])] = dict(order=len(quests))
+            # 300 [code, ?, kind, …]: kind 0 = story chapter, 1 = free roaming, 2 = quest, 3 = quest (likely DLC),
+            # 4 = online lobby, 5 = debug, 8 = Sinca Reincarnation Pilgrimage
+            cur = quests[s.get(p[0])] = dict(order=len(quests), k=p[2] if len(p) > 2 else None)
         elif x['id'] == 301 and cur is not None:
             cur['t'] = descs['quest_common_text_en.cfg.bin'].get(p[0])
             if len(p) > 2:
