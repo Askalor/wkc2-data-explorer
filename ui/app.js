@@ -427,7 +427,7 @@ P.item = id => {
   const so = X.soldAt[id] || [];
   if (so.length) h += `<h3>Sold At</h3>` + table('isold', [
     {l: 'Shop', v: r => r.sh.kind || r.sid, h: r => `${esc(r.sh.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
-    {l: 'Merchant', v: r => r.sh.npc || '', h: r => esc(r.sh.npc || '—')},
+    {l: 'Merchant', v: r => r.sh.npc || '', h: r => `<a href="#/shop/${r.sid}">${esc(r.sh.npc || r.sid)}</a>`},
     {l: 'Place', v: r => r.sh.map ? mname(r.sh.map) : '', h: r => r.sh.map ? mlink(r.sh.map) : '<span class="sub">—</span>'},
     {l: 'Price', n: 1, v: r => it.price || 0, h: r => it.price ? fmtN(it.price) + ' G' : ''},
     {l: 'Availability', v: r => r.cond || '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? `${esc(r.cond)} ${PROV}` : `<span class="sub">After a condition</span>`},
@@ -572,9 +572,9 @@ P.map = code => {
   const shops = [code, ...(code === 't04c' ? GREEDE_PARTS : [])].flatMap(c => X.maps[c]?.shops || []);
   if (shops.length) h += `<h3>Shops</h3>` + table('mshop', [
     {l: 'Shop', v: r => r.kind || r.sid, h: r => `${esc(r.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
-    {l: 'Merchant', v: r => r.npc || '', h: r => esc(r.npc || '—')},
-    {l: 'Items', n: 1, v: r => r.it.length, h: r => `<a href="#/shop/${r.sid}">${fmtN(r.it.length)} items</a>`},
-  ], shops, {search: false, sort: 0});
+    {l: 'Merchant', v: r => r.npc || '', h: r => `<a href="#/shop/${r.sid}">${esc(r.npc || r.sid)}</a>`},
+    {l: 'Items', n: 1, v: r => r.it.length, h: r => fmtN(r.it.length)},
+  ], shops, {search: false, sort: 0, rowlink: r => '#/shop/' + r.sid});
   if (m.enemies.length) h += `<h3>Field Enemies</h3>` + table('menemy', [
     {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei, r.vi)},
     {l: 'Level', n: 1, v: r => r.p.lv[0], h: r => lv(r.p.lv)},
