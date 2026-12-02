@@ -114,7 +114,7 @@ P.gJobParts = () => {
       {l: 'Stats', s: r => (r.dsk || []).map(s => statName(s[0])).join(' '), v: r => (r.dsk || []).reduce((a, s) => a + s[1], 0), h: r => r.dsk ? skillTxt(r.dsk) : '<span class="sub">No stats (facility)</span>'},
       {l: 'Polyn', n: 1, v: r => polyOf(r.id)[0], h: r => polyTxt(r.id)},
       {l: 'Gathering Point', v: r => r.dgp ? statName(r.dgp[0]) : '', h: r => r.dgp ? `<span class="gt">${statImg(r.dgp[0])}${esc(statName(r.dgp[0]))}</span>` : ''},
-    ], partsOf('Job Parts'), {ph: 'Filter parts or stats…', sort: 0, filter: {opts: [['', 'All Jobs'], ...GJOBS.map(j => [String(j), GJOB(j)])], fn: (r, f) => r.djob === +f}}));
+    ], partsOf('Job Parts'), {ph: 'Filter parts or stats…', sort: 0, filter: {opts: [['', 'All Jobs'], ...GJOBS.map(j => [String(j), GJOB(j)]), ['s', 'Shopkeeper']], fn: (r, f) => f === 's' ? r.djob >= 7 : r.djob === +f, icon: v => +v ? statImg(jobStats(+v)[0], 'ii') : ''}}));
 };
 
 P.gLevels = () => {
