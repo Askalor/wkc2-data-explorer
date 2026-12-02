@@ -238,3 +238,8 @@ td.n{font-variant-numeric:tabular-nums}
 .seg.grade a{font-weight:700;font-size:13px;padding:5px 14px}
 .qreq{flex-wrap:wrap;gap:6px 18px}
 .gradebar{display:flex;align-items:center;gap:16px;margin:0 0 10px;font-size:14px}
+.qpts{max-width:560px}
+.qpts .irow{justify-content:space-between}
+.qpts .irow:first-child{border-top:0}
+.qpts .irow .sub{margin-left:8px;font-size:13px}
+.qpts>p.sub{margin:8px 0 0;font-size:12.5px}

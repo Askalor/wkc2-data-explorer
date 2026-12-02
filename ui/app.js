@@ -650,6 +650,7 @@ P.quest = q => {
     {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
     {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
   ], g, {search: g.length > 12, sort: 1, dir: -1});
+  h += questPoints(x.pts);
   h += questRewards(q, x.rw);
   return page(h) + (pic ? loadQuestPics() : '');
 };
@@ -666,6 +667,17 @@ function loadQuestPics() {
   });
   return '';
 }
+// base quest points (quest_<q>_result 100 / 210 / 310), before the game's multipliers
+const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+function questPoints(pts) {
+  if (!pts) return '';
+  const row = (l, v) => `<div class="irow"><span>${l}</span><b>${fmtN(v)} p</b></div>`;
+  let h = `<h3>Quest Points</h3><div class="box qpts">`;
+  if (pts.clear) h += row('Completion Bonus', pts.clear);
+  pts.time.forEach(([v, s]) => { h += row(`Time Bonus <span class="sub">clear within ${mmss(s)}</span>`, v); });
+  pts.sub.forEach(([v, n]) => { h += row(`Subquest Bonus <span class="sub">${esc(n || '')}</span>`, v); });
+  return h + `<p class="sub">Base values. Only the best Time Bonus and the best Subquest Bonus count ${PROV}. Enemy Bonus depends on the enemies defeated; Total Points include further multipliers (e.g. the Results Ticket).</p></div>`;
+}
 // rewards by grade (S best … D), with each item's weight and its share of the grade's list
 let QGRADE = 'S';
 function questRewards(q, rw) {
@@ -677,7 +689,7 @@ function questRewards(q, rw) {
     const tot = cur.it.reduce((a, [, w]) => a + w, 0) || 1;
     h += `<h3>Rewards by Grade</h3>` +
       `<div class="gradebar"><div class="seg grade">${gs.map(g => `<a class="${g === cur ? 'on' : ''}" data-grade="${g.g}">${g.g}</a>`).join('')}</div>` +
-      `<span>Grade <b>${cur.g}</b>: <b>${fmtN(cur.gold)} G</b>${cur.n ? ` · <b>${cur.n[0] === cur.n[1] ? cur.n[0] : cur.n[0] + '–' + cur.n[1]}</b> items` : ''} ${PROV}</span></div>` +
+      `<span>Grade <b>${cur.g}</b>: <b>${fmtN(cur.need)} p</b> needed · <b>${fmtN(cur.gold)} G</b>${cur.n ? ` · <b>${cur.n[0] === cur.n[1] ? cur.n[0] : cur.n[0] + '–' + cur.n[1]}</b> items ${PROV}` : ''}</span></div>` +
       table('qrw', [
         {l: 'Item', v: r => iname(r[0]), h: r => ilink(String(r[0]))},
         {l: 'Weight', n: 1, v: r => r[1], h: r => fmtN(r[1])},

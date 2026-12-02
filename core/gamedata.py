@@ -570,15 +570,38 @@ def build(fs, progress=lambda m: None):
     # ---------------- quest rewards ----------------
     # quest_<q>_result: 410 [rank, …] then 420 [item, weight] — reward lots per result rank (Likely)
     rewards = {}
-    # per grade: 410 [rank 1–5 (1 = S … 5 = D), gold?, GP?, min items?, max items?, entries] + 420 [item, weight];
+    # per grade: 410 (below) + 420 [item, weight];
     # 510 [item, weight, condition] = extra rewards — Likely
+    # per-quest system text (subquest names, e.g. "Defeated 7 Ark Incorrupti")
+    qsys = {}
+    for m, (s, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_system_text_en\.cfg\.bin$'), '/data/rc/pack/text/quest/'):
+        d_ = qsys.setdefault(m.group('q'), {})
+        for x in e:
+            p, t = x['params'], x['types']
+            if x['id'] == 101 and len(p) >= 2 and t[1] == 0:
+                d_[p[0]] = s.get(p[1])
+    # quest points (Confirmed in game, The Meddlers 1): 100 [Completion Bonus]; 210 [Time Bonus, clear within N s];
+    # 310 [Subquest Bonus, condition script, name text]
     for m, (s, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_result\.cfg\.bin$')):
         q = m.group('q')
+        pts = dict(clear=0, time=[], sub=[])
+        for x in e:
+            p = x['params']
+            if x['id'] == 100 and p:
+                pts['clear'] = p[0]
+            elif x['id'] == 210 and len(p) >= 2 and p[0]:
+                pts['time'].append([p[0], p[1]])
+            elif x['id'] == 310 and p and p[0]:
+                pts['sub'].append([p[0], qsys.get(q, {}).get(p[2]) if len(p) > 2 else None])
+        if q in quests and (pts['clear'] or pts['time'] or pts['sub']):
+            quests[q]['pts'] = pts
         grades, extra, cur_g = [], [], None
         for x in e:
             p = x['params']
+            # 410 [rank 1–5 (1 = S … 5 = D), points needed, guilder, min items, max items, entries]
+            # points and guilder Confirmed (The Meddlers 1, grade S: 7000 G); item count Likely
             if x['id'] == 410 and len(p) >= 5:
-                cur_g = dict(g='SABCD'[p[0] - 1] if 1 <= p[0] <= 5 else str(p[0]), gold=p[1], gp=p[2], n=[p[3], p[4]], it=[])
+                cur_g = dict(g='SABCD'[p[0] - 1] if 1 <= p[0] <= 5 else str(p[0]), need=p[1], gold=p[2], n=[p[3], p[4]], it=[])
                 grades.append(cur_g)
             elif x['id'] == 420 and cur_g is not None and p and p[0] in items:
                 cur_g['it'].append([p[0], p[1] if len(p) > 1 else 0])
