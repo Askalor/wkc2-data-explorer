@@ -17,39 +17,64 @@ def _f(v):
     return struct.unpack('>f', struct.pack('>I', v))[0]
 
 
-def layout_points(fs, code):
-    """positions of everything placed on a map (map_layout_<map>): list of dict(group, name, x, y, z, lot)
-    lot: for gathering points, the item table they use (map_<map>_sp: 110 [point crc, type, ?] … 112 [1, table])"""
-    for p in fs.list('/data/rc/pack/game/map/', '.hpk'):
-        m = re.search(r'gd_game_map_(\w+?)_\d+_[0-9a-f]+\.hpk$', p)
-        if not m or m.group(1) != code:
-            continue
-        t = fs.hpk(p).get('map_layout_%s.cfg.bin' % code)
-        if not t:
-            continue
-        s, rows = cfg_parse(t)
-        lot, cur = {}, None
-        sp = fs.hpk(p).get('map_%s_sp.cfg.bin' % code)
-        for r in (cfg_parse(sp)[1] if sp else []):
-            if r['id'] == 110 and r['params']:
-                cur = r['params'][0]
-            elif r['id'] == 112 and cur is not None and len(r['params']) > 1 and r['params'][0] == 1:
-                lot[cur] = r['params'][1]
-        icon = {}
-        mm = fs.hpk(p).get('map_%s_minimap.cfg.bin' % code)
-        for r in (cfg_parse(mm)[1] if mm else []):
-            if r['id'] == 120 and len(r['params']) > 1:   # [point crc, icon number, …]
-                icon[r['params'][0]] = r['params'][1]
-        out, grp = [], None
-        for r in rows:
-            q = r['params']
-            if r['id'] == 100 and len(q) >= 2:
-                grp = s.get(q[1], '?')
-            elif r['id'] == 101 and len(q) >= 5 and grp:
-                out.append(dict(group=grp, name=s.get(q[0], ''), x=_f(q[2]), y=_f(q[3]), z=_f(q[4]), lot=lot.get(q[1], 0),
-                                icon=icon.get(q[1], -1)))
-        return out
-    return []
+def _hpk_of(fs, root, rx):
+    for p in fs.list(root, '.hpk'):
+        if re.search(rx, p):
+            return fs.hpk(p)
+    return {}
+
+
+def _points(s, rows, lot, icon):
+    out, grp = [], None
+    for r in rows:
+        q = r['params']
+        if r['id'] == 100 and len(q) >= 2:
+            grp = s.get(q[1], '?')
+        elif r['id'] == 101 and len(q) >= 5 and grp:
+            out.append(dict(group=grp, name=s.get(q[0], ''), crc=q[1], x=_f(q[2]), y=_f(q[3]), z=_f(q[4]),
+                            lot=lot.get(q[1], 0), icon=icon.get(q[1], -1)))
+    return out
+
+
+def _sp(t):
+    """sp table -> {point crc: gathering table} (110 [point crc, type, ?] … 112 [1, table]; other kinds are not gathering)"""
+    lot, cur = {}, None
+    for r in (cfg_parse(t)[1] if t else []):
+        if r['id'] == 110 and r['params']:
+            cur = r['params'][0]
+        elif r['id'] == 112 and cur is not None and len(r['params']) > 1 and r['params'][0] == 1:
+            lot[cur] = r['params'][1]
+    return lot
+
+
+def _icons(t):
+    icon = {}
+    for r in (cfg_parse(t)[1] if t else []):
+        if r['id'] == 120 and len(r['params']) > 1:   # [point crc, icon number, …]
+            icon[r['params'][0]] = r['params'][1]
+    return icon
+
+
+def layout_points(fs, code, quest=None):
+    """positions of everything placed on a map (map_layout_<map>): list of dict(group, name, crc, x, y, z, lot, icon)
+    lot: for gathering points, the item table they use; icon: map screen icon number or -1.
+    With a quest: the quest's own layout (map_layout_<q>_<map>) plus the map's gathering points that the quest's
+    sp table uses (with the quest's item tables), as the quest version of the map has them."""
+    h = _hpk_of(fs, '/data/rc/pack/game/map/', r'gd_game_map_%s_\d+_[0-9a-f]+\.hpk$' % re.escape(code))
+    t = h.get('map_layout_%s.cfg.bin' % code)
+    if not t:
+        return []
+    s, rows = cfg_parse(t)
+    if not quest:
+        return _points(s, rows, _sp(h.get('map_%s_sp.cfg.bin' % code)), _icons(h.get('map_%s_minimap.cfg.bin' % code)))
+    qh = _hpk_of(fs, '/data/rc/pack/game/quest/', r'gd_game_quest_%s_\d+_[0-9a-f]+\.hpk$' % re.escape(quest))
+    lot = _sp(qh.get('quest_%s_%s_sp.cfg.bin' % (quest, code)))
+    out = [p for p in _points(s, rows, lot, {}) if p['crc'] in lot]
+    qt = qh.get('map_layout_%s_%s.cfg.bin' % (quest, code))
+    if qt:
+        qs, qrows = cfg_parse(qt)
+        out += _points(qs, qrows, {}, _icons(qh.get('quest_%s_%s_minimap.cfg.bin' % (quest, code))))
+    return out
 
 
 def layers(mmp):
@@ -68,53 +93,65 @@ def layers(mmp):
     return out
 
 
-def minimap(fs, code):
-    """-> list of dict(name, png, points) for the map's layers, cropped to what is drawn; [] if none.
-    points: [group, name, px %, py %, gathering table or 0, map icon number or -1] in the cropped picture, each point on the layer where it lands on a drawn tile"""
+GRID = 1000.0   # world units per map grid square (letters A, B… across, numbers 1, 2… down) — Likely
+_PICS = {}
+
+
+def pictures(fs, code):
+    """the map's layers drawn from their tiles, cropped to what is drawn (cached per game folder and map)"""
+    key = (id(fs), code)
+    if key in _PICS:
+        return _PICS[key]
+    out = []
     path = '/data/minimap/%s.hpk' % code
-    if not fs.exists(path):
-        return []
-    h = fs.hpk(path)
+    h = fs.hpk(path) if fs.exists(path) else {}
     mmp = h.get('%s.mmp' % code)
     img, igg = h.get('mmp_%s.p3img' % code), h.get('mmp_%s.p3igg' % code)
-    if not (mmp and img and igg) or mmp[:7] != b'MMP_PS3':
+    if mmp and img and igg and mmp[:7] == b'MMP_PS3':
+        ts = TextureSet(img, igg)
+        pages = {}
+        for ly in layers(mmp):
+            tw, th, cols, rows, d = ly['tw'], ly['th'], ly['cols'], ly['rows'], ly['data']
+            cells = [(i % cols, i // cols, d[4 * i + 1], d[4 * i + 2]) for i in range(cols * rows)
+                     if d[4 * i + 1] or d[4 * i + 2]]
+            if not cells or not ly['scale']:
+                continue
+            x0, x1 = min(c[0] for c in cells), max(c[0] for c in cells) + 1
+            y0, y1 = min(c[1] for c in cells), max(c[1] for c in cells) + 1
+            W, H = (x1 - x0) * tw, (y1 - y0) * th
+            buf = bytearray(W * H * 4)
+            for cx, cy, t, p in cells:
+                if p not in pages:
+                    pw, _ph, rgba = ts.rgba('mmp_%s_%02d' % (code, p))
+                    pages[p] = (pw, rgba)
+                pw, rgba = pages[p]
+                per = pw // tw
+                sx, sy = (t % per) * tw, (t // per) * th
+                dx, dy = (cx - x0) * tw, (cy - y0) * th
+                for r in range(th):
+                    s = ((sy + r) * pw + sx) * 4
+                    o = ((dy + r) * W + dx) * 4
+                    buf[o:o + tw * 4] = rgba[s:s + tw * 4]
+            out.append(dict(ly=ly, W=W, H=H, x0=x0 * tw, y0=y0 * th, buf=buf, png=None))
+    _PICS[key] = out
+    return out
+
+
+def minimap(fs, code, quest=None, images=True):
+    """-> list of dict(name, png, W, H, x0, y0, cell, points) for the map's layers; [] if the map has no picture.
+    x0, y0: where the cropped picture starts in the layer's full grid (px); cell: grid square size in px.
+    points: [group, name, px %, py %, gathering table or 0, map icon number or -1, grid square], each on the layer
+    where it lands on a drawn tile"""
+    built = pictures(fs, code)
+    if not built:
         return []
-    ts = TextureSet(img, igg)
-    pages = {}
     try:
-        pts = layout_points(fs, code)
+        pts = layout_points(fs, code, quest)
     except Exception:
         pts = []
-    lys = layers(mmp)
-    built = []
-    for ly in lys:
-        tw, th, cols, rows, d = ly['tw'], ly['th'], ly['cols'], ly['rows'], ly['data']
-        cells = [(i % cols, i // cols, d[4 * i + 1], d[4 * i + 2]) for i in range(cols * rows)
-                 if d[4 * i + 1] or d[4 * i + 2]]
-        if not cells:
-            continue
-        x0, x1 = min(c[0] for c in cells), max(c[0] for c in cells) + 1
-        y0, y1 = min(c[1] for c in cells), max(c[1] for c in cells) + 1
-        W, H = (x1 - x0) * tw, (y1 - y0) * th
-        buf = bytearray(W * H * 4)
-        for cx, cy, t, p in cells:
-            if p not in pages:
-                pw, _ph, rgba = ts.rgba('mmp_%s_%02d' % (code, p))
-                pages[p] = (pw, rgba)
-            pw, rgba = pages[p]
-            per = pw // tw
-            sx, sy = (t % per) * tw, (t // per) * th
-            dx, dy = (cx - x0) * tw, (cy - y0) * th
-            for r in range(th):
-                s = ((sy + r) * pw + sx) * 4
-                o = ((dy + r) * W + dx) * 4
-                buf[o:o + tw * 4] = rgba[s:s + tw * 4]
-        built.append(dict(ly=ly, W=W, H=H, x0=x0 * tw, y0=y0 * th, buf=buf, points=[]))
 
     def where(b, pt):
         ly = b['ly']
-        if not ly['scale']:
-            return None
         px = (pt['x'] + ly['ox']) / ly['scale'] - b['x0']
         py = (pt['z'] + ly['oz']) / ly['scale'] - b['y0']
         return (px, py) if 0 <= px < b['W'] and 0 <= py < b['H'] else None
@@ -129,11 +166,32 @@ def minimap(fs, code):
                     return True
         return False
 
+    res = [[] for _ in built]
     for pt in pts:
-        spots = [(b, where(b, pt)) for b in built]
-        spots = [(b, xy) for b, xy in spots if xy]
-        hit = next(((b, xy) for b, xy in spots if drawn(b, xy)), None) or (spots[0] if spots else None)
+        spots = [(k, where(b, pt)) for k, b in enumerate(built)]
+        spots = [(k, xy) for k, xy in spots if xy]
+        hit = next(((k, xy) for k, xy in spots if drawn(built[k], xy)), None) or (spots[0] if spots else None)
         if hit:
-            b, (px, py) = hit
-            b['points'].append([pt['group'], pt['name'], round(px / b['W'] * 100, 2), round(py / b['H'] * 100, 2), pt['lot'], pt['icon']])
-    return [dict(name=b['ly']['name'], png=png(b['W'], b['H'], bytes(b['buf'])), points=b['points']) for b in built]
+            k, (px, py) = hit
+            b = built[k]
+            cell = GRID / b['ly']['scale']
+            sq = square(int((px + b['x0']) // cell), int((py + b['y0']) // cell))
+            res[k].append([pt['group'], pt['name'], round(px / b['W'] * 100, 2), round(py / b['H'] * 100, 2),
+                           pt['lot'], pt['icon'], sq])
+    out = []
+    for k, b in enumerate(built):
+        if images and b['png'] is None:
+            b['png'] = png(b['W'], b['H'], bytes(b['buf']))
+        out.append(dict(name=b['ly']['name'], png=b['png'] if images else None, W=b['W'], H=b['H'], x0=b['x0'],
+                        y0=b['y0'], cell=round(GRID / b['ly']['scale'], 3), points=res[k]))
+    return out
+
+
+def square(col, row):
+    """grid square name: column letter(s) + row number from 1, e.g. C3"""
+    s = ''
+    col += 1
+    while col:
+        col, r = divmod(col - 1, 26)
+        s = chr(65 + r) + s
+    return '%s%d' % (s, row + 1)

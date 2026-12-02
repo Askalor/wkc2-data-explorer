@@ -293,3 +293,11 @@ details.fold[open] summary{margin-bottom:8px}
 .gt{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .gt .gi{width:18px;height:18px}
 .tchips .chip{cursor:pointer}
+/* map grid (letters across, numbers down) */
+.mmwrap .gl{position:absolute;background:rgba(255,255,255,.13);pointer-events:none}
+.mmwrap .gv{top:0;bottom:0;width:1px}
+.mmwrap .gh{left:0;right:0;height:1px}
+.mmwrap .gn{position:absolute;font:600 11px/1 var(--font,inherit);color:rgba(255,255,255,.55);pointer-events:none;transform:translate(-50%,-50%)}
+.mmwrap .gx{top:8px}
+.mmwrap .gy{left:8px}
+.mmap.zoom .mmwrap .gn{font-size:15px}

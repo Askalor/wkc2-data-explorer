@@ -116,19 +116,30 @@ class Api:
             cache[code] = 'data:image/png;base64,' + base64.b64encode(b).decode() if b else None
         return cache[code]
 
-    def minimap(self, code):
-        """the map screen picture(s) of a map: list of {name, url} (cached)"""
+    def minimap(self, code, quest=None, images=True):
+        """the map screen picture(s) of a map, with the points placed on it (for a quest: the quest's version):
+        list of {name, url, W, H, x0, y0, cell, points} (cached); images=False leaves the pictures out"""
         if not self._fs:
             return []
         cache = self.__dict__.setdefault('_minimaps', {})
-        if code not in cache:
+        urls = self.__dict__.setdefault('_minimap_urls', {})
+        key = (code, quest or '')
+        if key not in cache:
             try:
-                cache[code] = [dict(name=l['name'], points=l['points'],
-                                    url='data:image/png;base64,' + base64.b64encode(l['png']).decode())
-                               for l in minimap(self._fs, code)]
+                cache[key] = minimap(self._fs, code, quest or None, images=False)
             except Exception:
-                cache[code] = []
-        return cache[code]
+                cache[key] = []
+        out = []
+        for k, l in enumerate(cache[key]):
+            l = {a: b for a, b in l.items() if a != 'png'}
+            if images:
+                if (code, k) not in urls:
+                    full = minimap(self._fs, code, None, images=True)
+                    for j, f in enumerate(full):
+                        urls[(code, j)] = 'data:image/png;base64,' + base64.b64encode(f['png']).decode()
+                l['url'] = urls.get((code, k))
+            out.append(l)
+        return out
 
     def quest_image(self, code, tex):
         """data URL of a quest's picture (map code + texture pattern from quest_summary 306), or None"""

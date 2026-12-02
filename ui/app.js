@@ -90,7 +90,7 @@ function buildIndex() {
   }));
   X.gtab = {};
   D.gather.forEach(g => {
-    if (!g.q && g.id) X.gtab[g.map + '|' + g.id] = g;
+    if (g.id) X.gtab[g.map + '|' + g.id + '|' + (g.q || '')] = g;
     const m = mapI(g.map);
     const tgt = g.q ? questI(g.q).gather : m.gather;
     if (g.q) { m.quests.add(g.q); questI(g.q).maps.add(g.map); }
@@ -454,8 +454,9 @@ P.item = id => {
   if (ga.length) h += `<h3>Gathering</h3><p class="sub">Type: ${gtype(id)}</p>` + table('igather', [
     {l: 'Map', v: r => mname(r.map), h: r => mlink(r.map)},
     {l: 'Where', v: r => r.q || '', h: r => r.q ? qlink(r.q) : tpill('field')},
+    {l: 'Grid Squares', h: r => `<span data-gsq="${r.map}|${r.q || ''}|${id}"><span class="sub">…</span></span>`},
     {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
-  ], ga, {search: false, sort: 1});
+  ], ga, {search: ga.length > 12, sort: 1}) + loadSquares();
   const so = X.soldAt[id] || [];
   if (so.length) h += `<h3>Sold At</h3>` + table('isold', [
     {l: 'Shop', v: r => r.sh.kind || r.sid, h: r => `${esc(r.sh.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
@@ -717,14 +718,15 @@ const MINIMAP = {};
 const MMPT = {
   SearchPoint: ['Search Points (Not Gathering)', '#4fd67a'], TreasureBox: ['Treasure Boxes', '#f2c94c'],
   InitPos: ['Entry Points', '#5aa0ff'], LogicStone: ['Logic Stones', '#b07cff'], Board: ['Boards', '#ff9f43'],
-  EnemySpawnPoint: ['Enemy Spawn Points', '#ff5b5b'], MiniMapIcon: ['Other Map Icons', '#ff7ac6'],
+  EnemySpawnPoint: ['Enemy Spawn Points', '#ff5b5b'], BossSpawnPoint: ['Boss Spawn Points', '#c0392b'], MiniMapIcon: ['Other Map Icons', '#ff7ac6'],
   MiniMapMarker: ['Map Exits', '#e0e0e0'], FreePoint: ['Free Points', '#8a94a6'],
   NextEpisodeMarker: ['Next Episode Markers', '#38d9d9'], Gateway: ['Gateways', '#ffffff'],
 };
 const MMHIDE = new Set();
 const mmpt = g => MMPT[g] || [g, '#c0c0c0'];
 // a point's legend key: gathering points go under the Georama stat of their items (G1…G9; G0 = other items)
-const mmkey = (code, p) => { const g = p[0] === 'SearchPoint' && p[4] && X.gtab[code + '|' + p[4]]; return g ? 'G' + spotType(g) : p[0] === 'MiniMapIcon' && p[5] >= 0 ? 'I' + p[5] : p[0]; };
+const gtabOf = (code, q, lot) => lot && X.gtab[code + '|' + lot + '|' + (q || '')];
+const mmkey = (code, p, q) => { const g = p[0] === 'SearchPoint' && gtabOf(code, q, p[4]); return g ? 'G' + spotType(g) : p[0] === 'MiniMapIcon' && p[5] >= 0 ? 'I' + p[5] : p[0]; };
 const mmlabel = g => /^G\d+$/.test(g) ? (+g.slice(1) ? statName(+g.slice(1)) : 'Gathering (Other Items)') : /^I\d+$/.test(g) ? MMINAME[g.slice(1)] || 'Map Icon ' + g.slice(1) : mmpt(g)[0];
 // the game's own map screen icon for a kind of point, where we have it
 // MiniMapIcon points carry the game's icon number (map_<map>_minimap 120): key I<number>
@@ -736,28 +738,52 @@ const MMINAME = {0: 'Armories', 1: 'General Stores', 2: 'Binding Posts', 3: 'Jew
 const mmicon = g => /^G[1-9]$/.test(g) ? statIcon(+g.slice(1)) : /^I\d+$/.test(g) ? D.icons?.['mm_icon' + g.slice(1).padStart(2, '0')] || '' : D.icons?.[MMICON[g]] || '';
 const mmmark = (g, cls) => mmicon(g) ? `<img class="${cls} ic" src="${mmicon(g)}" alt="">`
   : `<i class="${cls}" style="background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`;
-function loadMinimap(code) {
+// the map with its points; with a quest, the quest's version (its own gathering tables, entry points…).
+// el: the element to fill (id). A grid like the game's map screen: letters across, numbers down ${PROV}.
+const MMOFF = new Set(['EnemySpawnPoint', 'BossSpawnPoint']);   // many points: hidden until asked for
+const mmGet = async (code, q, images = true) => {
+  const k = code + '|' + (q || '') + (images ? '' : '|n');
+  if (!(k in MINIMAP)) { try { MINIMAP[k] = await API.minimap(code, q || null, images) || []; } catch (e) { MINIMAP[k] = []; } }
+  return MINIMAP[k];
+};
+function loadMinimap(code, q = null, elId = 'minimap', title = 'Map') {
   setTimeout(async () => {
-    if (!(code in MINIMAP)) { try { MINIMAP[code] = await API.minimap(code) || []; } catch (e) { MINIMAP[code] = []; } }
-    const el = document.getElementById('minimap'), ls = MINIMAP[code];
-    if (!el || !ls.length) return;
+    const ls = await mmGet(code, q);
+    const el = document.getElementById(elId);
+    if (!el || !ls.length || !ls[0].url) return;
     const cnt = {};
-    ls.forEach(l => (l.points || []).forEach(p => { p.key = mmkey(code, p); cnt[p.key] = (cnt[p.key] || 0) + 1; }));
+    ls.forEach(l => (l.points || []).forEach(p => { p.key = mmkey(code, p, q); cnt[p.key] = (cnt[p.key] || 0) + 1; }));
+    const hidden = g => MMHIDE.has(g) || (MMOFF.has(g) && !MMHIDE.has('+' + g));
     const order = [...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(k => 'G' + k), ...Object.keys(MMPT), ...Object.keys(MMINAME).map(k => 'I' + k)];
     const groups = order.filter(g => cnt[g]).concat(Object.keys(cnt).filter(g => !order.includes(g)));
-    const tip = p => { const g = p[4] && X.gtab[code + '|' + p[4]];
-      return esc(mmlabel(p.key)) + ': ' + esc(p[1]) + (g ? '\n' + g.it.map(([id, w]) => `${iname(id)} (${fmtW(w)})`).map(esc).join('\n') : ''); };
-    const legend = groups.length ? `<div class="mmleg">${groups.map(g => `<button class="mmkey${MMHIDE.has(g) ? ' off' : ''}" data-g="${g}" title="Show or hide">` +
+    const tip = p => { const g = gtabOf(code, q, p[4]);
+      return esc(mmlabel(p.key)) + ' · ' + esc(p[6]) + ' · ' + esc(p[1]) + (g ? '\n' + g.it.map(([id, w]) => `${iname(id)} (${fmtW(w)})`).map(esc).join('\n') : ''); };
+    const legend = groups.length ? `<div class="mmleg">${groups.map(g => `<button class="mmkey${hidden(g) ? ' off' : ''}" data-g="${g}" title="Show or hide">` +
       `${mmmark(g, 'mk')}${esc(mmlabel(g))} <span class="mute">${cnt[g]}</span></button>`).join('')}</div>` : '';
-    el.innerHTML = `<h3>Map</h3>${legend}<div class="mmaps">${ls.map((l, k) => `<figure class="mmap"><div class="mmwrap"><img class="mmbase" src="${l.url}" alt="" title="Click to zoom">` +
+    const grid = l => {
+      const c = l.cell, X0 = l.x0, Y0 = l.y0, out = [];
+      for (let i = Math.floor(X0 / c); i * c < X0 + l.W; i++) {
+        const x = (i * c - X0) / l.W * 100, xm = ((i + .5) * c - X0) / l.W * 100;
+        if (x > 0) out.push(`<i class="gl gv" style="left:${x}%"></i>`);
+        if (xm > 1 && xm < 99) out.push(`<b class="gn gx" style="left:${xm}%">${String.fromCharCode(65 + i)}</b>`);
+      }
+      for (let j = Math.floor(Y0 / c); j * c < Y0 + l.H; j++) {
+        const y = (j * c - Y0) / l.H * 100, ym = ((j + .5) * c - Y0) / l.H * 100;
+        if (y > 0) out.push(`<i class="gl gh" style="top:${y}%"></i>`);
+        if (ym > 1 && ym < 99) out.push(`<b class="gn gy" style="top:${ym}%">${j + 1}</b>`);
+      }
+      return out.join('');
+    };
+    el.innerHTML = `<h3>${esc(title)}</h3>${legend}<div class="mmaps">${ls.map((l, k) => `<figure class="mmap"><div class="mmwrap"><img class="mmbase" src="${l.url}" alt="" title="Click to zoom">` + grid(l) +
       (l.points || []).map(p => { const g = p.key, ic = mmicon(g), pos = `left:${p[2]}%;top:${p[3]}%`,
-        a = `class="mmpt${ic ? ' ic' : ''}${MMHIDE.has(g) ? ' off' : ''}" data-g="${g}" title="${tip(p)}"`;
+        a = `class="mmpt${ic ? ' ic' : ''}${hidden(g) ? ' off' : ''}" data-g="${g}" title="${tip(p)}"`;
         return ic ? `<img ${a} src="${ic}" alt="" style="${pos}">` : `<i ${a} style="${pos};background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`; }).join('') +
-      `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
+      `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>` +
+      `<p class="sub">Grid squares as on the game's map screen (letters across, numbers down) ${PROV}.</p>`;
     el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) f.classList.toggle('zoom'); }));
     el.querySelectorAll('.mmkey').forEach(b => b.addEventListener('click', () => {
-      const g = b.dataset.g, off = !MMHIDE.has(g);
-      off ? MMHIDE.add(g) : MMHIDE.delete(g);
+      const g = b.dataset.g, off = !hidden(g);
+      if (MMOFF.has(g)) { off ? MMHIDE.delete('+' + g) : MMHIDE.add('+' + g); } else { off ? MMHIDE.add(g) : MMHIDE.delete(g); }
       b.classList.toggle('off', off);
       el.querySelectorAll(`.mmpt[data-g="${g}"]`).forEach(i => i.classList.toggle('off', off));
     }));
@@ -766,6 +792,20 @@ function loadMinimap(code) {
     await Promise.all(imgs.map(i => i.decode().catch(() => {})));
     const k = Math.min(1, 560 / Math.max(...imgs.map(i => Math.max(i.naturalWidth, i.naturalHeight))));
     imgs.forEach(i => { i.style.width = Math.round(i.naturalWidth * k) + 'px'; });
+  });
+  return '';
+}
+// grid squares of the gathering points that give an item, per map/quest: fills [data-gsq="map|quest|item"] cells
+function loadSquares() {
+  setTimeout(async () => {
+    for (const el of document.querySelectorAll('[data-gsq]')) {
+      const [map, q, id] = el.dataset.gsq.split('|');
+      const ls = await mmGet(map, q || null, false);
+      const sq = new Set();
+      ls.forEach(l => (l.points || []).forEach(p => { const g = p[0] === 'SearchPoint' && gtabOf(map, q, p[4]);
+        if (g && g.it.some(([i]) => String(i) === id)) sq.add(p[6]); }));
+      el.innerHTML = sq.size ? [...sq].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})).map(s => `<span class="pill">${esc(s)}</span>`).join(' ') : '<span class="sub">—</span>';
+    }
   });
   return '';
 }
@@ -815,9 +855,10 @@ P.map = code => {
   if (g.length) h += `<h3>Field Gathering</h3>` + table('mgather', [
     {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
     {l: 'Type', v: r => gcats(r[0]).map(statName).join(' ') || '~', h: r => gtype(r[0])},
+    {l: 'Grid Squares', h: r => `<span data-gsq="${code}||${r[0]}"><span class="sub">…</span></span>`},
     {l: 'Tables', n: 1, v: r => r[1].n, h: r => r[1].n},
     {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
-  ], g, {sort: 3, dir: -1, ph: 'Filter items…', filter: gfilter(r => r[0])}) + `<div class="note">Each gathering point uses one table; "Tables" is how many of this map's tables include the item. Type = the Georama stat the item belongs to.</div>`;
+  ], g, {sort: 4, dir: -1, ph: 'Filter items…', filter: gfilter(r => r[0])}) + loadSquares() + `<div class="note">Each gathering point uses one table; "Tables" is how many of this map's tables include the item. Type = the Georama stat the item belongs to.</div>`;
   const mqc = [
     {l: 'Quest', v: r => qname(r.q), h: r => qlink(r.q)},
     {l: 'Info', s: r => D.quests[r.q]?.d || '', h: r => `<span class="sub">${nl(D.quests[r.q]?.d || '')}</span>`},
@@ -833,15 +874,13 @@ P.map = code => {
 P.gather = () => {
   crumbs([['World', '#/'], ['Gathering Points', '#/gather']]);
   const rows = Object.entries(X.gatherAt).map(([id, list]) => ({id, list, field: list.filter(x => !x.q), w: Math.max(...list.map(x => x.w))}));
-  return page(`<h1>Gathering Points</h1><p class="lead">Items that can be gathered and the maps where they appear. Maps under "In quests only" have the item only while a quest is played there; open the item to see which quests.</p>` + table('ga', [
+  return page(`<h1>Gathering Points</h1><p class="lead">Items that can be gathered and the maps where they appear. Maps under "In quests only" have the item only in the quest version of the map; open the item to see which quests and where.</p>` + table('ga', [
     {l: 'Item', v: r => iname(r.id), h: r => ilink(r.id)},
     {l: 'Type', v: r => gcats(r.id).map(statName).join(' ') || '~', h: r => gtype(r.id)},
     {l: 'Maps', s: r => r.list.map(x => mname(x.map)).join(' '), h: r => {
       const fm = new Set(r.field.map(x => x.map)), qm = [...new Set(r.list.filter(x => x.q && !fm.has(x.map)).map(x => x.map))];
       return [r.field.map(x => mlink(x.map)).join(', '), qm.length ? `<span class="sub">In quests only:</span> ${qm.map(mlink).join(', ')}` : ''].filter(Boolean).join('<br>'); }},
-    {l: 'Quests', v: r => r.list.length - r.field.length, s: r => r.list.filter(x => x.q).map(x => qname(x.q)).join(' '), h: r => {
-      const qs = r.list.filter(x => x.q), more = qs.length - 3;
-      return qs.slice(0, 3).map(x => qlink(x.q)).join('<br>') + (more > 0 ? `<br><a class="sub" href="#/item/${r.id}">+${more} more</a>` : ''); }},
+    {l: 'Quests', n: 1, v: r => r.list.length - r.field.length, h: r => r.list.length - r.field.length || ''},
     {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
   ], rows, {sort: 0, ph: 'Filter by item or map…', rowlink: r => '#/item/' + r.id, filter: gfilter(r => r.id)}));
 };
@@ -907,11 +946,16 @@ P.quest = q => {
     ], Object.values(by), {search: false, sort: 1, dir: -1});
   }
   const g = Object.entries(qi.gather);
+  // maps of this quest: the quest's version of each map (its gathering points, entry points…)
+  const qmaps = [...qi.maps];
+  qmaps.forEach(m => { h += `<div id="qmm-${m}"></div>` + loadMinimap(m, q, 'qmm-' + m, qmaps.length > 1 ? `Map — ${mname(m)}` : 'Map'); });
+  const gmap = id => [...new Set(D.gather.filter(x => x.q === q && x.it.some(([i]) => String(i) === String(id))).map(x => x.map))];
   if (g.length) h += `<h3>Gathering in This Quest</h3>` + table('qg', [
     {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
     {l: 'Type', v: r => gcats(r[0]).map(statName).join(' ') || '~', h: r => gtype(r[0])},
+    {l: 'Grid Squares', h: r => gmap(r[0]).map(m => `${qmaps.length > 1 ? esc(mname(m)) + ': ' : ''}<span data-gsq="${m}|${q}|${r[0]}"><span class="sub">…</span></span>`).join('<br>')},
     {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
-  ], g, {search: g.length > 12, sort: 2, dir: -1, filter: g.length > 12 ? gfilter(r => r[0]) : undefined});
+  ], g, {search: g.length > 12, sort: 3, dir: -1, filter: gfilter(r => r[0])}) + loadSquares();
   h += questRewards(q, x.rw);
   return page(h) + (pic ? loadQuestPics() : '');
 };
