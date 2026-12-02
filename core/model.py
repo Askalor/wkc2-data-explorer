@@ -90,6 +90,38 @@ def _materials(msh):
     return out
 
 
+def _qmat(q, t, s):
+    x, y, z, w = q
+    r = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+    return [[r[i][0] * s[0], r[i][1] * s[1], r[i][2] * s[2], t[i]] for i in range(3)]
+
+
+def _mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) + (a[i][3] if j == 3 else 0) for j in range(4)] for i in range(3)]
+
+
+def joints(msk):
+    """.p3msk skeleton -> {joint name hash: 3x4 world matrix of the bind pose}.
+    Header +0x32 joint count, +0x38 six offsets (from 0xb0): flags, parents (s16), name hashes, name offsets,
+    local transforms (quaternion, translation, scale: 12 floats), inverse bind matrices (3x4)."""
+    B = 0xb0
+    u32 = lambda o: struct.unpack('>I', msk[o:o + 4])[0]
+    n = struct.unpack('>H', msk[0x32:0x34])[0]
+    offs = [B + u32(0x38 + 4 * i) for i in range(6)]
+    world, out = [], {}
+    for i in range(n):
+        par = struct.unpack('>h', msk[offs[1] + 2 * i:offs[1] + 2 * i + 2])[0]
+        f = struct.unpack('>12f', msk[offs[4] + 48 * i:offs[4] + 48 * i + 48])
+        m = _qmat(f[0:4], f[4:7], f[8:11])
+        if 0 <= par < i:
+            m = _mul(world[par], m)
+        world.append(m)
+        out[u32(offs[2] + 4 * i)] = m
+    return out
+
+
 def load(pack):
     """hpk contents of a weapon model -> {'meshes': [{'p': [x,y,z…], 'uv': [u,v…], 'i': [a,b,c…], 'tex': name}],
     'textures': {name: png bytes}}"""
@@ -99,6 +131,11 @@ def load(pack):
     if not (mms and mms[:3] == b'mms'):
         return None
     mats = _materials(msh) if msh and msh[:3] == b'msh' else {}
+    msk = get('.p3msk')
+    try:
+        bones = joints(msk) if msk and msk[:3] == b'msk' else {}
+    except Exception:
+        bones = {}
     W = struct.unpack('>36I', mms[:0x90])
     ss, es, count = W[14], W[15], W[16]
     u32 = lambda d, o: struct.unpack('>I', d[o:o + 4])[0]
@@ -117,6 +154,13 @@ def load(pack):
         for k in range(n):
             raw = struct.unpack('>HHH', vdata[9 * k:9 * k + 6])
             pos += [round((raw[c] + offs[c]) / float(1 << (16 - ibits[c])), 5) for c in range(3)]
+        # a mesh that is not skinned hangs from one joint (entry +0x0c = its name hash) and its vertices are in
+        # that joint's space; skinned meshes (+0x04 != 0) are already in bind pose (inverse bind = inverse world)
+        m = bones.get(u32(mms, e + 0x0c)) if not u32(mms, e + 4) else None
+        if m and any(abs(m[r][c] - (r == c)) > 1e-6 for r in range(3) for c in range(4)):
+            for k in range(0, len(pos), 3):
+                x, y, z = pos[k:k + 3]
+                pos[k:k + 3] = [round(m[r][0] * x + m[r][1] * y + m[r][2] * z + m[r][3], 5) for r in range(3)]
         tris = [t for t in triangles(mms[0x90 + io:0x90 + io + isz], ni // 3) if max(t) < n]
         # texture coordinates: first attribute of the RSX stream (half float u, v)
         rsx = 0x90 + u32(mms, e + 0x30)
