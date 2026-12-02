@@ -6,9 +6,36 @@ tile data. Layer headers are 0xa4 bytes: name (+0x00), part name (+0x40), u8 til
 u16 columns, u16 rows (+0x60), then the layer's world bounds as floats. Tile data: per layer, columns × rows
 entries of 4 bytes [0, tile, page, 1], row by row; tile 0 on page 0 is empty. Format notes in docs/FORMATS.md.
 """
+import re
 import struct
 
+from .cfg import cfg_parse
 from .textures import TextureSet, png
+
+
+def _f(v):
+    return struct.unpack('>f', struct.pack('>I', v))[0]
+
+
+def layout_points(fs, code):
+    """positions of everything placed on a map (map_layout_<map>): list of dict(group, name, x, y, z)"""
+    for p in fs.list('/data/rc/pack/game/map/', '.hpk'):
+        m = re.search(r'gd_game_map_(\w+?)_\d+_[0-9a-f]+\.hpk$', p)
+        if not m or m.group(1) != code:
+            continue
+        t = fs.hpk(p).get('map_layout_%s.cfg.bin' % code)
+        if not t:
+            continue
+        s, rows = cfg_parse(t)
+        out, grp = [], None
+        for r in rows:
+            q = r['params']
+            if r['id'] == 100 and len(q) >= 2:
+                grp = s.get(q[1], '?')
+            elif r['id'] == 101 and len(q) >= 5 and grp:
+                out.append(dict(group=grp, name=s.get(q[0], ''), x=_f(q[2]), y=_f(q[3]), z=_f(q[4])))
+        return out
+    return []
 
 
 def layers(mmp):
@@ -19,13 +46,17 @@ def layers(mmp):
         h = head + k * 0xa4
         tw, th, cols, rows = struct.unpack('>BBHH', mmp[h + 0x60:h + 0x66])
         name = mmp[h + 0x40:h + 0x60].split(b'\0')[0].decode('ascii', 'replace')
-        out.append(dict(name=name, tw=tw, th=th, cols=cols, rows=rows, data=mmp[pos:pos + cols * rows * 4]))
+        f = struct.unpack('>10f', mmp[h + 0x68:h + 0x90])
+        # world -> picture: px = (x + ox) / scale, py = (z + oz) / scale; f[1:7] = min/max box (Likely where it is used)
+        out.append(dict(name=name, tw=tw, th=th, cols=cols, rows=rows, scale=f[0], ox=f[7], oz=f[9],
+                        box=f[1:7], data=mmp[pos:pos + cols * rows * 4]))
         pos += cols * rows * 4
     return out
 
 
 def minimap(fs, code):
-    """-> list of (part name, PNG bytes) for the map's layers, cropped to what is drawn; [] if none"""
+    """-> list of dict(name, png, points) for the map's layers, cropped to what is drawn; [] if none.
+    points: [group, name, px, py] in the cropped picture, each point on the layer where it lands on a drawn tile"""
     path = '/data/minimap/%s.hpk' % code
     if not fs.exists(path):
         return []
@@ -36,8 +67,13 @@ def minimap(fs, code):
         return []
     ts = TextureSet(img, igg)
     pages = {}
-    out = []
-    for ly in layers(mmp):
+    try:
+        pts = layout_points(fs, code)
+    except Exception:
+        pts = []
+    lys = layers(mmp)
+    built = []
+    for ly in lys:
         tw, th, cols, rows, d = ly['tw'], ly['th'], ly['cols'], ly['rows'], ly['data']
         cells = [(i % cols, i // cols, d[4 * i + 1], d[4 * i + 2]) for i in range(cols * rows)
                  if d[4 * i + 1] or d[4 * i + 2]]
@@ -59,5 +95,31 @@ def minimap(fs, code):
                 s = ((sy + r) * pw + sx) * 4
                 o = ((dy + r) * W + dx) * 4
                 buf[o:o + tw * 4] = rgba[s:s + tw * 4]
-        out.append((ly['name'], png(W, H, bytes(buf))))
-    return out
+        built.append(dict(ly=ly, W=W, H=H, x0=x0 * tw, y0=y0 * th, buf=buf, points=[]))
+
+    def where(b, pt):
+        ly = b['ly']
+        if not ly['scale']:
+            return None
+        px = (pt['x'] + ly['ox']) / ly['scale'] - b['x0']
+        py = (pt['z'] + ly['oz']) / ly['scale'] - b['y0']
+        return (px, py) if 0 <= px < b['W'] and 0 <= py < b['H'] else None
+
+    def drawn(b, xy, r=6):
+        # a drawn pixel at or near the spot (points sit on walkable ground)
+        X, Y = int(xy[0]), int(xy[1])
+        for dy in range(-r, r + 1, 3):
+            for dx in range(-r, r + 1, 3):
+                x, y = X + dx, Y + dy
+                if 0 <= x < b['W'] and 0 <= y < b['H'] and b['buf'][(y * b['W'] + x) * 4 + 3]:
+                    return True
+        return False
+
+    for pt in pts:
+        spots = [(b, where(b, pt)) for b in built]
+        spots = [(b, xy) for b, xy in spots if xy]
+        hit = next(((b, xy) for b, xy in spots if drawn(b, xy)), None) or (spots[0] if spots else None)
+        if hit:
+            b, (px, py) = hit
+            b['points'].append([pt['group'], pt['name'], round(px / b['W'] * 100, 2), round(py / b['H'] * 100, 2)])
+    return [dict(name=b['ly']['name'], png=png(b['W'], b['H'], bytes(b['buf'])), points=b['points']) for b in built]

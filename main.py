@@ -123,8 +123,9 @@ class Api:
         cache = self.__dict__.setdefault('_minimaps', {})
         if code not in cache:
             try:
-                cache[code] = [dict(name=n, url='data:image/png;base64,' + base64.b64encode(b).decode())
-                               for n, b in minimap(self._fs, code)]
+                cache[code] = [dict(name=l['name'], points=l['points'],
+                                    url='data:image/png;base64,' + base64.b64encode(l['png']).decode())
+                               for l in minimap(self._fs, code)]
             except Exception:
                 cache[code] = []
         return cache[code]

@@ -119,7 +119,7 @@ Example, Fenrir Tier 4 (Lv 96+): 2–10 draws; each draw Steel Ice-Beast Fang 60
 
 Per map: `map_XXX_sp` (points), `map_XXX_sp_type` (point type), `map_XXX_sp_item` (what it gives).
 `sp_item`: `310 [tableId]`, `311 [n, ?, ?, ?, ?, ?]`, `312 [itemId, weight]` (items Confirmed, e.g. Pebble).
-Point positions on the map: not found yet (candidates: `map_layout_XXX`, `sp 111`).
+Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, TreasureBox, SearchPoint, Board, LogicStone, MiniMapMarker, MiniMapIcon, EnemySpawnPoint…), then `101 [name, crc(name), x, y, z, rotation]` (floats). `map_<map>_sp 110` row's 1st value is the crc of a `SearchPoint` name (36 of 37 found on f02) — Confirmed against the map picture.
 
 ## 8. Crafting
 
@@ -279,7 +279,6 @@ The game's equipment lists are ordered by level, then GR; the app uses the same 
 
 2. Order of the attributes in `151` (HP, MP, ATK…).
 3. Names of the remaining maps (`f03`, `f15`, `g01`).
-4. Positions of gathering and spawn points.
 5. Quest rewards (`gd_game_quest_result_*`, different scale: 3000, 100000000).
 6. Equipment attributes (`item_weapon`, `item_armor_*`) and upgrades.
 7. Guild rank badge textures (`ico_gd*`).
@@ -296,4 +295,5 @@ The map shown with R2 is built from tiles, as the game does (`core/minimap.py`).
 - Layer header (`0xa4` bytes): name `+0x00` (e.g. `f02_bkname`), part name `+0x40` (`f02_00`, `f02_01`), `+0x60` = `u8 tile width, u8 tile height, u16 columns, u16 rows` (32 × 32 tiles; f02 64 × 72, t01 96 × 96), then the layer's world bounds as floats.
 - Tile data, per layer, `columns × rows` entries of 4 bytes `[0, tile, page, 1]`, row by row; tile 0 on page 0 = empty.
 - Pages: textures `mmp_<map>_00…05` (512 × 512, 8-bit palette, 16 × 16 tiles each).
+- World → picture: `px = (x + ox) / s`, `py = (z + oz) / s`, with `s` = float `+0x68` (units per pixel: 3.90625 on f02, 1.953125 on t01) and `(ox, oz)` = floats `+0x84`, `+0x8c` (f02: 3000, 2000). Checked on f02: every SearchPoint, TreasureBox and InitPos lands on a walkable pixel; the 8 that miss layer 0 fall inside layer 1. The other floats (`+0x6c…+0x80`) are a min/max box, Likely the area where that layer is used.
 - Some maps have more than one layer (Balastor Plain: 2) — what each extra layer is (cave, floor) — Likely a separate area.

@@ -674,14 +674,36 @@ const MAPPIC = {};
 const mapPic = (code, fallback) => `<span class="mappic" data-mappic="${code}">${MAPPIC[code] ? `<img src="${MAPPIC[code]}" alt="">` : fallback}</span>`;
 // the map screen (R2) picture, built from /data/minimap (core/minimap.py); click to see it full size
 const MINIMAP = {};
+// points placed on the map (map_layout_<map>), by the game's group names; colors and labels are placeholders for now
+const MMPT = {
+  SearchPoint: ['Search Points (Gathering)', '#4fd67a'], TreasureBox: ['Treasure Boxes', '#f2c94c'],
+  InitPos: ['Entry Points', '#5aa0ff'], LogicStone: ['Logic Stones', '#b07cff'], Board: ['Boards', '#ff9f43'],
+  EnemySpawnPoint: ['Enemy Spawn Points', '#ff5b5b'], MiniMapIcon: ['Map Icons', '#ff7ac6'],
+  MiniMapMarker: ['Map Exits', '#e0e0e0'], FreePoint: ['Free Points', '#8a94a6'],
+  NextEpisodeMarker: ['Next Episode Markers', '#38d9d9'], Gateway: ['Gateways', '#ffffff'],
+};
+const MMHIDE = new Set();
+const mmpt = g => MMPT[g] || [g, '#c0c0c0'];
 function loadMinimap(code) {
   setTimeout(async () => {
     if (!(code in MINIMAP)) { try { MINIMAP[code] = await API.minimap(code) || []; } catch (e) { MINIMAP[code] = []; } }
     const el = document.getElementById('minimap'), ls = MINIMAP[code];
     if (!el || !ls.length) return;
-    el.innerHTML = `<h3>Map</h3><div class="mmaps">${ls.map((l, k) => `<figure class="mmap"><img src="${l.url}" alt="" title="Click to zoom">` +
-      `${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
-    el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', () => f.classList.toggle('zoom')));
+    const cnt = {};
+    ls.forEach(l => (l.points || []).forEach(p => { cnt[p[0]] = (cnt[p[0]] || 0) + 1; }));
+    const groups = Object.keys(MMPT).filter(g => cnt[g]).concat(Object.keys(cnt).filter(g => !MMPT[g]));
+    const legend = groups.length ? `<div class="mmleg">${groups.map(g => `<button class="mmkey${MMHIDE.has(g) ? ' off' : ''}" data-g="${g}" title="Show or hide">` +
+      `<i style="background:${mmpt(g)[1]}"></i>${esc(mmpt(g)[0])} <span class="mute">${cnt[g]}</span></button>`).join('')}</div>` : '';
+    el.innerHTML = `<h3>Map</h3>${legend}<div class="mmaps">${ls.map((l, k) => `<figure class="mmap"><div class="mmwrap"><img src="${l.url}" alt="" title="Click to zoom">` +
+      (l.points || []).map(p => `<i class="mmpt${MMHIDE.has(p[0]) ? ' off' : ''}" data-g="${p[0]}" style="left:${p[2]}%;top:${p[3]}%;background:${mmpt(p[0])[1]}" title="${esc(mmpt(p[0])[0])}: ${esc(p[1])}"></i>`).join('') +
+      `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
+    el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) f.classList.toggle('zoom'); }));
+    el.querySelectorAll('.mmkey').forEach(b => b.addEventListener('click', () => {
+      const g = b.dataset.g, off = !MMHIDE.has(g);
+      off ? MMHIDE.add(g) : MMHIDE.delete(g);
+      b.classList.toggle('off', off);
+      el.querySelectorAll(`.mmpt[data-g="${g}"]`).forEach(i => i.classList.toggle('off', off));
+    }));
     // every part at the same scale, the biggest one fitting in 560 px
     const imgs = [...el.querySelectorAll('.mmap img')];
     await Promise.all(imgs.map(i => i.decode().catch(() => {})));

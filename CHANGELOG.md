@@ -13,6 +13,7 @@ Work towards the first release (`0.1.0`). Development builds show version `0.1.0
 - Enemy pages: each tier shows the levels the enemy really has there and the Guild Rank of those quests (as the wikis do; DLC and Free Monster quests, which need only GR 1, are left out of the range). Tiers the enemy never reaches say "Does not appear at these levels".
 - Enemy pages: human enemies (no monster parts) use the usual tier lines Lv 36, 51 and 81, so Pearls and Gems are no longer in the same tier.
 - Enemy pages: quests and bosses with their own drop table are shown under the tier whose parts they give, not the tier of their level (Ahwahnee Lv 81 in qe2051 gives Tier 3 parts).
+- Map pages: points placed on the map (gathering, treasure boxes, entry points, Logic Stones, boards, enemy spawn points…) from `map_layout_<map>`, with a legend that shows or hides each kind.
 - Map pages: the map screen (R2) picture, built from the game's own tiles (click to zoom); the map picture now sits beside the map name, as on quest pages.
 - Quests: only real quests are counted and listed as quests, using the kind the game itself gives each entry (quest_summary 300). Story chapters, free roaming, online lobbies and test entries, which the game files also register as quests, are in folded "Other Entries" sections on the quest list and map pages.
 - Quest extra rewards: each extra is rolled on its own (chance = weight ÷ 100,000, as the game code does); repeated entries are rolled once each. Conditions "not owning X" were shown as "owning X".
