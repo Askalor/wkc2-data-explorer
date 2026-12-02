@@ -1,5 +1,6 @@
 'use strict';
-// Small WebGL viewer for item models (no libraries): drag to turn, wheel to zoom, double-click to reset.
+// Small WebGL viewer for item models (no libraries): drag to turn, right-drag (or Shift+drag) to move,
+// wheel to zoom at the pointer, double-click to reset. Returns {draw, set, ready, snapshot}.
 // model = {meshes: [{p: [x,y,z…], uv: [u,v…], i: [a,b,c…], tex: name}], textures: {name: url}}
 function viewModel(canvas, model) {
   const gl = canvas.getContext('webgl', {antialias: true, preserveDrawingBuffer: true});
@@ -19,11 +20,12 @@ function viewModel(canvas, model) {
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   model.meshes.forEach(m => { for (let k = 0; k < m.p.length; k += 3) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], m.p[k + c]); mx[c] = Math.max(mx[c], m.p[k + c]); } });
   const ctr = mn.map((v, c) => (v + mx[c]) / 2), rad = Math.max(...mx.map((v, c) => v - mn[c])) / 2 || 1;
-  const texs = {};
+  const texs = {}, loads = [];
   Object.entries(model.textures || {}).forEach(([name, url]) => {
     const t = gl.createTexture(), img = new Image();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([190, 190, 195, 255]));
+    loads.push(new Promise(ok => { img.addEventListener('load', ok); img.addEventListener('error', ok); }));
     img.onload = () => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT); draw(); };
@@ -44,7 +46,7 @@ function viewModel(canvas, model) {
     return {p: buf(new Float32Array(m.p)), n: buf(n), t: buf(uv), ib, count: m.i.length, tex: texs[m.tex]};
   });
   // view: turn around the vertical axis, tilt, zoom
-  const home = {yaw: 0.6, pitch: 0.25, zoom: 1};
+  const home = {yaw: 0.6, pitch: 0.25, zoom: 1, px: 0, py: 0, roll: 0};
   let view = {...home};
   const mul = (a, b) => { const o = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; };
   function draw() {
@@ -59,7 +61,11 @@ function viewModel(canvas, model) {
     const T = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -ctr[0], -ctr[1], -ctr[2], 1];
     const kx = s * 0.9 * (asp > 1 ? 1 / asp : 1), ky = s * 0.9 * (asp > 1 ? 1 : asp);
     const S = [kx, 0, 0, 0, 0, ky, 0, 0, 0, 0, -s * 0.5, 0, 0, 0, 0, 1];
-    const M = mul(S, mul(R, T));
+    // roll about the view axis (for icons), then move the picture (pan, in clip units)
+    const cr = Math.cos(view.roll), sr = Math.sin(view.roll);
+    const Z = [cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const P = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, view.px, view.py, 0, 1];
+    const M = mul(P, mul(S, mul(Z, mul(R, T))));
     gl.uniformMatrix4fv(loc.m, false, new Float32Array(M));
     gl.uniformMatrix3fv(loc.r, false, new Float32Array([R[0], R[1], R[2], R[4], R[5], R[6], R[8], R[9], R[10]]));
     for (const pt of parts) {
@@ -72,11 +78,32 @@ function viewModel(canvas, model) {
     }
   }
   let drag = null;
-  canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', e => { if (!drag) return; view.yaw += (e.clientX - drag[0]) * 0.01; view.pitch = Math.max(-1.5, Math.min(1.5, view.pitch + (e.clientY - drag[1]) * 0.01)); drag = [e.clientX, e.clientY]; draw(); });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => { drag = {x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey}; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (drag.pan) { view.px += dx * 2 / canvas.clientWidth; view.py -= dy * 2 / canvas.clientHeight; }
+    else { view.yaw += dx * 0.01; view.pitch = Math.max(-1.5, Math.min(1.5, view.pitch + dy * 0.01)); }
+    drag.x = e.clientX; drag.y = e.clientY; draw();
+  });
   canvas.addEventListener('pointerup', () => { drag = null; });
-  canvas.addEventListener('wheel', e => { e.preventDefault(); view.zoom = Math.max(0.3, Math.min(6, view.zoom * (e.deltaY < 0 ? 1.12 : 0.89))); draw(); }, {passive: false});
+  // zoom towards the pointer: the point under it stays put
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect(), cx = (e.clientX - r.left) / r.width * 2 - 1, cy = 1 - (e.clientY - r.top) / r.height * 2;
+    const z = Math.max(0.3, Math.min(12, view.zoom * (e.deltaY < 0 ? 1.15 : 0.87))), f = z / view.zoom;
+    view.px = cx - (cx - view.px) * f; view.py = cy - (cy - view.py) * f; view.zoom = z; draw();
+  }, {passive: false});
   canvas.addEventListener('dblclick', () => { view = {...home}; draw(); });
   draw();
-  return {draw, set: v => { Object.assign(view, v); draw(); }};
+  // picture of the model with all its textures, at an icon-like angle (PNG data URL)
+  const snapshot = (v = {yaw: 0.5, pitch: 0.2, roll: -0.75, zoom: 1.3, px: 0, py: 0}) => {
+    const keep = {...view};
+    view = {...home, ...v}; draw();
+    const url = canvas.toDataURL('image/png');
+    view = keep; draw();
+    return url;
+  };
+  return {draw, set: v => { Object.assign(view, v); draw(); }, ready: Promise.all(loads), snapshot};
 }
