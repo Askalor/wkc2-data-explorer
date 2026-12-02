@@ -477,22 +477,32 @@ def build(fs, progress=lambda m: None):
 
     # ---------------- status ----------------
     progress('Reading enemies…')
+    # the same stats id is used by several tables with different values (a quest's own, stronger version…):
+    # keyed by (table, id); table = the name before _ene_btl_param, e.g. map_f01, quest_qe2063_f05, common
     stats = {}
-    for _, (s, e) in game_tables(re.compile(r'.*ene_btl_param\.cfg\.bin$')):
+    for m, (s, e) in game_tables(re.compile(r'(.*)_ene_btl_param\.cfg\.bin$')):
         cur = None
         for x in e:
             p = x['params']
             if x['id'] == 110:
-                cur = stats.setdefault(p[0], {})
-            elif cur is not None and x['id'] == 150 and 'lv' not in cur:
-                cur['lv'] = p[:2]
-            elif cur is not None and x['id'] == 151 and 'raw' not in cur:
-                cur['raw'] = p[:2]
-            elif cur is not None and x['id'] == 161 and 'res' not in cur and len(p) >= 10:
-                # first part = the whole body: [HP min, max, Slash, Pierce, Crush, ?, Fire, Water, Wind, Earth, ?];
-                # positive = resists, negative = weak (%) — Likely, see docs/FORMATS.md
+                cur = stats.setdefault((m.group(1), p[0]), {'br': []})
+                br = None
+            elif cur is not None and x['id'] == 111 and len(p) > 1:
+                cur['mdl'] = s.get(p[1]) or ''      # e.g. e0012.cfp
+            elif cur is None:
+                continue
+            # one level bracket per 150 (140 = bracket count): 150 [level min, max], 151 stats at those two
+            # levels (pair 1 HP, Likely), 161 parts (first = whole body)
+            elif x['id'] == 150:
+                br = dict(lv=p[:2])
+                cur['br'].append(br)
+            elif br is not None and x['id'] == 151 and 'hp' not in br:
+                br['hp'] = p[:2]
+            elif br is not None and x['id'] == 161 and 'res' not in br and len(p) >= 10:
+                # [HP min, max, Slash, Pierce, Crush, ?, Fire, Water, Wind, Earth, ?]; positive = resists,
+                # negative = weak (% of damage) — Likely, see docs/FORMATS.md
                 v = [i32(a) for a in p[2:10]]
-                cur['res'] = tuple(v[0:3] + v[4:8])
+                br['res'] = tuple(v[0:3] + v[4:8])
             elif x['id'] == 149:
                 cur = None
 
@@ -543,12 +553,20 @@ def build(fs, progress=lambda m: None):
                 g['bases'].add(bn[0])
             sig = repr(drops[dk]) if dk else 'none'
             v = g['vars'].setdefault(sig, dict(drop=dk, places={}, hp=set()))
-            st = stats.get(btl)
-            if st and 'raw' in st:
-                v['hp'].add(tuple(st['raw']))
-            if st and 'res' in st:
-                g.setdefault('res', {}).setdefault(st['res'], 0)
-                g['res'][st['res']] += 1
+            scope = m.string[:-len('_ene_grp.cfg.bin')]
+            st = (stats.get((scope, btl)) or stats.get((scope.replace('_boss', ''), btl))
+                  or stats.get(('map_' + place['map'], btl)) or stats.get(('common', btl)))
+            # the bracket for the enemy's level; HP between the bracket's two values by level (Likely).
+            # A few rows give an enemy another monster's stats (e.g. a Fire Giant with e0052's): left out
+            num = lambda t: (re.search(r'[a-z]+0*(\d+)', t or '') or [None, None])[1]
+            if st and bn[0] and num(st.get('mdl')) != num(bn[0][5:]):
+                st = None
+            br = next((b for b in (st or {}).get('br', []) if b['lv'][0] <= lvl <= b['lv'][1]), None)
+            if br and 'hp' in br:
+                (l0, l1), (h0, h1) = br['lv'], br['hp']
+                v['hp'].add((lvl, round(h0 + (h1 - h0) * (lvl - l0) / (l1 - l0)) if l1 > l0 else h0))
+            if br and 'res' in br:
+                g.setdefault('res', {}).setdefault(br['res'], set()).add(lvl)
             pk = (place['t'], place['map'], place.get('q', ''))
             pl = v['places'].setdefault(pk, dict(place, lv=[lvl, lvl]))
             pl['lv'] = [min(pl['lv'][0], lvl), max(pl['lv'][1], lvl)]
@@ -557,10 +575,12 @@ def build(fs, progress=lambda m: None):
         vs = []
         for v in g['vars'].values():
             pls = sorted(v['places'].values(), key=lambda p: (p['t'] != 'field', p['lv'][0]))
-            vs.append(dict(drop=v['drop'], places=pls, hp=sorted(v['hp'])))
+            hp = sorted(v['hp'])     # (level, HP) -> [lowest level, its HP, highest level, its HP]
+            vs.append(dict(drop=v['drop'], places=pls, hp=[hp[0][0], min(h for _, h in hp), hp[-1][0], max(h for _, h in hp)] if hp else []))
         vs.sort(key=lambda v: (v['drop'] is None, min(p['lv'][0] for p in v['places'])))
-        res = sorted(g.get('res', {}).items(), key=lambda kv: -kv[1])   # most used first
-        enemies.append(dict(n=g['n'], bases=sorted(g['bases']), vars=vs, res=[list(r) for r, _ in res]))
+        # weaknesses by the levels the enemy has them at: [[level min, max], [Slash … Earth]]
+        res = sorted(([min(l), max(l)], list(r)) for r, l in g.get('res', {}).items())
+        enemies.append(dict(n=g['n'], bases=sorted(g['bases']), vars=vs, res=[[a, b] for a, b in res]))
 
     # ---------------- gathering ----------------
     progress('Reading gathering and crafting…')

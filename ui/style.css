@@ -354,5 +354,5 @@ td.thc{width:52px;padding:3px 6px}
 .resgrp{display:flex;gap:6px;flex-wrap:wrap;padding:6px;border:1px solid var(--line);border-radius:10px}
 .rescell{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;font-size:13px;color:var(--mute)}
 .rescell b{font-weight:600}
-.rescell.weak{background:rgba(255,91,91,.12);color:#ff8a8a}
-.rescell.strong{background:rgba(79,214,122,.10);color:#6fdc94}
+.rescell.weak{background:rgba(79,214,122,.10);color:#6fdc94}
+.rescell.strong{background:rgba(255,91,91,.12);color:#ff8a8a}

@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Enemy pages show weaknesses and resistances: Slash, Pierce, Crush, Fire, Water, Wind and Earth (likely).
+- Enemy pages show weaknesses and resistances (Slash, Pierce, Crush, Fire, Water, Wind, Earth) by level range, as the game changes them with the enemy's level (likely).
+
+### Fixed
+
+- Enemy HP was the value of the lowest level range only, and could come from another table using the same id. It is now read for the levels the enemy appears at (likely), e.g. Fire Giant 875 at Lv 10 up to 142,569 at Lv 110.
 
 ### Changed
 

@@ -760,14 +760,15 @@ function varLabel(v, places) {
   const what = qs.length ? qs.slice(0, 2).map(q => esc(qname(q))).join(', ') + (qs.length > 2 ? ` +${qs.length - 2} more` : '') : [...new Set(places.map(p => mname(p.map)))].map(esc).join(', ');
   return `${ty}: ${what}`;
 }
-// weaknesses and resistances of the whole body (ene_btl_param 161, first part): [Slash, Pierce, Crush, Fire, Water,
-// Wind, Earth]; positive = resists, negative = weak (% of damage) — likely
+// weaknesses and resistances of the whole body (ene_btl_param 161, first part), by level bracket:
+// [[level min, max], [Slash, Pierce, Crush, Fire, Water, Wind, Earth]]; positive = resists (takes less damage),
+// negative = weak (takes more) — likely. Colours for the player: weak = good (green), resists = bad (red)
 const RES_KIND = [['Slash'], ['Pierce'], ['Crush'], ['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e']];
 function resHtml(list) {
   const cell = (r, k) => { const v = r[k], [n, ic] = RES_KIND[k];
-    return `<div class="rescell ${v < 0 ? 'weak' : v > 0 ? 'strong' : ''}">${ic ? gameIcon(ic, n) : ''}<span>${n}</span><b>${v < 0 ? 'Weak ' + -v + '%' : v > 0 ? 'Resists ' + v + '%' : '—'}</b></div>`; };
-  return `<h3>Weaknesses &amp; Resistances ${PROV}</h3>` + list.slice(0, 3).map((r, i) =>
-    `${list.length > 1 ? `<div class="sub">${i ? 'Other Version' : 'Most Common'}</div>` : ''}<div class="resrow"><div class="resgrp">${[0, 1, 2].map(k => cell(r, k)).join('')}</div><div class="resgrp">${[3, 4, 5, 6].map(k => cell(r, k)).join('')}</div></div>`).join('');
+    return `<div class="rescell ${v < 0 ? 'weak' : v > 0 ? 'strong' : ''}">${ic ? gameIcon(ic, n) : ''}<span>${n}</span><b>${v < 0 ? 'Weak +' + -v + '%' : v > 0 ? 'Resists −' + v + '%' : '—'}</b></div>`; };
+  return `<h3>Weaknesses &amp; Resistances ${PROV}</h3><div class="note">Damage taken: Weak = more damage, Resists = less damage.</div>` + list.map(([lv, r]) =>
+    `${list.length > 1 ? `<div class="sub">Lv ${lv[0] === lv[1] ? lv[0] : lv[0] + ' – ' + lv[1]}</div>` : ''}<div class="resrow"><div class="resgrp">${[0, 1, 2].map(k => cell(r, k)).join('')}</div><div class="resgrp">${[3, 4, 5, 6].map(k => cell(r, k)).join('')}</div></div>`).join('');
 }
 P.enemy = i => {
   const e = D.enemies[i];
@@ -776,7 +777,9 @@ P.enemy = i => {
   // main table: the common table used in the most places; the others are shown inside each tier, folded
   const main = mainVar(e);
   let h = `<div class="hero"><div class="ic">${icon('skull')}</div><div><h1>${esc(e.n)}</h1><div class="meta"><span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div></div></div>`;
-  if (main?.hp.length) h += `<div class="stats">${main.hp.slice(0, 4).map(x => `<div class="stat"><small>HP ${PROV}</small><b>${fmtN(x[0])} – ${fmtN(x[1])}</b></div>`).join('')}</div>`;
+  // HP at the lowest and highest level the enemy appears at (with its main drop table)
+  if (main?.hp.length) { const [l0, h0, l1, h1] = main.hp;
+    h += `<div class="stats"><div class="stat"><small>HP ${PROV}</small><b>${l0 === l1 ? fmtN(h0) : `${fmtN(h0)} – ${fmtN(h1)}`}</b><small>${l0 === l1 ? `Lv ${l0}` : `Lv ${l0} – Lv ${l1}`}</small></div></div>`; }
   if (e.res?.length) h += resHtml(e.res);
   if (main) {
     const cols = dropCols(D.drops[main.drop]);
