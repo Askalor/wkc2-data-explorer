@@ -823,10 +823,12 @@ P.map = code => {
 P.gather = () => {
   crumbs([['World', '#/'], ['Gathering Points', '#/gather']]);
   const rows = Object.entries(X.gatherAt).map(([id, list]) => ({id, list, field: list.filter(x => !x.q), w: Math.max(...list.map(x => x.w))}));
-  return page(`<h1>Gathering Points</h1><p class="lead">Items that can be gathered and the maps where they appear.</p>` + table('ga', [
+  return page(`<h1>Gathering Points</h1><p class="lead">Items that can be gathered and the maps where they appear. Maps under "In quests only" have the item only while a quest is played there; open the item to see which quests.</p>` + table('ga', [
     {l: 'Item', v: r => iname(r.id), h: r => ilink(r.id)},
     {l: 'Type', v: r => gcats(r.id).map(statName).join(' ') || '~', h: r => gtype(r.id)},
-    {l: 'Maps (Open Field)', s: r => r.field.map(x => mname(x.map)).join(' '), h: r => r.field.map(x => mlink(x.map)).join(', ') || '<span class="sub">Quests only</span>'},
+    {l: 'Maps', s: r => r.list.map(x => mname(x.map)).join(' '), h: r => {
+      const fm = new Set(r.field.map(x => x.map)), qm = [...new Set(r.list.filter(x => x.q && !fm.has(x.map)).map(x => x.map))];
+      return [r.field.map(x => mlink(x.map)).join(', '), qm.length ? `<span class="sub">In quests only:</span> ${qm.map(mlink).join(', ')}` : ''].filter(Boolean).join('<br>'); }},
     {l: 'Quests', n: 1, v: r => r.list.length - r.field.length, h: r => r.list.length - r.field.length || ''},
     {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
   ], rows, {sort: 0, ph: 'Filter by item or map…', rowlink: r => '#/item/' + r.id, filter: gfilter(r => r.id)}));
