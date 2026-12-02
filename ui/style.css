@@ -254,6 +254,11 @@ td.n{font-variant-numeric:tabular-nums}
 .tier .th span{color:var(--mute);font-size:13px}
 .drow{display:flex;justify-content:space-between;gap:8px;padding:4px 0;font-size:13.5px}
 .drow b{font-weight:600;white-space:nowrap}
+.drow>span{flex:1;min-width:0}
+.drow>span a{white-space:normal}
+.drow b{min-width:40px;text-align:right}
+.drow b.brk{min-width:50px;color:var(--gold)}
+.drow.dhead b.brk{color:var(--mute)}
 .drow .sub{font-size:12px}
 .lvq{font-size:11.5px;color:var(--gold);border:1px solid var(--line2);border-radius:5px;padding:0 5px;white-space:nowrap}
 .ovs{margin-top:8px;padding-top:6px;border-top:1px solid var(--line)}

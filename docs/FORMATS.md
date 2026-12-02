@@ -108,19 +108,29 @@ Quests can have their own table (`quest_<q>_<map>_ene_drop`, same format, 492 ta
 | `230` | `[itemCount]` | Confirmed |
 | `231` | `[itemId, weight]` (weight is int or float) | Confirmed: % chance per draw |
 
-**How a kill drops items** (EBOOT routine `0x3c0c48`, the roll at `0x3c181c`, TOC `0x13f9858`) — Confirmed:
-1. The bracket is chosen by the enemy's level.
+**How a kill drops items** (EBOOT routine `0x3c14dc`, the roll at `0x3c181c`, TOC `0x13f9858`) — Confirmed:
+1. The bracket is chosen by the enemy's level (bracket pointer at enemy `+600`).
 2. N = random from `221` min to max, inclusive (`0x70590` → `0x701e8`, Mersenne Twister, `rand(n)` = 0…n), +1 if the PSN entitlement `NPEnt_ItemDrop` (Item Drop Ticket, name from `flag_temp_config`) is owned.
-3. The items are put in a list in table order and the weights are turned into conditional chances (loop at `0x3c18f0`): with `left = 100`, each item gets `min(weight, left)`, so each item comes out with exactly its weight in % per draw. Weights adding up to less than 100 leave `100 − sum` % of nothing; above 100 the last items only get what is left.
+3. The items are put in a list **sorted by weight, lowest first** (list insert `0x3a8dc4`: a new item goes before the first item with a higher weight, so equal weights keep table order). The weights are then turned into conditional chances (loop at `0x3c18f0`): with `left = 100`, each item gets `min(weight, left)`, so each item comes out with exactly its weight in % per draw. Weights adding up to less than 100 leave `100 − sum` % of nothing; above 100 the most common items (last in the list) only get what is left.
 4. Each of the N draws walks the list: `random float × 100 < chance` gives that item and ends the draw; no item = nothing for that draw.
 5. With the Item Drop Ticket, items of kind 7 already dropped in that kill are skipped (no duplicates).
-6. Items with a flag in their list node (`+8`) have their chance multiplied by a value computed from the level difference (likely `common_ene_drop_adj`) — which items get the flag is Unknown.
+6. Items without a flag in their list node (`+8`; the flag is set for weight ≥ 100 or by an item flag) have their chance multiplied by `adj × (1 + info+36) + info+32`, where `adj` = `common_ene_drop_adj 315[levelDiff + 21] / 100` (byte array, level difference clamped to ±21; the adj table id is enemy `+604`) and `info+32/+36` are bonuses filled by `0x54d2e0` for a kill. All `315` values are 100, so the level difference never changes drops.
+7. The result is up to 8 items with counts, packed in list order (rarest first).
+
+`common_ene_drop_adj` (one table per adj id `310`): `313` and `314` are multipliers by level difference used by the same routine for the enemy's two values at `+596` / `+598` (likely EXP and money; `313` goes 1…250, `314` 30…100), `315` is the drop multiplier above (all 100).
+
+**Break drops** (part break items) — Likely. The enemy's function point script (`battle/gd_battle_chara_fp_*.hpk`, one `.cfp` per model; `ene_btl_param 111` names it) gives a body part a function point with `FPE_DATA "アイテム",0` (type 7 in the FPE type list at TOC+6716). When the part is broken it fires once per fight per part (the same effect sets a user flag that turns it off; `FPE_INVALID_TURNBREAK`: not on a turn break). Code path:
+- Type 7 handler `0x582204` (dispatch table at TOC+6148, pairs `{type, handler}`) queues battle command `0xF845EAE1` = **アイテムドロップ** (`battle_cmd 210`, name in `230`) with the effect's value (0 in every script) as a byte at `+20`.
+- The steal handler `0x58af50` (effect type 34 of the table at `0x142e260`; it also special-cases マジックスティール `0xA6B721DB`) calls `0x5aa13c`: an empty info (no level, no kill bonuses) plus `value / 100` at `info+32`, then the same roll `0x3c14dc` on the enemy's normal drop table, and keeps only the **first** result — the rarest item that came out in any of the N draws.
+- The item log routine `0x557a68` checks for the commands アイテムドロップ and マジックスティール.
+
+So a break gives one item from the kill table, with chance `mean over N of (1 − A)^N − (1 − A − c)^N` (c = the item's chance per draw, A = the chances of the rarer items before it). Rare items are much more likely than per draw (Fire Giant Lv 86+: Fire-Giant Inner-Eye 1% per draw → 5.8% on break). That the break command uses the steal effect is read from the shared handling, not traced call by call (Likely).
+
+Parts with a break drop: Head (Trolls, Cyclops/Fire and Ice Giants, Golems, Guardians, Treants, Black Knave, Gigas), Tail (Pygmy/Poison Greaver, Wyverns), Back (Megalo Tigris, Ahwahnee, Fenrir, Rock Hound), Back and Tail (dragons, Lamia Comitis), Cannon and Head (Pyredaemos), both heads (Cerberus, Grand Gigas), Core (Zore Crystal), Engine (Ancient War Machine), Tentacles (Brimflamme).
 
 Example, Fenrir Tier 4 (Lv 96+): 2–10 draws; each draw Steel Ice-Beast Fang 60%, Pelt 32%, Claw 3%, Glacial Stone 1%, nothing 4% — so a kill with nothing at all is 0.04² = 0.16% at most.
 
 **Tiers.** The community splits drops into Tiers 1–4. In the tables this is the level brackets: in most common tables the monster parts change at Lv 36, 51 and 81 (52 of 151 tables have exactly the four groups Lv 1–35, 36–50, 51–80, 81+), and the brackets inside a tier only change the Pearl/Shard level. Some tables split a tier further (e.g. Scorpion: Mini Scorpion Shell only from Lv 20), 37 never change, and Vellgander / Free Monster / DLC tables use other levels (Ark Incorruptus: 36–75, 76–90, 91–95, 96+). The app finds the tiers from the items: it cuts each table at the three biggest changes of monster parts between brackets (Jaccard distance; ties go to Lv 36/51/81), so Ark Incorruptus gets Tier 1 Lv 1–35, Tier 2 36–75, Tier 3 76–90, Tier 4 91+. Tables with no monster parts (human enemies: potions, Pearls, Gems) use the usual tier lines Lv 36, 51 and 81. Result: 215 enemies get four tiers, 2 get two, 3 never change. The wikis label tiers by Guild Rank (GR 1–11, 12–13, 14–19, 20+). In the files the drop depends only on the enemy's level; the quests' GR (`quest_summary 307`) follows the level closely, except DLC and Free Monster quests (GR 1 at Lv 41–110) and Vellgander. The app shows both: the enemy's real levels in the tier and the GR range of those quests.
-
-`common_ene_drop_adj` adjusts drops by level (`313` levels, `314`/`315` multipliers) — Unknown.
 
 ## 7. Gathering — Likely
 

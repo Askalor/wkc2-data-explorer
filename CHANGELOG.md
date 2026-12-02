@@ -10,9 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Enemy pages show weaknesses and resistances (Slash, Thrust, Strike, Fire, Water, Wind, Earth, with the game's names and icons) by level range, as the game changes them with the enemy's level; Slash, Thrust and Strike are read from the body parts and shown as a range when they differ by part (likely).
+- Break drops: enemies that give an item when a part is broken (Fire Giant head, Greaver and Wyvern tails, dragon back and tail…) say which parts, and each drop tier gets an "On Break" column with the chance of each item. A break rolls the normal drop table and keeps the rarest item that came out, so rare items are much more likely than per draw (likely).
 
 ### Fixed
 
+- Drop chances when a table's weights add up to more than 100: the game sorts the items by weight (rarest first) before drawing, so the most common items are the ones cut, not the last ones in the table.
 - Enemy HP was the value of the lowest level range only, and could come from another table using the same id. It is now worked out exactly as the game does (formula found in the game code, no longer marked likely), e.g. Fire Giant 875 at Lv 10 up to 142,567 at Lv 110.
 
 ### Changed

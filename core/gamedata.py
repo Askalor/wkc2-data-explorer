@@ -531,6 +531,32 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 149:
                 cur = None
 
+    # ---------------- break drops ----------------
+    # Function point scripts (battle/gd_battle_chara_fp_*.hpk, one .cfp per enemy model; the stats row 111 names
+    # it): a body part whose function point has FPE_DATA "アイテム" gives an item when it is broken, once per fight
+    # per part (a user flag set by the same effect turns it off). The item is one roll of the enemy's normal drop
+    # table (battle command アイテムドロップ 0xF845EAE1, see docs/FORMATS.md) — Likely
+    BREAK_PART = {'頭部': 'Head', '尻尾': 'Tail', '背中': 'Back', '砲台': 'Cannon', '右ブレス首': 'Right Head',
+                  '左ブレス首': 'Left Head', 'コア': 'Core', 'エンジン': 'Engine', '触手A': 'Tentacle',
+                  '触手B': 'Tentacle', '触手C': 'Tentacle', '触手D': 'Tentacle'}
+    cfp = {}
+    for p in sorted(fs.list('/data/rc/pack/battle/', '.hpk')):
+        if 'chara_fp' in p:
+            cfp.update(fs.hpk(p))      # later packages (patches) replace earlier ones
+    breaks = {}
+    for nm, d in cfp.items():
+        t = re.sub(r'//[^\n]*', '', d.decode('cp932', 'replace'))
+        fx = {m.group(1) for m in re.finditer(r'FP_EFFECT\s+"([^"]+)"(.*?)FP_EFFECT_END', t, re.S)
+              if re.search(r'FPE_DATA\s+"アイテム"', m.group(2))}
+        parts = []
+        for m in re.finditer(r'TARGET_FP\s+"TG([^"]+)"(.*?)TARGET_FP_END', t, re.S):
+            if any(re.search(r'TGFP_SET\s+"%s"' % re.escape(f), m.group(2)) for f in fx):
+                n = BREAK_PART.get(m.group(1), m.group(1))
+                if n not in parts:
+                    parts.append(n)
+        if parts:
+            breaks[nm] = parts
+
     # ---------------- drops ----------------
     drops = {}
 
@@ -586,6 +612,11 @@ def build(fs, progress=lambda m: None):
             num = lambda t: (re.search(r'[a-z]+0*(\d+)', t or '') or [None, None])[1]
             if st and bn[0] and num(st.get('mdl')) != num(bn[0][5:]):
                 st = None
+            if st:
+                for n in breaks.get(st.get('mdl'), []):
+                    g.setdefault('brk', [])
+                    if n not in g['brk']:
+                        g['brk'].append(n)
             br = next((b for b in (st or {}).get('br', []) if b['lv'][0] <= lvl <= b['lv'][1]), None)
             if br and 'hp' in br:
                 v['hp'].add((lvl, enemy_hp(br['lv'], br['hp'], lvl)))
@@ -604,7 +635,7 @@ def build(fs, progress=lambda m: None):
         vs.sort(key=lambda v: (v['drop'] is None, min(p['lv'][0] for p in v['places'])))
         # weaknesses by the levels the enemy has them at: [[level min, max], [[low, high] for Slash … Earth]]
         res = sorted(([min(l), max(l)], [list(k) for k in r]) for r, l in g.get('res', {}).items())
-        enemies.append(dict(n=g['n'], bases=sorted(g['bases']), vars=vs, res=[[a, b] for a, b in res]))
+        enemies.append(dict(n=g['n'], bases=sorted(g['bases']), vars=vs, res=[[a, b] for a, b in res], brk=g.get('brk', [])))
 
     # ---------------- gathering ----------------
     progress('Reading gathering and crafting…')

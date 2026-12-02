@@ -11,6 +11,8 @@ const nl = s => esc(String(s ?? '').replace(/\\n/g, '\n')).replace(/\[(ico_[a-z0
   D?.icons?.[k] ? `<img class="gi" src="${D.icons[k]}" alt="" title="${k}">` : '');
 const lv = a => a[0] === a[1] ? `${a[0]}` : `${a[0]}–${a[1]}`;
 const fmtW = w => String(Math.round(w * 100) / 100);
+// a computed chance: one decimal, two below 1% (0.05%)
+const fmtB = c => String(c >= 1 ? Math.round(c * 10) / 10 : c >= 0.01 ? Math.round(c * 100) / 100 : c > 0 ? '<0.01' : 0);
 const fmtN = n => Number(n).toLocaleString('en-US');
 const fmtSize = b => b > 1 << 30 ? (b / (1 << 30)).toFixed(2) + ' GB' : (b / (1 << 20)).toFixed(1) + ' MB';
 const PROV = '<span class="pill prov" title="Likely interpretation, not yet confirmed in the game code">likely</span>';
@@ -712,25 +714,45 @@ function dropCols(tab) {
 }
 // items of one column: an item found only in part of the column gets its levels ("Lv 20+");
 // the same item at rising levels (Chromium Pearl Lv. 5, 6, 7) is one row
-// How a kill drops items (EBOOT 0x3c0c48, Confirmed): the game draws N times, N = random from the bracket's
-// min to max (row 221), +1 with the Item Drop Ticket. In each draw it goes down the item list in table order and
-// gives the first item that passes; the weights are turned into chances first so that each item comes out with
-// exactly its weight in % per draw. If the weights add up to less than 100, the rest is "nothing" for that draw;
-// if they add up to more, the last items only get what is left.
+// How a kill drops items (EBOOT 0x3c14dc, Confirmed): the game draws N times, N = random from the bracket's
+// min to max (row 221), +1 with the Item Drop Ticket. The items are first sorted by weight, lowest first (equal
+// weights keep table order, list insert 0x3a8dc4); in each draw the game goes down that list and gives the first
+// item that passes. The weights are turned into chances first so that each item comes out with exactly its
+// weight in % per draw. If the weights add up to less than 100, the rest is "nothing" for that draw; if they add
+// up to more, the most common items only get what is left.
+const gameOrder = b => b.it.map((x, j) => j).sort((a, c) => b.it[a][1] - b.it[c][1] || a - c);
 function drawChances(b) {
   let left = 100;
-  return b.it.map(([, w]) => { const c = Math.max(0, Math.min(w, left)); left -= c; return c; });
+  const ch = [];
+  gameOrder(b).forEach(j => { const c = Math.max(0, Math.min(b.it[j][1], left)); left -= c; ch[j] = c; });
+  return ch;
+}
+// Breaking a part (Head, Tail…) gives one item, once per fight per part (Likely). The game runs the same roll
+// as a kill (N draws) and keeps only the first item of the result, which is in the sorted order above: the rarest
+// item that came out in any draw. Chance of item i = average over N of (1 − A)^N − (1 − A − c)^N, where c is its
+// chance per draw and A the chances of the rarer items before it. Without the Item Drop Ticket.
+function breakChances(b) {
+  const ch = drawChances(b), q = b.q || [1, 1], out = [];
+  let A = 0;
+  gameOrder(b).forEach(j => {
+    const a = 1 - A / 100, z = Math.max(0, a - ch[j] / 100);
+    let s = 0;
+    for (let n = q[0]; n <= q[1]; n++) s += a ** n - z ** n;
+    out[j] = 100 * s / (q[1] - q[0] + 1);
+    A += ch[j];
+  });
+  return out;
 }
 // items of one column: an item found only in part of the column gets its levels ("Lv 20+");
 // the same item at rising levels (Chromium Pearl Lv. 5, 6, 7) is one row
-function dropItems(br, span) {
+function dropItems(br, span, brk) {
   const rows = new Map();
-  br.forEach(b => { const bl = [Math.max(b.lv[0], span[0]), Math.min(b.lv[1], span[1])], ch = drawChances(b); b.it.forEach(([id, w], j) => {
+  br.forEach(b => { const bl = [Math.max(b.lv[0], span[0]), Math.min(b.lv[1], span[1])], ch = drawChances(b), bk = brk ? breakChances(b) : []; b.it.forEach(([id, w], j) => {
     const n = iname(id), base = n.replace(/ Lv\. \d+$/, '');
     const k = base !== n ? 'g:' + base : 'i:' + id;
-    const r = rows.get(k) || rows.set(k, {base: base !== n ? base : null, ids: [], ws: [], cs: [], lv: [...bl], bs: new Set()}).get(k);
+    const r = rows.get(k) || rows.set(k, {base: base !== n ? base : null, ids: [], ws: [], cs: [], bk: [], lv: [...bl], bs: new Set()}).get(k);
     if (!r.ids.includes(id)) r.ids.push(id);
-    r.ws.push(w); r.cs.push(ch[j]); r.lv = [Math.min(r.lv[0], bl[0]), Math.max(r.lv[1], bl[1])]; r.bs.add(b);
+    r.ws.push(w); r.cs.push(ch[j]); if (brk) r.bk.push(bk[j]); r.lv = [Math.min(r.lv[0], bl[0]), Math.max(r.lv[1], bl[1])]; r.bs.add(b);
   }); });
   // monster parts first; Pearls, Gems, shards, potions… under "Other Items"
   const all = [...rows.values()], parts = all.filter(r => isParts(r.ids[0])), rest = all.filter(r => !isParts(r.ids[0]));
@@ -743,7 +765,7 @@ function dropItems(br, span) {
     const name = r.base ? `<span${r.ids.length > 1 ? ' title="The level rises with the enemy\'s level"' : ''}>${esc(r.base)} Lv. ${r.ids.map(id => `<a href="#/item/${id}">${esc(iname(id).match(/\d+$/)[0])}</a>`).join('/')}</span>`
       : ilink(r.ids[0]);
     const cut = r.cs.some((c, k) => c < r.ws[k]);
-    return `<div class="drow"><span>${r.base ? iimg(r.ids[0]) : ''}${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b title="Chance per draw. Weight in the game table: ${rng(r.ws, fmtW)}${cut ? ' (the weights before it already use up the 100%)' : ''}">${pct}</b></div>`;
+    return `<div class="drow"><span>${r.base ? iimg(r.ids[0]) : ''}${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b title="Chance per draw. Weight in the game table: ${rng(r.ws, fmtW)}${cut ? ' (the weights before it already use up the 100%)' : ''}">${pct}</b>${brk ? `<b class="brk" title="Chance that breaking a part gives this item (one item per part)">${rng(r.bk, fmtB)}%</b>` : ''}</div>`;
   };
   // draws per kill (row 221) and the chance that a draw gives nothing
   const q = br.filter(b => b.q).map(b => b.q), none = br.map(b => Math.max(0, 100 - b.it.reduce((s, x) => s + x[1], 0)));
@@ -751,7 +773,7 @@ function dropItems(br, span) {
     : `${Math.min(...q.map(x => x[0]))}–${Math.max(...q.map(x => x[1]))}` : '?';
   return `<div class="dinfo"><span title="Draws per kill: random from min to max, +1 with the Item Drop Ticket">${draws} draw${draws === '1' ? '' : 's'} per kill</span>` +
     `${Math.max(...none) > 0 ? `<span title="Chance that one draw gives nothing">nothing ${rng(none, fmtW)}%</span>` : ''}</div>` +
-    '<div class="drow dhead"><span></span><b>Per Draw</b></div>' + parts.map(row).join('') + (parts.length && rest.length ? '<div class="dsub">Other Items</div>' : '') + rest.map(row).join('');
+    `<div class="drow dhead"><span></span><b>Per Draw</b>${brk ? '<b class="brk">On Break</b>' : ''}</div>` + parts.map(row).join('') + (parts.length && rest.length ? '<div class="dsub">Other Items</div>' : '') + rest.map(row).join('');
 }
 // where a drop table is used, in a few words
 function varLabel(v, places) {
@@ -817,7 +839,11 @@ P.enemy = i => {
     const grOf = q => { const x = D.quests[q]; return x?.gr && !(x.gr === 1 && (x.lv || 0) > 20) ? x.gr : null; };
     const grTxt = pl => { const g = [...new Set(pl.map(p => grOf(p.q)).filter(x => x))].sort((a, b) => a - b);
       return g.length ? `GR ${g[0] === g[g.length - 1] ? g[0] : g[0] + '–' + g[g.length - 1]}` : ''; };
-    h += `<h3>Drops</h3><div class="tiers">${cols.map((c, k) => {
+    // parts that give an item when broken (function point scripts, .cfp) — Likely
+    const brk = !!e.brk?.length;
+    const parts = e.brk?.map(n => n.toLowerCase());
+    const brkNote = brk ? `<div class="note brknote"><span>Breaking its <b>${esc(parts.length > 1 ? parts.slice(0, -1).join(', ') + ' or ' + parts[parts.length - 1] : parts[0])}</b> gives one more item from the same table, once per fight for each part. The game rolls the table as for a kill and keeps the rarest item that came out, so rare items are more likely than per draw (column On Break). ${PROV}</span></div>` : '';
+    h += `<h3>Drops</h3>${brkNote}<div class="tiers">${cols.map((c, k) => {
       const pl = mpl.filter(p => p.lv[1] >= c.lv[0] && p.lv[0] <= c.lv[1]);
       const used = c.br.filter(b => pl.some(p => p.lv[1] >= b.lv[0] && p.lv[0] <= b.lv[1]));
       const span = pl.length ? [Math.max(c.lv[0], Math.min(...pl.map(p => p.lv[0]))), Math.min(c.lv[1], Math.max(...pl.map(p => p.lv[1])))] : [c.lv[0], c.lv[1]];
@@ -830,11 +856,11 @@ P.enemy = i => {
         const same = br.length && dropItems(br, [lo, hi]) === dropItems(D.drops[main.drop].filter(b => b.lv[1] >= lo && b.lv[0] <= hi), [lo, hi]);
         if (same) return '';
         return `<details class="ov"><summary>${varLabel(v, pl)} <span class="sub">${lvTxt([lo, hi])}</span></summary>${
-          br.length ? dropItems(br, [lo, hi]) : '<div class="sub">No drops</div>'}</details>`;
+          br.length ? dropItems(br, [lo, hi], brk) : '<div class="sub">No drops</div>'}</details>`;
       }).join('');
       const head = `<div class="th"><b>${cols.length > 1 ? 'Tier ' + c.t : 'All Levels'}</b> <span>${lvTxt(span)}${gr ? ' · ' + gr : ''}</span></div>`;
       if (!used.length && !ov) return `<div class="tier off">${head.replace(lvTxt(span), lvTxt(c.lv))}<div class="sub">Does not appear at these levels</div></div>`;
-      return `<div class="tier">${head}${used.length ? dropItems(used, span) : '<div class="sub">Only in the quests below</div>'}${
+      return `<div class="tier">${head}${used.length ? dropItems(used, span, brk) : '<div class="sub">Only in the quests below</div>'}${
         ov ? `<div class="ovs"><small>Quests With Their Own Drops</small>${ov}</div>` : ''}</div>`;
     }).join('')}</div>` +
       `<div class="note">Tiers follow the drops: a new tier starts where the monster parts change. Each tier shows the levels this enemy really has there and the Guild Rank of those quests (drops depend on the enemy's level). A level next to an item means it only drops from enemies of those levels. Each kill makes several draws (shown per tier, +1 with the Item Drop Ticket); each draw gives at most one item, with the chance shown, or nothing. Hover a chance to see the game's weight.</div>`;
