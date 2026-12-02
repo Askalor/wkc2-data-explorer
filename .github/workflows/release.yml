@@ -1,0 +1,43 @@
+name: Build and Release Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependências e PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Compilar executável com PyInstaller
+        run: |
+          pyinstaller --noconfirm --windowed --name "WKC2 Data Explorer" --add-data "ui;ui" main.py
+
+      - name: Compactar pasta dist em ZIP
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          Compress-Archive -Path "dist\WKC2 Data Explorer\*" -DestinationPath "WKC2-Data-Explorer-$tag-windows.zip"
+
+      - name: Criar Release e anexar o ZIP
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: WKC2-Data-Explorer-${{ github.ref_name }}-windows.zip
