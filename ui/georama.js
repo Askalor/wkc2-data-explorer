@@ -145,8 +145,8 @@ P.gStatues = () => {
   }
   const need = r => r.g ? (all.every(c => r.g.includes(c)) ? `Any ${r.n} statue${r.n > 1 ? 's' : ''}`
       : `${r.n} different statue${r.n > 1 ? 's' : ''} from ${r.g.map(sgLink).join(' or ')}`)
-    : `All of: ${r.st.map(ilink).join(', ')}`;
-  return page(`<h1>Statue Bonuses</h1><p class="lead">Statues placed in your town give these bonuses. A bonus needs either a number of different statues from one statue group, or <b>every</b> statue listed.
+    : r.st.map(ilink).join(' <b class="sub">+</b> ');
+  return page(`<h1>Statue Bonuses</h1><p class="lead">Statues placed in your town give these bonuses. A bonus needs either a number of different statues from one statue group, or every statue listed together (A + B + C).
     Bonuses of the same kind don't add up: the best one you have counts (with Farmer +3 and Farmer +7, your Farmers get +7).</p>` +
     table('gsb', [
       {l: 'Bonus', v: r => r.t, h: r => esc(r.t)},
