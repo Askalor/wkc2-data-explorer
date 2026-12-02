@@ -27,6 +27,26 @@ function buildIndex() {
   (D.chests || []).forEach(([map, id, n, q, pct, run]) => (X.chestIn[id] ||= []).push({map, n, q, pct, run}));
   for (const [q, list] of Object.entries(D.rewards || {})) list.forEach(([id, w]) => (X.rewardOf[id] ||= []).push({q, w}));
   for (const [src, list] of Object.entries(D.appraise || {})) list.forEach(id => (X.appraisedFrom[id] ||= []).push(src));
+  // materials used to enhance each item: one entry per (material, item, path) with the total from +1 to the limit
+  X.upgradeUse = {};
+  const ELEM_COL = {Fire: 2, Water: 3, Wind: 4, Earth: 5};
+  for (const [iid, ups] of Object.entries(D.enhance || {})) {
+    const armor = 'def' in (I(iid)?.st || {});
+    const acc = {};
+    const add = (m, q, lv, path) => {
+      const k = m + '|' + path, a = (acc[k] ||= {mat: String(m), id: iid, path, total: 0, from: lv, to: lv});
+      a.total += q; a.to = lv;
+    };
+    for (const [lv, need, , , , gq, tier] of ups) {
+      need.forEach(([m, q]) => add(m, q, lv, ''));
+      const t = D.enhance_tiers?.[tier];
+      if (gq && t) {
+        add(t[armor ? 1 : 0], gq, lv, '');
+        for (const [el, col] of Object.entries(ELEM_COL)) add(t[col], gq, lv, el);
+      }
+    }
+    Object.values(acc).forEach(a => (X.upgradeUse[a.mat] ||= []).push(a));
+  }
   const GROUPS = ['Equipment', 'Consumables', 'Materials', 'Jewels', 'Other'];
   for (const [id, it] of Object.entries(D.items)) {
     if (!it.n) continue;
@@ -429,6 +449,15 @@ P.item = id => {
   ], apTo.map(id => ({id: String(id)})), {search: false, sort: 1});
   if (X.madeBy[id]) h += `<h3>How to Craft</h3>` + recipeTable('imade', X.madeBy[id]);
   if (X.usedIn[id]) h += `<h3>Used to Craft</h3>` + recipeTable('iused', X.usedIn[id], id);
+  const uu = X.upgradeUse[id] || [];
+  const uuCols = [
+    {l: 'Item', v: r => iname(r.id), h: r => ilink(r.id)},
+    {l: 'Levels', n: 1, v: r => r.from * 100 + r.to, h: r => r.from === r.to ? `+${r.from}` : `+${r.from} – +${r.to}`},
+    ...(uu.some(r => r.path) ? [{l: 'Enhancement', v: r => r.path || 'Normal', h: r => r.path ? `${gameIcon(ENH_PATHS.find(p => p[0] === r.path)[1], r.path)} ${esc(r.path)}` : 'Normal'}] : []),
+    {l: 'Total Needed', n: 1, v: r => r.total, h: r => `<b>×${fmtN(r.total)}</b>`},
+  ];
+  if (uu.length) h += `<h3>Used to Enhance</h3><p class="sub">How many of this material each item needs, in total, across the levels listed.</p>` +
+    table('iupg', uuCols, uu, {search: uu.length > 12, sort: uuCols.length - 1, dir: -1, ph: 'Filter items…'});
   const cb = D.carried?.[id];
   if (!stG && !store && !pk && gp === undefined && stat === undefined && !gift && !so.length && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id])
     h += `<div class="note">No way to obtain it was found in the game tables${cb ? `. It is only seen equipped on ${cb.map(esc).join(', ')}` : ' (it may be given in a story event, or be unused)'}.</div>`;
