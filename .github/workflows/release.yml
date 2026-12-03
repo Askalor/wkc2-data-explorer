@@ -1,5 +1,9 @@
 name: Build and Release Windows
 
+# Push a tag such as v0.1.1-beta.1 (or run it by hand with a tag name): GitHub builds the Windows app from the
+# source of that tag, zips it, writes its SHA-256 and a signed build attestation, and publishes a pre-release
+# with docs/release-notes/<tag>.md as its text.
+
 on:
   push:
     tags:
@@ -7,43 +11,72 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Nome da tag da Release (ex: v0.1.0-alpha.1)'
+        description: 'Release tag (e.g. v0.1.1-beta.1)'
         required: true
-        default: 'v0.1.0-alpha.1'
 
 permissions:
-  contents: write
+  contents: write       # create the release
+  id-token: write       # sign the build attestation
+  attestations: write   # store the build attestation
 
 jobs:
   build-windows:
     runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
     steps:
-      - name: Baixar código do repositório
+      - name: Check out the code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
-      - name: Configurar Python 3.11
+      - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Instalar dependências e PyInstaller
+      - name: Check that the tag matches the app version
+        shell: pwsh
+        run: |
+          $v = python -c "import core; print(core.__version__)"
+          if ("v$v" -ne $env:TAG) { throw "Tag $env:TAG does not match core.__version__ $v" }
+          if (-not (Test-Path "docs/release-notes/$env:TAG.md")) { throw "Missing docs/release-notes/$env:TAG.md" }
+
+      - name: Install dependencies and PyInstaller
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Compilar executável com PyInstaller
+      - name: Build the app with PyInstaller
         run: |
-          pyinstaller --noconfirm --windowed --name "WKC2 Data Explorer" --add-data "ui;ui" main.py
+          pyinstaller --noconfirm --windowed --name "WKC2 Data Explorer" --add-data "ui;ui" --paths . main.py
 
-      - name: Compactar pasta dist em ZIP
+      - name: Add the .NET config next to the exe
+        shell: pwsh
+        run: Copy-Item "packaging/WKC2 Data Explorer.exe.config" "dist/WKC2 Data Explorer/"
+
+      - name: Zip the app and write its SHA-256
         shell: pwsh
         run: |
-          $tag = "${{ github.event.inputs.tag || github.ref_name }}"
-          Compress-Archive -Path "dist\WKC2 Data Explorer\*" -DestinationPath "WKC2-Data-Explorer-$tag-windows.zip"
+          $zip = "WKC2-Data-Explorer-$env:TAG-windows.zip"
+          Compress-Archive -Path "dist\WKC2 Data Explorer" -DestinationPath $zip
+          $h = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$h  $zip" | Out-File -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
 
-      - name: Anexar ZIP na Release
+      - name: Attest where the zip was built
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: WKC2-Data-Explorer-${{ env.TAG }}-windows.zip
+
+      - name: Publish the pre-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          files: WKC2-Data-Explorer-${{ github.event.inputs.tag || github.ref_name }}-windows.zip
+          tag_name: ${{ env.TAG }}
+          name: WKC2 Data Explorer ${{ env.TAG }}
+          body_path: docs/release-notes/${{ env.TAG }}.md
+          prerelease: true
+          files: |
+            WKC2-Data-Explorer-${{ env.TAG }}-windows.zip
+            SHA256SUMS.txt

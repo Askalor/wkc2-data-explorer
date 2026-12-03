@@ -6,7 +6,7 @@
 
 Items, enemies and drop tables, maps, gathering points, quests and crafting recipes — decoded from the PS3 archives and presented in a clean, searchable desktop app.
 
-![Version](https://img.shields.io/badge/version-0.1.0--alpha.1-3d7cf5)
+![Version](https://img.shields.io/badge/version-0.1.1--beta.1-3d7cf5)
 ![Platform](https://img.shields.io/badge/platform-Windows-0b0d12)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![License](https://img.shields.io/badge/license-MIT-3fbf7f)

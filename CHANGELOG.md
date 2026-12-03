@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1-beta.1] - 2026-12-03
+
 ### Added
 
+- Releases are built by GitHub from the tagged source: each release has the zip's SHA-256 (`SHA256SUMS.txt`) and a signed build attestation that ties the zip to this repository and its build.
 - Starting equipment for the WKC2 start (new game from the second part): each party member's and the avatar's gear and the White Knight / Dragon Knight Arks, from the game code. Starting equipment now says which start it belongs to (WKC1 start / WKC2 start).
 - Starting items: the weapons and consumables in the avatar's bag at the start of a new game (Iron Blade, Light Axe, Light Spear, Hickory Bow, Oaken Staff, Heal Potions, Weapon Repair, Revival Powder) are now listed as Starting Equipment / Starting Items (likely), read from the first chapter's script.
 - Enemy pages show the enemy's 3D model, read from the game files (the model each enemy's rows name in `chara_visual`); the page's icon becomes a picture of it. Enemies with several looks get buttons to switch. The enemy list stays as it was.
@@ -21,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Zooming into a 3D model sliced it: parts in front of or behind the centre were cut off. The depth range now always holds the whole model.
 - 3D models missing whole pieces (enemy arms, hands, legs; the Fire Giant's left hand, the Direspider's legs): a mesh can be split in several segments and only the first was read. All segments are read now.
 - 3D models whose parts use more than 4 integer bits (big enemies, some animals) had their parts scattered: the position offset is always scaled by 2^12, only the raw value by its own bits.
-- The .exe from the release zip failed to start unless the files were unblocked first (Windows marks files extracted from a download, and .NET then refuses the app's own DLLs). The app now removes that mark from its own folder when it starts.
+- The .exe from the release zip failed to start unless the files were unblocked first (Windows marks files extracted from a download, and .NET then refuses the app's own DLLs). The app now removes that mark from its own folder when it starts, and ships a .NET config file next to the .exe that lets .NET load those DLLs anyway, so nothing has to be unblocked by hand.
 - Drop chances when a table's weights add up to more than 100: the game sorts the items by weight (rarest first) before drawing, so the most common items are the ones cut, not the last ones in the table.
 - Enemy HP was the value of the lowest level range only, and could come from another table using the same id. It is now worked out exactly as the game does (formula found in the game code, no longer marked likely), e.g. Fire Giant 875 at Lv 10 up to 142,567 at Lv 110.
 
@@ -128,5 +131,6 @@ First preview release (early development).
 - Table inspector for any raw `.cfg.bin` table in the game.
 - Documentation of the game data formats (`docs/FORMATS.md`).
 
-[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.0-alpha.1...HEAD
+[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.1-beta.1...HEAD
+[0.1.1-beta.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.0-alpha.1...v0.1.1-beta.1
 [0.1.0-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/releases/tag/v0.1.0-alpha.1
