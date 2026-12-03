@@ -1,6 +1,7 @@
 name: Build and Release Windows
 
-# Push a tag such as v0.1.1-beta.1 (or run it by hand with a tag name): GitHub builds the Windows app from the
+# Push a tag such as v0.1.1-beta.1, or run it by hand (Actions → Build and Release Windows → Run workflow) with
+# the new tag name: GitHub builds the Windows app from the
 # source of that tag, zips it, writes its SHA-256 and a signed build attestation, and publishes a pre-release
 # with docs/release-notes/<tag>.md as its text.
 
@@ -26,10 +27,9 @@ jobs:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
     steps:
+      # a pushed tag builds that tag; a run by hand builds the branch it is started from (main) and creates the tag
       - name: Check out the code
         uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TAG }}
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -74,6 +74,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
           name: WKC2 Data Explorer ${{ env.TAG }}
           body_path: docs/release-notes/${{ env.TAG }}.md
           prerelease: true
