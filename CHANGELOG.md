@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Town Calculator: also tries plans that start from a job bonus statue set for every job the goals ask for (the big +9 bonuses cost too much for a step-by-step search to reach), and keeps whichever plan is best.
 - Gathering on map and quest pages is shown by point: one card per kind of gathering point, with its grid squares, how many times it can be gathered and the chance of each item per gathering (weight / total weight, read from the game code). Points that change with the story show both lists. Item pages show the best chance instead of the highest weight.
 - Job Parts: the job filter is a row of chips with the job's icon and count, like the other pages, and has a Shopkeeper chip.
 - Places that are not quests are no longer called "Quest": story chapters (qm…) show as Story, the field at a point of the story (qf…) as Free Roaming and online lobbies as Lobby, in enemy pages, drop tables and quest pages. The enemy list can be filtered by them.

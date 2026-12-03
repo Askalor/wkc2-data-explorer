@@ -267,8 +267,8 @@ const goalScore = (st, goals) => goals.reduce((a, g) => a + Math.min(st[g.k], g.
 const goalsMet = (st, goals) => goals.every(g => st[g.k] >= g.t);
 
 // one greedy run: always take the step with the best gain per Polyn (K evens out free and cheap steps)
-function solveRun(goals, K) {
-  let plan = {houses: [], parts: [], statues: new Set()};
+function solveRun(goals, K, seed = null) {
+  let plan = seed ? clone(seed) : {houses: [], parts: [], statues: new Set()};
   const lim = polyLimit(), maxCopies = Math.max(1, Math.min(5, GC.copies));
   const pool = residentsReal().filter(r => (r.lv || 1) <= GC.level);
   const used = new Set(), parts = jobParts().filter(pt => GC.dlc || !isDlc(pt.id)), sts = GC.statues ? statues().filter(id => GC.dlc || !isDlc(id)) : [];
@@ -360,8 +360,28 @@ function solveTown() {
   const goals = gcGoals();
   if (!goals.length) return null;
   let best = null;
-  for (const K of [1, 8, 30, 90, 250]) {
-    const plan = solveRun(goals, K), st = townStats(plan);
+  // starting points: nothing, or statues already placed for a job bonus of every job the goals ask for (big job
+  // bonuses cost more Polyn per step than a part, so a step-by-step search alone rarely reaches them)
+  const seeds = [null], sts = GC.statues ? new Set(statues().filter(id => GC.dlc || !isDlc(id))) : new Set();
+  const jobs = [...new Set(goals.map(g => GJOBS.find(j => jobStats(j).includes(g.k))).filter(j => j !== undefined))];
+  const bonusSet = b => {
+    const out = new Set();
+    if (b.grp?.[0]) [...sts].filter(id => D.items[id].o === b.grp[0]).sort((a, c) => polyOf(a)[0] - polyOf(c)[0]).slice(0, b.grp[1]).forEach(id => out.add(id));
+    else (b.st || []).forEach(id => out.add(String(id)));
+    return [...out].every(id => sts.has(id)) && sbOk(b, out) ? out : null;
+  };
+  const cost = set => [...set].reduce((a, id) => a + polyOf(id)[0], 0);
+  for (const pick of ['big', 'cheap']) {
+    const st = new Set();
+    for (const j of jobs) {
+      const opts = (D.sbonus || []).filter(b => b.k === j + 3).map(b => ({b, set: bonusSet(b)})).filter(o => o.set);
+      opts.sort((x, y) => pick === 'big' ? y.b.v - x.b.v || cost(x.set) - cost(y.set) : cost(x.set) / x.b.v - cost(y.set) / y.b.v);
+      if (opts[0]) opts[0].set.forEach(id => st.add(id));
+    }
+    if (st.size) seeds.push({houses: [], parts: [], statues: st});
+  }
+  for (const seed of seeds) for (const K of [1, 8, 30, 90, 250]) {
+    const plan = solveRun(goals, K, seed), st = townStats(plan);
     const extra = GC.prefer ? plan.statues.size * 60 + plan.parts.reduce((a, p) => a + p.n, 0) * 15 : 0;
     const sc = [goalScore(st, goals), -(planPolyn(plan) + extra), -resCount(plan)];
     if (!best || sc[0] > best.sc[0] || (sc[0] === best.sc[0] && (sc[1] > best.sc[1] || (sc[1] === best.sc[1] && sc[2] > best.sc[2])))) best = {plan, sc};
