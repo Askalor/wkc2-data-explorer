@@ -267,6 +267,10 @@ def build(fs, progress=lambda m: None):
                         cur['mdl2'] = ms[1]
             elif key.startswith('item_jewel_') and 1650 <= x['id'] <= 1665:
                 artifact_row(cur, x['id'], p, s, knight)
+            elif x['id'] == 1216 and p and p[0] & 1:
+                # Confirmed (EBOOT: row handler 0x4636f0 → item byte 56; quest extras 0x49c788 skip such items when
+                # the quest grade is D). Set on every "? ? ?" (unappraised) weapon, armor and shield.
+                cur['nod'] = 1
             elif x['id'] == 1210:          # armor body part (2 body, 3 hands, 4 legs, 5 feet)
                 kind[2] = p[0]
             elif x['id'] == 1104 and len(p) > 3 and p[1]:   # [?, buyable, buy price, sell price, …] — Likely
@@ -980,7 +984,11 @@ def build(fs, progress=lambda m: None):
                     cond = ('Subquest: ' + subq[sc]) if sc in subq else \
                         describe(sc, lambda i: (items.get(i) or {}).get('n'), flag_name=qflags.get(q, {}).get)
                 # [item, weight, condition text, grades allowed (None = any)]
-                extra.append([p[0], p[1] if len(p) > 1 else 0, cond, grade_set(sc) if cond else None])
+                gr = grade_set(sc) if cond else None
+                if items[p[0]].get('nod'):     # never given at grade D (see row 1216 above)
+                    gr = (gr or 'SABCD').replace('D', '')
+                    cond = cond or 'Grade S–C (never at D)'
+                extra.append([p[0], p[1] if len(p) > 1 else 0, cond, gr])
         if q in quests and (grades or extra):
             quests[q]['rw'] = dict(grades=grades, extra=extra)
         # every item a quest can give (grade lots and extra rewards), for the items' "How to Obtain"
