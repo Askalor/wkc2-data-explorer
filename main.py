@@ -145,7 +145,7 @@ class Api:
                 traceback.print_exc()
                 m = None
             if m:
-                m['upright'] = path.startswith(('/data/character/editchara/', '/data/character/knight/'))   # armor: worn on the body
+                m['upright'] = path.startswith(('/data/character/editchara/', '/data/character/knight/', '/data/character/enemy/'))   # armor, enemies: standing as in the game
                 m['textures'] = {k: 'data:image/png;base64,' + base64.b64encode(v).decode() for k, v in m['textures'].items()}
             cache[path] = m
         return cache[path]

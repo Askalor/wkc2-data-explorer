@@ -202,7 +202,12 @@ function table(id, cols, rows, opt = {}) {
     const n = v ? rows.filter(r => opt.filter.fn(r, v)).length : rows.length;
     return n || !v ? `<a class="chip${st.f === v ? ' on' : ''}" data-tc="${id}" data-v="${v}">${opt.filter.icon(v)}${esc(l)} <small>${fmtN(n)}</small></a>` : '';
   }).join('') + `</div>` : '';
-  const tools = opt.search === false ? fc : fc + `<div class="tools"><input data-tq="${id}" placeholder="${esc(opt.ph || 'Filter…')}" value="${esc(st.q)}">${
+  // a second filter, always as chips (e.g. enemy size)
+  const fc2 = opt.filter2 ? `<div class="chips sm tchips">` + opt.filter2.opts.map(([v, l]) => {
+    const n = v ? rows.filter(r => opt.filter2.fn(r, v)).length : rows.length;
+    return n || !v ? `<a class="chip${(st.f2 || '') === v ? ' on' : ''}" data-tc2="${id}" data-v="${v}">${esc(l)} <small>${fmtN(n)}</small></a>` : '';
+  }).join('') + `</div>` : '';
+  const tools = opt.search === false ? fc + fc2 : fc + fc2 + `<div class="tools"><input data-tq="${id}" placeholder="${esc(opt.ph || 'Filter…')}" value="${esc(st.q)}">${
     opt.filter && !opt.filter.icon ? `<select data-tf="${id}">${opt.filter.opts.map(([v, l]) => `<option value="${v}"${st.f === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''
   }<span class="count" id="tc-${id}"></span></div>`;
   return `${tools}<div class="tbl" id="tb-${id}">${tableBody(id)}</div>`;
@@ -212,6 +217,7 @@ function tableBody(id) {
   let out = rows;
   if (st.q) { const q = st.q.toLowerCase(); out = out.filter(r => r._s.includes(q)); }
   if (st.f && opt.filter) out = out.filter(r => opt.filter.fn(r, st.f));
+  if (st.f2 && opt.filter2) out = out.filter(r => opt.filter2.fn(r, st.f2));
   if (st.k !== null) {
     const c = cols[st.k], v = c.v || (() => '');
     out = [...out].sort((a, b) => { const x = v(a), y = v(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * st.d; });
@@ -240,6 +246,10 @@ document.addEventListener('click', ev => {
   const tc = ev.target.closest('[data-tc]');
   if (tc) { const id = tc.dataset.tc; TB[id].st.f = tc.dataset.v; TB[id].st.lim = TB[id].opt.limit || 300;
     document.querySelectorAll(`[data-tc="${id}"]`).forEach(c => c.classList.toggle('on', c.dataset.v === tc.dataset.v));
+    $('#tb-' + id).innerHTML = tableBody(id); return; }
+  const tc2 = ev.target.closest('[data-tc2]');
+  if (tc2) { const id = tc2.dataset.tc2; TB[id].st.f2 = tc2.dataset.v; TB[id].st.lim = TB[id].opt.limit || 300;
+    document.querySelectorAll(`[data-tc2="${id}"]`).forEach(c => c.classList.toggle('on', c.dataset.v === tc2.dataset.v));
     $('#tb-' + id).innerHTML = tableBody(id); return; }
   const m = ev.target.closest('[data-tm]');
   if (m) { TB[m.dataset.tm].st.lim += 500; $('#tb-' + m.dataset.tm).innerHTML = tableBody(m.dataset.tm); return; }
@@ -489,19 +499,15 @@ function recipeTable(id, list, hl) {
     {l: 'Cost', n: 1, v: r => r.cost, h: r => r.cost ? fmtN(r.cost) + ' G' : ''},
   ], list.map(i => ({...D.recipes[i], i})), {search: list.length > 12, limit: 100});
 }
-P.item = id => {
-  const it = I(id);
-  if (!it) return page('<h1>Item Not Found</h1>');
-  crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
-  const has3d = !!it.mdl;
-  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div class="hmain"><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div>${has3d ? `<div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
-  if (has3d) setTimeout(() => {
+// the 3D model in a page's header (box #m3d): list = [[label, model path]…]; with several models, buttons switch
+// between them. The page's icon becomes a picture of the first model, also kept for the lists (THC).
+function attachModel(list, note = '') {
+  setTimeout(() => {
     const box = document.getElementById('m3d');
     if (!box) return;
-    // armor with a second body type (Likely: male / female): buttons to switch
-    if (it.mdl2) {
+    if (list.length > 1) {
       const sw = Object.assign(document.createElement('div'), {className: 'm3dsw'});
-      sw.innerHTML = `<a class="on" data-m="${esc(it.mdl)}">Male</a><a data-m="${esc(it.mdl2)}">Female</a>${PROV}`;
+      sw.innerHTML = list.map(([l, p], k) => `<a class="${k ? '' : 'on'}" data-m="${esc(p)}">${esc(l)}</a>`).join('') + note;
       sw.addEventListener('pointerdown', e => e.stopPropagation());
       sw.addEventListener('click', e => {
         const a = e.target.closest('a[data-m]');
@@ -529,11 +535,19 @@ P.item = id => {
         if (!ic || !document.body.contains(box)) return;
         const url = v.snapshot();
         ic.innerHTML = `<img class="m3dic" src="${url}" alt="">`;
-        if (!THC[it.mdl]) { THC[it.mdl] = url; API.save_thumb(it.mdl, url); }   // also the picture in item lists
+        if (!THC[path]) { THC[path] = url; API.save_thumb(path, url); }   // also the picture in lists
       }, 50));
     }
-    show(it.mdl, true);
+    show(list[0][1], true);
   });
+}
+P.item = id => {
+  const it = I(id);
+  if (!it) return page('<h1>Item Not Found</h1>');
+  crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
+  const has3d = !!it.mdl;
+  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div class="hmain"><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div>${has3d ? `<div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
+  if (has3d) attachModel(it.mdl2 ? [['Male', it.mdl], ['Female', it.mdl2]] : [['', it.mdl]], PROV);
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
   if (it.d && (!it.st || it.g === 'Artifacts')) h += `<div class="box">${nl(it.d)}</div>`;   // Artifacts: the description is the effect
   h += statBox(it.st);
@@ -668,6 +682,8 @@ P.item = id => {
 
 // ---------- enemies ----------
 const eLv = e => { const ps = e.vars.flatMap(v => v.places); return [Math.min(...ps.map(p => p.lv[0])), Math.max(...ps.map(p => p.lv[1]))]; };
+// enemy size class (chara_visual 330 — likely): 0 Scorpions, Vespids…; 1 Trolls, Fenrir…; 2 the biggest bosses
+const SIZE_LABEL = ['Small', 'Large', 'Giant'];
 P.enemies = () => {
   crumbs([['Catalog', '#/'], ['Enemies', '#/enemies']]);
   const rows = D.enemies.map((e, i) => ({i, e, lv: eLv(e), types: [...new Set(e.vars.flatMap(v => v.places.map(p => p.t)))], np: e.vars.reduce((a, v) => a + v.places.length, 0)}));
@@ -676,10 +692,12 @@ P.enemies = () => {
       {l: 'Name', v: r => r.e.n, h: r => `<a href="#/enemy/${r.i}">${esc(r.e.n)}</a>`},
       {l: 'Level', n: 1, v: r => r.lv[0], h: r => lv(r.lv)},
       {l: 'Appears In', s: r => r.types.map(t => TYPE_LABEL[t]).join(' '), h: r => r.types.map(tpill).join(' ')},
+      {l: 'Size', v: r => r.e.size ?? 9, h: r => r.e.size != null ? SIZE_LABEL[r.e.size] : ''},
       {l: 'Places', n: 1, v: r => r.np, h: r => r.np},
       {l: 'Drops', v: r => r.e.vars.filter(v => v.drop).length, h: r => { const n = r.e.vars.filter(v => v.drop).length; return n > 1 ? n + ' tables' : n ? 'Yes' : '<span class="sub">—</span>'; }},
     ], rows, {ph: 'Filter enemies…', rowlink: r => '#/enemy/' + r.i, limit: 400,
-      filter: {opts: [['', 'All'], ['field', 'On the Field'], ['story', 'In the Story'], ['roam', 'Free Roaming'], ['quest', 'In Quests'], ['boss', 'Bosses']], fn: (r, f) => r.types.includes(f)}}));
+      filter: {opts: [['', 'All'], ['field', 'On the Field'], ['story', 'In the Story'], ['roam', 'Free Roaming'], ['quest', 'In Quests'], ['boss', 'Bosses']], fn: (r, f) => r.types.includes(f)},
+      filter2: {opts: [['', 'All Sizes'], ['0', 'Small Enemies'], ['1', 'Large Enemies'], ['2', 'Giant Enemies']], fn: (r, f) => r.e.size === +f}}));
 };
 // Drops are shown by tier, the way the community sorts them: a tier is a set of monster parts (Mini Scorpion
 // parts, then Scorpion parts, then Scorpion …+ parts, then Exoskeleton). The game's drop tables are split by enemy
@@ -808,7 +826,10 @@ P.enemy = i => {
   crumbs([['Catalog', '#/'], ['Enemies', '#/enemies'], [e.n, '']]);
   // main table: the common table used in the most places; the others are shown inside each tier, folded
   const main = mainVar(e);
-  let h = `<div class="hero"><div class="ic">${icon('skull')}</div><div><h1>${esc(e.n)}</h1><div class="meta"><span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div></div></div>`;
+  const mdl = (e.mdl || []).slice(0, 8);
+  let h = `<div class="hero"><div class="ic">${THC[mdl[0]] ? `<img class="m3dic" src="${THC[mdl[0]]}" alt="">` : icon('skull')}</div><div class="hmain"><h1>${esc(e.n)}</h1><div class="meta">${e.size != null ? `<span>${SIZE_LABEL[e.size]} Enemy ${PROV}</span>` : ''}<span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div></div>${mdl.length ? `<div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
+  // several models (other looks of the same enemy): buttons named by the model package
+  if (mdl.length) attachModel(mdl.map(p => [p.split('/').pop().replace('.hpk', ''), p]));
   // HP at the lowest and highest level the enemy appears at (with its main drop table)
   if (main?.hp.length) { const [l0, h0, l1, h1] = main.hp;
     h += `<div class="stats"><div class="stat"><small>HP</small><b>${l0 === l1 ? fmtN(h0) : `${fmtN(h0)} – ${fmtN(h1)}`}</b><small>${l0 === l1 ? `Lv ${l0}` : `Lv ${l0} – Lv ${l1}`}</small></div></div>`; }

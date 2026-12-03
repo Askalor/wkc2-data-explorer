@@ -495,6 +495,20 @@ def build(fs, progress=lambda m: None):
         if x['id'] == 210:
             base_name[x['params'][0]] = (s.get(x['params'][2]), names['chara_text_en.cfg.bin'].get(x['params'][1]))
 
+    # how each character looks (chara_visual): 320 [visual id, name key, name], 337 [model package],
+    # 330 [size class] — 0 for Scorpions, Vespids, Kibbles…, 1 for Trolls, Fenrir, Wyverns…, 2 for the biggest
+    # bosses (Dragon Matriarch, Grand Gigas) — Likely. Enemy group rows 521 name the visual in their 2nd value.
+    visual = {}
+    s, e = table(COMMON, 'chara_visual.cfg.bin')
+    cur = None
+    for x in e:
+        if x['id'] == 320:
+            cur = visual.setdefault(x['params'][0], {})
+        elif cur is not None and x['id'] == 337 and x['params']:
+            cur['mdl'] = s.get(x['params'][0])
+        elif cur is not None and x['id'] == 330 and x['params']:
+            cur['size'] = x['params'][0]
+
     # ---------------- status ----------------
     progress('Reading enemies…')
     # the same stats id is used by several tables with different values (a quest's own, stronger version…):
@@ -600,6 +614,12 @@ def build(fs, progress=lambda m: None):
             bn = base_name.get(base, (None, None))
             name = bn[1] or bn[0] or '?'
             g = groups.setdefault(name, dict(n=name, bases=set(), vars={}))
+            vi = visual.get(p[1], {})
+            if vi.get('mdl', '').startswith('data/character/'):
+                g.setdefault('mdl', {}).setdefault(vi['mdl'], 0)
+                g['mdl'][vi['mdl']] += 1
+            if 'size' in vi:
+                g.setdefault('size', set()).add(vi['size'])
             if bn[0]:
                 g['bases'].add(bn[0])
             sig = repr(drops[dk]) if dk else 'none'
@@ -625,6 +645,14 @@ def build(fs, progress=lambda m: None):
             pk = (place['t'], place['map'], place.get('q', ''))
             pl = v['places'].setdefault(pk, dict(place, lv=[lvl, lvl]))
             pl['lv'] = [min(pl['lv'][0], lvl), max(pl['lv'][1], lvl)]
+    def enemy_models(g):
+        # the models whose number is the enemy's own (base_e0012 → e012); a few rows show another monster
+        # (a Fire Giant row with the Scorpion's model), left out like their stats
+        ms = sorted(g.get('mdl', {}), key=lambda k: -g['mdl'][k])
+        own = {int(b) for b in (re.findall(r'(\d+)$', x)[0] for x in g['bases'] if re.search(r'\d+$', x))}
+        mine = [m for m in ms if re.search(r'/[a-z]+(\d+)\.hpk$', m) and int(re.search(r'/[a-z]+(\d+)\.hpk$', m).group(1)) in own]
+        return mine or ms
+
     enemies = []
     for g in sorted(groups.values(), key=lambda g: g['n'].lower()):
         vs = []
@@ -635,7 +663,10 @@ def build(fs, progress=lambda m: None):
         vs.sort(key=lambda v: (v['drop'] is None, min(p['lv'][0] for p in v['places'])))
         # weaknesses by the levels the enemy has them at: [[level min, max], [[low, high] for Slash … Earth]]
         res = sorted(([min(l), max(l)], [list(k) for k in r]) for r, l in g.get('res', {}).items())
-        enemies.append(dict(n=g['n'], bases=sorted(g['bases']), vars=vs, res=[[a, b] for a, b in res], brk=g.get('brk', [])))
+        enemies.append(dict(n=g['n'], bases=sorted(g['bases']), vars=vs, res=[[a, b] for a, b in res], brk=g.get('brk', []),
+                            # the model most of its rows use, others after it; size: the largest class it has
+                            mdl=enemy_models(g),
+                            size=max(g['size']) if g.get('size') else None))
 
     # ---------------- gathering ----------------
     progress('Reading gathering and crafting…')

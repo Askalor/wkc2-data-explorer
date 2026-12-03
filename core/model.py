@@ -156,7 +156,9 @@ def load(pack):
         pos = []
         for k in range(n):
             raw = struct.unpack('>HHH', vdata[vs * k:vs * k + 6])
-            pos += [round((raw[c] + offs[c]) / float(1 << (16 - ibits[c])), 5) for c in range(3)]
+            # raw is scaled by its integer bits, the offset always by 2^12 (the same when the bits are 4, as for
+            # weapons and armor; big enemies use 5–9 bits)
+            pos += [round(raw[c] / float(1 << (16 - ibits[c])) + offs[c] / 4096.0, 5) for c in range(3)]
         # a mesh that is not skinned hangs from one joint (entry +0x0c = its name hash) and its vertices are in
         # that joint's space; skinned meshes (+0x05 = joint count) are already in bind pose (inverse bind = inverse world)
         m = bones.get(u32(mms, e + 0x0c)) if not mms[e + 5] else None
