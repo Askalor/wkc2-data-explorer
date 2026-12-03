@@ -352,10 +352,12 @@ ol.rules li{margin:6px 0}
 .m3d:active{cursor:grabbing}.m3d canvas{position:absolute;inset:0;width:100%;height:100%}
 .ehero .m3d{width:300px;height:300px}
 .ehero .stats{margin:14px 0 10px;grid-template-columns:repeat(auto-fill,minmax(170px,220px))}
-.ehero{flex-wrap:wrap}
-.ehero .hmain{flex:1 1 220px}
-.ehero .eres{flex:0 1 auto;min-width:0}
-.ehero .eres h3{margin-top:6px}
+.ehero{flex-wrap:nowrap}
+.ehero .m3d{flex:none}
+.ehero .hmain{flex:0 1 230px;min-width:190px}
+.ehero .hmain .meta{flex-wrap:wrap}
+.ehero .eres{flex:1 1 0;min-width:0}
+.ehero .eres h3{margin-top:4px}
 .hero .ic img.m3dic{width:72px;height:72px;object-fit:contain}
 
 /* model pictures in item lists */
@@ -369,7 +371,19 @@ td.thc{width:52px;padding:3px 6px}
 .m3dsw a.on{color:#fff;border-color:#4b6bd6;background:rgba(60,90,200,.35)}
 .m3dsw .pill{margin-left:2px}
 .tyi{display:inline-flex;align-items:center;white-space:nowrap}
-.resrow{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 14px}
+.restbl{display:inline-block;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:6px 0 14px}
+.restbl table{width:auto}
+.restbl th,.restbl td{padding:5px 8px;font-size:13px;text-align:center;white-space:nowrap;border-bottom:1px solid var(--line)}
+.restbl tr:last-child td{border-bottom:none}
+.restbl th{font-weight:500;color:var(--mute);font-size:12px}
+.restbl th span{display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:11px}
+.restbl th .gi{width:18px;height:18px}
+.restbl td.lv{text-align:left;color:var(--mute)}
+.restbl td{color:var(--mute)}
+.restbl td.weak,.note .weak{color:#6fdc94;font-weight:600}
+.restbl td.weak{background:rgba(79,214,122,.08)}
+.restbl td.strong,.note .strong{color:#ff8a8a;font-weight:600}
+.restbl td.strong{background:rgba(255,91,91,.09)}
 .resgrp{display:flex;gap:6px;flex-wrap:wrap;padding:6px;border:1px solid var(--line);border-radius:10px}
 .rescell{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;font-size:13px;color:var(--mute)}
 .rescell b{font-weight:600}

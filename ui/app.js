@@ -811,14 +811,17 @@ function varLabel(v, places) {
 // negative = weak (takes more). Colours for the player: weak = good (green), resists = bad (red)
 const RES_KIND = [['Slash', 'ico_attr_s'], ['Thrust', 'ico_attr_t'], ['Strike', 'ico_attr_a'], ['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e']];
 function resHtml(list) {
-  // [low, high] over the body parts: Slash/Thrust/Strike change with the part that is hit
+  // one compact table: a row per level range, a column per damage kind; [low, high] over the body parts
+  // (Slash/Thrust/Strike change with the part that is hit)
   const pct = (a, b) => a === b ? a + '%' : `${a}–${b}%`;
-  const cell = (r, k) => { const [lo, hi] = r[k], [n, ic] = RES_KIND[k];
-    const t = hi <= 0 && lo < 0 ? ['weak', 'Weak +' + pct(-hi || -lo, -lo)] : lo >= 0 && hi > 0 ? ['strong', 'Resists −' + pct(lo || hi, hi)]
-      : lo < 0 && hi > 0 ? ['', `Weak +${-lo}% to Resists −${hi}%`] : ['', '—'];
-    return `<div class="rescell ${t[0]}"${lo !== hi ? ' title="Depends on the body part that is hit"' : ''}>${ic ? gameIcon(ic, n) : ''}<span>${n}</span><b>${t[1]}</b></div>`; };
-  return `<h3>Weaknesses &amp; Resistances</h3><div class="note">Damage taken: Weak = more damage, Resists = less damage. A range depends on the body part that is hit.</div>` + list.map(([lv, r]) =>
-    `${list.length > 1 ? `<div class="sub">Lv ${lv[0] === lv[1] ? lv[0] : lv[0] + ' – ' + lv[1]}</div>` : ''}<div class="resrow"><div class="resgrp">${[0, 1, 2].map(k => cell(r, k)).join('')}</div><div class="resgrp">${[3, 4, 5, 6].map(k => cell(r, k)).join('')}</div></div>`).join('');
+  const cell = (r, k) => { const [lo, hi] = r[k];
+    const t = hi <= 0 && lo < 0 ? ['weak', '+' + pct(-hi || -lo, -lo)] : lo >= 0 && hi > 0 ? ['strong', '−' + pct(lo || hi, hi)]
+      : lo < 0 && hi > 0 ? ['', `+${-lo}% / −${hi}%`] : ['', '—'];
+    return `<td class="${t[0]}"${lo !== hi ? ' title="Depends on the body part that is hit"' : ''}>${t[1]}</td>`; };
+  const head = RES_KIND.map(([n, ic]) => `<th><span>${ic ? gameIcon(ic, n) : ''}${n}</span></th>`).join('');
+  return `<h3>Weaknesses &amp; Resistances</h3><div class="note">Damage taken: <span class="weak">+ Weak</span> = more damage, <span class="strong">− Resists</span> = less. A range depends on the body part that is hit.</div>
+    <div class="restbl"><table><tr><th>Level</th>${head}</tr>${list.map(([lv, r]) =>
+      `<tr><td class="lv">${lv[0] === lv[1] ? lv[0] : lv[0] + ' – ' + lv[1]}</td>${[0, 1, 2, 3, 4, 5, 6].map(k => cell(r, k)).join('')}</tr>`).join('')}</table></div>`;
 }
 P.enemy = i => {
   const e = D.enemies[i];
