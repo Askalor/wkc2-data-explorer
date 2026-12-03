@@ -649,7 +649,7 @@ P.item = id => {
   if (stG) {
     // names = who wears it at the start; 'bag:<n>' = in the avatar's bag when a new game starts (likely)
     const wear = stG.filter(x => !x.startsWith('bag:')), bag = stG.find(x => x.startsWith('bag:'));
-    h += `<h3>${it.g === 'Equipment' ? 'Starting Equipment' : 'Starting Items'}</h3>${wear.length ? `<p>Equipped at the start by ${wear.map(esc).join(', ')}.</p>` : ''}${bag ? `<p>In the avatar's bag when a new game starts${+bag.slice(4) > 1 ? ` (×${bag.slice(4)})` : ''} ${PROV}</p>` : ''}`;
+    h += `<h3>${it.g === 'Equipment' ? 'Starting Equipment' : 'Starting Items'}</h3>${wear.length ? `<p>At the start of a new game, with ${wear.map(esc).join(', ')}.</p>` : ''}${bag ? `<p>In the avatar's bag when a new game starts from WKC1${+bag.slice(4) > 1 ? ` (×${bag.slice(4)})` : ''} ${PROV}</p>` : ''}`;
   }
   if (store) h += `<h3>Online Store</h3><p>Sold in the game's Online Store (downloadable content).</p>`;
   if (gift) h += `<h3>Georama Gift</h3><p>Residents of your Georama can give it as a present.</p>`;

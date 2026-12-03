@@ -1093,10 +1093,31 @@ def build(fs, progress=lambda m: None):
                     party = who[0] in ('avatar', 'c0001', 'c0002', 'c0003', 'c0004', 'c0005', 'c0006')
                     tgt = (start if party else carried).setdefault(iid, [])
                     name = 'Avatar' if who[0] == 'avatar' else who[1]
+                    if party:
+                        name += ' (WKC1 start)'
                     if name not in tgt and not who[0].startswith(('avatar_', 'c9')):
                         tgt.append(name)
         elif x['id'] == 319:
             who = None
+
+    # starting equipment when a new game starts from the second part (WKC2): EBOOT routine 0x40b9d8 has two
+    # tables, character (0 avatar, 1 Leonard … 5 Caesar) → items. The first one is the WKC1 start and matches
+    # chara_visual above; the second one is this. Arks: White Knight Ark with Leonard, Dragon Knight Ark with Caesar.
+    WKC2_START = {
+        'Avatar': ['ws01_075', 'wa23_2036', 'wa33_2036', 'wa43_2036', 'wa53_2036'],
+        'Leonard': ['ws01_075', 'ws11_002', 'wa21_2001', 'wa41_2001', 'wa51_2001', 'itm91_001001'],
+        'Yulie': ['ws05_071', 'wa21_2002', 'wa41_2002', 'wa51_2002'],
+        'Eldore': ['ws02_073', 'wa21_2003', 'wa31_2003', 'wa41_2003', 'wa51_2003', 'wa60_0003'],
+        'Kara': ['wa21_2004', 'wa31_2004', 'wa41_2004', 'wa51_2004'],
+        'Caesar': ['ws07_074', 'wa21_2005', 'wa31_2005', 'wa41_2005', 'wa51_2005', 'itm91_001003'],
+    }
+    for name, codes in WKC2_START.items():
+        for code in codes:
+            iid = crc(code)
+            if iid in items:
+                tgt = start.setdefault(iid, [])
+                if name + ' (WKC2 start)' not in tgt:
+                    tgt.append(name + ' (WKC2 start)')
 
     # new-game items: the first story chapter's script (qm1000) gives the avatar a weapon of several more kinds
     # and some consumables when a new game starts (not in New Game+): after the NewGamePlusCount check it calls one

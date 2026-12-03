@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Starting equipment for the WKC2 start (new game from the second part): each party member's and the avatar's gear and the White Knight / Dragon Knight Arks, from the game code. Starting equipment now says which start it belongs to (WKC1 start / WKC2 start).
 - Starting items: the weapons and consumables in the avatar's bag at the start of a new game (Iron Blade, Light Axe, Light Spear, Hickory Bow, Oaken Staff, Heal Potions, Weapon Repair, Revival Powder) are now listed as Starting Equipment / Starting Items (likely), read from the first chapter's script.
 - Enemy pages show the enemy's 3D model, read from the game files (the model each enemy's rows name in `chara_visual`); the page's icon becomes a picture of it. Enemies with several looks get buttons to switch. The enemy list stays as it was.
 - Enemies are Small, Large or Giant, from the size class the game gives each model (likely): the enemy list has chips to filter by size and a Size column, and enemy pages say it.
