@@ -648,6 +648,13 @@ def build(fs, progress=lambda m: None):
             if x['id'] == 310:
                 cur = dict(map=mp, q=q, id=p[0], it=[])
                 gather.append(cur)
+            elif x['id'] == 311 and cur is not None and len(p) >= 4:
+                # [item count, mode, min, max, ?, ?]: a point can be gathered random(min..max) times (loader
+                # 0x4a0ed8); mode 0 = each time one item by weight / total weight, 1 = the items in turn
+                # (gathering 0x346a14) — Confirmed
+                cur['n'] = p[2:4]
+                if p[1] == 1:
+                    cur['seq'] = 1
             elif x['id'] == 312 and cur is not None:
                 cur['it'].append([p[0], val(t[1], p[1])])
     # g01 (Guild HomeTown, the Georama) has tables of its own for what residents bring back, monster parts

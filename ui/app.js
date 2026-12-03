@@ -34,7 +34,7 @@ function spotType(g) {
   const best = Object.entries(sc).sort((a, b) => b[1] - a[1])[0];
   return best ? +best[0] : 0;
 }
-const WEIGHT_NOTE = 'Weight = value from the game table. It looks like a % chance, but this is not confirmed yet.';
+const WEIGHT_NOTE = 'Drop weight = chance in % per draw; an enemy draws several times per kill (see the enemy page).';
 
 // ======================================================================
 // indexes
@@ -98,12 +98,16 @@ function buildIndex() {
     const m = mapI(g.map);
     const tgt = g.q ? questI(g.q).gather : m.gather;
     if (g.q) { m.quests.add(g.q); questI(g.q).maps.add(g.map); }
+    // chance per gathering at a point using this table: weight / total weight (0x346a14)
+    const tot = g.it.reduce((a, x) => a + x[1], 0), sum = {};
+    g.it.forEach(([id, w]) => { sum[id] = (sum[id] || 0) + w; });
     g.it.forEach(([id, w]) => {
       const x = (tgt[id] ||= {n: 0, w: 0}); x.n++; x.w = Math.max(x.w, w);
+      const c = g.seq || !tot ? 0 : 100 * sum[id] / tot;
       const arr = (X.gatherAt[id] ||= []);
       const k = g.map + '|' + (g.q || '');
       const ex = arr.find(a => a.k === k);
-      if (ex) ex.w = Math.max(ex.w, w); else arr.push({k, map: g.map, q: g.q, w});
+      if (ex) { ex.w = Math.max(ex.w, w); ex.c = Math.max(ex.c, c); } else arr.push({k, map: g.map, q: g.q, w, c});
     });
   });
   // maps without a name in world_map: use the most common "Area:" in that map's quest descriptions
@@ -609,7 +613,7 @@ P.item = id => {
     {l: 'Where', v: r => r.q || '', h: r => r.q ? qlink(r.q) : tpill('field')},
     {l: 'GR', n: 1, v: r => r.q ? D.quests[r.q]?.gr ?? -1 : -1, h: r => r.q && D.quests[r.q]?.gr ? D.quests[r.q].gr + '+' : ''},
     {l: 'Grid Squares', h: r => `<span data-gsq="${r.map}|${r.q || ''}|${id}"><span class="sub">…</span></span>`},
-    {l: 'Highest Weight', n: 1, v: r => r.w, h: r => fmtW(r.w)},
+    {l: 'Best Chance', n: 1, v: r => r.c, h: r => r.c ? fmtB(r.c) + '%' : ''},
   ], ga, {search: ga.length > 12, sort: 1}) + loadSquares();
   const so = X.soldAt[id] || [];
   if (so.length) h += `<h3>Sold At</h3>` + table('isold', [
@@ -656,7 +660,7 @@ P.item = id => {
   const cb = D.carried?.[id];
   if (!stG && !store && !pk && gp === undefined && stat === undefined && !gift && !so.length && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id])
     h += `<div class="note">No way to obtain it was found in the game tables${cb ? `. It is only seen equipped on ${cb.map(esc).join(', ')}` : ' (it may be given in a story event, or be unused)'}.</div>`;
-  if (dr.length || ga.length) h += `<div class="note">${WEIGHT_NOTE}</div>`;
+  if (dr.length) h += `<div class="note">${WEIGHT_NOTE}</div>`;
   return page(h);
 };
 
@@ -1015,6 +1019,62 @@ async function fillSquares() {
   }
 }
 function loadSquares() { setTimeout(fillSquares); return ''; }
+
+// Gathering by point: the map's gathering points grouped by the table they use (same table = same items), each with
+// its grid squares and the chance of each item. Game code (0x346a14, Confirmed): one gathering gives one item,
+// picked with weight / total weight (always an item); tables in mode 1 give their items in turn. A point can be
+// gathered random(min..max) times (sp_item 311). Tables no point uses (quest items, scripted spots) come last.
+function gatherSpots(map, q, elId, sub = '') {
+  setTimeout(async () => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    let ls = [];
+    try { ls = await mmGet(map, q || null, false); } catch (e) {}
+    const tabs = D.gather.filter(g => g.map === map && (g.q || null) === (q || null));
+    const groups = new Map(), used = new Set();
+    ls.forEach(l => (l.points || []).forEach(p => {
+      if (p[0] !== 'SearchPoint') return;
+      const own = gtabOf(map, q, p[4]), alt = (p[7] || []).filter(([lot]) => gtabOf(map, q, lot));
+      if (!own && !alt.length) return;
+      // points whose tables give the same items (and change the same way) are one kind of point
+      const sig = t => t ? JSON.stringify([t.seq || 0, t.n, [...t.it].sort((x, y) => String(x[0]).localeCompare(String(y[0])) || x[1] - y[1])]) : '';
+      const k = sig(own) + '|' + alt.map(([lot, c]) => sig(gtabOf(map, q, lot)) + '~' + c).join(',');
+      const g = groups.get(k) || groups.set(k, {own, alt: alt.map(([lot, c]) => [gtabOf(map, q, lot), c]), sq: new Set()}).get(k);
+      g.sq.add(p[6]);
+      if (own) used.add(own); alt.forEach(([lot]) => used.add(gtabOf(map, q, lot)));
+    }));
+    // tables of the point switches (sp_exchange) are reached through their point; the rest have no point placed
+    const loose = [...new Map(tabs.filter(t => !used.has(t)).map(t => [JSON.stringify([t.seq || 0, t.n, t.it]), t])).values()];
+    const chap = (c, pre) => { const m = /chapter (\d+)/i.exec(c); return m ? (pre ? (+m[1] > 2 ? `Chapter 1–${m[1] - 1}` : 'Chapter 1') : `Chapter ${m[1]}+`) : (pre ? 'Before: ' : 'When: ') + c; };
+    const items = t => {
+      const tot = t.it.reduce((a, x) => a + x[1], 0);
+      // an item listed twice in a table: its chances add up
+      const by = new Map();
+      t.it.forEach(([id, w]) => { const r = by.get(id) || by.set(id, {id, w: 0}).get(id); r.w += w; });
+      const rows = [...by.values()].map(r => ({...r, c: tot ? 100 * r.w / tot : 0}));
+      if (!t.seq) rows.sort((a, b) => b.c - a.c);
+      return rows.map(r => `<div class="drow"><span>${ilink(r.id)}</span><b title="Weight ${fmtW(r.w)} of ${fmtW(tot)}">${t.seq ? '' : fmtB(r.c) + '%'}</b></div>`).join('') +
+        (t.seq ? '<div class="sub">Gives these items in turn, one per gathering.</div>' : '');
+    };
+    const times = t => t?.n ? `<span title="How many times the point can be gathered">${t.n[0] === t.n[1] ? t.n[0] : t.n[0] + '–' + t.n[1]}×</span>` : '';
+    const pills = sq => [...sq].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})).map(x => `<span class="pill">${esc(x)}</span>`).join(' ');
+    const typeOf = t => { const k = spotType(t); return k ? `${statImg(k)}<b>${esc(statName(k))}</b>` : '<b>Other</b>'; };
+    const card = (g, sq) => {
+      const t0 = g.own || g.alt[0][0];
+      let body = '';
+      if (g.own && g.alt.length) body += `<div class="dsub">${esc(chap(g.alt[0][1], true))}</div>`;
+      if (g.own) body += items(g.own);
+      g.alt.forEach(([t, c]) => { body += `<div class="dsub">${esc(chap(c, false))}</div>` + items(t); });
+      return `<div class="tier gspot"><div class="th">${typeOf(t0)}<span>${times(t0)}</span></div>` +
+        `<div class="gsq">${sq ? pills(sq) : '<span class="sub">No point on the map</span>'}</div>${body}</div>`;
+    };
+    const list = [...groups.values()].sort((a, b) => spotType(a.own || a.alt[0][0]) - spotType(b.own || b.alt[0][0]) ||
+      [...a.sq].sort()[0].localeCompare([...b.sq].sort()[0], 'en', {numeric: true}));
+    const html = list.map(g => card(g, g.sq)).join('') + loose.map(t => card({own: t, alt: []}, ls.length ? null : new Set(['—']))).join('');
+    el.innerHTML = html ? sub + `<div class="tiers">${html}</div><div class="note">Each card is one kind of gathering point: the grid squares where it is, how many times it can be gathered, and the chance of each item per gathering (weight / total weight, from the game code). A point that changes with the story shows both lists.</div>` : '';
+  });
+  return '';
+}
 function loadMapPics() {
   setTimeout(async () => {
     for (const el of document.querySelectorAll('[data-mappic]')) {
@@ -1057,14 +1117,7 @@ P.map = code => {
     {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei)},
     {l: 'Level', n: 1, v: r => r.p.lv[0], h: r => lv(r.p.lv)},
   ], m.enemies, {search: false, sort: 1});
-  const g = Object.entries(m.gather);
-  if (g.length) h += `<h3>Field Gathering</h3>` + table('mgather', [
-    {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
-    {l: 'Type', v: r => gcats(r[0]).map(statName).join(' ') || '~', h: r => gtype(r[0])},
-    {l: 'Grid Squares', h: r => `<span data-gsq="${code}||${r[0]}"><span class="sub">…</span></span>`},
-    {l: 'Tables', n: 1, v: r => r[1].n, h: r => r[1].n},
-    {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
-  ], g, {sort: 4, dir: -1, ph: 'Filter items…', filter: gfilter(r => r[0])}) + loadSquares() + `<div class="note">Each gathering point uses one table; "Tables" is how many of this map's tables include the item. Type = the Georama stat the item belongs to.</div>`;
+  if (Object.keys(m.gather).length) h += `<h3>Field Gathering</h3><div id="gsp-${code}"><span class="sub">…</span></div>` + gatherSpots(code, null, 'gsp-' + code);
   const mqc = questCols(false);
   const realQ = [...m.quests].filter(isQuest);
   if (realQ.length) h += `<h3>Quests on This Map</h3>` + table('mq', mqc, realQ.sort().map(q => ({q})), {ph: 'Filter quests…', sort: 2, rowlink: r => '#/quest/' + r.q});
@@ -1155,13 +1208,7 @@ P.quest = q => {
   // maps of this quest: the quest's version of each map (its gathering points, entry points…)
   const qmaps = [...qi.maps];
   qmaps.forEach(m => { h += `<div id="qmm-${m}"></div>` + loadMinimap(m, q, 'qmm-' + m, qmaps.length > 1 ? `Map — ${mname(m)}` : 'Map'); });
-  const gmap = id => [...new Set(D.gather.filter(x => x.q === q && x.it.some(([i]) => String(i) === String(id))).map(x => x.map))];
-  if (g.length) h += `<h3>Gathering in This Quest</h3>` + table('qg', [
-    {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
-    {l: 'Type', v: r => gcats(r[0]).map(statName).join(' ') || '~', h: r => gtype(r[0])},
-    {l: 'Grid Squares', h: r => gmap(r[0]).map(m => `${qmaps.length > 1 ? esc(mname(m)) + ': ' : ''}<span data-gsq="${m}|${q}|${r[0]}"><span class="sub">…</span></span>`).join('<br>')},
-    {l: 'Highest Weight', n: 1, v: r => r[1].w, h: r => fmtW(r[1].w)},
-  ], g, {search: g.length > 12, sort: 3, dir: -1, filter: gfilter(r => r[0])}) + loadSquares();
+  if (g.length) { h += `<h3>Gathering in This Quest</h3>`; qmaps.filter(m => D.gather.some(x => x.q === q && x.map === m)).forEach(m => { h += `<div id="qgs-${m}"><span class="sub">…</span></div>` + gatherSpots(m, q, 'qgs-' + m, qmaps.length > 1 ? `<div class="sub">${esc(mname(m))}</div>` : ''); }); }
   h += questRewards(q, x.rw);
   return page(h) + (pic ? loadQuestPics() : '');
 };

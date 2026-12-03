@@ -135,7 +135,11 @@ Example, Fenrir Tier 4 (Lv 96+): 2–10 draws; each draw Steel Ice-Beast Fang 60
 ## 7. Gathering — Likely
 
 Per map: `map_XXX_sp` (points), `map_XXX_sp_type` (point type), `map_XXX_sp_item` (what it gives).
-`sp_item`: `310 [tableId]`, `311 [n, ?, ?, ?, ?, ?]`, `312 [itemId, weight]` (items Confirmed, e.g. Pebble).
+`sp_item`: `310 [tableId]`, `311 [n, mode, min, max, ?, ?]`, `312 [itemId, weight]` (items Confirmed, e.g. Pebble).
+How gathering works — Confirmed (game data type 1403; loader rows `310`/`311`/`312` = `0x4a01b0` / `0x4a0ed8` / `0x4a00d8`, table entry 24 bytes: `+0` id, `+9` mode, `+10` item count, `+12`/`+14` min/max, `+16` times left, `+20` items `{id, weight}`; gathering `0x346a14`):
+- A point can be gathered `random(min..max)` times (`0x70590`, both ends included). Most tables use 2–7.
+- Mode 0 (4870 tables): each gathering gives one item: `r = random(0..total−1)`, then the items are walked in table order subtracting their weights until `r < 0`. So chance = weight / total weight, and a gathering always gives an item. An item listed twice adds up.
+- Mode 1 (36 tables, mostly one-item quest tables): the items are given in turn (a counter at `+48` of the point).
 Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, TreasureBox, SearchPoint, Board, LogicStone, MiniMapMarker, MiniMapIcon, EnemySpawnPoint…), then `101 [name, crc(name), x, y, z, rotation]` (floats). `map_<map>_sp 110` row's 1st value is the crc of a `SearchPoint` name (36 of 37 found on f02) — Confirmed against the map picture.
 
 ### Gathering types (Georama stats) — Confirmed

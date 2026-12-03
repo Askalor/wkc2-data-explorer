@@ -270,6 +270,10 @@ details.ov[open]{padding-bottom:4px}
 details.ov .drow{padding-left:12px}
 .dsub{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 2px;padding-top:6px;border-top:1px dashed var(--line)}
 .tier.off{opacity:.55}
+.gspot .th{align-items:center}
+.gspot .th .gi{width:18px;height:18px}
+.gspot .th span{margin-left:auto}
+.gsq{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 6px}
 .drow.dhead{font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:0 0 2px}
 .drow.dhead b{font-weight:500}
 .dinfo{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mute);margin:-2px 0 6px}
