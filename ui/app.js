@@ -833,8 +833,8 @@ P.enemy = i => {
   const res = e.res?.length ? resHtml(e.res) : '';
   let h;
   if (mdl.length) {
-    // the model takes the place of the icon; name, HP and weaknesses sit beside it
-    h = `<div class="hero ehero"><div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div><div class="hmain">${meta}${hp}${res}</div></div>`;
+    // the model takes the place of the icon; name and HP beside it, weaknesses in a third column
+    h = `<div class="hero ehero"><div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div><div class="hmain">${meta}${hp}</div>${res ? `<div class="eres">${res}</div>` : ''}</div>`;
     // several models (other looks of the same enemy): buttons named by the model package
     attachModel(mdl.map(p => [p.split('/').pop().replace('.hpk', ''), p]));
   } else h = `<div class="hero"><div class="ic">${icon('skull')}</div><div class="hmain">${meta}</div></div>` + hp + res;
