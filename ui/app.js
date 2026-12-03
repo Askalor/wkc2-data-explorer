@@ -687,7 +687,8 @@ P.item = id => {
 // ---------- enemies ----------
 const eLv = e => { const ps = e.vars.flatMap(v => v.places); return [Math.min(...ps.map(p => p.lv[0])), Math.max(...ps.map(p => p.lv[1]))]; };
 // enemy size class (chara_visual 330 — likely): 0 Scorpions, Vespids…; 1 Trolls, Fenrir…; 2 the biggest bosses
-const SIZE_LABEL = ['Small', 'Large', 'Giant'];
+// chara_visual 330: 0 small, 1 large, 2 the biggest bosses; the game itself only separates 0 from 1–2
+const SIZE_LABEL = ['Small', 'Large', 'Large · Giant'];
 P.enemies = () => {
   crumbs([['Catalog', '#/'], ['Enemies', '#/enemies']]);
   const rows = D.enemies.map((e, i) => ({i, e, lv: eLv(e), types: [...new Set(e.vars.flatMap(v => v.places.map(p => p.t)))], np: e.vars.reduce((a, v) => a + v.places.length, 0)}));
@@ -701,7 +702,7 @@ P.enemies = () => {
       {l: 'Drops', v: r => r.e.vars.filter(v => v.drop).length, h: r => { const n = r.e.vars.filter(v => v.drop).length; return n > 1 ? n + ' tables' : n ? 'Yes' : '<span class="sub">—</span>'; }},
     ], rows, {ph: 'Filter enemies…', rowlink: r => '#/enemy/' + r.i, limit: 400,
       filter: {opts: [['', 'All'], ['field', 'On the Field'], ['story', 'In the Story'], ['roam', 'Free Roaming'], ['quest', 'In Quests'], ['boss', 'Bosses']], fn: (r, f) => r.types.includes(f)},
-      filter2: {opts: [['', 'All Sizes'], ['0', 'Small Enemies'], ['1', 'Large Enemies'], ['2', 'Giant Enemies']], fn: (r, f) => r.e.size === +f}}));
+      filter2: {opts: [['', 'All Sizes'], ['0', 'Small Enemies'], ['1', 'Large Enemies']], fn: (r, f) => f === '0' ? r.e.size === 0 : r.e.size >= 1}}));
 };
 // Drops are shown by tier, the way the community sorts them: a tier is a set of monster parts (Mini Scorpion
 // parts, then Scorpion parts, then Scorpion …+ parts, then Exoskeleton). The game's drop tables are split by enemy
@@ -834,7 +835,7 @@ P.enemy = i => {
   // main table: the common table used in the most places; the others are shown inside each tier, folded
   const main = mainVar(e);
   const mdl = (e.mdl || []).slice(0, 8);
-  const meta = `<h1>${esc(e.n)}</h1><div class="meta">${e.size != null ? `<span>${SIZE_LABEL[e.size]} Enemy ${PROV}</span>` : ''}<span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div>`;
+  const meta = `<h1>${esc(e.n)}</h1><div class="meta">${e.size != null ? `<span>${SIZE_LABEL[e.size]} Enemy</span>` : ''}<span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div>`;
   // HP at the lowest and highest level the enemy appears at (with its main drop table)
   const hp = main?.hp.length ? (([l0, h0, l1, h1]) => `<div class="stats"><div class="stat"><small>HP</small><b>${l0 === l1 ? fmtN(h0) : `${fmtN(h0)} – ${fmtN(h1)}`}</b><small>${l0 === l1 ? `Lv ${l0}` : `Lv ${l0} – Lv ${l1}`}</small></div></div>`)(main.hp) : '';
   const res = e.res?.length ? resHtml(e.res) : '';

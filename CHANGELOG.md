@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Enemy size is no longer marked likely: the game's own value (chara_visual row 330) splits small from large enemies, and the game treats the two groups differently. The 10 biggest bosses show as "Large · Giant" and are included in the Large filter.
+
 ### Fixed
 
 - Quest extra rewards: "? ? ?" (unappraised) equipment is never given at grade D. The game skips items with this flag (item row 1216) when the quest grade is D; quest pages now show them only at grades S–C.
