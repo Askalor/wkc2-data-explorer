@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The .exe from the release zip failed to start unless the files were unblocked first (Windows marks files extracted from a download, and .NET then refuses the app's own DLLs). The app now removes that mark from its own folder when it starts.
 - Drop chances when a table's weights add up to more than 100: the game sorts the items by weight (rarest first) before drawing, so the most common items are the ones cut, not the last ones in the table.
 - Enemy HP was the value of the lowest level range only, and could come from another table using the same id. It is now worked out exactly as the game does (formula found in the game code, no longer marked likely), e.g. Fire Giant 875 at Lv 10 up to 142,567 at Lv 110.
 

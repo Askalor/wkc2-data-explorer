@@ -221,7 +221,22 @@ class Api:
                                        for x in e])
 
 
+def _unblock():
+    """Windows marks every file extracted from a downloaded zip as "from the internet" (the Zone.Identifier
+    stream). .NET then refuses to load the app's own DLLs (pywebview → pythonnet → WebView2), so the window
+    never opens. Remove that mark from the app folder before loading them (same as Properties → Unblock)."""
+    if os.name != 'nt' or not getattr(sys, 'frozen', False):
+        return
+    for root, _, files in os.walk(os.path.dirname(sys.executable)):
+        for f in files:
+            try:
+                os.remove(os.path.join(root, f) + ':Zone.Identifier')
+            except OSError:
+                pass
+
+
 def main():
+    _unblock()
     import webview
     api = Api()
     w = webview.create_window('WKC2 Data Explorer ' + __version__, os.path.join(HERE, 'ui', 'index.html'), js_api=api,
