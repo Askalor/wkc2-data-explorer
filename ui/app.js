@@ -44,7 +44,7 @@ function buildIndex() {
   X = {cats: {}, dropBy: {}, gatherAt: {}, madeBy: {}, usedIn: {}, soldAt: {}, maps: {}, quests: {}};
   // "quests" that are not quests (story chapters, free roaming, lobbies) are shown as such instead of Quest
   (D.enemies || []).forEach(e => e.vars.forEach(v => v.places.forEach(p => { if (p.t === 'quest') p.t = qplace(p.q); })));
-  for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond]) => (X.soldAt[id] ||= []).push({sid, sh, cond}));
+  for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond, own]) => (X.soldAt[id] ||= []).push({sid, sh, cond, own}));
   X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {}; X.gift = new Set(D.gifts || []);
   (D.chests || []).forEach(([map, id, n, q, pct, run]) => (X.chestIn[id] ||= []).push({map, n, q, pct, run}));
   for (const [q, list] of Object.entries(D.rewards || {})) list.forEach(([id, w]) => (X.rewardOf[id] ||= []).push({q, w}));
@@ -82,7 +82,11 @@ function buildIndex() {
   // every named map, even without enemies or gathering (most towns), plus the quests played there
   for (const m of Object.keys(D.maps)) mapI(m);
   for (const [q, x] of Object.entries(D.quests)) (x.maps || []).forEach(m => { if (X.maps[m]) X.maps[m].quests.add(q); });
-  for (const [sid, sh] of Object.entries(D.shops || {})) if (sh.map) (mapI(sh.map).shops ||= []).push({sid, ...sh});
+  for (const [sid, sh] of Object.entries(D.shops || {})) {
+    if (sh.map) (mapI(sh.map).shops ||= []).push({sid, ...sh});
+    // a shop shared by several counters (Dahlia Exchange): listed on each of their maps
+    for (const [m, npc] of sh.at || []) (mapI(m).shops ||= []).push({sid, ...sh, npc});
+  }
   D.enemies.forEach((e, ei) => e.vars.forEach((v, vi) => {
     const t = D.drops[v.drop];
     if (t) t.forEach(b => b.it.forEach(([id, w]) => (X.dropBy[id] ||= []).push({ei, vi, b, w})));
@@ -634,9 +638,9 @@ P.item = id => {
   const so = X.soldAt[id] || [];
   if (so.length) h += `<h3>Sold At</h3>` + table('isold', [
     {l: 'Shop', v: r => r.sh.kind || r.sid, h: r => `${esc(r.sh.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
-    {l: 'Merchant', v: r => r.sh.npc || '', h: r => `<a href="#/shop/${r.sid}">${esc(r.sh.npc || r.sid)}</a>`},
-    {l: 'Place', v: r => r.sh.map ? mname(r.sh.map) : '', h: r => r.sh.map ? mlink(r.sh.map) : '<span class="sub">—</span>'},
-    {l: 'Price', n: 1, v: r => it.price || 0, h: r => it.price ? fmtN(it.price) + ' G' : ''},
+    {l: 'Merchant', v: r => r.sh.npc || '', h: r => `<a href="#/shop/${r.sid}">${esc(r.sh.npc || (r.sh.at ? r.sh.at.length + ' counter clerks' : r.sid))}</a>`},
+    {l: 'Place', v: r => r.sh.map ? mname(r.sh.map) : r.sh.at ? 'Adventurer\'s Guild counters' : '', h: r => r.sh.map ? mlink(r.sh.map) : r.sh.at ? `<span class="sub">Every Adventurer's Guild counter (${r.sh.at.length})</span>` : '<span class="sub">—</span>'},
+    {l: 'Price', n: 1, v: r => shopPrice(r.sh, id, r.own)[0], h: r => shopPrice(r.sh, id, r.own)[1]},
     {l: 'Availability', v: r => r.cond || '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? `${esc(r.cond)} ${PROV}` : `<span class="sub">After a condition</span>`},
   ], so, {search: false, sort: 2});
   const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
@@ -1121,18 +1125,22 @@ function loadMapPics() {
   return '';
 }
 const GREEDE_PARTS = ['t04l', 't04r'];
+// the price a shop asks: its own price (Dahlia Exchange, in Dahlia) or the item's normal price in Gold
+const shopPrice = (sh, id, own) => sh.cur === 'D' && own != null ? [own, fmtN(own) + ' D'] : I(id)?.price ? [I(id).price, fmtN(I(id).price) + ' G'] : [0, ''];
 P.shop = sid => {
   const sh = D.shops?.[sid];
   if (!sh) return page('<h1>Shop Not Found</h1>');
   const map = sh.map && GREEDE_PARTS.includes(sh.map) ? 't04c' : sh.map;
   crumbs([['World', '#/'], ['Maps', '#/maps'], ...(map ? [[mname(map), '#/map/' + map]] : []), [sh.kind || 'Shop', '']]);
-  const rows = sh.it.map(([id, cond]) => ({id: String(id), cond}));
+  const rows = sh.it.map(([id, cond, own]) => ({id: String(id), cond, own}));
+  const at = (sh.at || []).map(([m, npc]) => `${esc(npc || '')} (${mlink(GREEDE_PARTS.includes(m) ? 't04c' : m)})`).join(' · ');
   return page(`<div class="hero"><div class="ic">${icon('house')}</div><div><h1>${esc(sh.kind || 'Shop')}${sh.npc ? ' — ' + esc(sh.npc) : ''}</h1>` +
-    `<div class="meta"><span>code <code>${sid}</code></span>${map ? mlink(map) : ''}<span>${count(rows.length, 'item', 'items')}</span></div></div></div>` +
+    `<div class="meta"><span>code <code>${sid}</code></span>${map ? mlink(map) : ''}<span>${count(rows.length, 'item', 'items')}</span></div>` +
+    (at ? `<p class="sub">At every Adventurer's Guild counter: ${at}</p>` : '') + `</div></div>` +
     table('shopit', [
       {l: 'Item', v: r => iname(r.id), s: r => iname(r.id) + ' ' + (I(r.id)?.k || ''), h: r => ilink(r.id)},
       {l: 'Category', v: r => I(r.id)?.s || I(r.id)?.c || '', h: r => `<span class="sub">${esc(I(r.id)?.s || I(r.id)?.c || '')}</span>`},
-      {l: 'Price', n: 1, v: r => I(r.id)?.price || 0, h: r => I(r.id)?.price ? fmtN(I(r.id).price) + ' G' : ''},
+      {l: 'Price', n: 1, v: r => shopPrice(sh, r.id, r.own)[0], h: r => shopPrice(sh, r.id, r.own)[1]},
       {l: 'Availability', v: r => typeof r.cond === 'string' ? r.cond : r.cond ? 'Condition' : '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? esc(r.cond) : '<span class="sub">After a condition</span>'},
     ], rows, {ph: 'Filter items…'}));
 };

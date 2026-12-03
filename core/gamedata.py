@@ -52,7 +52,10 @@ CAT = {
 WEAPON_TYPE = {2: 'Sword', 1: 'Shortsword', 3: 'Cleaver', 18: 'Longsword', 22: 'Katana', 19: 'Axe', 26: 'Cudgel',
                5: 'Spear', 23: 'Bow', 4: 'Staff'}
 RX_WEIGHT = re.compile(r'Weight:\s*(Light|Medium|Heavy)')
-SHOP_KIND = {1: 'Armory', 2: 'General Store', 4: 'Jeweler', 5: 'Quest Counter'}   # NPC type, by what each shop sells — Likely
+# NPC shop type = the script command that opens it (EBOOT names table 0x142988c: 1 RunItemShop, 2 RunWeaponShop,
+# 3 RunBuildShop, 4 RunJewelShop, 5 RunGuildShop, …); labels by what each sells. 5 = the Adventurer's Guild counter
+# (its own list holds quests; menu title seen in game).
+SHOP_KIND = {1: 'Armory', 2: 'General Store', 4: 'Jeweler', 5: "Adventurer's Guild"}
 ELEMENTS = ('Fire', 'Earth', 'Wind', 'Water')              # 1203 / 1209 order — Confirmed by weapon names
 DAMAGE = ('Slash', 'Thrust', 'Strike', '?')               # 1205 — Likely (daggers/spears/bows thrust, maces/staves/hammers strike); names and icons from the game texts ([ico_attr_s/t/a])
 BONUS = ('HP', 'MP', 'STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX')   # 1202[0:8] — Likely
@@ -804,6 +807,13 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 210 and sh['it'] and x['types'][0] == 0:
                 # sold only when a condition holds (decoded by core.conditions; 1 if unreadable)
                 sh['it'][-1][1] = describe(s.get(x['params'][0]), lambda i: (items.get(i) or {}).get('n')) or 1
+            elif x['id'] == 220 and sh['it']:
+                sh['it'][-1].append(x['params'][0])   # own price (only the Adventurer's Guild lists have one)
+    # t_shop = the Dahlia Exchange of every Adventurer's Guild counter: for shop type 5 the EBOOT (0x3883b8) swaps the
+    # shop name to "t_shop" for the second menu; its 220 prices are in Dahlia (seen in game: Heal Potion III 10 D)
+    if 't_shop' in shops:
+        shops['t_shop'].update(kind='Dahlia Exchange', cur='D', at=sorted(
+            [n['map'], npc_names.get(n['key'])] for n in npcs.values() if n.get('kind') == 5))
 
     # ---------------- enhancement (upgrades) ----------------
     # gd_gradeshop_menu / grade_item — checked against the game's wiki table for true king's sword
