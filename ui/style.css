@@ -350,6 +350,9 @@ ol.rules li{margin:6px 0}
 .hero .hmain{flex:1;min-width:0}
 .m3d{flex:none;width:260px;height:260px;border-radius:14px;border:1px solid var(--line);background:radial-gradient(circle at 50% 40%,#232a38,#12151c);position:relative;cursor:grab;display:grid;place-items:center}
 .m3d:active{cursor:grabbing}.m3d canvas{position:absolute;inset:0;width:100%;height:100%}
+.ehero .m3d{width:300px;height:300px}
+.ehero .stats{margin:14px 0 10px;grid-template-columns:repeat(auto-fill,minmax(170px,220px))}
+.ehero h3:first-of-type{margin-top:6px}
 .hero .ic img.m3dic{width:72px;height:72px;object-fit:contain}
 
 /* model pictures in item lists */

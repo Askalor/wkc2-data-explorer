@@ -827,13 +827,17 @@ P.enemy = i => {
   // main table: the common table used in the most places; the others are shown inside each tier, folded
   const main = mainVar(e);
   const mdl = (e.mdl || []).slice(0, 8);
-  let h = `<div class="hero"><div class="ic">${THC[mdl[0]] ? `<img class="m3dic" src="${THC[mdl[0]]}" alt="">` : icon('skull')}</div><div class="hmain"><h1>${esc(e.n)}</h1><div class="meta">${e.size != null ? `<span>${SIZE_LABEL[e.size]} Enemy ${PROV}</span>` : ''}<span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div></div>${mdl.length ? `<div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
-  // several models (other looks of the same enemy): buttons named by the model package
-  if (mdl.length) attachModel(mdl.map(p => [p.split('/').pop().replace('.hpk', ''), p]));
+  const meta = `<h1>${esc(e.n)}</h1><div class="meta">${e.size != null ? `<span>${SIZE_LABEL[e.size]} Enemy ${PROV}</span>` : ''}<span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div>`;
   // HP at the lowest and highest level the enemy appears at (with its main drop table)
-  if (main?.hp.length) { const [l0, h0, l1, h1] = main.hp;
-    h += `<div class="stats"><div class="stat"><small>HP</small><b>${l0 === l1 ? fmtN(h0) : `${fmtN(h0)} – ${fmtN(h1)}`}</b><small>${l0 === l1 ? `Lv ${l0}` : `Lv ${l0} – Lv ${l1}`}</small></div></div>`; }
-  if (e.res?.length) h += resHtml(e.res);
+  const hp = main?.hp.length ? (([l0, h0, l1, h1]) => `<div class="stats"><div class="stat"><small>HP</small><b>${l0 === l1 ? fmtN(h0) : `${fmtN(h0)} – ${fmtN(h1)}`}</b><small>${l0 === l1 ? `Lv ${l0}` : `Lv ${l0} – Lv ${l1}`}</small></div></div>`)(main.hp) : '';
+  const res = e.res?.length ? resHtml(e.res) : '';
+  let h;
+  if (mdl.length) {
+    // the model takes the place of the icon; name, HP and weaknesses sit beside it
+    h = `<div class="hero ehero"><div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div><div class="hmain">${meta}${hp}${res}</div></div>`;
+    // several models (other looks of the same enemy): buttons named by the model package
+    attachModel(mdl.map(p => [p.split('/').pop().replace('.hpk', ''), p]));
+  } else h = `<div class="hero"><div class="ic">${icon('skull')}</div><div class="hmain">${meta}</div></div>` + hp + res;
   if (main) {
     const cols = dropCols(D.drops[main.drop]);
     const others = e.vars.filter(v => v !== main);
