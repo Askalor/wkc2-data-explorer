@@ -344,7 +344,7 @@ function catIcon(c) {
   return k && D.item_icons?.[k] ? `<img class="big" src="${D.item_icons[k]}" alt="">` : icon(CAT_ICON[c.name] || 'box');
 }
 function itemSources(id) {
-  return [D.start?.[id] && 'Starting Equipment', (I(id)?.c === 'Trade Goods' || D.packs?.[id]) && 'Online Store', X.gift.has(String(id)) && 'Georama Gift',
+  return [D.start?.[id] && (I(id)?.g === 'Equipment' ? 'Starting Equipment' : 'Starting Items'), (I(id)?.c === 'Trade Goods' || D.packs?.[id]) && 'Online Store', X.gift.has(String(id)) && 'Georama Gift',
     (D.gprod?.[id]?.length || D.gdio?.[id]) && 'Georama', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
     X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
 }
@@ -646,7 +646,11 @@ P.item = id => {
     const tot = Object.values(D.statues).filter(v => v[0] === stat[0]).reduce((a, v) => a + v[1], 0);
     h += `<h3>Statue Commission</h3><p>In <a href="#/georama/statues"><b>Statue Pack ${stat[0]}</b></a> at the Georama statue maker: ${tot ? `about <b>${(stat[1] / tot * 100).toFixed(1)}%</b> chance each time you commission that pack` : ''}.</p>`;
   }
-  if (stG) h += `<h3>Starting Equipment</h3><p>Equipped at the start by ${stG.map(esc).join(', ')}.</p>`;
+  if (stG) {
+    // names = who wears it at the start; 'bag:<n>' = in the avatar's bag when a new game starts (likely)
+    const wear = stG.filter(x => !x.startsWith('bag:')), bag = stG.find(x => x.startsWith('bag:'));
+    h += `<h3>${it.g === 'Equipment' ? 'Starting Equipment' : 'Starting Items'}</h3>${wear.length ? `<p>Equipped at the start by ${wear.map(esc).join(', ')}.</p>` : ''}${bag ? `<p>In the avatar's bag when a new game starts${+bag.slice(4) > 1 ? ` (×${bag.slice(4)})` : ''} ${PROV}</p>` : ''}`;
+  }
   if (store) h += `<h3>Online Store</h3><p>Sold in the game's Online Store (downloadable content).</p>`;
   if (gift) h += `<h3>Georama Gift</h3><p>Residents of your Georama can give it as a present.</p>`;
   if (ch.length) h += `<h3>Treasure Chests</h3>` + table('ichest', [

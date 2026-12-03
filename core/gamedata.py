@@ -5,6 +5,7 @@ anything only "likely" is marked that way in the interface too.
 """
 import os
 import re
+import struct
 from collections import Counter
 
 from .conditions import describe, grade_set
@@ -1096,6 +1097,35 @@ def build(fs, progress=lambda m: None):
                         tgt.append(name)
         elif x['id'] == 319:
             who = None
+
+    # new-game items: the first story chapter's script (qm1000) gives the avatar a weapon of several more kinds
+    # and some consumables when a new game starts (not in New Game+): after the NewGamePlusCount check it calls one
+    # function per item with (item code, quantity, …) — Likely, read from the script's strings and calls.
+    # Kept in start as 'bag:<quantity>' (the avatar's bag), beside the names of those who wear it
+    try:
+        d = fs.read('/data/rc/script/quest_0_27c/qm1000.stb')
+    except Exception:
+        d = b''
+    if d[:3] == b'SB2':
+        so = struct.unpack('<I', d[8:12])[0]
+        n = len(d) // 4
+        w = struct.unpack('<%dI' % n, d[:4 * n])
+        sstr = lambda o: d[so + o:d.find(b'\0', so + o)].decode('latin1') if so + o < len(d) else ''
+        ng = next((i for i in range(n) if w[i] < len(d) and sstr(w[i]) == 'NewGamePlusCount' and w[i - 1] == 3), None)
+        if ng is not None:
+            for i in range(ng, n - 12):
+                # call: 0x96 3 1 <function> 6 0 0, then the arguments: 3 3 <string> 3 1 <quantity>
+                if w[i] == 0x96 and w[i + 1] == 3 and w[i + 2] == 1 and w[i + 4] == 6 and w[i + 7] == 3 and w[i + 8] == 3:
+                    code = sstr(w[i + 9])
+                    if code.startswith('Appear') or code == 'GetPlatinumClown1st':
+                        break
+                    iid = crc(code)
+                    if iid in items and w[i + 10] == 3 and w[i + 11] == 1:
+                        q = w[i + 12]
+                        lab = 'bag:%d' % q
+                        tgt = start.setdefault(iid, [])
+                        if lab not in tgt:
+                            tgt.append(lab)
 
     # ---------------- Georama resident gifts ----------------
     # npc_present: 210 [gift table] 220 [n] 230 [item, weight] — Likely

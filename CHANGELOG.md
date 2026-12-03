@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Starting items: the weapons and consumables in the avatar's bag at the start of a new game (Iron Blade, Light Axe, Light Spear, Hickory Bow, Oaken Staff, Heal Potions, Weapon Repair, Revival Powder) are now listed as Starting Equipment / Starting Items (likely), read from the first chapter's script.
 - Enemy pages show the enemy's 3D model, read from the game files (the model each enemy's rows name in `chara_visual`); the page's icon becomes a picture of it. Enemies with several looks get buttons to switch. The enemy list stays as it was.
 - Enemies are Small, Large or Giant, from the size class the game gives each model (likely): the enemy list has chips to filter by size and a Size column, and enemy pages say it.
 - Enemy pages show weaknesses and resistances (Slash, Thrust, Strike, Fire, Water, Wind, Earth, with the game's names and icons) by level range, as the game changes them with the enemy's level; Slash, Thrust and Strike are read from the body parts and shown as a range when they differ by part.
