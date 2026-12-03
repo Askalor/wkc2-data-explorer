@@ -36,7 +36,8 @@ function viewModel(canvas, model) {
   // bounds, centre and size
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   model.meshes.forEach(m => { for (let k = 0; k < m.p.length; k += 3) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], m.p[k + c]); mx[c] = Math.max(mx[c], m.p[k + c]); } });
-  const ctr = mn.map((v, c) => (v + mx[c]) / 2), ext = mx.map((v, c) => v - mn[c]), rad = Math.max(...ext) / 2 || 1;
+  const ctr = mn.map((v, c) => (v + mx[c]) / 2), ext = mx.map((v, c) => v - mn[c]), rad = Math.max(...ext) / 2 || 1,
+    deep = Math.hypot(...ext) / 2 || 1;
   // front view (icons): the longest side upright, looking through the thinnest side (the flat of a blade);
   // armor (model.upright) stands as the character wears it, seen from the front
   const front = model.upright ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : (() => {
@@ -86,7 +87,9 @@ function viewModel(canvas, model) {
     const s = 1 / rad * view.zoom, asp = canvas.width / canvas.height;
     const T = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -ctr[0], -ctr[1], -ctr[2], 1];
     const kx = s * 0.9 * (asp > 1 ? 1 / asp : 1), ky = s * 0.9 * (asp > 1 ? 1 : asp);
-    const S = [kx, 0, 0, 0, 0, ky, 0, 0, 0, 0, -s * 0.5, 0, 0, 0, 0, 1];
+    // depth does not follow the zoom: the whole model (half its diagonal from the centre) always stays between
+    // the near and far planes, so zooming in never slices parts off
+    const S = [kx, 0, 0, 0, 0, ky, 0, 0, 0, 0, -1 / (deep * 1.02), 0, 0, 0, 0, 1];
     // roll about the view axis (for icons), then move the picture (pan, in clip units)
     const cr = Math.cos(view.roll), sr = Math.sin(view.roll);
     const Z = [cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Zooming into a 3D model sliced it: parts in front of or behind the centre were cut off. The depth range now always holds the whole model.
 - 3D models missing whole pieces (enemy arms, hands, legs; the Fire Giant's left hand, the Direspider's legs): a mesh can be split in several segments and only the first was read. All segments are read now.
 - 3D models whose parts use more than 4 integer bits (big enemies, some animals) had their parts scattered: the position offset is always scaled by 2^12, only the raw value by its own bits.
 - The .exe from the release zip failed to start unless the files were unblocked first (Windows marks files extracted from a download, and .NET then refuses the app's own DLLs). The app now removes that mark from its own folder when it starts.
