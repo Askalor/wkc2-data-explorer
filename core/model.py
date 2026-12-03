@@ -142,23 +142,44 @@ def load(pack):
     meshes = []
     for i in range(count):
         e = 0x90 + ss + i * es
-        cfg = 0x90 + u32(mms, e + 0x14)
-        nv, ni = struct.unpack('>HH', mms[cfg + 8:cfg + 12])
-        io, isz = struct.unpack('>IH', mms[cfg + 16:cfg + 22])
-        vo, vsz = u32(mms, cfg + 0x18), struct.unpack('>H', mms[cfg + 0x20:cfg + 0x22])[0]
-        desc = 0x90 + u32(mms, cfg + 0x78)
-        offs, ibits = struct.unpack('>4i', mms[desc:desc + 16]), struct.unpack('>4i', mms[desc + 16:desc + 32])
-        vdata = mms[0x90 + vo:0x90 + vo + vsz]
-        # vertex size: x, y, z (u16 each) and 3 bytes per further attribute (normal, tangent); the first byte of
-        # the SPU config is the attribute count (2 → 9 bytes, 3 → 12 bytes)
-        vs = 3 + 3 * max(2, mms[cfg])
-        n = min(nv, len(vdata) // vs)
-        pos = []
-        for k in range(n):
-            raw = struct.unpack('>HHH', vdata[vs * k:vs * k + 6])
-            # raw is scaled by its integer bits, the offset always by 2^12 (the same when the bits are 4, as for
-            # weapons and armor; big enemies use 5–9 bits)
-            pos += [round(raw[c] / float(1 << (16 - ibits[c])) + offs[c] / 4096.0, 5) for c in range(3)]
+        # a mesh is split into segments (entry +0x00 = how many); each has its own 0x80-byte SPU config, vertex and
+        # index buffers, and a 0x20-byte RSX stream record (texture coordinates)
+        pos, tris, uv, uv2 = [], [], [], []
+        for s in range(max(1, u32(mms, e))):
+            cfg = 0x90 + u32(mms, e + 0x14) + 0x80 * s
+            nv, ni = struct.unpack('>HH', mms[cfg + 8:cfg + 12])
+            io, isz = struct.unpack('>IH', mms[cfg + 16:cfg + 22])
+            vo, vsz = u32(mms, cfg + 0x18), struct.unpack('>H', mms[cfg + 0x20:cfg + 0x22])[0]
+            desc = 0x90 + u32(mms, cfg + 0x78)
+            offs, ibits = struct.unpack('>4i', mms[desc:desc + 16]), struct.unpack('>4i', mms[desc + 16:desc + 32])
+            # vertex size: x, y, z (u16 each) and 3 bytes per further attribute (normal, tangent); the first byte of
+            # the SPU config is the attribute count (2 → 9 bytes, 3 → 12 bytes). nv is rounded up to a multiple of 8;
+            # the buffer size (+0x20, padded to 16 bytes) holds the real vertices
+            vs = 3 + 3 * max(2, mms[cfg])
+            vdata = mms[0x90 + vo:0x90 + vo + vsz]
+            n = min(nv, len(vdata) // vs)
+            sp = []
+            for k in range(n):
+                raw = struct.unpack('>HHH', vdata[vs * k:vs * k + 6])
+                # raw is scaled by its integer bits, the offset always by 2^12 (the same when the bits are 4, as for
+                # weapons and armor; big enemies use 5–9 bits)
+                sp += [round(raw[c] / float(1 << (16 - ibits[c])) + offs[c] / 4096.0, 5) for c in range(3)]
+            base = len(pos) // 3
+            pos += sp
+            tris += [(a + base, b + base, c + base) for a, b, c in
+                     triangles(mms[0x90 + io:0x90 + io + isz], ni // 3) if max(a, b, c) < n]
+            # texture coordinates: first attribute of the RSX stream (half float u, v)
+            rsx = 0x90 + u32(mms, e + 0x30) + 0x20 * s
+            stride, dof = struct.unpack('>H', mms[rsx + 2:rsx + 4])[0], u32(mms, rsx + 4)
+            if mmg and stride:
+                for k in range(n):
+                    o = dof + k * stride
+                    a, b = struct.unpack('>HH', mmg[o:o + 4]) if o + 4 <= len(mmg) else (0, 0)
+                    uv += [round(_half(a), 5), round(_half(b), 5)]
+                    if stride >= 8:
+                        a, b = struct.unpack('>HH', mmg[o + 4:o + 8]) if o + 8 <= len(mmg) else (0, 0)
+                        uv2 += [round(_half(a), 5), round(_half(b), 5)]
+        n = len(pos) // 3
         # a mesh that is not skinned hangs from one joint (entry +0x0c = its name hash) and its vertices are in
         # that joint's space; skinned meshes (+0x05 = joint count) are already in bind pose (inverse bind = inverse world)
         m = bones.get(u32(mms, e + 0x0c)) if not mms[e + 5] else None
@@ -166,19 +187,6 @@ def load(pack):
             for k in range(0, len(pos), 3):
                 x, y, z = pos[k:k + 3]
                 pos[k:k + 3] = [round(m[r][0] * x + m[r][1] * y + m[r][2] * z + m[r][3], 5) for r in range(3)]
-        tris = [t for t in triangles(mms[0x90 + io:0x90 + io + isz], ni // 3) if max(t) < n]
-        # texture coordinates: first attribute of the RSX stream (half float u, v)
-        rsx = 0x90 + u32(mms, e + 0x30)
-        stride, dof = struct.unpack('>H', mms[rsx + 2:rsx + 4])[0], u32(mms, rsx + 4)
-        uv, uv2 = [], []
-        if mmg and stride:
-            for k in range(n):
-                o = dof + k * stride
-                u, v = struct.unpack('>HH', mmg[o:o + 4]) if o + 4 <= len(mmg) else (0, 0)
-                uv += [round(_half(u), 5), round(_half(v), 5)]
-                if stride >= 8:
-                    u, v = struct.unpack('>HH', mmg[o + 4:o + 8]) if o + 8 <= len(mmg) else (0, 0)
-                    uv2 += [round(_half(u), 5), round(_half(v), 5)]
         # character parts (armor, bodies) keep one half: entry +0x04 = 1 means the game mirrors it to the other side
         if mms[e + 4] == 1 and n:
             pos += [(-v if k % 3 == 0 else v) for k, v in enumerate(pos)]
