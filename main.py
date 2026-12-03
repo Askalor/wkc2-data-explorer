@@ -30,7 +30,7 @@ OLD_CONF = os.path.join(_APPDATA, 'WKC2Wiki', 'config.json')  # settings saved b
 CONF = os.path.join(CONF_DIR, 'config.json')
 
 
-THUMB_VER = 1   # raise when the look of the model pictures changes, so they are made again
+THUMB_VER = 2
 
 
 def _thumb_file(path):
