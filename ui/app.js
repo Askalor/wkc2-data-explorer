@@ -576,7 +576,7 @@ P.item = id => {
   const gd = D.gdio?.[id] || [];
   if (gd.length || gp?.length) {
     const sImg = (k, v) => `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>`;
-    const need = r => [r[0], r[1]].filter(s => s && s[0]).map(([k, v]) => sImg(k, v)).join(' + ');
+    const need = r => [r[0], r[1]].filter(s => s && s[0]).map(([k, v]) => sImg(k, v)).join('<span class="plus">+</span>');
     // gathering: from the first stat step with a weight, until the step after the last one (if it stops)
     let gUnlock = '';
     if (gd.length) {
@@ -587,8 +587,10 @@ P.item = id => {
     const store = Object.entries(D.items).find(([, x]) => x.k === 'dp02_2405');
     const keeper = store && /run by ([^.]+)\./.exec(store[1].d || '');
     h += `<h3>Georama</h3><p class="sub">Unlocks when your town's stats reach:</p><ul class="gunl">` +
-      (gd.length ? `<li><b>Gathering</b> — ${gUnlock}</li>` : '') +
-      (gp?.length ? `<li><b>Shop</b> — ${gp.map(r => need(r) + (r[2] ? ` <span class="sub">and ${esc(r[2][0].toLowerCase() === r[2][0] || /^GR|^Georama/.test(r[2]) ? r[2] : r[2][0].toLowerCase() + r[2].slice(1))}</span>` : '')).join(', or ')}</li>` : '') + `</ul>` +
+      (gd.length ? `<li><b>Gathering</b>${gUnlock}</li>` : '') +
+      // an extra condition: GR as one more chip, other text as plain words
+      (gp?.length ? `<li><b>Shop</b>${gp.map(r => need(r) + (r[2] ? '<span class="plus">+</span>' + (/^GR \d+\+?$/.test(r[2]) ? `<span class="gt">${esc(r[2])}</span>` :
+        `<span class="sub">${esc(r[2][0].toLowerCase() === r[2][0] || /^Georama/.test(r[2]) ? r[2] : r[2][0].toLowerCase() + r[2].slice(1))}</span>`) : '')).join('<span class="sub">or</span>')}</li>` : '') + `</ul>` +
       // town stats stop at 50 unless a statue bonus raises the limit to 60 (EBOOT 0x3cbaec; statue_bonus_parameter)
       ((gd.length && GSTEPS[Math.min(...gd.flatMap(r => r[4].map((w, i) => w ? i : 9)))] > 50) || gp?.some(r => [r[0], r[1]].some(s => s && s[1] > 50))
         ? `<p class="sub">Town stats stop at 50 until a statue gives the bonus "Max Georama stat raised (to 60)".</p>` : '');
