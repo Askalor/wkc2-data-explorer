@@ -202,7 +202,7 @@ Statue commission (`diorama_shop` 300–330): `310 [pack text, statues]` starts 
 | `110` | `[order, key, index, ?]` |
 | `111` | `[resultItem, qty, ?]` — the 3rd value is 0 in 1,532 recipes and a hash in 227 (Unknown) |
 | `112` | `[cost]` in Gold — Confirmed (Vajra Greathammer = 3000 G in-game) |
-| `113` | `[?]` (Likely: rank/level) |
+| `113` | `[rank]` — the Binding Rank needed (1–20) for the recipe to appear at the Binding Post. Confirmed in game (recipes appear as the rank goes up) and by the data (1,322 Binding Post recipes, 1–20 in the order of the game's progression; Artifact and Georama recipes have none). The rank is kept in the save as `members_rank`, with its points in `MembersRankPoints` (names found in the EBOOT); the code that compares the two was not found yet. |
 | `114` | unlock condition (base64 script; only in some recipes) |
 | `115`, `116`, `117` | `[material, qty, upgrade]` (2 or 3 materials). **Confirmed:** the 3rd value is the required upgrade level (Vajra Greathammer needs Adamant Greathammer at 5 = "Adamant Greathammer+5" in-game at the Binding Post). Range in the game: 0–10. |
 

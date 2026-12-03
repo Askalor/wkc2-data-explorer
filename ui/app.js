@@ -1317,7 +1317,7 @@ P.recipe = i => {
   if (!r) return page('<h1>Recipe Not Found</h1>');
   crumbs([['Items & Forge', '#/'], ['Crafting Recipes', '#/craft'], [iname(r.out), '']]);
   return page(`<div class="hero"><div class="ic">${iicon(r.out)}</div><div><h1>${esc(iname(r.out))}${r.qty > 1 ? ' ×' + r.qty : ''}</h1><div class="meta"><span>Crafting Recipe</span>${r.cond ? `<span class="pill">${typeof r.cond === 'string' ? 'Unlocks: ' + esc(r.cond) : 'Has an unlock condition'}</span>` : ''}</div></div></div>
-  <div class="stats"><div class="stat"><small>Cost</small><b>${fmtN(r.cost)} G</b></div><div class="stat"><small>Value 113 (rank?) ${PROV}</small><b>${r.rank}</b></div></div>
+  <div class="stats"><div class="stat"><small>Cost</small><b>${fmtN(r.cost)} G</b></div>${r.rank ? `<div class="stat"><small>Binding Rank Needed</small><b>${r.rank}</b></div>` : ''}</div>
   <h3>Materials</h3>` + table('rm', [
     {l: 'Item', h: x => ilink(x[0])},
     {l: 'Required Upgrade', h: x => x[2] ? plus(x[2]) : '<span class="sub">—</span>'},
