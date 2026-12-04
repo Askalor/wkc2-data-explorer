@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Gathering: "2–3" on a gathering point is now shown as the number of items the point gives, not the number of times it can be gathered (game code: each item given takes one off the point's count).
+- Town Calculator: "Always Show My Gathering Parts". When checked, the parts with a gathering point never go past the number of points your town shows, so every part you chose always shows; the calculator still fills free points and adds parts without a gathering point.
 - Town Calculator: Gathering Points. Pick a gathering type by its icon and how many of its points you want, then which of its parts and how many copies (copies you leave alone are filled in with what is left; parts already picked leave the list). The calculator always places them and plans the rest around them. You can also ask for the statue bonuses "Extra harvest points" and "Extra harvests per point". The result shows how many points appear and how many times each can be gathered.
 - Town Calculator: statues are now a table, one row per bonus with the statues that give it.
 - Town Calculator: a DLC part is never used more times than you can own it. The game gives each pack part the count of the largest pack you have (packs do not add up), so a part sold only as a ×3 pack is used at most 3 times, for job parts and for houses. Part pages show this limit.
