@@ -643,7 +643,7 @@ P.item = id => {
     {l: 'Place', v: r => r.sh.map ? mname(r.sh.map) : r.sh.at ? 'Adventurer\'s Guild counters' : '', h: r => r.sh.map ? mlink(r.sh.map) : r.sh.at ? `<span class="sub">Every Adventurer's Guild counter (${r.sh.at.length})</span>` : '<span class="sub">—</span>'},
     {l: 'Shop', v: r => r.sh.kind || r.sid, h: r => `${esc(r.sh.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
     {l: 'Price', n: 1, v: r => shopPrice(r.sh, id, r.own)[0], h: r => shopPrice(r.sh, id, r.own)[1]},
-    {l: 'Availability', v: r => r.cond || '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? `${esc(r.cond)} ${PROV}` : `<span class="sub">After a condition</span>`},
+    {l: 'Availability', v: r => r.cond || '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? esc(r.cond) : `<span class="sub">After a condition</span>`},
   ], so, {search: false, sort: 1});
   const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
   const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
