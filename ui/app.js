@@ -645,7 +645,8 @@ P.item = id => {
   ], so, {search: false, sort: 2});
   const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
   const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
-  if (pk) h += `<h3>Online Store</h3><p>Comes in these Online Store packs: ${pk.map(ilink).join(' · ')}</p>`;
+  if (pk) h += `<h3>Online Store</h3><p>Comes in these Online Store packs: ${pk.map(ilink).join(' · ')}</p>` +
+    (D.pack_max?.[id] ? `<p class="sub">With the packs, you own at most <b>${D.pack_max[id]}</b> of this part: the game gives the count of the largest pack you have; packs do not add up.</p>` : '');
   if (Array.isArray(stat)) {
     const tot = Object.values(D.statues).filter(v => v[0] === stat[0]).reduce((a, v) => a + v[1], 0);
     h += `<h3>Statue Commission</h3><p>In <a href="#/georama/statues"><b>Statue Pack ${stat[0]}</b></a> at the Georama statue maker: ${tot ? `about <b>${(stat[1] / tot * 100).toFixed(1)}%</b> chance each time you commission that pack` : ''}.</p>`;

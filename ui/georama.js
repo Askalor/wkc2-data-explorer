@@ -196,7 +196,11 @@ P.gStatues = () => {
 const PRIO = [['3', 'High'], ['2', 'Normal'], ['1', 'Low']], PW = {3: 1e6, 2: 1e3, 1: 1};
 const GC = {t: Array(19).fill(0), p: Array(19).fill(2), use: {2: true, 3: true}, maxH: {2: '', 3: ''}, level: 10, maxRes: 20, copies: 5, other: 0, statues: true, prefer: true, dlc: false, result: null};
 // cheapest house part for each size
-const HF = {}, houseFor = cap => HF[cap + '' + GC.dlc] !== undefined ? HF[cap + '' + GC.dlc] : (HF[cap + '' + GC.dlc] = housing().filter(h => h.cap === cap && (GC.dlc || !isDlc(h.id))).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || /House/.test(b.n) - /House/.test(a.n))[0] || null);
+// houses of one size, cheapest first
+const HF = {}, housesFor = cap => HF[cap + '' + GC.dlc] || (HF[cap + '' + GC.dlc] = housing().filter(h => h.cap === cap && (GC.dlc || !isDlc(h.id))).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || /House/.test(b.n) - /House/.test(a.n)));
+// most copies of a part you can own: a DLC part comes only from its Online Store packs, and the game gives the
+// largest pack's count, not the sum of the packs (item_commerce 1402; EBOOT 0x406e44 / 0x3fd834)
+const ownMax = id => isDlc(id) && D.pack_max?.[id] ? D.pack_max[id] : Infinity;
 // what one house adds to the town (foreman, workers and their +1s), before the stat limit
 function houseStats(h) {
   const st = Array(19).fill(0);
@@ -242,15 +246,23 @@ function townStats(plan) {
   return st;
 }
 // houses: each house has a size (h.cap 2 or 3) and uses the cheapest part of that size; extra copies of the same part
-// cost less, so every house of one size is the same part
-const H3 = () => houseFor(3), H2 = () => houseFor(2);
+// cost less, so houses of one size use the same part, up to the copies you can own (DLC), then the next cheapest
 function houseKinds(plan) {
   let cost = 0;
-  for (const [cap, H] of [[3, H3()], [2, H2()]]) {
-    const n = plan.houses.filter(h => h.cap === cap).length;
-    if (n && H) cost += polyOf(H.id)[0] + polyOf(H.id)[1] * (n - 1);
+  const pick = new Map();
+  for (const cap of [3, 2]) {
+    const hs = plan.houses.filter(h => h.cap === cap);
+    let i = 0;
+    for (const H of housesFor(cap)) {
+      if (i >= hs.length) break;
+      const k = Math.min(hs.length - i, ownMax(H.id));
+      cost += polyOf(H.id)[0] + polyOf(H.id)[1] * (k - 1);
+      hs.slice(i, i + k).forEach(h => pick.set(h, H));
+      i += k;
+    }
+    if (i < hs.length) cost = Infinity;
   }
-  return {cost, kind: h => (h.cap === 2 ? H2() : H3())};
+  return {cost, kind: h => pick.get(h) || null};
 }
 const sizesOk = plan => [3, 2].every(c => GC.use[c] ? (GC.maxH[c] === '' || plan.houses.filter(h => h.cap === c).length <= GC.maxH[c]) : !plan.houses.some(h => h.cap === c));
 function planPolyn(plan) {
@@ -309,7 +321,7 @@ function solveRun(goals, K, seed = null) {
     // a job part copy
     for (const pt of parts) {
       const cur = plan.parts.find(x => x.id === pt.id);
-      if (cur && cur.n >= maxCopies) continue;
+      if (cur && cur.n >= Math.min(maxCopies, ownMax(pt.id))) continue;
       const p = clone(plan), c = p.parts.find(x => x.id === pt.id);
       if (c) c.n++; else p.parts.push({id: pt.id, n: 1});
       tryPlan(p, ['p']);

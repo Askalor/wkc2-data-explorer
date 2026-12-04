@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Town Calculator: a DLC part is never used more times than you can own it. The game gives each pack part the count of the largest pack you have (packs do not add up), so a part sold only as a ×3 pack is used at most 3 times, for job parts and for houses. Part pages show this limit.
 - Shops: the Dahlia Exchange (`t_shop`) of every Adventurer's Guild counter (Malcolm, Aaron, Raimondo, Dyne, Uropus, Elias), with its prices in Dahlia; it is listed on each counter's map. The quest counters are now called Adventurer's Guild.
 
 ### Changed

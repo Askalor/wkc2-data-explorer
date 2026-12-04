@@ -1209,13 +1209,22 @@ def build(fs, progress=lambda m: None):
             statues[p[0]] = [spack, p[1] if len(p) > 1 else 0]
             sgroups.setdefault(sgroup, []).append(p[0])   # statue group (statue bonus 150 [group, count])
 
-    # online-store packs that give Georama parts: "Large Rustic House (3)" -> Large Rustic House
-    part_by_name = {it['n']: iid for iid, it in items.items() if it['c'] == 'Georama Parts' and it.get('n')}
-    packs = {}
-    for iid, it in items.items():
-        m = re.match(r'^(.*?)\s*\(\d+\)$', it.get('n') or '')
-        if it['c'] == 'Trade Goods' and m and m.group(1).strip() in part_by_name:
-            packs.setdefault(part_by_name[m.group(1).strip()], []).append(iid)
+    # online-store packs that give Georama parts: item_commerce 1402 [part, count] (record +28 / +34, EBOOT 0x463fec).
+    # When the packs are in Online Items the game gives each part the largest count among the packs owned, not the
+    # sum (0x406e44 / 0x3fd834), so the largest pack is the most copies of that part you can own.
+    packs, pack_max = {}, {}
+    try:
+        s, e = table(COMMON, 'item_commerce.cfg.bin')
+    except Exception:
+        e = []
+    cur = None
+    for x in e:
+        p = x['params']
+        if x['id'] == 1000:
+            cur = p[0]
+        elif x['id'] == 1402 and cur is not None and len(p) > 1 and p[0] in items and cur in items:
+            packs.setdefault(p[0], []).append(cur)
+            pack_max[p[0]] = max(pack_max.get(p[0], 0), p[1])
 
     # ---------------- packages ----------------
     pkgs = [dict(slot=p['slot'], file=os.path.basename(p['path']), path=p['path'], size=p['size'],
@@ -1246,4 +1255,5 @@ def build(fs, progress=lambda m: None):
         gifts=[str(i) for i in gifts],
         gprod={str(k): v for k, v in gprod.items()}, statues={str(k): v for k, v in statues.items()},
         packs={str(k): [str(i) for i in v] for k, v in packs.items()},
+        pack_max={str(k): v for k, v in pack_max.items()},
     )
