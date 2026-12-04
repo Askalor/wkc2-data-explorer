@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Enemies: items from breaking a part are no longer marked "likely" (the whole path from the break to the item roll was checked in the game code).
+
 - Quests: "DLC Quest" is no longer marked "likely" — every quest of that kind needs the game's online data (TSS) flag to appear.
 
 - Starting items: the items in the avatar's bag at a new game are no longer marked "likely" (checked in the game code: given only when it is not New Game+).

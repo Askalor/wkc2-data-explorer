@@ -786,7 +786,7 @@ function drawChances(b) {
   gameOrder(b).forEach(j => { const c = Math.max(0, Math.min(b.it[j][1], left)); left -= c; ch[j] = c; });
   return ch;
 }
-// Breaking a part (Head, Tail…) gives one item, once per fight per part (Likely). The game runs the same roll
+// Breaking a part (Head, Tail…) gives one item, once per fight per part (game code, see FORMATS). The game runs the same roll
 // as a kill (N draws) and keeps only the first item of the result, which is in the sorted order above: the rarest
 // item that came out in any draw. Chance of item i = average over N of (1 − A)^N − (1 − A − c)^N, where c is its
 // chance per draw and A the chances of the rarer items before it. Without the Item Drop Ticket.
@@ -908,10 +908,10 @@ P.enemy = i => {
     const grOf = q => { const x = D.quests[q]; return x?.gr && !(x.gr === 1 && (x.lv || 0) > 20) ? x.gr : null; };
     const grTxt = pl => { const g = [...new Set(pl.map(p => grOf(p.q)).filter(x => x))].sort((a, b) => a - b);
       return g.length ? `GR ${g[0] === g[g.length - 1] ? g[0] : g[0] + '–' + g[g.length - 1]}` : ''; };
-    // parts that give an item when broken (function point scripts, .cfp) — Likely
+    // parts that give an item when broken (function point scripts, .cfp)
     const brk = !!e.brk?.length;
     const parts = e.brk?.map(n => n.toLowerCase());
-    const brkNote = brk ? `<div class="note brknote"><span>Breaking its <b>${esc(parts.length > 1 ? parts.slice(0, -1).join(', ') + ' or ' + parts[parts.length - 1] : parts[0])}</b> gives one more item from the same table, once per fight for each part. The game rolls the table as for a kill and keeps the rarest item that came out, so rare items are more likely than per draw (column On Break). ${PROV}</span></div>` : '';
+    const brkNote = brk ? `<div class="note brknote"><span>Breaking its <b>${esc(parts.length > 1 ? parts.slice(0, -1).join(', ') + ' or ' + parts[parts.length - 1] : parts[0])}</b> gives one more item from the same table, once per fight for each part. The game rolls the table as for a kill and keeps the rarest item that came out, so rare items are more likely than per draw (column On Break).</span></div>` : '';
     h += `<h3>Drops</h3>${brkNote}<div class="tiers">${cols.map((c, k) => {
       const pl = mpl.filter(p => p.lv[1] >= c.lv[0] && p.lv[0] <= c.lv[1]);
       const used = c.br.filter(b => pl.some(p => p.lv[1] >= b.lv[0] && p.lv[0] <= b.lv[1]));
