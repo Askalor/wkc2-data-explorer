@@ -184,6 +184,28 @@ RX_SP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-
 RX_DROP = re.compile(r'^quest_(?P<q>q[a-z]+\d+)_[a-z0-9]+(?:_boss)?_ene_drop\.cfg\.bin$')
 
 
+def formulas(fs):
+    """constants of the game's formulas, read from the newest battle_param pack (battle_base.cfg.bin, rows
+    110 [crc, value]; row handler 0x42b240 -> 0x42b248 keeps them in a 37-float block that 0x56a4c4 copies into
+    the formula object). Damage (0x5abb74): m = k x (attack - defence - resistance), kept between lo and hi;
+    damage = base x (1 + m), at most 9,999 (constant in the code)."""
+    packs = [p for p in fs.list('/data/rc/pack/battle/', '.hpk') if 'gd_battle_param_' in p]
+    if not packs:
+        return {}
+    data = fs.hpk(packs[-1]).get('battle_base.cfg.bin')
+    if not data:
+        return {}
+    _, rows = cfg_parse(data)
+    # the value may be written as a float or as a whole number (read as a float by 0x41b8c)
+    v = {r['params'][0]: (struct.unpack('>f', struct.pack('>I', r['params'][1]))[0] if r['types'][1] == 2
+                          else float(struct.unpack('>i', struct.pack('>I', r['params'][1]))[0]))
+         for r in rows if r['id'] == 110 and len(r['params']) > 1 and r['types'][1] in (1, 2)}
+    k, hi, lo = v.get(0xcd4250e3), v.get(0x35902993), v.get(0x5fe5b824)
+    if None in (k, hi, lo):
+        return {}
+    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999))
+
+
 def build(fs, progress=lambda m: None):
     src = {}   # table -> source package
 
@@ -1331,4 +1353,5 @@ def build(fs, progress=lambda m: None):
         gprod={str(k): v for k, v in gprod.items()}, statues={str(k): v for k, v in statues.items()},
         packs={str(k): [str(i) for i in v] for k, v in packs.items()},
         pack_max={str(k): v for k, v in pack_max.items()}, unlocks={str(k): v for k, v in unlocks.items()},
+        formulas=formulas(fs),
     )

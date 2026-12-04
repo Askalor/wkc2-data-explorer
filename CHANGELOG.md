@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Tools → Game Formulas: how the game calculates damage from attack, defence and resistance (from the game code; the constants are read from the game files).
+
 - Item pages: "Unlocks" — what owning the item unlocks: shop items, crafting recipes, knight colors (with the color), guild concierges, Georama lands and the parts of a pack, with links to the items.
 
 - Gathering: "2–3" on a gathering point is now shown as the number of items the point gives, not the number of times it can be gathered (game code: each item given takes one off the point's count).

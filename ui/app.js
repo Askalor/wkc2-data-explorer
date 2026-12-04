@@ -272,7 +272,7 @@ const NAV = [
   {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Catalog', 'World']);
 function renderNav() {
@@ -326,6 +326,7 @@ P.home = () => {
   </div>
   ${sec('Tools', '', 'var(--violet)')}<div class="cards">
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama stats planner')}
+    ${card('#/tools/formulas', icon('table'), 'Game Formulas', 'damage and other rules')}
     ${card('#/tools/files', icon('file'), 'Loaded Files', count(D.game.packages.length, 'package', 'packages'))}
     ${card('#/tools/inspector', icon('table'), 'Table Inspector', 'raw game tables')}
   </div>`);
@@ -1370,6 +1371,33 @@ P.recipe = i => {
 };
 
 // ---------- tools ----------
+// Game Formulas: rules read from the game code, with the constants taken from the game files (D.formulas)
+P.formulas = () => {
+  crumbs([['Tools', '#/'], ['Game Formulas', '#/tools/formulas']]);
+  const f = D.formulas?.dmg;
+  const n = x => String(x).replace('-', '−');
+  const dmg = !f ? '<p class="sub">The formula constants were not found in the game files.</p>' : `
+    <div class="fbox"><div>m = ${n(f.k)} × (Attack − Defence − Resistance)</div>
+      <div>m is kept between ${n(f.lo)} and +${n(f.hi)}</div>
+      <div>Damage = Base Damage × (1 + m), at most ${fmtN(f.cap)}</div></div>
+    <ul class="flist">
+      <li><b>Attack</b>: the attacker's value for the attack's physical kind plus its element, each with the
+        attack's own value for that kind added.</li>
+      <li><b>Defence</b>: the target's defence against the same physical kind plus the same element.</li>
+      <li><b>Resistance</b>: the value of the body part that is hit, for the same kind plus the same element (shown on
+        each enemy's page under Weaknesses &amp; Resistances: positive = resists, negative = weak).</li>
+      <li><b>Which kind</b>: the first physical kind the attack has (Slash, Strike, Thrust, Magic; Slash if it has none)
+        and its first element (Fire, Water, Wind, Earth, Holy). An attack with no element uses the attacker's strongest
+        element, if it has one.</li>
+      <li><b>Example</b>: with Attack equal to Defence, a resistance of +50 gives m = ${n(-50 * f.k)}: ${Math.max(1 + Math.max(-50 * f.k, f.lo), 0)}× damage.
+        A weakness of −30 gives m = +${n(30 * f.k)}: ${1 + 30 * f.k}× damage.</li>
+    </ul>
+    <p class="note">Constants from <code>battle_base.cfg.bin</code>; routines in the game code: damage <code>0x5abb74</code>,
+      attack, defence and resistance <code>0x5aac48</code>, body part values <code>0x5a7944</code>.
+      Base Damage comes from other values of the attacker and the target that are not mapped yet.</p>`;
+  return page(`<h1>Game Formulas</h1><p class="sub">How the game calculates things, read from its code.</p>
+    ${sec('Damage: Attack, Defence and Resistance', '', 'var(--violet)')}${dmg}`);
+};
 P.files = () => {
   crumbs([['Tools', '#/'], ['Loaded Files', '#/tools/files']]);
   const g = D.game, ov = g.packages.some(p => p.override);
@@ -1462,6 +1490,7 @@ function route() {
       : a === 'resident' ? P.resident(+b)
       : a === 'georama' ? P.georama(b)
       : a === 'tools' && b === 'georama' ? P.gCalc()
+      : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()
       : a === 'tools' && b === 'inspector' ? P.inspector(c, d)
       : P.home();
