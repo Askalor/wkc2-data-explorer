@@ -251,17 +251,17 @@ const ptsAt = lv => glv(lv).pts || 0;
 const isPointPart = id => !!D.items[id]?.dgp;
 const harvestCopies = plan => plan.parts.filter(x => isPointPart(x.id)).reduce((a, x) => a + x.n, 0);
 // what the plan must have: the harvest statue bonuses asked for, and the job parts you chose (at least that many copies)
-// with "Make Sure My Gathering Points Above Are Always Available": parts with a gathering point never go past the points the town shows
-// (Georama level + statue bonus 1), so every one of them is shown (the town picks among all placed point parts,
-// EBOOT 0x2ff958…0x2ffa24); if you chose more than that yourself, nothing is added to them
-const gatherCap = plan => Math.max(ptsAt(GC.level) + statueEffects(plan.statues).pts, gcFixed().filter(f => isPointPart(f.id)).reduce((a, f) => a + f.n, 0));
+// with "Make sure my gathering points above are always available": parts with a gathering point never go past the
+// larger of the points the town shows (Georama level + the "Extra Harvest Points" you chose) and the points you asked
+// for (all types, or the copies you chose if more), so the town only picks among your parts (EBOOT 0x2ff958…0x2ffa24)
+const gatherCap = () => Math.max(ptsAt(GC.level) + GC.hp, GC.gather.reduce((a, g) => a + Math.max(g.n, g.parts.reduce((b, p) => b + p.n, 0)), 0));
 function reqOk(plan) {
   const fixed = gcFixed();
   if (!GC.hp && !GC.hf && !GC.gather.length) return true;
   const fx = statueEffects(plan.statues);
   if (fx.pts < GC.hp || fx.freq < GC.hf) return false;
-  if (GC.lock && harvestCopies(plan) > gatherCap(plan)) return false;
-  return fixed.every(f => (plan.parts.find(x => x.id === f.id)?.n || 0) >= f.n) && (GC.gather.every(g => typePts(plan, g.k) >= Math.min(g.n, typeMax(g.k))) || (GC.lock && harvestCopies(plan) >= gatherCap(plan)));
+  if (GC.lock && harvestCopies(plan) > gatherCap()) return false;
+  return fixed.every(f => (plan.parts.find(x => x.id === f.id)?.n || 0) >= f.n) && (GC.gather.every(g => typePts(plan, g.k) >= Math.min(g.n, typeMax(g.k))) || (GC.lock && harvestCopies(plan) >= gatherCap()));
 }
 // stats of a plan: houses [{f, w: [residents]}], parts [{id, n}], statues Set(id)
 function townStats(plan) {
@@ -362,7 +362,7 @@ function solveRun(goals, K, seed = null) {
     for (const pt of parts) {
       const cur = plan.parts.find(x => x.id === pt.id);
       if (cur && cur.n >= Math.min(maxCopies, ownMax(pt.id))) continue;
-      if (GC.lock && isPointPart(pt.id) && harvestCopies(plan) >= gatherCap(plan)) continue;
+      if (GC.lock && isPointPart(pt.id) && harvestCopies(plan) >= gatherCap()) continue;
       const p = clone(plan), c = p.parts.find(x => x.id === pt.id);
       if (c) c.n++; else p.parts.push({id: pt.id, n: 1});
       tryPlan(p, ['p']);
@@ -449,7 +449,7 @@ function solveTown() {
     // goals most per Polyn (with no goals left to help, the cheapest copy)
     for (const g of GC.gather) {
       for (let have = hp.filter(x => D.items[x.id].dgp?.[0] === g.k).reduce((a, x) => a + x.n, 0); have < g.n; have++) {
-        if (GC.lock && harvestCopies({parts: hp}) >= gatherCap({parts: hp, statues: hs})) break;
+        if (GC.lock && harvestCopies({parts: hp}) >= gatherCap()) break;
         let pick = null, pc = -Infinity;
         const base = goalScore(townStats({houses: [], parts: hp, statues: hs}), goals);
         for (const pt of pointParts(g.k)) {
@@ -511,7 +511,7 @@ function gatherHtml() {
   return `<h3>Gathering Points</h3><p class="sub">Pick a type, how many of its points you want, then which parts give them. Your town shows ${shown} gathering point${shown === 1 ? '' : 's'} at a time (Georama Lv. ${GC.level}${GC.hp ? ` + ${GC.hp} from statues` : ''}); with more parts placed, a random ${shown} of them appear each time.</p>
     <div class="gcopt">${types.filter(k => !GC.gather.some(g => g.k === k)).map(k => `<button class="btn gct-add" data-gk="${k}" title="Add ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
     ${GC.gather.map(card).join('')}
-    ${GC.gather.length ? `<div class="gcopt"><label title="Your town shows ${shown} gathering points at a time, picked among all parts with a gathering point. Checked: other parts with a gathering point are added only while every part you chose above can still show."><input type="checkbox" id="gclock"${GC.lock ? ' checked' : ''}> Make sure my gathering points above are always available</label></div>` : ''}`;
+    ${GC.gather.length ? `<div class="gcopt"><label title="Your town shows ${shown} gathering points at a time, picked at random among all parts with a gathering point. Checked: no other parts with a gathering point are added beyond the points you asked for above (or the ${shown} your town shows, if that is more), so the points always come from yours."><input type="checkbox" id="gclock"${GC.lock ? ' checked' : ''}> Make sure my gathering points above are always available</label></div>` : ''}`;
 }
 function gcRender() {
   const el = document.getElementById('gcalc');
