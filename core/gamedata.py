@@ -1001,7 +1001,7 @@ def build(fs, progress=lambda m: None):
                 gr = grade_set(sc) if cond else None
                 if items[p[0]].get('nod'):     # never given at grade D (see row 1216 above)
                     gr = (gr or 'SABCD').replace('D', '')
-                    cond = cond or 'Grade C or above'
+                    cond = cond or 'Grade C or better'
                 extra.append([p[0], p[1] if len(p) > 1 else 0, cond, gr])
         if q in quests and (grades or extra):
             quests[q]['rw'] = dict(grades=grades, extra=extra)

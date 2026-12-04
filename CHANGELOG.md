@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Quest pages: the extra rewards title no longer says "at Grade S"; a line says which grade is shown. Quests with more than 32 different extras say that only 32 different ones can be won (the game's limit). An item listed more than once can be won more than once.
 
-- Quest extra rewards: "? ? ?" (unappraised) equipment is never given at grade D. The game skips items with this flag (item row 1216) when the quest grade is D; quest pages now show them as "Grade C or above".
+- Quest extra rewards: "? ? ?" (unappraised) equipment is never given at grade D. The game skips items with this flag (item row 1216) when the quest grade is D; quest pages now show them as "Grade C or better".
 
 ## [0.1.1-beta.1] - 2026-12-03
 
