@@ -44,7 +44,9 @@ function buildIndex() {
   X = {cats: {}, dropBy: {}, gatherAt: {}, madeBy: {}, usedIn: {}, soldAt: {}, maps: {}, quests: {}};
   // "quests" that are not quests (story chapters, free roaming, lobbies) are shown as such instead of Quest
   (D.enemies || []).forEach(e => e.vars.forEach(v => v.places.forEach(p => { if (p.t === 'quest') p.t = qplace(p.q); })));
-  for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond, own]) => (X.soldAt[id] ||= []).push({sid, sh, cond, own}));
+  // a shop at every Adventurer's Guild counter (Dahlia Exchange): one row per counter clerk, like other shops
+  for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond, own]) => (sh.at ? sh.at.map(([map, npc]) => ({...sh, map: ['t04l', 't04r'].includes(map) ? 't04c' : map, npc})) : [sh])
+    .forEach(s => (X.soldAt[id] ||= []).push({sid, sh: s, cond, own})));
   X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {}; X.gift = new Set(D.gifts || []);
   (D.chests || []).forEach(([map, id, n, q, pct, run]) => (X.chestIn[id] ||= []).push({map, n, q, pct, run}));
   for (const [q, list] of Object.entries(D.rewards || {})) list.forEach(([id, w]) => (X.rewardOf[id] ||= []).push({q, w}));
