@@ -556,7 +556,6 @@ function gcRender() {
         {l: 'Part', h: x => ilink(x.id) + dlcTag(x.id)},
         {l: 'Copies', n: 1, h: x => x.n},
         {l: 'Items per Point', h: x => hRange(x.id)},
-        {l: 'Stat Used', h: x => { const k = D.items[x.id].dgp[0]; return `<span class="gt">${statImg(k)}${esc(statName(k))} ${st[k]}</span>`; }},
         {l: 'Items and Chance per Item', h: x => lotChances(x.id, st[D.items[x.id].dgp[0]]).map(([i, c]) => `${ilink(i)} <span class="sub">${c < 0.1 ? '<0.1' : Math.round(c * 10) / 10}%</span>`).join('<br>') || '<span class="sub">None</span>'},
       ], hParts, {search: false}) : `<p class="sub">No parts with a gathering point${fx.pts || fx.freq ? ': the harvest bonuses of the statues only help with gathering points in your town' : ''}.</p>`;
     const req = [GC.hp && [`Harvest points +${GC.hp}`, fx.pts >= GC.hp], GC.hf && [`Items per point +${GC.hf}`, fx.freq >= GC.hf],
