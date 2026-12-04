@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Georama residents: the grid square where a resident stands is no longer marked "likely" (checked in the game code), and NPC paths are now read as tables, which finds the start point of 2 more paths.
+
 - Enemies: items from breaking a part are no longer marked "likely" (the whole path from the break to the item roll was checked in the game code).
 
 - Quests: "DLC Quest" is no longer marked "likely" — every quest of that kind needs the game's online data (TSS) flag to appear.

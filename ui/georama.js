@@ -11,8 +11,8 @@ const residentsReal = () => (D.residents || []).map((r, i) => ({...r, i})).filte
 const glv = lv => (D.glv || [])[lv - 1] || {poly: 1200 + 200 * (lv - 1)};
 const polyOf = id => D.items[id]?.poly || [0, 0];
 const polyTxt = id => { const [a, b] = polyOf(id); return a ? `${a} <span class="sub">/ ${b} per copy</span>` : ''; };
-// the map and grid square where the resident stands (start of its action path — likely)
-const foundIn = r => r.map ? `${mlink(r.map)}${r.sq ? ` <span class="pill" title="Grid square on the map screen${r.mv ? ' where they start' : ''} (likely)">${esc(r.sq)}</span>` : ''}${r.mv ? '<br><small class="sub" style="font-weight:400">Moves around the town (square where they start)</small>' : ''}` : '';
+// the map and grid square where the resident stands (start point of its action path)
+const foundIn = r => r.map ? `${mlink(r.map)}${r.sq ? ` <span class="pill" title="Grid square on the map screen${r.mv ? ' where they start' : ''}">${esc(r.sq)}</span>` : ''}${r.mv ? '<br><small class="sub" style="font-weight:400">Moves around the town (square where they start)</small>' : ''}` : '';
 const rlink = i => `<a href="#/resident/${i}">${esc(D.residents[i]?.n || '?')}</a>`;
 // parts sold only in the Online Store packs (downloadable content)
 const isDlc = id => !!D.packs?.[id];

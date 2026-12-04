@@ -220,17 +220,22 @@ def locate(fs, code, x, z):
 
 
 def npc_path(data):
-    """positions of an NPC action path (.pth.bin), in order: its 0x65 move commands -> [(x, y, z), …] — Likely.
-    `00 65 05 a9` + 8 bytes or `00 65 04 a9` + 4 bytes, then x, y, z as big-endian floats"""
-    out = []
-    i = data.find(b'\x00\x65')
-    while i != -1:
-        if i + 4 <= len(data) and data[i + 3] == 0xa9 and data[i + 2] in (4, 5):
-            o = i + (12 if data[i + 2] == 5 else 8)
-            if o + 12 <= len(data):
-                out.append(struct.unpack('>3f', data[o:o + 12]))
-        i = data.find(b'\x00\x65', i + 1)
-    return out
+    """points of an NPC action path (.pth.bin) -> [(x, y, z), …], starting with the start point.
+    A .pth.bin is a .cfg.bin table (game code, row handlers at 0x1421dd0): 102 [n] = number of points,
+    103 [k] = start point, 101 [?, x, y, z, rotation] = one point. On the maps the points are world positions
+    (they are only made relative for Georama town NPCs, flag 0x200000 set by 0x21d08c); after loading, the game
+    puts the NPC at the start point (0x219dc4)."""
+    _, rows = cfg_parse(data)
+    pts, start = [], 0
+    for r in rows:
+        p, ty = r['params'], r['types']
+        if r['id'] == 103 and p:
+            start = p[0]
+        elif r['id'] == 101 and len(p) >= 4 and ty[1:4] == [2, 2, 2]:
+            pts.append(tuple(struct.unpack('>f', struct.pack('>I', v))[0] for v in p[1:4]))
+    if 0 < start < len(pts):
+        pts = pts[start:] + pts[:start]
+    return pts
 
 
 def square(col, row):
