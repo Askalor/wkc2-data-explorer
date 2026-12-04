@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Quests: "DLC Quest" is no longer marked "likely" — every quest of that kind needs the game's online data (TSS) flag to appear.
+
 - Starting items: the items in the avatar's bag at a new game are no longer marked "likely" (checked in the game code: given only when it is not New Game+).
 
 - Georama general store: the item price is no longer marked "likely" (the shop menu charges this price; checked in the game code).

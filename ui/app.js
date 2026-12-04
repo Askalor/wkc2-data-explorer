@@ -1214,7 +1214,8 @@ P.gather = () => {
 // The game files call everything a quest. quest_summary 300 [code, ?, kind] tells them apart: 2, 3 and 8 are the
 // quests players take; 0 = story chapters, 1 = free roaming of a map, 4 = online lobbies, 5 = debug. Entries of
 // kind 1 that are not qf maps (SinKnight placeholders, Japanese-only names) are left-over test content.
-const QTYPE = {2: 'Quest', 3: 'DLC Quest (likely)', 8: 'Special Quest'};
+// 3 = the quests the players call DLC quests (free, released later): every one needs an online data (TSS) flag to appear
+const QTYPE = {2: 'Quest', 3: 'DLC Quest', 8: 'Special Quest'};
 const QKIND = [[0, 'Story Chapters'], [1, 'Free Roaming'], [4, 'Online Lobbies'], [-1, 'Unreleased & Test Content']];
 const isQuest = q => D.quests[q]?.k in QTYPE;
 // columns for quest tables (rows {q}); withMaps: also the maps (left out on a map's own page)
