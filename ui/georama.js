@@ -249,6 +249,17 @@ function statueEffects(st) {
 // (steps 7, 17, 29, 39, 50, 60, 0x444a0c) ÷ the column's total.
 const ptsAt = lv => glv(lv).pts || 0;
 const isPointPart = id => !!D.items[id]?.dgp;
+// items a gathering point can give at a town stat value, with the chance of each item drawn (EBOOT: 0x2ff5a4 reads the
+// town stat, 0x444a0c turns it into a column with steps 7, 17, 29, 39, 50, 60; 0x2ffc80…0x2ffcf0 adds each lot item with
+// its weight in that column, skipping weight 0; 0x346b6c…0x346bc4 draws with random(0..total−1) over the weights)
+const lotCol = v => Math.min(5, [7, 17, 29, 39, 50, 60].filter(x => x < v).length);
+function lotChances(id, v) {
+  const g = D.items[id]?.dgp, c = lotCol(v), w = new Map();
+  if (!g) return [];
+  for (const [i, ws] of g[3]) if (ws[c]) w.set(String(i), (w.get(String(i)) || 0) + ws[c]);
+  const tot = [...w.values()].reduce((a, b) => a + b, 0);
+  return [...w].map(([i, x]) => [i, x / tot * 100]).sort((a, b) => b[1] - a[1]);
+}
 const harvestCopies = plan => plan.parts.filter(x => isPointPart(x.id)).reduce((a, x) => a + x.n, 0);
 // what the plan must have: the harvest statue bonuses asked for, and the job parts you chose (at least that many copies)
 // with "Make sure my gathering points above are always available": parts with a gathering point never go past the
@@ -547,6 +558,7 @@ function gcRender() {
         {l: 'Copies', n: 1, h: x => x.n},
         {l: 'Items per Point', h: x => hRange(x.id)},
         {l: 'Stat Used', h: x => { const k = D.items[x.id].dgp[0]; return `<span class="gt">${statImg(k)}${esc(statName(k))} ${st[k]}</span>`; }},
+        {l: 'Items and Chance per Item', h: x => lotChances(x.id, st[D.items[x.id].dgp[0]]).map(([i, c]) => `${ilink(i)} <span class="sub">${c < 0.1 ? '<0.1' : Math.round(c * 10) / 10}%</span>`).join('<br>') || '<span class="sub">None</span>'},
       ], hParts, {search: false}) : `<p class="sub">No parts with a gathering point${fx.pts || fx.freq ? ': the harvest bonuses of the statues only help with gathering points in your town' : ''}.</p>`;
     const req = [GC.hp && [`Harvest points +${GC.hp}`, fx.pts >= GC.hp], GC.hf && [`Items per point +${GC.hf}`, fx.freq >= GC.hf],
       ...gcFixed().map(f => [`${iname(f.id)} ×${f.n}`, (r.parts.find(x => x.id === f.id)?.n || 0) >= f.n]),
