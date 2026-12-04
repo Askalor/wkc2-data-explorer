@@ -33,7 +33,7 @@ P.georama = sub => {
   if (sub === 'foundation') return P.gParts('Foundation Parts', 'foundation', 'The ground other parts stand on. They give no stats, but they use Polyn like any other part.');
   gcrumbs();
   return page(`<h1>Georama</h1><p class="lead">Your own town: residents, the parts you place and the stats they give.</p><div class="cards">
-    ${card('#/georama/stats', icon('table'), 'Town Stats', 'how the 18 stats are counted')}
+    ${card('#/georama/stats', icon('table'), 'Town Stats', 'How the 18 Stats Are Counted')}
     ${card('#/georama/levels', icon('scroll'), 'Georama Levels', 'Polyn limit and what each level asks')}
     ${card('#/georama/residents', icon('crown'), 'Residents', count(residentsReal().length, 'resident', 'residents'))}
     ${card('#/georama/houses', icon('house'), 'Houses', count(housing().length, 'house', 'houses'))}
@@ -41,7 +41,7 @@ P.georama = sub => {
     ${card('#/georama/scenery', icon('leaf'), 'Scenery Parts', count(partsOf('Scenery Parts').length, 'part', 'parts'))}
     ${card('#/georama/foundation', icon('map'), 'Foundation Parts', count(partsOf('Foundation Parts').length, 'part', 'parts'))}
     ${card('#/georama/statues', icon('gem'), 'Statues', count((D.sbonus || []).length, 'bonus', 'bonuses'))}
-    ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'reach the stats you want')}
+    ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Reach the Stats You Want')}
   </div>`);
 };
 

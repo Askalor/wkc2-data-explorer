@@ -312,7 +312,7 @@ P.home = () => {
   return page(`<h1>${esc(D.game.title || 'White Knight Chronicles II')}</h1><p class="lead">Data read directly from the game files in <code>${esc(D.game.usrdir)}</code>.</p>
   ${sec('Items', '', 'var(--accent)')}<div class="cards">
     ${card('#/items', icon('sword'), 'Items', count(nItems, 'item', 'items'))}
-    ${card('#/items/group/Artifacts', icon('shield'), 'Knight', 'artifact weapons, armor, shields, accessories')}
+    ${card('#/items/group/Artifacts', icon('shield'), 'Knight', 'Artifact Weapons, Armor, Shields, Accessories')}
   </div>
   ${sec('World', '', 'var(--green)')}<div class="cards">
     ${card('#/maps', icon('map'), 'Maps', count(Object.keys(X.maps).length, 'map', 'maps'))}
@@ -324,13 +324,13 @@ P.home = () => {
     ${card('#/craft', icon('hammer'), 'Crafting Recipes', count(D.recipes.length, 'recipe', 'recipes'))}
   </div>
   ${sec('Georama', '', 'var(--accent)')}<div class="cards">
-    ${card('#/georama', icon('house'), 'Georama', 'residents, houses, job parts, stats')}
+    ${card('#/georama', icon('house'), 'Georama', 'Residents, Houses, Job Parts, Stats')}
   </div>
   ${sec('Tools', '', 'var(--violet)')}<div class="cards">
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama stats planner')}
-    ${card('#/tools/formulas', icon('table'), 'Game Formulas', 'damage and other rules')}
+    ${card('#/tools/formulas', icon('table'), 'Game Formulas', 'Damage and Other Rules')}
     ${card('#/tools/files', icon('file'), 'Loaded Files', count(D.game.packages.length, 'package', 'packages'))}
-    ${card('#/tools/inspector', icon('table'), 'Table Inspector', 'raw game tables')}
+    ${card('#/tools/inspector', icon('table'), 'Table Inspector', 'Raw Game Tables')}
   </div>`);
 };
 
