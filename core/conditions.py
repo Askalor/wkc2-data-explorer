@@ -172,8 +172,8 @@ def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None, fla
             return 'online data flag %s' % (args[0] if args else '?')
         if fn in FLAG_FUNCS and args and args[0] == RESULT_RANK and v and 1 <= v <= 5:
             g = GRADES[v - 1]
-            return {'<=': 'grade %s or better' % g, '<': 'grade better than %s' % g, '==': 'grade %s' % g,
-                    '>=': 'grade %s or lower' % g, '>': 'grade lower than %s' % g, '!=': 'any grade but %s' % g}.get(op, 'grade %s %s' % (op, g))
+            return {'<=': 'grade %s or above' % g, '<': 'grade above %s' % g, '==': 'grade %s' % g,
+                    '>=': 'grade %s or below' % g, '>': 'grade below %s' % g, '!=': 'any grade but %s' % g}.get(op, 'grade %s %s' % (op, g))
         if fn in FLAG_FUNCS and args:
             nm = flag_name(args[0])
             lbl = flag_label(nm) if nm else 'quest flag 0x%08x' % args[0]

@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Quest extra rewards: "? ? ?" (unappraised) equipment is never given at grade D. The game skips items with this flag (item row 1216) when the quest grade is D; quest pages now show them only at grades S–C.
+- Quest extra rewards: "? ? ?" (unappraised) equipment is never given at grade D. The game skips items with this flag (item row 1216) when the quest grade is D; quest pages now show them as "Grade C or above".
 
 ## [0.1.1-beta.1] - 2026-12-03
 
