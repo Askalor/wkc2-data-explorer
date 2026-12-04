@@ -244,7 +244,7 @@ function statueEffects(st) {
   return {limit, job, eff, pts: eff[1]?.v || 0, freq: eff[2]?.v || 0};
 }
 // Georama gathering points (EBOOT 0x2ff958…0x2ffc14): the town shows (points of the Georama level + statue bonus 1)
-// points, picked at random among the placed parts that have a gathering point; each can be gathered
+// points, picked at random among the placed parts that have a gathering point; each gives
 // random(min + bonus 2 … max + bonus 2) times. Item chance at a point: its weight in the column of the town stat
 // (steps 7, 17, 29, 39, 50, 60, 0x444a0c) ÷ the column's total.
 const ptsAt = lv => glv(lv).pts || 0;
@@ -488,7 +488,7 @@ function gatherHtml() {
         <label>points <input type="number" min="1" max="30" value="${g.n}" data-gn="${gi}"></label>
         <a href="javascript:void 0" data-gx="${gi}" title="Remove">✕</a></div>` +
       g.parts.map((p, pi) => { const [a, b] = polyOf(p.id), d = D.items[p.id].dgp; return `<div class="gcg-r">${ilink(p.id)}${dlcTag(p.id)}
-        <span class="sub">can be gathered ${d[1]}–${d[2]} times · ${a} Polyn, ${b} per extra copy${isDlc(p.id) && ownMax(p.id) < Infinity ? ` · you own at most ${ownMax(p.id)}` : ''}</span>
+        <span class="sub">gives ${d[1]}–${d[2]} items · ${a} Polyn, ${b} per extra copy${isDlc(p.id) && ownMax(p.id) < Infinity ? ` · you own at most ${ownMax(p.id)}` : ''}</span>
         <label>copies <input type="number" min="0" max="${Math.min(30, ownMax(p.id))}" value="${p.n}" data-gc="${gi}|${pi}"></label>
         <a href="javascript:void 0" data-gd="${gi}|${pi}" title="Remove">✕</a></div>`; }).join('') +
       (free.length ? `<div class="gcg-r"><select data-ga="${gi}"><option value="">Add a part…</option>${free.map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}</option>`).join('')}</select></div>` : '') +
@@ -522,14 +522,14 @@ function gcRender() {
     const hPts = Math.min(ptsAt(GC.level) + fx.pts, harvestCopies(r)), hParts = r.parts.filter(x => isPointPart(x.id));
     const hRange = id => { const g = D.items[id].dgp; return `${g[1] + fx.freq}–${g[2] + fx.freq}`; };
     const hHtml = hParts.length ? `<p><b>${hPts}</b> gathering point${hPts === 1 ? '' : 's'} appear in your town (Georama Lv. ${GC.level}: ${ptsAt(GC.level)}${fx.pts ? ` + ${fx.pts} from statues` : ''}),
-      picked at random among your ${harvestCopies(r)} part${harvestCopies(r) === 1 ? '' : 's'} with a gathering point.${fx.freq ? ` Statues add ${fx.freq} gathering${fx.freq > 1 ? 's' : ''} to each point.` : ''}</p>` +
+      picked at random among your ${harvestCopies(r)} part${harvestCopies(r) === 1 ? '' : 's'} with a gathering point.${fx.freq ? ` Statues add ${fx.freq} item${fx.freq > 1 ? 's' : ''} to each point.` : ''}</p>` +
       table('gch2', [
         {l: 'Part', h: x => ilink(x.id) + dlcTag(x.id)},
         {l: 'Copies', n: 1, h: x => x.n},
-        {l: 'Times It Can Be Gathered', h: x => hRange(x.id)},
+        {l: 'Items per Point', h: x => hRange(x.id)},
         {l: 'Stat Used', h: x => { const k = D.items[x.id].dgp[0]; return `<span class="gt">${statImg(k)}${esc(statName(k))} ${st[k]}</span>`; }},
       ], hParts, {search: false}) : `<p class="sub">No parts with a gathering point${fx.pts || fx.freq ? ': the harvest bonuses of the statues only help with gathering points in your town' : ''}.</p>`;
-    const req = [GC.hp && [`Harvest points +${GC.hp}`, fx.pts >= GC.hp], GC.hf && [`Harvest frequency +${GC.hf}`, fx.freq >= GC.hf],
+    const req = [GC.hp && [`Harvest points +${GC.hp}`, fx.pts >= GC.hp], GC.hf && [`Items per point +${GC.hf}`, fx.freq >= GC.hf],
       ...gcFixed().map(f => [`${iname(f.id)} ×${f.n}`, (r.parts.find(x => x.id === f.id)?.n || 0) >= f.n]),
       ...GC.gather.map(g => [`${g.n} ${statName(g.k)} points`, typePts(r, g.k) >= g.n])].filter(Boolean);
     out = `<h3>Result</h3><p><b>${met} of ${goals.length}</b> goals reached · ${resCount(r)} residents in ${r.houses.length} houses · ${r.parts.reduce((a, p) => a + p.n, 0)} job parts · ${r.statues.size} statues
@@ -567,7 +567,7 @@ function gcRender() {
       <label title="Leave empty for no limit">at most <input type="number" min="0" max="20" placeholder="any" value="${GC.maxH[c]}" data-gm="${c}"${GC.use[c] ? '' : ' disabled'}></label>`).join('')}
     </div><div class="gcopt">
       <label title="Statue bonus: more gathering points appear in your town">Extra harvest points <select id="gchp">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hp === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
-      <label title="Statue bonus: each gathering point can be gathered more times">Extra harvests per point <select id="gchf">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hf === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
+      <label title="Statue bonus: each gathering point gives more items">Extra items per point <select id="gchf">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hf === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
     </div>${gatherHtml()}<div class="gcopt"><button class="btn primary" id="gcgo">Calculate</button> <button class="btn" id="gcclr">Clear</button>${out}`;
   const re = () => { GC.result = null; };
   el.querySelectorAll('[data-gt]').forEach(s => s.onchange = () => { const k = +s.dataset.gt; GC.t[k] = Math.max(0, Math.min(60, +s.value || 0)); re(); gcRender(); });

@@ -583,7 +583,7 @@ P.item = id => {
   const recruits = (D.residents || []).filter(r => r.need === id);
   if (recruits.length) h += `<h3>Georama Residents</h3><p>Needed to bring ${recruits.map(r => `${rlink(D.residents.indexOf(r))} (${esc(GJOB(r.job))}, found in ${mlink(r.map)}${r.sq ? ' ' + r.sq : ''}${r.mv ? ', moves around the town' : ''}${r.lv > 1 ? `, Georama Lv. ${r.lv}+` : ''})`).join(', ')} to live in your Georama.</p>`;
   if (poly?.[0]) h += `<h3>Polyn</h3><p>Placing this part uses <b>${poly[0]}</b> Polyn; each extra copy of it uses <b>${poly[1]}</b>.${D.items[id].cap ? ` It houses up to ${D.items[id].cap} residents.` : ''} <a href="#/georama/levels">Polyn limit by Georama level</a></p>`;
-  if (dgp) h += `<h3>Georama Gathering Point</h3><p>Once placed in your town it can be searched for ${statImg(dgp[0])}${esc(statName(dgp[0]))} materials. Each time the point appears it can be gathered ${dgp[1]}–${dgp[2]} times (statues can add more). Each column is the item's weight at that ${esc(statName(dgp[0]))} level of your town.</p>` +
+  if (dgp) h += `<h3>Georama Gathering Point</h3><p>Once placed in your town it can be searched for ${statImg(dgp[0])}${esc(statName(dgp[0]))} materials. Each time the point appears it gives ${dgp[1]}–${dgp[2]} items (statues can add more). Each column is the item's weight at that ${esc(statName(dgp[0]))} level of your town.</p>` +
     table('idgp', [
       {l: 'Item', v: r => iname(r[0]), h: r => ilink(r[0])},
       ...stepCols(r => r[1]),
@@ -614,8 +614,8 @@ P.item = id => {
       // town stats stop at 50 unless a statue bonus raises the limit to 60 (EBOOT 0x3cbaec; statue_bonus_parameter)
       ((gd.length && GSTEPS[Math.min(...gd.flatMap(r => r[4].map((w, i) => w ? i : 9)))] > 50) || gp?.some(r => [r[0], r[1]].some(s => s && s[1] > 50))
         ? `<p class="sub">Town stats stop at 50 until a statue gives the bonus "Max Georama stat raised (to 60)".</p>` : '');
-    if (gd.length) h += `<h4>Gathering</h4><p>${gd.map(r => `${ilink(r[0])} <span class="sub">${r[2]}–${r[3]} times</span>`).join(' · ')}</p>` +
-      `<p class="sub">Times = how often each point can be gathered once it appears (statues can add more).</p>` +
+    if (gd.length) h += `<h4>Gathering</h4><p>${gd.map(r => `${ilink(r[0])} <span class="sub">${r[2]}–${r[3]} items</span>`).join(' · ')}</p>` +
+      `<p class="sub">Items = how many items each point gives once it appears (statues can add more).</p>` +
       `<details class="fold"><summary>Weight at Each ${esc(statName(gd[0][1]))} Level</summary>` + table('igdio', [
         {l: 'Georama Part', v: r => iname(r[0]), h: r => ilink(r[0])},
         ...stepCols(r => r[4]),
@@ -1064,8 +1064,8 @@ function loadSquares() { setTimeout(fillSquares); return ''; }
 
 // Gathering by point: the map's gathering points grouped by the table they use (same table = same items), each with
 // its grid squares and the chance of each item. Game code (0x346a14, Confirmed): one gathering gives one item,
-// picked with weight / total weight (always an item); tables in mode 1 give their items in turn. A point can be
-// gathered random(min..max) times (sp_item 311). Tables no point uses (quest items, scripted spots) come last.
+// picked with weight / total weight (always an item); tables in mode 1 give their items in turn. A point holds
+// random(min..max) items (sp_item 311): each item given takes 1 off (0x3453f0), and at 0 it gives nothing more. Tables no point uses (quest items, scripted spots) come last.
 function gatherSpots(map, q, elId, sub = '') {
   setTimeout(async () => {
     const el = document.getElementById(elId);
@@ -1098,7 +1098,7 @@ function gatherSpots(map, q, elId, sub = '') {
       return rows.map(r => `<div class="drow"><span>${ilink(r.id)}</span><b title="Weight ${fmtW(r.w)} of ${fmtW(tot)}">${t.seq ? '' : fmtB(r.c) + '%'}</b></div>`).join('') +
         (t.seq ? '<div class="sub">Gives these items in turn, one per gathering.</div>' : '');
     };
-    const times = t => t?.n ? `<span title="How many times the point can be gathered">${t.n[0] === t.n[1] ? t.n[0] : t.n[0] + '–' + t.n[1]}×</span>` : '';
+    const times = t => t?.n ? `<span title="How many items the point gives">${t.n[0] === t.n[1] ? t.n[0] : t.n[0] + '–' + t.n[1]} items</span>` : '';
     const pills = sq => [...sq].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})).map(x => `<span class="pill">${esc(x)}</span>`).join(' ');
     const typeOf = t => { const k = spotType(t); return k ? `${statImg(k)}<b>${esc(statName(k))}</b>` : '<b>Other</b>'; };
     const card = (g, sq) => {
@@ -1113,7 +1113,7 @@ function gatherSpots(map, q, elId, sub = '') {
     const list = [...groups.values()].sort((a, b) => spotType(a.own || a.alt[0][0]) - spotType(b.own || b.alt[0][0]) ||
       [...a.sq].sort()[0].localeCompare([...b.sq].sort()[0], 'en', {numeric: true}));
     const html = list.map(g => card(g, g.sq)).join('') + loose.map(t => card({own: t, alt: []}, ls.length ? null : new Set(['—']))).join('');
-    el.innerHTML = html ? sub + `<div class="tiers">${html}</div><div class="note">Each card is one kind of gathering point: the grid squares where it is, how many times it can be gathered, and the chance of each item per gathering (weight / total weight, from the game code). A point that changes with the story shows both lists.</div>` : '';
+    el.innerHTML = html ? sub + `<div class="tiers">${html}</div><div class="note">Each card is one kind of gathering point: the grid squares where it is, how many items it gives, and the chance of each one (weight / total weight, from the game code). A point that changes with the story shows both lists.</div>` : '';
   });
   return '';
 }
