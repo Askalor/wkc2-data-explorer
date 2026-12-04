@@ -506,7 +506,7 @@ function gatherHtml() {
   const types = [...new Set(jobParts().filter(pt => pt.dgp).map(pt => pt.dgp[0]))].sort((a, b) => a - b);
   const shown = ptsAt(GC.level) + GC.hp;
   const card = (g, gi) => {
-    const all = pointParts(g.k), sum = g.parts.reduce((a, p) => a + p.n, 0);
+    const all = pointParts(g.k);
     const free = all.filter(pt => !g.parts.some(p => p.id === pt.id));
     return `<div class="gcg"><div class="gcg-h">${statImg(g.k)}<b>${esc(statName(g.k))}</b>
         <label>Points <input type="number" min="1" max="30" value="${g.n}" data-gn="${gi}"></label>
@@ -516,8 +516,7 @@ function gatherHtml() {
         <label>Copies <input type="number" min="0" max="${Math.min(30, ownMax(p.id))}" value="${p.n}" data-gc="${gi}|${pi}"></label>
         <a href="javascript:void 0" data-gd="${gi}|${pi}" title="Remove">✕</a></div>`; }).join('') +
       (free.length ? `<div class="gcg-r"><select data-ga="${gi}"><option value="">Add a Part…</option>${free.map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}</option>`).join('')}</select></div>` : '') +
-      (sum < g.n ? `<p class="sub">${g.n - sum} more point${g.n - sum > 1 ? 's' : ''}: the calculator adds the cheapest ${esc(statName(g.k))} parts.</p>` :
-        sum > g.n ? `<p class="sub">The copies add up to ${sum}, more than the ${g.n} points you asked for.</p>` : '') + `</div>`;
+      `</div>`;
   };
   return `<h3>Gathering Points</h3><p class="sub">Pick a type, how many of its points you want, then which parts give them. Your town shows ${shown} gathering point${shown === 1 ? '' : 's'} at a time (Georama Lv. ${GC.level}${GC.hp ? ` + ${GC.hp} from statues` : ''}); with more parts placed, a random ${shown} of them appear each time.</p>
     <div class="gcopt">${types.filter(k => !GC.gather.some(g => g.k === k)).map(k => `<button class="btn gct-add" data-gk="${k}" title="Add ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
