@@ -276,7 +276,7 @@ def build(fs, progress=lambda m: None):
                 cur['nod'] = 1
             elif x['id'] == 1210:          # armor body part (2 body, 3 hands, 4 legs, 5 feet)
                 kind[2] = p[0]
-            elif x['id'] == 1104 and len(p) > 3 and p[1]:   # [?, buyable, buy price, sell price, …] — Likely
+            elif x['id'] == 1104 and len(p) > 3 and p[1]:   # [?, flag, buy price, sell price, …]; buy price confirmed in the shop menu (0x863764)
                 cur['price'] = p[2]
             elif key == 'item_weapon' and x['id'] in WEAPON_ROWS:
                 weapon_row(cur.setdefault('st', {}), x['id'], [i32(v) for v in p])

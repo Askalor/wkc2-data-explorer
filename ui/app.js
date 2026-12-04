@@ -625,7 +625,7 @@ P.item = id => {
       const parts = k => Object.entries(D.items).filter(([, x]) => (x.dsk || []).some(s => s[0] === k))
         .map(([pid, x]) => [pid, x.dsk.find(s => s[0] === k)[1]]).sort((a, b) => b[1] - a[1]);
       h += `<h4>Shop</h4><p>${store ? ilink(store[0]) : 'General Store'}${keeper ? ` <span class="sub">(${esc(keeper[1])})</span>` : ''}` +
-        `${D.items[id]?.price ? ` · ${fmtN(D.items[id].price)} G ${PROV}` : ''}</p>` +
+        `${D.items[id]?.price ? ` · ${fmtN(D.items[id].price)} G` : ''}</p>` +
         stats.map(k => { const ps = parts(k); return ps.length ? `<details class="fold"><summary>${statImg(k)} Job Parts That Raise ${esc(statName(k))} <span class="sub">(${ps.length} parts)</span></summary>` +
           `<p class="sub">The first one placed adds the value shown; each extra copy of the same part adds 1 (up to 5 copies).</p><p>${ps.map(([pid, v]) => `${ilink(pid)} <span class="sub">+${v}</span>`).join(' · ')}</p></details>` : ''; }).join('');
     }

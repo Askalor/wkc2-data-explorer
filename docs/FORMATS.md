@@ -285,7 +285,7 @@ Item fields used:
 | `1205` | damage type `[Slash, Thrust, Strike, ?]`, value 1–6 (names and icons `ico_attr_s`, `ico_attr_t`, `ico_attr_a` as the game texts use them) | Likely (daggers, spears and bows are Thrust; maces, staves and hammers Strike) |
 | `1207` | added effect `[Poison, Paralysis, Sleep, Silence]` | Confirmed (matches 98 descriptions) |
 | `1209` | `[highest enhancement level (5, 10 or 20), durability?]` | Level Likely (matches the enhancement tables for 1,463 of 1,563 items; for the other 99 the shared table is longer and the item stops at this limit) |
-| `1104` / `1105` | buy/sell flags and prices | Likely |
+| `1104` / `1105` | buy/sell flags and prices: `1104 [?, ?, buy price, sell price, …]` | Buy price Confirmed (game code, 2026-12-04): row handler `0x463900` keeps `1104[2]` at item record `+24` and `1104[3]` at `+28`; the shop menu (`0x863764`, item record from `0x46b080`) charges `+24` + `+24` × rate ÷ 100, with the rate (menu `+160`) 0 normally, −30 from `0x83ea5c` and +20 at `0x864f90` in conditions not identified yet. `+28` is summed × count at `0x8d065c` (Likely the sell value); flags Likely |
 
 The game's Information window shows page 1 = level/GR, ATK (+ element), stat bonuses and page 2 = weight and added effects; page 2 is exactly the item description.
 
