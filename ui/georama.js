@@ -201,13 +201,15 @@ const gcFixed = () => {
   GC.gather.forEach(g => g.parts.forEach(p => { if (p.n > 0) m.set(p.id, (m.get(p.id) || 0) + p.n); }));
   return [...m].map(([id, n]) => ({id, n}));
 };
+const typeMax = k => pointParts(k).reduce((a, pt) => a + Math.min(30, ownMax(pt.id)), 0);
 const pointParts = k => jobParts().filter(pt => pt.dgp?.[0] === k).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || a.n.localeCompare(b.n));
-// the copies you did not type share what is left of the points you want, up to what you can own
+// the copies you did not type take what is left of the points you want, in list order, each up to what you can own
 function gcFill(g) {
   let left = g.n - g.parts.filter(p => p.man).reduce((a, p) => a + p.n, 0);
-  const auto = g.parts.filter(p => !p.man);
-  auto.forEach((p, i) => { const share = Math.max(0, Math.ceil(left / (auto.length - i))); p.n = Math.min(share, ownMax(p.id)); left -= p.n; });
+  g.parts.filter(p => !p.man).forEach(p => { p.n = Math.max(0, Math.min(left, ownMax(p.id))); left -= p.n; });
 }
+// points of a type the plan has: copies of that type's parts with a gathering point
+const typePts = (plan, k) => plan.parts.filter(x => D.items[x.id]?.dgp?.[0] === k).reduce((a, x) => a + x.n, 0);
 // cheapest house part for each size
 // houses of one size, cheapest first
 const HF = {}, housesFor = cap => HF[cap + '' + GC.dlc] || (HF[cap + '' + GC.dlc] = housing().filter(h => h.cap === cap && (GC.dlc || !isDlc(h.id))).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || /House/.test(b.n) - /House/.test(a.n)));
@@ -254,7 +256,7 @@ function reqOk(plan) {
   if (!GC.hp && !GC.hf && !fixed.length) return true;
   const fx = statueEffects(plan.statues);
   if (fx.pts < GC.hp || fx.freq < GC.hf) return false;
-  return fixed.every(f => (plan.parts.find(x => x.id === f.id)?.n || 0) >= f.n);
+  return fixed.every(f => (plan.parts.find(x => x.id === f.id)?.n || 0) >= f.n) && GC.gather.every(g => typePts(plan, g.k) >= Math.min(g.n, typeMax(g.k)));
 }
 // stats of a plan: houses [{f, w: [residents]}], parts [{id, n}], statues Set(id)
 function townStats(plan) {
@@ -437,6 +439,20 @@ function solveTown() {
       }
     }
     const hp = gcFixed();
+    // points you asked for beyond the copies you chose: the cheapest copies of that type's parts
+    for (const g of GC.gather) {
+      for (let have = hp.filter(x => D.items[x.id].dgp?.[0] === g.k).reduce((a, x) => a + x.n, 0); have < g.n; have++) {
+        let pick = null, pc = Infinity;
+        for (const pt of pointParts(g.k)) {
+          const cur = hp.find(x => x.id === pt.id), [a, b] = polyOf(pt.id);
+          if ((cur?.n || 0) >= Math.min(30, ownMax(pt.id)) || (!GC.dlc && isDlc(pt.id) && !g.parts.some(p => p.id === pt.id))) continue;
+          if ((cur ? b : a) < pc) { pc = cur ? b : a; pick = pt.id; }
+        }
+        if (!pick) break;
+        const cur = hp.find(x => x.id === pick);
+        if (cur) cur.n++; else hp.push({id: pick, n: 1});
+      }
+    }
     for (let i = 0; i < seeds.length; i++) {
       const s = seeds[i] || {houses: [], parts: [], statues: new Set()};
       seeds[i] = {houses: [], parts: hp.map(x => ({...x})), statues: new Set([...s.statues, ...hs])};
@@ -472,11 +488,12 @@ function gatherHtml() {
         <label>points <input type="number" min="1" max="30" value="${g.n}" data-gn="${gi}"></label>
         <a href="javascript:void 0" data-gx="${gi}" title="Remove">✕</a></div>` +
       g.parts.map((p, pi) => { const [a, b] = polyOf(p.id), d = D.items[p.id].dgp; return `<div class="gcg-r">${ilink(p.id)}${dlcTag(p.id)}
-        <span class="sub">${d[1]}–${d[2]} gatherings · ${a} Polyn, ${b} per extra copy${isDlc(p.id) && ownMax(p.id) < Infinity ? ` · you own at most ${ownMax(p.id)}` : ''}</span>
+        <span class="sub">can be gathered ${d[1]}–${d[2]} times · ${a} Polyn, ${b} per extra copy${isDlc(p.id) && ownMax(p.id) < Infinity ? ` · you own at most ${ownMax(p.id)}` : ''}</span>
         <label>copies <input type="number" min="0" max="${Math.min(30, ownMax(p.id))}" value="${p.n}" data-gc="${gi}|${pi}"></label>
         <a href="javascript:void 0" data-gd="${gi}|${pi}" title="Remove">✕</a></div>`; }).join('') +
       (free.length ? `<div class="gcg-r"><select data-ga="${gi}"><option value="">Add a part…</option>${free.map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}</option>`).join('')}</select></div>` : '') +
-      (g.parts.length && sum !== g.n ? `<p class="sub miss">The copies add up to ${sum}, not ${g.n}.</p>` : '') + `</div>`;
+      (sum < g.n ? `<p class="sub">${g.n - sum} more point${g.n - sum > 1 ? 's' : ''}: the calculator adds the cheapest ${esc(statName(g.k))} parts.</p>` :
+        sum > g.n ? `<p class="sub">The copies add up to ${sum}, more than the ${g.n} points you asked for.</p>` : '') + `</div>`;
   };
   return `<h3>Gathering Points</h3><p class="sub">Pick a type, how many of its points you want, then which parts give them. Your town shows ${shown} gathering point${shown === 1 ? '' : 's'} at a time (Georama Lv. ${GC.level}${GC.hp ? ` + ${GC.hp} from statues` : ''}); with more parts placed, a random ${shown} of them appear each time.</p>
     <div class="gcopt">${types.filter(k => !GC.gather.some(g => g.k === k)).map(k => `<button class="btn gct-add" data-gk="${k}" title="Add ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
@@ -509,11 +526,12 @@ function gcRender() {
       table('gch2', [
         {l: 'Part', h: x => ilink(x.id) + dlcTag(x.id)},
         {l: 'Copies', n: 1, h: x => x.n},
-        {l: 'Gatherings per Point', h: x => hRange(x.id)},
+        {l: 'Times It Can Be Gathered', h: x => hRange(x.id)},
         {l: 'Stat Used', h: x => { const k = D.items[x.id].dgp[0]; return `<span class="gt">${statImg(k)}${esc(statName(k))} ${st[k]}</span>`; }},
       ], hParts, {search: false}) : `<p class="sub">No parts with a gathering point${fx.pts || fx.freq ? ': the harvest bonuses of the statues only help with gathering points in your town' : ''}.</p>`;
     const req = [GC.hp && [`Harvest points +${GC.hp}`, fx.pts >= GC.hp], GC.hf && [`Harvest frequency +${GC.hf}`, fx.freq >= GC.hf],
-      ...gcFixed().map(f => [`${iname(f.id)} ×${f.n}`, (r.parts.find(x => x.id === f.id)?.n || 0) >= f.n])].filter(Boolean);
+      ...gcFixed().map(f => [`${iname(f.id)} ×${f.n}`, (r.parts.find(x => x.id === f.id)?.n || 0) >= f.n]),
+      ...GC.gather.map(g => [`${g.n} ${statName(g.k)} points`, typePts(r, g.k) >= g.n])].filter(Boolean);
     out = `<h3>Result</h3><p><b>${met} of ${goals.length}</b> goals reached · ${resCount(r)} residents in ${r.houses.length} houses · ${r.parts.reduce((a, p) => a + p.n, 0)} job parts · ${r.statues.size} statues
       ${req.length ? `· you asked for: ${req.map(([t, ok]) => `<span class="${ok ? 'ok' : 'miss'}">${ok ? '✓' : '✗'} ${esc(t)}</span>`).join(', ')}` : ''}
       · <b>${planPolyn(r)}</b> Polyn${GC.other ? ` + ${GC.other} other` : ''} of ${glv(GC.level).poly} (Georama Lv. ${GC.level}) · stat limit ${st.limit}</p>` +
