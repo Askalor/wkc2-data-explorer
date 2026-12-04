@@ -639,12 +639,12 @@ P.item = id => {
   ], ga, {search: ga.length > 12, sort: 1}) + loadSquares();
   const so = X.soldAt[id] || [];
   if (so.length) h += `<h3>Sold At</h3>` + table('isold', [
-    {l: 'Shop', v: r => r.sh.kind || r.sid, h: r => `${esc(r.sh.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
     {l: 'Merchant', v: r => r.sh.npc || '', h: r => `<a href="#/shop/${r.sid}">${esc(r.sh.npc || (r.sh.at ? r.sh.at.length + ' counter clerks' : r.sid))}</a>`},
     {l: 'Place', v: r => r.sh.map ? mname(r.sh.map) : r.sh.at ? 'Adventurer\'s Guild counters' : '', h: r => r.sh.map ? mlink(r.sh.map) : r.sh.at ? `<span class="sub">Every Adventurer's Guild counter (${r.sh.at.length})</span>` : '<span class="sub">—</span>'},
+    {l: 'Shop', v: r => r.sh.kind || r.sid, h: r => `${esc(r.sh.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
     {l: 'Price', n: 1, v: r => shopPrice(r.sh, id, r.own)[0], h: r => shopPrice(r.sh, id, r.own)[1]},
     {l: 'Availability', v: r => r.cond || '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? `${esc(r.cond)} ${PROV}` : `<span class="sub">After a condition</span>`},
-  ], so, {search: false, sort: 2});
+  ], so, {search: false, sort: 1});
   const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
   const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
   if (pk) h += `<h3>Online Store</h3><p>Comes in these Online Store packs: ${pk.map(ilink).join(' · ')}</p>` +
