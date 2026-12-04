@@ -1355,14 +1355,18 @@ function questRewards(q, rw) {
 P.craft = () => {
   crumbs([['Items & Forge', '#/'], ['Crafting Recipes', '#/craft']]);
   const rows = D.recipes.map((r, i) => ({...r, i}));
-  const cats = [...new Set(rows.map(r => I(r.out)?.c).filter(Boolean))].sort();
-  return page(`<h1>Crafting Recipes</h1><p class="lead">Combinations from the crafting shop (combined_item): result, materials and cost. <b class="plus">+N</b> is the upgrade level the material must have.</p>` + table('cr', [
+  // categories in the same order as the item groups; each chip shows the most common icon of its results
+  const used = new Set(rows.map(r => I(r.out)?.c).filter(Boolean));
+  const cats = X.groups.flatMap(g => g.cats.map(c => c.name)).filter(c => used.has(c));
+  const catIc = Object.fromEntries(cats.map(c => [c, groupIcon(rows.filter(r => I(r.out)?.c === c).map(r => String(r.out)))]));
+  return page(`<h1>Crafting Recipes</h1><p class="lead">Combinations from the crafting shop (combined_item): result, materials and cost. <b class="plus">+N</b> is the upgrade level the material must have. Binding Rank: the rank the recipe needs to appear at the Binding Post.</p>` + table('cr', [
     {l: 'Result', v: r => iname(r.out), h: r => `<a href="#/recipe/${r.i}">${esc(iname(r.out))}</a>${r.qty > 1 ? ' ×' + r.qty : ''}`},
     {l: 'Category', v: r => I(r.out)?.c || '', h: r => `<span class="sub">${esc(I(r.out)?.c || '')}</span>`},
     {l: 'Materials', s: r => r.mats.map(m => iname(m[0])).join(' '), h: r => r.mats.map(matlink).join(MSEP)},
+    {l: 'Binding Rank', n: 1, v: r => r.rank || 0, h: r => r.rank ? String(r.rank) : '<span class="sub">—</span>'},
     {l: 'Cost', n: 1, v: r => r.cost, h: r => fmtN(r.cost) + ' G'},
   ], rows, {ph: 'Filter by result or material…', rowlink: r => '#/recipe/' + r.i, limit: 400,
-    filter: {opts: [['', 'All Categories'], ...cats.map(c => [c, c])], fn: (r, f) => I(r.out)?.c === f}}));
+    filter: {opts: [['', 'All'], ...cats.map(c => [c, c])], fn: (r, f) => I(r.out)?.c === f, icon: v => v ? catIc[v] || '' : ''}}));
 };
 P.recipe = i => {
   const r = D.recipes[i];

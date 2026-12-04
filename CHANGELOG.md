@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Crafting Recipes: a Binding Rank column (the rank a recipe needs to appear at the Binding Post), and the categories are now buttons with icons above the table instead of a drop-down.
+
 - Sidebar reorganized: Items (Weapons, Armor, Shields, Accessories, Consumables, Materials, Others), Knight (the artifact weapons, armor, shields and accessories) and World now holds Enemies. The Catalog group is gone.
 
 - Tools → Game Formulas: how the game calculates damage from attack, defence and resistance (from the game code; the constants are read from the game files).
