@@ -334,7 +334,7 @@ function solveRun(goals, K, seed = null) {
   let plan = seed ? clone(seed) : {houses: [], parts: [], statues: new Set()};
   const lim = polyLimit(), maxCopies = Math.max(1, Math.min(5, GC.copies));
   const pool = residentsReal().filter(r => (r.lv || 1) <= GC.level);
-  const used = new Set(), parts = jobParts().filter(pt => (GC.dlc || !isDlc(pt.id)) ), sts = GC.statues ? statues().filter(id => GC.dlc || !isDlc(id)) : [];
+  const used = new Set(plan.houses.flatMap(h => [h.f.i, ...h.w.map(w => w.i)])), parts = jobParts().filter(pt => (GC.dlc || !isDlc(pt.id)) ), sts = GC.statues ? statues().filter(id => GC.dlc || !isDlc(id)) : [];
   const val = r => goalScore(townStats({houses: [{f: r, w: []}], parts: [], statues: new Set()}), goals);
   pool.forEach(r => { r._v = val(r); });
   for (let step = 0; step < 200; step++) {
@@ -419,8 +419,30 @@ function solveRun(goals, K, seed = null) {
   }
   return plan;
 }
-// several runs; best = most of the goals, then least Polyn, then fewest residents
-function solveTown() {
+// how good a plan is, compared in order: the harvest options are met; the most goals met (each counted by its
+// priority); the most progress toward the goals; the least Polyn (with "Prefer Residents", parts and statues count a
+// little extra); the fewest residents
+function planScore(plan, goals) {
+  const st = townStats(plan);
+  const extra = GC.prefer ? plan.statues.size * 60 + plan.parts.reduce((a, p) => a + p.n, 0) * 15 : 0;
+  return [+reqOk(plan), goals.reduce((a, g) => a + (st[g.k] >= g.t ? g.w : 0), 0), goalScore(st, goals), -(planPolyn(plan) + extra), -resCount(plan)];
+}
+const scoreBetter = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+// every single thing in a plan that can be taken out: a house, a worker, one copy of a part, a statue
+function planPieces(plan) {
+  const out = [];
+  plan.houses.forEach((h, i) => { out.push(p => p.houses.splice(i, 1)); h.w.forEach((_, k) => out.push(p => p.houses[i].w.splice(k, 1))); });
+  plan.parts.forEach(x => out.push(p => { const c = p.parts.find(y => y.id === x.id); c.n--; p.parts = p.parts.filter(y => y.n); }));
+  plan.statues.forEach(id => out.push(p => p.statues.delete(id)));
+  return out;
+}
+// 1. reach the goals: several step-by-step runs (different starting points and ways to weigh Polyn); when a goal is
+//    still missed, run again with the missed goals counted as more important, so a goal that is costly to raise is
+//    not left for last when the Polyn is gone
+// 2. improve by swaps: take one thing out and fill the town again; keep the swap if more goals are met, or the same
+//    goals for less Polyn; repeat until no swap helps (every check recounts all stats of the whole town)
+// 3. each run ends by dropping what the goals do not need (in solveRun)
+function solveTown(deep = true) {
   const goals = gcGoals();
   if (!goals.length && !GC.hp && !GC.hf && !GC.gather.length) return null;
   let best = null;
@@ -482,12 +504,27 @@ function solveTown() {
       seeds[i] = {houses: [], parts: hp.map(x => ({...x})), statues: new Set([...s.statues, ...hs])};
     }
   }
-  for (const seed of seeds) for (const K of [1, 8, 30, 90, 250]) {
-    const plan = solveRun(goals, K, seed), st = townStats(plan);
-    const extra = GC.prefer ? plan.statues.size * 60 + plan.parts.reduce((a, p) => a + p.n, 0) * 15 : 0;
-    const sc = [+reqOk(plan), goalScore(st, goals), -(planPolyn(plan) + extra), -resCount(plan)];
-    const better = () => { for (let i = 0; i < sc.length; i++) if (sc[i] !== best.sc[i]) return sc[i] > best.sc[i]; return false; };
-    if (!best || better()) best = {plan, sc};
+  const consider = plan => { const sc = deep ? planScore(plan, goals) : planScore(plan, goals).filter((_, i) => i !== 1); if (!best || scoreBetter(sc, best.sc)) { best = {plan, sc}; return true; } return false; };
+  for (const seed of seeds) for (const K of [1, 8, 30, 90, 250]) consider(solveRun(goals, K, seed));
+  if (deep) {
+    const missed = plan => { const st = townStats(plan); return goals.filter(g => st[g.k] < g.t); };
+    for (const boost of [4, 30, 1000]) {
+      const miss = new Set(missed(best.plan).map(g => g.k));
+      if (!miss.size) break;
+      const g2 = goals.map(g => miss.has(g.k) ? {...g, w: g.w * boost} : g);
+      for (const seed of seeds) for (const K of [8, 30, 90]) consider(solveRun(g2, K, seed));
+    }
+    // swaps, within a time budget so Calculate stays quick
+    const t0 = Date.now();
+    for (let pass = 0, again = true; again && pass < 6 && Date.now() - t0 < 6000; pass++) {
+      again = false;
+      for (const cut of planPieces(best.plan)) {
+        if (Date.now() - t0 > 6000) break;
+        const p = clone(best.plan); cut(p);
+        for (const K of [8, 90]) if (consider(solveRun(goals, K, p))) { again = true; break; }
+        if (again) break;
+      }
+    }
   }
   const plan = best.plan, kinds = houseKinds(plan);
   plan.houses.forEach(h => { h.id = kinds.kind(h)?.id; });
@@ -622,5 +659,8 @@ function gcRender() {
   gq('[data-gd]', b => b.onclick = () => { const [gi, pi] = b.dataset.gd.split('|').map(Number), g = GC.gather[gi]; g.parts.splice(pi, 1); gcFill(g); re(); gcRender(); });
   document.getElementById('gcsta').onchange = e => { GC.statues = e.target.checked; re(); };
   document.getElementById('gcclr').onclick = () => { GC.t.fill(0); GC.p.fill(2); GC.result = null; gcRender(); };
-  document.getElementById('gcgo').onclick = () => { GC.result = solveTown(); gcRender(); };
+  document.getElementById('gcgo').onclick = e => {
+    e.target.disabled = true; e.target.innerHTML = '<span class="spin"></span>Calculating…';
+    setTimeout(() => { GC.result = solveTown(); gcRender(); }, 30);
+  };
 }
