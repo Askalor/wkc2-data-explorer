@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Town Calculator: harvest options. Ask for the statue bonuses "Extra harvest points" and "Extra harvests per point", and pick an item to harvest: the calculator then uses only parts whose gathering point can give it, enough of them to fill every point, and raises their stat to the step with the best chance. A new Gathering section shows how many points appear, gatherings per point and the item's chance at each part.
+- Town Calculator: harvest options. Ask for the statue bonuses "Extra harvest points" and "Extra harvests per point", and choose job parts you want in your town and how many: the calculator always places them and plans the rest around them. A new Gathering section shows how many gathering points appear and how many times each can be gathered.
 - Town Calculator: statues are now a table, one row per bonus with the statues that give it.
 - Town Calculator: a DLC part is never used more times than you can own it. The game gives each pack part the count of the largest pack you have (packs do not add up), so a part sold only as a ×3 pack is used at most 3 times, for job parts and for houses. Part pages show this limit.
 - Shops: the Dahlia Exchange (`t_shop`) of every Adventurer's Guild counter (Malcolm, Aaron, Raimondo, Dyne, Uropus, Elias), with its prices in Dahlia; it is listed on each counter's map, and item pages list every counter clerk as its own row. The quest counters are now called Adventurer's Guild.

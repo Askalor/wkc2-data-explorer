@@ -194,7 +194,7 @@ P.gStatues = () => {
 // Rules from the game code (docs/FORMATS.md): town stats, Polyn, statue bonuses.
 // ----------------------------------------------------------------------
 const PRIO = [['3', 'High'], ['2', 'Normal'], ['1', 'Low']], PW = {3: 1e6, 2: 1e3, 1: 1};
-const GC = {t: Array(19).fill(0), p: Array(19).fill(2), use: {2: true, 3: true}, maxH: {2: '', 3: ''}, level: 10, maxRes: 20, copies: 5, other: 0, statues: true, prefer: true, dlc: false, hp: 0, hf: 0, item: '', result: null};
+const GC = {t: Array(19).fill(0), p: Array(19).fill(2), use: {2: true, 3: true}, maxH: {2: '', 3: ''}, level: 10, maxRes: 20, copies: 5, other: 0, statues: true, prefer: true, dlc: false, hp: 0, hf: 0, fixed: [], result: null};
 // cheapest house part for each size
 // houses of one size, cheapest first
 const HF = {}, housesFor = cap => HF[cap + '' + GC.dlc] || (HF[cap + '' + GC.dlc] = housing().filter(h => h.cap === cap && (GC.dlc || !isDlc(h.id))).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || /House/.test(b.n) - /House/.test(a.n)));
@@ -234,23 +234,13 @@ function statueEffects(st) {
 // (steps 7, 17, 29, 39, 50, 60, 0x444a0c) ÷ the column's total.
 const ptsAt = lv => glv(lv).pts || 0;
 const isPointPart = id => !!D.items[id]?.dgp;
-const givesItem = (id, it) => (D.items[id]?.dgp?.[3] || []).some(([i, w]) => String(i) === String(it) && w.some(Boolean));
-const lotCol = v => Math.min(5, [7, 17, 29, 39, 50, 60].filter(x => x < v).length);
-function itemChance(id, it, v) {
-  const g = D.items[id]?.dgp, c = lotCol(v);
-  if (!g) return 0;
-  let tot = 0, mine = 0;
-  for (const [i, w] of g[3]) { tot += w[c] || 0; if (String(i) === String(it)) mine += w[c] || 0; }
-  return tot ? mine / tot : 0;
-}
 const harvestCopies = plan => plan.parts.filter(x => isPointPart(x.id)).reduce((a, x) => a + x.n, 0);
-// the harvest options the plan must meet: statue bonuses 1 and 2, and enough parts that give the item to fill every point
+// what the plan must have: the harvest statue bonuses asked for, and the job parts you chose (at least that many copies)
 function reqOk(plan) {
-  if (!GC.hp && !GC.hf && !GC.item) return true;
+  if (!GC.hp && !GC.hf && !GC.fixed.length) return true;
   const fx = statueEffects(plan.statues);
   if (fx.pts < GC.hp || fx.freq < GC.hf) return false;
-  if (GC.item && plan.parts.filter(x => givesItem(x.id, GC.item)).reduce((a, x) => a + x.n, 0) < ptsAt(GC.level) + fx.pts) return false;
-  return true;
+  return GC.fixed.every(f => (plan.parts.find(x => x.id === f.id)?.n || 0) >= f.n);
 }
 // stats of a plan: houses [{f, w: [residents]}], parts [{id, n}], statues Set(id)
 function townStats(plan) {
@@ -300,21 +290,8 @@ function planPolyn(plan) {
 const polyLimit = () => glv(GC.level).poly - GC.other;
 const resCount = plan => plan.houses.reduce((a, h) => a + 1 + h.w.length, 0);
 const clone = plan => ({houses: plan.houses.map(h => ({f: h.f, w: h.w.slice(), cap: h.cap})), parts: plan.parts.map(p => ({...p})), statues: new Set(plan.statues)});
-// with an item to harvest: the stat its parts use must reach the step where the item's chance is best
-const GSTEP = [1, 8, 18, 30, 40, 51];
-function itemGoal() {
-  if (!GC.item) return null;
-  let best = null;
-  for (const pt of jobParts()) {
-    if (!(GC.dlc || !isDlc(pt.id)) || !givesItem(pt.id, GC.item)) continue;
-    GSTEP.forEach(v => { const c = itemChance(pt.id, GC.item, v); if (c && (!best || c > best.c || (c === best.c && v < best.t))) best = {k: D.items[pt.id].dgp[0], t: v, c}; });
-  }
-  return best;
-}
 const gcGoals = () => {
   const g = Array.from({length: 18}, (_, i) => i + 1).filter(k => GC.t[k] > 0).map(k => ({k, t: GC.t[k], w: PW[GC.p[k]] || 1}));
-  const ig = itemGoal();
-  if (ig) { const o = g.find(x => x.k === ig.k); if (o) { o.t = Math.max(o.t, ig.t); o.w = PW[3]; } else g.push({k: ig.k, t: ig.t, w: PW[3]}); }
   return g;
 };
 const goalScore = (st, goals) => goals.reduce((a, g) => a + Math.min(st[g.k], g.t) * g.w, 0);
@@ -325,7 +302,7 @@ function solveRun(goals, K, seed = null) {
   let plan = seed ? clone(seed) : {houses: [], parts: [], statues: new Set()};
   const lim = polyLimit(), maxCopies = Math.max(1, Math.min(5, GC.copies));
   const pool = residentsReal().filter(r => (r.lv || 1) <= GC.level);
-  const used = new Set(), parts = jobParts().filter(pt => (GC.dlc || !isDlc(pt.id)) && (!GC.item || !isPointPart(pt.id) || givesItem(pt.id, GC.item))), sts = GC.statues ? statues().filter(id => GC.dlc || !isDlc(id)) : [];
+  const used = new Set(), parts = jobParts().filter(pt => (GC.dlc || !isDlc(pt.id)) ), sts = GC.statues ? statues().filter(id => GC.dlc || !isDlc(id)) : [];
   const val = r => goalScore(townStats({houses: [{f: r, w: []}], parts: [], statues: new Set()}), goals);
   pool.forEach(r => { r._v = val(r); });
   for (let step = 0; step < 200; step++) {
@@ -412,7 +389,7 @@ function solveRun(goals, K, seed = null) {
 // several runs; best = most of the goals, then least Polyn, then fewest residents
 function solveTown() {
   const goals = gcGoals();
-  if (!goals.length && !GC.hp && !GC.hf && !GC.item) return null;
+  if (!goals.length && !GC.hp && !GC.hf && !GC.fixed.length) return null;
   let best = null;
   // starting points: nothing, or statues already placed for a job bonus of every job the goals ask for (big job
   // bonuses cost more Polyn per step than a part, so a step-by-step search alone rarely reaches them)
@@ -434,9 +411,8 @@ function solveTown() {
     }
     if (st.size) seeds.push({houses: [], parts: [], statues: st});
   }
-  // harvest options: the cheapest statues for the harvest bonuses, and enough copies of parts that give the item
-  // (cheapest copies first) to fill every gathering point; every starting point gets them
-  if (GC.hp || GC.hf || GC.item) {
+  // harvest bonuses: the cheapest statues that give them; job parts you chose: always placed. Every starting point gets both
+  if (GC.hp || GC.hf || GC.fixed.length) {
     let hs = new Set();
     if (GC.hp || GC.hf) {
       const sets = (k, v) => v ? (D.sbonus || []).filter(b => b.k === k && b.v >= v).map(bonusSet).filter(Boolean) : [new Set()];
@@ -446,24 +422,7 @@ function solveTown() {
         if (fx.pts >= GC.hp && fx.freq >= GC.hf && cost(u) < bc) { bc = cost(u); hs = u; }
       }
     }
-    const hp = [];
-    if (GC.item) {
-      const need = ptsAt(GC.level) + statueEffects(hs).pts, ig = itemGoal();
-      const cand = jobParts().filter(pt => (GC.dlc || !isDlc(pt.id)) && givesItem(pt.id, GC.item));
-      for (let n = 0; n < need; n++) {
-        let pick = null, pc = Infinity;
-        for (const pt of cand) {
-          const cur = hp.find(x => x.id === pt.id), [a, b] = polyOf(pt.id);
-          if (cur && cur.n >= ownMax(pt.id)) continue;
-          // best chance of the item first (at the stat step the item needs), then the cheapest copy
-          const c = cur ? b : a, sc = -itemChance(pt.id, GC.item, ig ? ig.t : 51) * 1e6 + c;
-          if (sc < pc) { pc = sc; pick = pt.id; }
-        }
-        if (!pick) break;
-        const cur = hp.find(x => x.id === pick);
-        if (cur) cur.n++; else hp.push({id: pick, n: 1});
-      }
-    }
+    const hp = GC.fixed.map(f => ({...f}));
     for (let i = 0; i < seeds.length; i++) {
       const s = seeds[i] || {houses: [], parts: [], statues: new Set()};
       seeds[i] = {houses: [], parts: hp.map(x => ({...x})), statues: new Set([...s.statues, ...hs])};
@@ -488,12 +447,12 @@ P.gCalc = () => {
     to reach them using as little Polyn as possible, with the game's own rules (see <a href="#/georama/stats">Town Stats</a> and <a href="#/georama/statues">Statues</a>).</p><div id="gcalc"></div>`);
 };
 const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(r.sq) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
-// items a Georama gathering point can give, grouped by the point's stat
-const harvestOpts = () => {
+// job parts for the picker, grouped by the first stat they raise
+const fixedOpts = () => {
   const by = {};
-  Object.entries(D.gdio || {}).forEach(([id, rows]) => { if (D.items[id]) (by[rows[0][1]] ||= []).push(id); });
-  return Object.keys(by).sort((a, b) => a - b).map(k => `<optgroup label="${esc(statName(+k))}">${by[k].sort((a, b) => iname(a).localeCompare(iname(b)))
-    .map(id => `<option value="${id}"${String(GC.item) === id ? ' selected' : ''}>${esc(iname(id))}</option>`).join('')}</optgroup>`).join('');
+  jobParts().forEach(pt => (by[pt.dsk[0][0]] ||= []).push(pt));
+  return Object.keys(by).sort((a, b) => a - b).map(k => `<optgroup label="${esc(statName(+k))}">${by[k].sort((a, b) => a.n.localeCompare(b.n))
+    .map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}${pt.dgp ? ' · gathering point' : ''}</option>`).join('')}</optgroup>`).join('');
 };
 function gcRender() {
   const el = document.getElementById('gcalc');
@@ -508,7 +467,7 @@ function gcRender() {
   };
   let out = '';
   if (r) {
-    const ig = itemGoal(), met = goals.filter(g => st[g.k] >= g.t).length, fx = statueEffects(r.statues);
+    const met = goals.filter(g => st[g.k] >= g.t).length, fx = statueEffects(r.statues);
     // statues: one row per bonus that counts, with the statues that give it
     const sRows = Object.values(fx.eff).sort((a, b) => a.k - b.k).map(b => ({b, ids: b.grp?.[0] ? [...r.statues].filter(id => D.items[id].o === b.grp[0]).slice(0, b.grp[1]) : (b.st || []).map(String)}));
     const sUsed = new Set(sRows.flatMap(x => x.ids)), sLeft = [...r.statues].filter(id => !sUsed.has(id));
@@ -523,13 +482,11 @@ function gcRender() {
         {l: 'Copies', n: 1, h: x => x.n},
         {l: 'Gatherings per Point', h: x => hRange(x.id)},
         {l: 'Stat Used', h: x => { const k = D.items[x.id].dgp[0]; return `<span class="gt">${statImg(k)}${esc(statName(k))} ${st[k]}</span>`; }},
-        ...(GC.item ? [{l: `Chance of ${esc(iname(GC.item))}`, n: 1, h: x => { const c = itemChance(x.id, GC.item, st[D.items[x.id].dgp[0]]); return c ? Math.round(c * 1000) / 10 + '%' : '<span class="sub">0%</span>'; }}] : []),
       ], hParts, {search: false}) : `<p class="sub">No parts with a gathering point${fx.pts || fx.freq ? ': the harvest bonuses of the statues only help with gathering points in your town' : ''}.</p>`;
     const req = [GC.hp && [`Harvest points +${GC.hp}`, fx.pts >= GC.hp], GC.hf && [`Harvest frequency +${GC.hf}`, fx.freq >= GC.hf],
-      GC.item && [`Every gathering point can give ${iname(GC.item)}`, reqOk(r) && !r.parts.some(x => isPointPart(x.id) && !givesItem(x.id, GC.item))],
-      ig && [`${statName(ig.k)} ${ig.t}+ for the best chance of ${iname(GC.item)}`, st[ig.k] >= ig.t]].filter(Boolean);
+      ...GC.fixed.map(f => [`${iname(f.id)} ×${f.n}`, (r.parts.find(x => x.id === f.id)?.n || 0) >= f.n])].filter(Boolean);
     out = `<h3>Result</h3><p><b>${met} of ${goals.length}</b> goals reached · ${resCount(r)} residents in ${r.houses.length} houses · ${r.parts.reduce((a, p) => a + p.n, 0)} job parts · ${r.statues.size} statues
-      ${req.length ? `· harvest: ${req.map(([t, ok]) => `<span class="${ok ? 'ok' : 'miss'}">${ok ? '✓' : '✗'} ${esc(t)}</span>`).join(', ')}` : ''}
+      ${req.length ? `· you asked for: ${req.map(([t, ok]) => `<span class="${ok ? 'ok' : 'miss'}">${ok ? '✓' : '✗'} ${esc(t)}</span>`).join(', ')}` : ''}
       · <b>${planPolyn(r)}</b> Polyn${GC.other ? ` + ${GC.other} other` : ''} of ${glv(GC.level).poly} (Georama Lv. ${GC.level}) · stat limit ${st.limit}</p>` +
       `<h3>Houses</h3>` + (r.houses.length ? table('gch', [
         {l: 'House', h: h => `${h.id ? ilink(h.id) + dlcTag(h.id) : ''}<br><span class="sub">${1 + h.w.length} of ${h.cap} residents</span>`},
@@ -564,7 +521,10 @@ function gcRender() {
     </div><div class="gcopt">
       <label title="Statue bonus: more gathering points appear in your town">Extra harvest points <select id="gchp">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hp === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
       <label title="Statue bonus: each gathering point can be gathered more times">Extra harvests per point <select id="gchf">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hf === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
-      <label title="Only parts whose gathering point can give this item are used, enough to fill every point">Item to harvest <select id="gcit"><option value="">Any</option>${harvestOpts()}</select></label>
+    </div><div class="gcopt">
+      <label title="Job parts you want in your town: the calculator always places them and plans the rest around them">Job parts you want <select id="gcfx">${fixedOpts()}</select></label>
+      <label>copies <input type="number" id="gcfn" min="1" max="20" value="1"></label> <button class="btn" id="gcfa">Add</button>
+      ${GC.fixed.map((f, i) => `<span class="pill">${esc(iname(f.id))} ×${f.n} <a href="javascript:void 0" data-fx="${i}" title="Remove">✕</a></span>`).join(' ')}
     </div><button class="btn primary" id="gcgo">Calculate</button> <button class="btn" id="gcclr">Clear</button>${out}`;
   const re = () => { GC.result = null; };
   el.querySelectorAll('[data-gt]').forEach(s => s.onchange = () => { const k = +s.dataset.gt; GC.t[k] = Math.max(0, Math.min(60, +s.value || 0)); re(); gcRender(); });
@@ -579,7 +539,13 @@ function gcRender() {
   document.getElementById('gcpre').onchange = e => { GC.prefer = e.target.checked; re(); };
   document.getElementById('gchp').onchange = e => { GC.hp = +e.target.value; re(); };
   document.getElementById('gchf').onchange = e => { GC.hf = +e.target.value; re(); };
-  document.getElementById('gcit').onchange = e => { GC.item = e.target.value; re(); };
+  document.getElementById('gcfa').onclick = () => {
+    const id = document.getElementById('gcfx').value, n = Math.max(1, Math.min(20, ownMax(id), +document.getElementById('gcfn').value || 1));
+    const o = GC.fixed.find(f => f.id === id);
+    if (o) o.n = n; else GC.fixed.push({id, n});
+    re(); gcRender();
+  };
+  el.querySelectorAll('[data-fx]').forEach(a => a.onclick = () => { GC.fixed.splice(+a.dataset.fx, 1); re(); gcRender(); });
   document.getElementById('gcsta').onchange = e => { GC.statues = e.target.checked; re(); };
   document.getElementById('gcclr').onclick = () => { GC.t.fill(0); GC.p.fill(2); GC.result = null; gcRender(); };
   document.getElementById('gcgo').onclick = () => { GC.result = solveTown(); gcRender(); };
