@@ -420,3 +420,13 @@ Each weapon and shield names its model package in item row `1214` (e.g. True Kin
 - No skeleton in the package (they use `data/character/editchara/base/edit_rig`); the meshes are skinned and stored in the bind pose, a T-pose with the arms out.
 - Mesh entry `+0x04` = 1: only one half of the part is stored (x ≥ 0); the game mirrors it to the other side. `+0x05` is the number of joints the mesh is skinned to (0 = hangs from one joint, see above).
 - Name hashes inside the model files are `~crc32` (crc32 xor 0xffffffff), e.g. `output` → `0x3321eb61`; the item table uses the plain crc32.
+
+## What an item unlocks (item page "Unlocks")
+
+Every game condition that checks for an item with `HasItem` / `HasItemAll`, plus the parts of its Online Store pack:
+- Shop items: shop `210` condition (offered only while it holds — confirmed in game for DLC items).
+- Crafting recipes: `combined_item 114`, `combined_jewel 113`, `combined_diorama_parts 113` conditions.
+- Knight colors: `knight_color.cfg.bin` (`gd_combinedarc_menu`) `110 [color no.] 111 [RGB] 112 [condition] 113 [cost, …]`. Row handlers `0x46db14` / `0x46daac` / `0x46db6c` (condition → `+4`); `0x46dfc0` runs it for the knight color menu (`0x3f4fc0`). Confirmed 2026-12-04.
+- Guild concierges: `guild_concierge.cfg.bin 120` (condition param → `+4`, handler `0x45def4`); `0x6c00c0` runs it in the guild menu. Confirmed 2026-12-04.
+- Georama lands: `diorama_parameter 120` param 12 (condition → `+24`, handler `0x443c1c`); `0x4440d4` runs it for the current land (`0x3cd60c`), and `0x3cf84c` treats the town as usable only while it holds (and while placed parts ≤ owned, `0x3cf6e8`). Land names: `diorama_system_text_en 201 [key, 2, -1, name]` keyed by `120` param 1. Confirmed 2026-12-04.
+- Georama part packs: `item_commerce 1402 [part, count]` (see Online Items).

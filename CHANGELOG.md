@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Item pages: "Unlocks" — what owning the item unlocks: shop items, crafting recipes, knight colors (with the color), guild concierges, Georama lands and the parts of a pack, with links to the items.
+
 - Gathering: "2–3" on a gathering point is now shown as the number of items the point gives, not the number of times it can be gathered (game code: each item given takes one off the point's count).
 - Town Calculator: "Make sure my gathering points above are always available". When checked, the town gets no more parts with a gathering point than the points you asked for (all types together), or than the points your town shows if that is more (Georama level + the "Extra Harvest Points" you chose). So the points the town picks always come from your parts. Statues and parts without a gathering point are still free for the stats.
 - Town Calculator: the Gathering table lists the items each part can give at your town's stats, with the chance of each item drawn.

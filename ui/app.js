@@ -649,6 +649,29 @@ P.item = id => {
   const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
   if (pk) h += `<h3>Online Store</h3><p>Comes in these Online Store packs: ${pk.map(ilink).join(' · ')}</p>` +
     (D.pack_max?.[id] ? `<p class="sub">With the packs, you own at most <b>${D.pack_max[id]}</b> of this part: the game gives the count of the largest pack you have; packs do not add up.</p>` : '');
+  // what owning this item unlocks (every game condition that checks for it, and the parts its pack gives)
+  const ul = D.unlocks?.[id];
+  if (ul?.length) {
+    const rows = [], shopRow = {};
+    for (const u of ul) {
+      if (u[0] === 'part') rows.push({o: 0, k: 'Georama Part', w: ilink(u[1]) + ` <span class="sub">×${u[2]}</span>`, d: 'Added to your Georama parts'});
+      else if (u[0] === 'shop') {
+        const sh = D.shops?.[u[2]], who = `<a href="#/shop/${u[2]}">${esc(sh?.npc || (sh?.at ? 'Dahlia Exchange' : u[2]))}</a>`;
+        if (shopRow[u[1]]) { if (!shopRow[u[1]].sh.includes(who)) shopRow[u[1]].sh.push(who); }
+        else rows.push(shopRow[u[1]] = {o: 1, k: 'Sold in Shops', w: ilink(u[1]), sh: [who]});
+      } else if (u[0] === 'recipe') rows.push({o: 2, k: 'Crafting Recipe', w: ilink(u[1]), d: esc(u[2])});
+      else if (u[0] === 'color') rows.push({o: 3, k: 'Knight Color', w: `<span class="kcol" style="background:#${u[2]}"></span> Color ${u[1]}`, d: 'Knight color menu'});
+      else if (u[0] === 'concierge') rows.push({o: 4, k: 'Guild Concierge', w: 'A guild concierge you can hire', d: 'Guild'});
+      else if (u[0] === 'land') rows.push({o: 5, k: 'Georama Land', w: esc(u[1]), d: 'A land you can build your town on'});
+    }
+    rows.forEach(r => { if (r.sh) r.d = r.sh.join(' · '); });
+    rows.sort((a, b) => a.o - b.o);
+    h += `<h3>Unlocks</h3>` + table('iunl', [
+      {l: 'Type', v: r => r.o, h: r => esc(r.k)},
+      {l: 'What', h: r => r.w},
+      {l: 'Where', h: r => r.d || ''},
+    ], rows, {search: rows.length > 12, sort: 0});
+  }
   if (Array.isArray(stat)) {
     const tot = Object.values(D.statues).filter(v => v[0] === stat[0]).reduce((a, v) => a + v[1], 0);
     h += `<h3>Statue Commission</h3><p>In <a href="#/georama/statues"><b>Statue Pack ${stat[0]}</b></a> at the Georama statue maker: ${tot ? `about <b>${(stat[1] / tot * 100).toFixed(1)}%</b> chance each time you commission that pack` : ''}.</p>`;

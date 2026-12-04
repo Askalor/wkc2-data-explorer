@@ -8,7 +8,7 @@ import re
 import struct
 from collections import Counter
 
-from .conditions import describe, grade_set
+from .conditions import describe, grade_set, parse as cond_parse
 from . import minimap
 from .minimap import npc_path
 from .cfg import cfg_parse, crc, val
@@ -800,6 +800,7 @@ def build(fs, progress=lambda m: None):
             if x['id'] == 201 and len(x['params']) >= 4:
                 npc_names[x['params'][0]] = s.get(x['params'][3])
     shops = {}
+    cond_src = []   # (condition script, what it unlocks) for the "Unlocks" lists of the items it checks
     for path in fs.list('/data/rc/shop/', '.cfg.bin'):
         sid = os.path.basename(path)[5:-8]
         s, e = cfg_parse(fs.read(path))
@@ -811,6 +812,7 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 210 and sh['it'] and x['types'][0] == 0:
                 # sold only when a condition holds (decoded by core.conditions; 1 if unreadable)
                 sh['it'][-1][1] = describe(s.get(x['params'][0]), lambda i: (items.get(i) or {}).get('n')) or 1
+                cond_src.append((s.get(x['params'][0]), ['shop', sh['it'][-1][0], sid]))
             elif x['id'] == 220 and sh['it']:
                 sh['it'][-1].append(x['params'][0])   # own price (only the Adventurer's Guild lists have one)
     # t_shop = the Dahlia Exchange of every Adventurer's Guild counter: for shop type 5 the EBOOT (0x3883b8) swaps the
@@ -1059,6 +1061,8 @@ def build(fs, progress=lambda m: None):
             cur['rank'] = p[0]
         elif x['id'] == 114:
             cur['cond'] = (describe(s.get(p[0]), lambda i: (items.get(i) or {}).get('n')) if t and t[0] == 0 else None) or 1
+            if t and t[0] == 0:
+                cur['_c'] = s.get(p[0])
         elif 115 <= x['id'] <= 118 and t and t[0] == 0:
             # [material, quantity, required upgrade level] — confirmed: Vajra Greathammer needs Adamant Greathammer+5
             cur['mats'].append([crc(s.get(p[0], '')), p[1], p[2] if len(p) > 2 else 0])
@@ -1087,6 +1091,8 @@ def build(fs, progress=lambda m: None):
                 cur['cost'] = p[0]
             elif x['id'] == 113:
                 cur['cond'] = (describe(s.get(p[0]), lambda i: (items.get(i) or {}).get('n')) if t and t[0] == 0 else None) or 1
+                if t and t[0] == 0:
+                    cur['_c'] = s.get(p[0])
             elif 114 <= x['id'] < close and t and t[0] == 0 and s.get(p[0]) not in (None, 'None'):
                 cur['mats'].append([crc(s.get(p[0], '')), p[1], 0])
             elif x['id'] == close:
@@ -1216,7 +1222,7 @@ def build(fs, progress=lambda m: None):
     # online-store packs that give Georama parts: item_commerce 1402 [part, count] (record +28 / +34, EBOOT 0x463fec).
     # When the packs are in Online Items the game gives each part the largest count among the packs owned, not the
     # sum (0x406e44 / 0x3fd834), so the largest pack is the most copies of that part you can own.
-    packs, pack_max = {}, {}
+    packs, pack_max, unlocks = {}, {}, {}
     try:
         s, e = table(COMMON, 'item_commerce.cfg.bin')
     except Exception:
@@ -1229,6 +1235,69 @@ def build(fs, progress=lambda m: None):
         elif x['id'] == 1402 and cur is not None and len(p) > 1 and p[0] in items and cur in items:
             packs.setdefault(p[0], []).append(cur)
             pack_max[p[0]] = max(pack_max.get(p[0], 0), p[1])
+            unlocks.setdefault(cur, []).append(['part', p[0], p[1]])
+
+    # what an item unlocks: every condition that checks for it with HasItem / HasItemAll —
+    # shop items (shop 210, offered only while it holds: confirmed in game), crafting recipes (recipe condition),
+    # knight colors (knight_color 112 → +4, checked by 0x46dfc0 for the color menu, 0x3f4fc0), guild concierges
+    # (guild_concierge 120 param 5 → +4, checked at 0x6c00c0) and Georama lands (diorama_parameter 120 param 12 →
+    # +24, checked by 0x4440d4; 0x3cf84c: the town is usable only while it holds)
+    def cond_items(text):
+        out, stack = set(), [cond_parse(text) if text else None]
+        while stack:
+            t = stack.pop()
+            if not isinstance(t, tuple):
+                continue
+            if t[0] == 'call' and t[1] in ('HasItem', 'HasItemAll'):
+                out.update(a[1] for a in t[2] if a[0] == 'num' and a[1] in items)
+            stack.extend(a for a in t[1:] if isinstance(a, tuple))
+            if t[0] == 'call':
+                stack.extend(a for a in t[2] if isinstance(a, tuple))
+        return out
+    for r in recipes:
+        if r.get('_c'):
+            cond_src.append((r['_c'], ['recipe', r['out'], r.get('at', '')]))
+    try:
+        s, e = table('/data/rc/pack/game/menu/gd_combinedarc_menu_0_01.hpk', 'knight_color.cfg.bin')
+        col = None
+        for x in e:
+            q = x['params']
+            if x['id'] == 110 and q:
+                col = [q[0], 0]
+            elif x['id'] == 111 and col and q:
+                col[1] = q[0]
+            elif x['id'] == 112 and col and x['types'] and x['types'][0] == 0:
+                cond_src.append((s.get(q[0]), ['color', col[0], '%06x' % col[1]]))
+    except Exception:
+        pass
+    try:
+        s, e = table('/data/rc/pack/game/guild/gd_guild_0_01.hpk', 'guild_concierge.cfg.bin')
+        for x in e:
+            if x['id'] == 120:
+                for v, t in zip(x['params'], x['types']):
+                    if t == 0 and isinstance(s.get(v), str) and not s[v].startswith('data/'):
+                        cond_src.append((s[v], ['concierge']))
+    except Exception:
+        pass
+    try:
+        th = next((pth for pth in fs.list('/data/rc/pack/text/', '.hpk') if 'diorama_system_text_en' in pth), None)
+        dtxt = {}
+        if th:
+            s2, e2 = cfg_parse(fs.hpk(th)['diorama_system_text_en.cfg.bin'])
+            dtxt = {x['params'][0]: s2.get(x['params'][3]) for x in e2 if x['id'] == 201 and len(x['params']) > 3}
+        s, e = table(DIO, 'diorama_parameter.cfg.bin')
+        for x in e:
+            q, t = x['params'], x['types']
+            if x['id'] == 120 and len(q) > 12 and t[12] == 0:
+                cond_src.append((s.get(q[12]), ['land', dtxt.get(q[1]) or str(q[6])]))
+    except Exception:
+        pass
+    for text, what in cond_src:
+        for i in cond_items(text):
+            if what not in unlocks.setdefault(i, []):
+                unlocks[i].append(what)
+    for r in recipes:
+        r.pop('_c', None)
 
     # ---------------- packages ----------------
     pkgs = [dict(slot=p['slot'], file=os.path.basename(p['path']), path=p['path'], size=p['size'],
@@ -1259,5 +1328,5 @@ def build(fs, progress=lambda m: None):
         gifts=[str(i) for i in gifts],
         gprod={str(k): v for k, v in gprod.items()}, statues={str(k): v for k, v in statues.items()},
         packs={str(k): [str(i) for i in v] for k, v in packs.items()},
-        pack_max={str(k): v for k, v in pack_max.items()},
+        pack_max={str(k): v for k, v in pack_max.items()}, unlocks={str(k): v for k, v in unlocks.items()},
     )

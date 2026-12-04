@@ -391,3 +391,4 @@ td.thc{width:52px;padding:3px 6px}
 .rescell b{font-weight:600}
 .rescell.weak{background:rgba(79,214,122,.10);color:#6fdc94}
 .rescell.strong{background:rgba(255,91,91,.12);color:#ff8a8a}
+.kcol{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid var(--line2);vertical-align:-2px;margin-right:4px}
