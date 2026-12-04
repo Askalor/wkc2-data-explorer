@@ -485,13 +485,13 @@ function gatherHtml() {
     const all = pointParts(g.k), sum = g.parts.reduce((a, p) => a + p.n, 0);
     const free = all.filter(pt => !g.parts.some(p => p.id === pt.id));
     return `<div class="gcg"><div class="gcg-h">${statImg(g.k)}<b>${esc(statName(g.k))}</b>
-        <label>points <input type="number" min="1" max="30" value="${g.n}" data-gn="${gi}"></label>
+        <label>Points <input type="number" min="1" max="30" value="${g.n}" data-gn="${gi}"></label>
         <a href="javascript:void 0" data-gx="${gi}" title="Remove">✕</a></div>` +
       g.parts.map((p, pi) => { const [a, b] = polyOf(p.id), d = D.items[p.id].dgp; return `<div class="gcg-r">${ilink(p.id)}${dlcTag(p.id)}
-        <span class="sub">gives ${d[1]}–${d[2]} items · ${a} Polyn, ${b} per extra copy${isDlc(p.id) && ownMax(p.id) < Infinity ? ` · you own at most ${ownMax(p.id)}` : ''}</span>
-        <label>copies <input type="number" min="0" max="${Math.min(30, ownMax(p.id))}" value="${p.n}" data-gc="${gi}|${pi}"></label>
+        <span class="sub">Gives ${d[1]}–${d[2]} items · ${a} Polyn, ${b} per extra copy${isDlc(p.id) && ownMax(p.id) < Infinity ? ` · You own at most ${ownMax(p.id)}` : ''}</span>
+        <label>Copies <input type="number" min="0" max="${Math.min(30, ownMax(p.id))}" value="${p.n}" data-gc="${gi}|${pi}"></label>
         <a href="javascript:void 0" data-gd="${gi}|${pi}" title="Remove">✕</a></div>`; }).join('') +
-      (free.length ? `<div class="gcg-r"><select data-ga="${gi}"><option value="">Add a part…</option>${free.map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}</option>`).join('')}</select></div>` : '') +
+      (free.length ? `<div class="gcg-r"><select data-ga="${gi}"><option value="">Add a Part…</option>${free.map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}</option>`).join('')}</select></div>` : '') +
       (sum < g.n ? `<p class="sub">${g.n - sum} more point${g.n - sum > 1 ? 's' : ''}: the calculator adds the cheapest ${esc(statName(g.k))} parts.</p>` :
         sum > g.n ? `<p class="sub">The copies add up to ${sum}, more than the ${g.n} points you asked for.</p>` : '') + `</div>`;
   };
@@ -556,18 +556,18 @@ function gcRender() {
   }
   el.innerHTML = `<h3>Goals</h3><div class="gcstats gc6">${Array.from({length: 18}, (_, i) => tile(i + 1)).join('')}</div>
     <h3>Options</h3><div class="gcopt">
-      <label>Georama level <select id="gclv">${Array.from({length: 10}, (_, i) => `<option value="${i + 1}"${GC.level === i + 1 ? ' selected' : ''}>${i + 1} (${glv(i + 1).poly} Polyn)</option>`).join('')}</select></label>
+      <label>Georama Level <select id="gclv">${Array.from({length: 10}, (_, i) => `<option value="${i + 1}"${GC.level === i + 1 ? ' selected' : ''}>${i + 1} (${glv(i + 1).poly} Polyn)</option>`).join('')}</select></label>
       <label>Residents <input type="number" id="gcres" min="1" max="20" value="${GC.maxRes}"></label>
-      <label>Copies per job part <input type="number" id="gcpar" min="1" max="5" value="${GC.copies}"></label>
-      <label title="Polyn your other parts already use: foundations, shops, scenery…">Polyn used by other parts <input type="number" id="gcoth" min="0" max="3000" step="10" value="${GC.other}"></label>
-      <label><input type="checkbox" id="gcsta"${GC.statues ? ' checked' : ''}> Use statues</label>
-      <label title="Parts that only come from Online Store packs (downloadable content)"><input type="checkbox" id="gcdlc"${GC.dlc ? ' checked' : ''}> Use DLC parts</label>
-      <label title="Residents are easier to get than job parts and statues"><input type="checkbox" id="gcpre"${GC.prefer ? ' checked' : ''}> Prefer residents</label>
-    </div><div class="gcopt">${[3, 2].map(c => `<label><input type="checkbox" data-gu="${c}"${GC.use[c] ? ' checked' : ''}> ${c}-resident houses</label>
-      <label title="Leave empty for no limit">at most <input type="number" min="0" max="20" placeholder="any" value="${GC.maxH[c]}" data-gm="${c}"${GC.use[c] ? '' : ' disabled'}></label>`).join('')}
+      <label>Copies per Job Part <input type="number" id="gcpar" min="1" max="5" value="${GC.copies}"></label>
+      <label title="Polyn your other parts already use: foundations, shops, scenery…">Polyn Used by Other Parts <input type="number" id="gcoth" min="0" max="3000" step="10" value="${GC.other}"></label>
+      <label><input type="checkbox" id="gcsta"${GC.statues ? ' checked' : ''}> Use Statues</label>
+      <label title="Parts that only come from Online Store packs (downloadable content)"><input type="checkbox" id="gcdlc"${GC.dlc ? ' checked' : ''}> Use DLC Parts</label>
+      <label title="Residents are easier to get than job parts and statues"><input type="checkbox" id="gcpre"${GC.prefer ? ' checked' : ''}> Prefer Residents</label>
+    </div><div class="gcopt">${[3, 2].map(c => `<label><input type="checkbox" data-gu="${c}"${GC.use[c] ? ' checked' : ''}> ${c}-Resident Houses</label>
+      <label title="Leave empty for no limit">At Most <input type="number" min="0" max="20" placeholder="Any" value="${GC.maxH[c]}" data-gm="${c}"${GC.use[c] ? '' : ' disabled'}></label>`).join('')}
     </div><div class="gcopt">
-      <label title="Statue bonus: more gathering points appear in your town">Extra harvest points <select id="gchp">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hp === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
-      <label title="Statue bonus: each gathering point gives more items">Extra items per point <select id="gchf">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hf === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
+      <label title="Statue bonus: more gathering points appear in your town">Extra Harvest Points <select id="gchp">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hp === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
+      <label title="Statue bonus: each gathering point gives more items">Extra Items per Point <select id="gchf">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hf === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
     </div>${gatherHtml()}<div class="gcopt"><button class="btn primary" id="gcgo">Calculate</button> <button class="btn" id="gcclr">Clear</button>${out}`;
   const re = () => { GC.result = null; };
   el.querySelectorAll('[data-gt]').forEach(s => s.onchange = () => { const k = +s.dataset.gt; GC.t[k] = Math.max(0, Math.min(60, +s.value || 0)); re(); gcRender(); });
