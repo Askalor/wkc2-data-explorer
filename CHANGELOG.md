@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Town Calculator: the result sections (Houses, Job Parts, Statues, Gathering) no longer run into one another on the same line. The stat limit 60 row says "Any 1 statue" and points to a statue already placed for another bonus. Gathering points asked for with no parts chosen are no longer ignored; the calculator fills them with the parts that help your goals most per Polyn.
+
 - Item pages: shop availability conditions are no longer marked likely (an item is offered only while its condition holds, e.g. owning the DLC ticket).
 
 - Quest pages: the extra rewards title no longer says "at Grade S"; a line says which grade is shown. Quests with more than 32 different extras say that only 32 different ones can be won (the game's limit). An item listed more than once can be won more than once.
