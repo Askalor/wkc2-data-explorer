@@ -8,17 +8,18 @@ Tokens:
     00 <3-byte int>                                   integer literal
     00 06 02 3x <4 bytes>                             32-bit literal (e.g. an item id)
     32                                                end of arguments
-    6e <   6f <=   70 !=   71 >=   78 ==   8f and   90 or   operators
+    6e <   6f <=   70 >   71 >=   78 ==   79 !=   8f and   90 or   operators
 Function names were matched against the names in the EBOOT (GetPhase, GetGuildRank, IsGameClear, …).
-Operators 70/71/78 follow from how they are used (IsGameClear != 0 for post-game content); 8f/90 as
-and/or is Likely.
+Operators and/or — Confirmed in the EBOOT (condition engine 0x3e744, token handlers via the table at TOC-31564;
+left/right order checked in each compare routine: 6e 0x3d340, 6f 0x3d6b4, 70 0x3d188, 71 0x3d4f8, 78 0x3cdbc,
+79 0x3cfa4, 8f 0x3d870, 90 0x3da88).
 """
 import base64
 import re
 
 from .cfg import crc
 
-OPS = {0x6e: '<', 0x6f: '<=', 0x70: '!=', 0x71: '>=', 0x78: '=='}
+OPS = {0x6e: '<', 0x6f: '<=', 0x70: '>', 0x71: '>=', 0x78: '==', 0x79: '!='}
 LOGIC = {0x8f: 'and', 0x90: 'or'}
 
 FUNCS = ['GetPhase', 'GetGuildRank', 'IsGameClear', 'HasItem', 'HasItemAll', 'GetItemNum', 'IsRoomsGuildMember',
@@ -150,7 +151,7 @@ def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None, fla
         if fn == 'GetGuildRank' and op == '>=':
             return 'GR %d+' % v
         if fn == 'IsGameClear':
-            return 'game cleared' if (op, v) in (('!=', 0), ('==', 1)) else 'before clearing the game'
+            return 'game cleared' if (op, v) in (('!=', 0), ('>', 0), ('>=', 1), ('==', 1)) else 'before clearing the game'
         if fn in ('HasItem', 'HasItemAll'):
             names = [item_name(a) or 'an item' for a in args if a]
             neg = (op, v) in (('==', 0), ('<', 1), ('<=', 0))
@@ -177,8 +178,8 @@ def describe(text, item_name=lambda i: None, quest_for_phase=lambda p: None, fla
         if fn in FLAG_FUNCS and args:
             nm = flag_name(args[0])
             lbl = flag_label(nm) if nm else 'quest flag 0x%08x' % args[0]
-            if fn == 'GetOnlineBitFlag' or fn == 'GetTempByteFlag' and (op, v) in (('==', 1), ('!=', 0), ('==', 0)):
-                return lbl if (op, v) in (('==', 1), ('!=', 0), ('>=', 1)) else 'not ' + lbl
+            if fn == 'GetOnlineBitFlag' or fn == 'GetTempByteFlag' and (op, v) in (('==', 1), ('!=', 0), ('>', 0), ('==', 0)):
+                return lbl if (op, v) in (('==', 1), ('!=', 0), ('>', 0), ('>=', 1)) else 'not ' + lbl
             return '%s %s %d' % (lbl, {'>=': '≥', '<=': '≤', '!=': '≠', '==': '='}.get(op, op), v)
         if fn in ('GetPSPImportParam', 'HaveImportedPSP'):
             return 'PSP data imported (Origins)'
@@ -207,7 +208,7 @@ def grade_set(text):
             found[0] = True
             v, op = n[3][1], n[1]
             test = {'<': lambda r: r < v, '<=': lambda r: r <= v, '==': lambda r: r == v, '!=': lambda r: r != v,
-                    '>=': lambda r: r >= v}.get(op, lambda r: True)
+                    '>=': lambda r: r >= v, '>': lambda r: r > v}.get(op, lambda r: True)
             return {GRADES[r - 1] for r in range(1, 6) if test(r)}
         return set(GRADES)
     s = g(tree)

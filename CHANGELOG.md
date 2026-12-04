@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Conditions: the game's operator 0x70 is "greater than", not "not equal" (checked in the game code); 0x79 is "not equal". And/or are now confirmed too.
+
 - Town Calculator: a goal that was reachable could be missed because the search spent the Polyn on goals that are cheaper to raise first (e.g. Greavers 50 reached only with High priority). The calculator now searches again with the missed goals counted as more important, then improves the town by swaps (take one thing out, fill again; keep it if more goals are met, or the same goals for less Polyn). In a test of 41 goal sets it met more goals in 6 and used less Polyn in 16 more, never worse. Calculate shows "Calculating…" while it works (a few seconds).
 
 - Town Calculator: the result sections (Houses, Job Parts, Statues, Gathering) no longer run into one another on the same line. The stat limit 60 row says "Any 1 statue" and points to a statue already placed for another bonus. Gathering points asked for with no parts chosen are no longer ignored; the calculator fills them with the parts that help your goals most per Polyn.
