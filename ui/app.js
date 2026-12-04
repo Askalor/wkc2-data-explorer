@@ -267,14 +267,15 @@ document.addEventListener('click', ev => {
 // sidebar
 // ======================================================================
 const NAV = [
-  {t: 'Catalog', i: 'book', items: [['Items', '#/items'], ['Enemies', '#/enemies']]},
-  {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather']]},
+  {t: 'Items', i: 'box', items: [['Weapons', '#/items/Weapons'], ['Armor', '#/items/Armor'], ['Shields', '#/items/Shields'], ['Accessories', '#/items/Accessories'], ['Consumables', '#/items/Consumables'], ['Materials', '#/items/Materials'], ['Others', '#/items/group/Other']]},
+  {t: 'Knight', i: 'shield', items: [['Weapons', '#/items/Artifact%20Weapons'], ['Armor', '#/items/Artifact%20Armor'], ['Shields', '#/items/Artifact%20Shields'], ['Accessories', '#/items/Artifact%20Accessories']]},
+  {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather'], ['Enemies', '#/enemies']]},
   {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
   {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
-const navOpen = new Set(['Catalog', 'World']);
+const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
   const h = location.hash || '#/';
   $('#nav').innerHTML = NAV.map(g => `<div class="grp${navOpen.has(g.t) ? ' open' : ''}"><button data-grp="${esc(g.t)}">${icon(g.i, 'currentColor')}<span>${esc(g.t)}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${ICON_PATHS.chev}</svg></button><ul>${
@@ -309,13 +310,14 @@ P.home = () => {
   crumbs([]);
   const nItems = Object.values(D.items).filter(x => x.n).length;
   return page(`<h1>${esc(D.game.title || 'White Knight Chronicles II')}</h1><p class="lead">Data read directly from the game files in <code>${esc(D.game.usrdir)}</code>.</p>
-  ${sec('Catalog', '', 'var(--accent)')}<div class="cards">
+  ${sec('Items', '', 'var(--accent)')}<div class="cards">
     ${card('#/items', icon('sword'), 'Items', count(nItems, 'item', 'items'))}
-    ${card('#/enemies', icon('skull'), 'Enemies', count(D.enemies.length, 'enemy', 'enemies'))}
+    ${card('#/items/group/Artifacts', icon('shield'), 'Knight', 'artifact weapons, armor, shields, accessories')}
   </div>
   ${sec('World', '', 'var(--green)')}<div class="cards">
     ${card('#/maps', icon('map'), 'Maps', count(Object.keys(X.maps).length, 'map', 'maps'))}
     ${card('#/gather', icon('leaf'), 'Gathering Points', count(Object.keys(X.gatherAt).length, 'gatherable item', 'gatherable items'))}
+    ${card('#/enemies', icon('skull'), 'Enemies', count(D.enemies.length, 'enemy', 'enemies'))}
     ${card('#/quests', icon('scroll'), 'Quests', count(Object.keys(D.quests).filter(isQuest).length, 'quest', 'quests'))}
   </div>
   ${sec('Items & Forge', '', 'var(--gold)')}<div class="cards">
@@ -333,11 +335,17 @@ P.home = () => {
 };
 
 // ---------- items ----------
-P.items = () => {
-  crumbs([['Catalog', '#/'], ['Items', '#/items']]);
+// item groups as the sidebar names them; Artifacts = the Knight's gear
+const GRP_NAME = {Artifacts: 'Knight', Other: 'Others'};
+// first breadcrumb of a category or item page: Knight for artifact gear, Items for the rest
+const catRoot = g => g === 'Artifacts' ? ['Knight', '#/items/group/Artifacts'] : g === 'Other' ? ['Others', '#/items/group/Other'] : ['Items', '#/items'];
+P.items = grp => {
+  crumbs(grp ? [[GRP_NAME[grp] || grp, '']] : [['Items', '#/items']]);
   const COL = {Equipment: 'var(--accent)', Consumables: 'var(--green)', Materials: 'var(--teal)', Artifacts: 'var(--violet)', Other: 'var(--gold)'};
-  return page(`<h1>Item Categories</h1><p class="lead">Game items organized by type. Click a category to see its items.</p>` +
-    X.groups.map(g => sec(g.g, count(g.cats.length, 'category', 'categories'), COL[g.g]) +
+  const gs = grp ? X.groups.filter(g => g.g === grp) : X.groups;
+  const title = grp === 'Artifacts' ? 'Knight Gear' : grp === 'Other' ? 'Other Items' : 'Item Categories';
+  return page(`<h1>${title}</h1><p class="lead">Game items organized by type. Click a category to see its items.</p>` +
+    gs.map(g => sec(GRP_NAME[g.g] || g.g, count(g.cats.length, 'category', 'categories'), COL[g.g]) +
       `<div class="cards">${g.cats.map(c => card('#/items/' + encodeURIComponent(c.name), catIcon(c), c.name, count(c.ids.length, 'item', 'items'))).join('')}</div>`).join(''));
 };
 // category icon: the icon of its first subcategory, else the most common game icon among its items
@@ -371,7 +379,7 @@ P.cat = (name, sub, typ) => {
   const c = X.cats[name];
   if (!c) return page('<h1>Category Not Found</h1>');
   const base = '#/items/' + encodeURIComponent(name);
-  crumbs([['Catalog', '#/'], ['Items', '#/items'], [name, base], ...(sub ? [[sub, '']] : [])]);
+  crumbs([catRoot(c.g), [name, base], ...(sub ? [[sub, '']] : [])]);
   // subcategories present in this category, in the order defined by the app
   const groups = {};
   c.ids.forEach(id => { const g = I(id).s; if (g) (groups[g] ||= []).push(id); });
@@ -551,7 +559,7 @@ function attachModel(list, note = '') {
 P.item = id => {
   const it = I(id);
   if (!it) return page('<h1>Item Not Found</h1>');
-  crumbs([['Catalog', '#/'], ['Items', '#/items'], [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
+  crumbs([catRoot(it.g), [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
   const has3d = !!it.mdl;
   let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div class="hmain"><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div>${has3d ? `<div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
   if (has3d) attachModel(it.mdl2 ? [['Male', it.mdl], ['Female', it.mdl2]] : [['', it.mdl]], PROV);
@@ -721,7 +729,7 @@ const eLv = e => { const ps = e.vars.flatMap(v => v.places); return [Math.min(..
 // chara_visual 330: 0 small, 1 large, 2 the biggest bosses; the game itself only separates 0 from 1–2
 const SIZE_LABEL = ['Small', 'Large', 'Large · Giant'];
 P.enemies = () => {
-  crumbs([['Catalog', '#/'], ['Enemies', '#/enemies']]);
+  crumbs([['World', '#/'], ['Enemies', '#/enemies']]);
   const rows = D.enemies.map((e, i) => ({i, e, lv: eLv(e), types: [...new Set(e.vars.flatMap(v => v.places.map(p => p.t)))], np: e.vars.reduce((a, v) => a + v.places.length, 0)}));
   return page(`<h1>Enemies</h1><p class="lead">Every enemy that appears on maps and in quests, with levels and drop tables.</p>` +
     table('en', [
@@ -862,7 +870,7 @@ function resHtml(list) {
 P.enemy = i => {
   const e = D.enemies[i];
   if (!e) return page('<h1>Enemy Not Found</h1>');
-  crumbs([['Catalog', '#/'], ['Enemies', '#/enemies'], [e.n, '']]);
+  crumbs([['World', '#/'], ['Enemies', '#/enemies'], [e.n, '']]);
   // main table: the common table used in the most places; the others are shown inside each tier, folded
   const main = mainVar(e);
   const mdl = (e.mdl || []).slice(0, 8);
@@ -1475,7 +1483,7 @@ function route() {
   let html;
   try {
     html = !a ? P.home()
-      : a === 'items' ? (b ? P.cat(b, c, d) : P.items())
+      : a === 'items' ? (b === 'group' && c ? P.items(decodeURIComponent(c)) : b ? P.cat(b, c, d) : P.items())
       : a === 'item' ? P.item(b)
       : a === 'enemies' ? P.enemies()
       : a === 'enemy' ? P.enemy(+b)
