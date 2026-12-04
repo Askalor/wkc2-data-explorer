@@ -289,7 +289,7 @@ function renderFoot() {
   const f = $('#foot');
   if (!D) { f.innerHTML = '<span class="dot off"></span><span>No folder loaded</span>'; return; }
   const g = D.game, ov = g.packages.some(p => p.override);
-  f.innerHTML = `<span class="dot${ov ? ' warn' : ''}"></span><span>${esc(g.id || '?')} · game v${esc(g.ver || '?')} · ${g.packages.length} packages${ov ? ' · package swapped' : ''}</span>`;
+  f.innerHTML = `<span class="dot${ov ? ' warn' : ''}"></span><span>${esc(g.id || '?')} · Game v${esc(g.ver || '?')} · ${g.packages.length} Packages${ov ? ' · Package swapped' : ''}</span>`;
 }
 $('#foot').onclick = () => { if (D) location.hash = '#/tools/files'; };
 
@@ -304,7 +304,8 @@ const P = {};
 const page = html => `<div class="page">${html}</div>`;
 const sec = (title, sub, color) => `<div class="sec"><span class="bul" style="${color ? 'background:' + color : ''}"></span><h2>${esc(title)}</h2>${sub ? `<small>${esc(sub)}</small>` : ''}<hr></div>`;
 const card = (href, ic, title, sub) => `<a class="card" href="${href}"><div class="ic">${ic}</div><b>${esc(title)}</b><small>${esc(sub)}</small></a>`;
-const count = (n, one, many) => `${fmtN(n)} ${n === 1 ? one : many}`;
+// counts are labels: the word gets Title Case ("12 Gatherable Items")
+const count = (n, one, many) => `${fmtN(n)} ${(n === 1 ? one : many).replace(/\b[a-z]/g, ch => ch.toUpperCase())}`;
 
 P.home = () => {
   crumbs([]);
@@ -561,7 +562,7 @@ P.item = id => {
   if (!it) return page('<h1>Item Not Found</h1>');
   crumbs([catRoot(it.g), [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
   const has3d = !!it.mdl;
-  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div class="hmain"><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>code <code>${esc(it.k)}</code></span><span>id <code>${id}</code></span></div></div>${has3d ? `<div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
+  let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div class="hmain"><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>Code <code>${esc(it.k)}</code></span><span>ID <code>${id}</code></span></div></div>${has3d ? `<div class="m3d" id="m3d" title="Drag to turn · Right-drag or Shift+drag to move · Scroll to zoom · Double-click to reset"><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
   if (has3d) attachModel(it.mdl2 ? [['Male', it.mdl], ['Female', it.mdl2]] : [['', it.mdl]], PROV);
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
   if (it.d && (!it.st || it.g === 'Artifacts')) h += `<div class="box">${nl(it.d)}</div>`;   // Artifacts: the description is the effect
@@ -874,14 +875,14 @@ P.enemy = i => {
   // main table: the common table used in the most places; the others are shown inside each tier, folded
   const main = mainVar(e);
   const mdl = (e.mdl || []).slice(0, 8);
-  const meta = `<h1>${esc(e.n)}</h1><div class="meta">${e.size != null ? `<span>${SIZE_LABEL[e.size]} Enemy</span>` : ''}<span>Level ${lv(eLv(e))}</span><span>codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div>`;
+  const meta = `<h1>${esc(e.n)}</h1><div class="meta">${e.size != null ? `<span>${SIZE_LABEL[e.size]} Enemy</span>` : ''}<span>Level ${lv(eLv(e))}</span><span>Codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div>`;
   // HP at the lowest and highest level the enemy appears at (with its main drop table)
   const hp = main?.hp.length ? (([l0, h0, l1, h1]) => `<div class="stats"><div class="stat"><small>HP</small><b>${l0 === l1 ? fmtN(h0) : `${fmtN(h0)} – ${fmtN(h1)}`}</b><small>${l0 === l1 ? `Lv ${l0}` : `Lv ${l0} – Lv ${l1}`}</small></div></div>`)(main.hp) : '';
   const res = e.res?.length ? resHtml(e.res) : '';
   let h;
   if (mdl.length) {
     // the model takes the place of the icon; name and HP beside it, weaknesses in a third column
-    h = `<div class="hero ehero"><div class="m3d" id="m3d" title="Drag to turn · right-drag or Shift+drag to move · scroll to zoom · double-click to reset"><span class="sub">Loading 3D model…</span></div><div class="hmain">${meta}${hp}</div>${res ? `<div class="eres">${res}</div>` : ''}</div>`;
+    h = `<div class="hero ehero"><div class="m3d" id="m3d" title="Drag to turn · Right-drag or Shift+drag to move · Scroll to zoom · Double-click to reset"><span class="sub">Loading 3D model…</span></div><div class="hmain">${meta}${hp}</div>${res ? `<div class="eres">${res}</div>` : ''}</div>`;
     // several models (other looks of the same enemy): buttons named by the model package
     attachModel(mdl.map(p => [p.split('/').pop().replace('.hpk', ''), p]));
   } else h = `<div class="hero"><div class="ic">${icon('skull')}</div><div class="hmain">${meta}</div></div>` + hp + res;
@@ -1170,7 +1171,7 @@ P.shop = sid => {
   const rows = sh.it.map(([id, cond, own]) => ({id: String(id), cond, own}));
   const at = (sh.at || []).map(([m, npc]) => `${esc(npc || '')} (${mlink(GREEDE_PARTS.includes(m) ? 't04c' : m)})`).join(' · ');
   return page(`<div class="hero"><div class="ic">${icon('house')}</div><div><h1>${esc(sh.kind || 'Shop')}${sh.npc ? ' — ' + esc(sh.npc) : ''}</h1>` +
-    `<div class="meta"><span>code <code>${sid}</code></span>${map ? mlink(map) : ''}<span>${count(rows.length, 'item', 'items')}</span></div>` +
+    `<div class="meta"><span>Code <code>${sid}</code></span>${map ? mlink(map) : ''}<span>${count(rows.length, 'item', 'items')}</span></div>` +
     (at ? `<p class="sub">At every Adventurer's Guild counter: ${at}</p>` : '') + `</div></div>` +
     table('shopit', [
       {l: 'Item', v: r => iname(r.id), s: r => iname(r.id) + ' ' + (I(r.id)?.k || ''), h: r => ilink(r.id)},
@@ -1183,7 +1184,7 @@ P.map = code => {
   const m = X.maps[code];
   if (!m) return page('<h1>Map Not Found</h1>');
   crumbs([['World', '#/'], ['Maps', '#/maps'], [mname(code), '']]);
-  let h = `${loadMapPics()}${loadMinimap(code)}<div class="hero">${mapPic(code, `<div class="ic">${icon('map')}</div>`)}<div><h1>${esc(mname(code))}</h1><div class="meta"><span>code <code>${code}</code></span>${[...m.quests].some(isQuest) ? `<span>${count([...m.quests].filter(isQuest).length, 'quest', 'quests')}</span>` : ''}${!D.maps[code] && X.mapGuess[code] ? `<span>name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
+  let h = `${loadMapPics()}${loadMinimap(code)}<div class="hero">${mapPic(code, `<div class="ic">${icon('map')}</div>`)}<div><h1>${esc(mname(code))}</h1><div class="meta"><span>Code <code>${code}</code></span>${[...m.quests].some(isQuest) ? `<span>${count([...m.quests].filter(isQuest).length, 'quest', 'quests')}</span>` : ''}${!D.maps[code] && X.mapGuess[code] ? `<span>Name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
   h += `<div id="minimap"></div>`;
   const shops = [code, ...(code === 't04c' ? GREEDE_PARTS : [])].flatMap(c => X.maps[c]?.shops || []);
   if (shops.length) h += `<h3>Shops</h3>` + table('mshop', [
@@ -1265,7 +1266,7 @@ P.quest = q => {
   const qmap = (x.maps || []).find(m => m[0] === 'f') || (x.maps || [])[0] || [...qi.maps][0];
   const pic = x.img && qmap ? questPic(qmap, x.img) : '';
   const maps = [...new Set([...(x.maps || []).filter(m => D.maps[m] || X.maps[m]), ...qi.maps])];
-  let h = `<div class="hero">${pic || `<div class="ic">${icon('scroll')}</div>`}<div><h1>${esc(x.t || q)}</h1><div class="meta"><span class="pill ${qplace(q)}">${esc(qshort(q))}</span><span>code <code>${q}</code></span>${maps.map(mlink).join(' ')}</div>` +
+  let h = `<div class="hero">${pic || `<div class="ic">${icon('scroll')}</div>`}<div><h1>${esc(x.t || q)}</h1><div class="meta"><span class="pill ${qplace(q)}">${esc(qshort(q))}</span><span>Code <code>${q}</code></span>${maps.map(mlink).join(' ')}</div>` +
     `<div class="qreq">${x.gr ? `<span>Required GR <b>${x.gr}+</b></span>` : ''}${x.lv ? `<span>Suggested Level <b>${x.lv}+</b></span>` : ''}` +
     `${x.time ? `<span>Time Limit <b>${String(Math.floor(x.time / 60)).padStart(2, '0')}:${String(x.time % 60).padStart(2, '0')}:00</b></span>` : ''}` +
     `${x.party ? `<span>Maximum Party Size <b>${x.party}</b></span>` : ''}` +
@@ -1447,13 +1448,13 @@ P.inspector = (hpk, name) => {
     API.dump_table(hpk, name).then(t => {
       const el = $('#rawt'); if (!el) return;
       const rows = t.rows.map((r, i) => ({i, id: r[0], p: r[1], t: r[2]}));
-      el.innerHTML = `<div class="meta" style="margin-bottom:12px"><span>${count(t.rows.length, 'row', 'rows')}</span><span>${fmtN(t.size)} bytes</span><span>green = text · orange = decimal</span></div>` + table('raw', [
+      el.innerHTML = `<div class="meta" style="margin-bottom:12px"><span>${count(t.rows.length, 'row', 'rows')}</span><span>${fmtN(t.size)} bytes</span><span>Green = Text · Orange = Decimal</span></div>` + table('raw', [
         {l: '#', n: 1, h: r => r.i},
         {l: 'ID', v: r => r.id, h: r => `<b>${r.id}</b>`},
         {l: 'Values', s: r => r.p.join(' '), h: r => `<table class="raw"><tr>${r.p.map((v, k) => `<td class="t${r.t[k]}">${esc(v)}</td>`).join('')}</tr></table>`},
       ], rows, {ph: 'Filter rows (ID or value)…', limit: 1000});
     });
-    return page(`<h1>${esc(name)}</h1><div class="meta" style="margin-bottom:14px"><span>inside <code>${esc(hpk || '(loose file)')}</code></span></div><div id="rawt"><span class="spin"></span>Reading…</div>`);
+    return page(`<h1>${esc(name)}</h1><div class="meta" style="margin-bottom:14px"><span>Inside <code>${esc(hpk || '(loose file)')}</code></span></div><div id="rawt"><span class="spin"></span>Reading…</div>`);
   }
   return page(`<h1>Table Inspector</h1><p class="lead">Every .cfg.bin table in the game, exactly as stored. Useful for decoding new columns.</p>` + table('insp', [
     {l: 'Table', v: r => r.name, h: r => `<a href="#/tools/inspector/${encodeURIComponent(r.hpk)}/${encodeURIComponent(r.name)}">${esc(r.name)}</a>`},

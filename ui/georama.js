@@ -599,8 +599,8 @@ function gcRender() {
       ...gcFixed().map(f => [`${iname(f.id)} ×${f.n}`, (r.parts.find(x => x.id === f.id)?.n || 0) >= f.n]),
       ...GC.gather.map(g => [`${g.n} ${statName(g.k)} points`, typePts(r, g.k) >= g.n])].filter(Boolean);
     out = `<h3>Result</h3><p><b>${met} of ${goals.length}</b> goals reached · ${resCount(r)} residents in ${r.houses.length} houses · ${r.parts.reduce((a, p) => a + p.n, 0)} job parts · ${r.statues.size} statues
-      ${req.length ? `· you asked for: ${req.map(([t, ok]) => `<span class="${ok ? 'ok' : 'miss'}">${ok ? '✓' : '✗'} ${esc(t)}</span>`).join(', ')}` : ''}
-      · <b>${planPolyn(r)}</b> Polyn${GC.other ? ` + ${GC.other} other` : ''} of ${glv(GC.level).poly} (Georama Lv. ${GC.level}) · stat limit ${st.limit}</p>` +
+      ${req.length ? `· You asked for: ${req.map(([t, ok]) => `<span class="${ok ? 'ok' : 'miss'}">${ok ? '✓' : '✗'} ${esc(t)}</span>`).join(', ')}` : ''}
+      · <b>${planPolyn(r)}</b> Polyn${GC.other ? ` + ${GC.other} other` : ''} of ${glv(GC.level).poly} (Georama Lv. ${GC.level}) · Stat limit ${st.limit}</p>` +
       `<h3>Houses</h3>` + (r.houses.length ? table('gch', [
         {l: 'House', h: h => `${h.id ? ilink(h.id) + dlcTag(h.id) : ''}<br><span class="sub">${1 + h.w.length} of ${h.cap} residents</span>`},
         {l: 'Foreman', h: h => resTxt(h.f)},

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- UI text: home card subtitles, item counts and the "·" segments of page headers now follow Title Case / a capital at the start of each segment.
+
 - Crafting Recipes: a Binding Rank column (the rank a recipe needs to appear at the Binding Post), and the categories are now buttons with icons above the table instead of a drop-down.
 
 - Sidebar reorganized: Items (Weapons, Armor, Shields, Accessories, Consumables, Materials, Others), Knight (the artifact weapons, armor, shields and accessories) and World now holds Enemies. The Catalog group is gone.
