@@ -155,7 +155,10 @@ Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, Tre
 `item_dioramaparts 1503 [point]` → `diorama_searchpoint 420 [point, sp type, lot table, min, max]` → `diorama_search_lot_table` (`220 [table, stat, count]`, `240 [item, w0…w9]`, `510` steps 7, 17, 29, 39, 50, 60). 25 parts have a point; each stat has two tables (basic parts `1 2`, better parts `2 3`).
 
 - Column used (`0x444a0c`): the number of steps below the town stat → 1–7, 8–17, 18–29, 30–39, 40–50, 51+ (columns 0–5).
-- When the town places its points (`0x2ff4xx`): number of points = parameter + statue bonus 1 ("Room item-harvest points +N", town value `0x3cbd88(1)`); each point gets `randRange(min + F, max + F)` gatherings (`0x4a3690`), F = statue bonus 2 ("Room item-harvest frequency +N"). So `min–max` = how many times a point can be gathered once it appears.
+- When the town places its points (`0x2ff958`…`0x2ffc14`, re-read 2026-12-03):
+  - Number of points = `0x44329c` (land record from `diorama_parameter 120`, param 4 → byte `+40`, row handler `0x443c1c`; plus param 2 of each `diorama_lvup_parameter 240` level-up reached → byte `+14`, handler `0x444874`) + statue bonus 1 ("Room item-harvest points +N", town value `0x3cbd88(1)` = town `+9260`). Every land has base 2 and the level-ups add 0,1,0,1,0,1,1,0,1, so Georama Lv. 1–10 = 2, 2, 3, 3, 4, 4, 5, 6, 6, 7 points (which level-ups count for a given level is Likely: the count passed in is not traced; Lv. 10 = 7 either way). With the best points bonus (+3): 10.
+  - The points are picked at random (`0x70590`) among the candidates, never the same object twice (`0x2ffa24` compares `+8`, the object index); candidates are the placed objects whose part has a gathering point (`0x469254` → `+44`). So if more such parts are placed than there are points, a random subset is active; each placed copy is its own candidate (Likely: one object per copy).
+  - Each point gets `random(min + F, max + F)` gatherings (min/max = bytes `+12`/`+13` of the point record, F = statue bonus 2 "Room item-harvest frequency +N", `0x3cbd88(2)`; passed to `0x4a36d0`, rolled at `0x4a3690`). Bonus 2 gives more gatherings per point, not a chance of extra items: each gathering still gives one item.
 - Search object: manager `+184` (`0x444d08` points, `0x444cc4` sp type, `0x444ce0` lot table); type switch `0x37d4f8`.
 
 ### Georama town stats — Confirmed (EBOOT `0x3cea24`…`0x3cf16c`)
@@ -173,7 +176,7 @@ Stored per town as 19 entries of 3 bytes `[stat, value, has]` (`0x3cba84`), rebu
 3. **Job parts** — placed parts are 384 slots `[?, part id]` (`+3840`). Per part type: the first copy adds its `item_dioramaparts 1502` values; each further copy of the same part adds 1 to each of its stats; at most 5 copies count (`0x3cee30`–`0x3cefc4`, values via `0x45fcfc`, loop stops at `cmpwi r25,5`). You can place only as many copies as you own (`0x3cf6e8`, below); for a part that comes only from Online Store packs, that is the largest pack's count (see Online Items → Georama part packs), so e.g. Gas Balloon (only a ×1 pack) can count at most once.
 4. Every addition is capped at 50, or 60 with statue bonus 3 ("Max Georama stat raised (to 60)") (`0x3cbaec`: 60 when town `+9264` is not 0).
 
-Steps 2–4 re-read in the EBOOT on 2026-12-03 (houses `0x3ceb54`–`0x3cee2c`, statues `0x3cf038`, list check `0x3ce674`). Not re-read then: `0x3ce894` (which bonus of a type is kept) and the `150` group-count path (`0x3ce768`).
+Steps 2–4 re-read in the EBOOT on 2026-12-03 (houses `0x3ceb54`–`0x3cee2c`, statues `0x3cf038`, list check `0x3ce674`). Also re-read the same day: `0x3ce894` walks every bonus of a type and keeps the value of the last one you qualify for (table order); `0x3ce768` (group path) counts the **distinct** placed statues whose group byte `+24` matches and needs at least `150` count.
 
 `has` is set only by real skill values (step 2: foreman skills and same-job residents); the shop check needs it (`0x3cf2c0`). The ★ in the Stats window: the stat has reached the cap once (user, in game).
 

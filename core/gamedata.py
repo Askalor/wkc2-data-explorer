@@ -379,14 +379,18 @@ def build(fs, progress=lambda m: None):
                 cur['st'] = [i for i in q if i]
         # Georama levels (diorama_lvup_parameter, same for every land): 240 [gold, Polyn added, ?, condition, text]
         # per level-up; the game's Polyn limit is 1200 + the Polyn added by each level reached (0x3cfb8c)
+        # Gathering points that appear in the town: diorama_parameter 120 param 4 (record +40, row handler 0x443c1c),
+        # plus lvup 240 param 2 (record +14, handler 0x444874) of each level-up reached (0x44329c, used at 0x2ff978)
+        s, e = table(DIO, 'diorama_parameter.cfg.bin')
+        base_pts = next((x['params'][4] for x in e if x['id'] == 120 and len(x['params']) > 4), 0)
         s, e = table(DIO, 'diorama_lvup_parameter.cfg.bin')
-        glv = [dict(lv=1, poly=1200)]
+        glv = [dict(lv=1, poly=1200, pts=base_pts)]
         for x in e:
             q = x['params']
             if x['id'] == 230:
                 break
             if x['id'] == 240 and len(q) > 4:
-                glv.append(dict(lv=len(glv) + 1, poly=glv[-1]['poly'] + q[1], gold=q[0], t=btxt.get(q[4], '')))
+                glv.append(dict(lv=len(glv) + 1, poly=glv[-1]['poly'] + q[1], gold=q[0], t=btxt.get(q[4], ''), pts=glv[-1]['pts'] + q[2]))
     except (KeyError, StopIteration, OSError):
         pass
 
