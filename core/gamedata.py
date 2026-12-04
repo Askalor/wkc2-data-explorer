@@ -1148,8 +1148,9 @@ def build(fs, progress=lambda m: None):
                     tgt.append(name + ' (WKC2 start)')
 
     # new-game items: the first story chapter's script (qm1000) gives the avatar a weapon of several more kinds
-    # and some consumables when a new game starts (not in New Game+): after the NewGamePlusCount check it calls one
-    # function per item with (item code, quantity, …) — Likely, read from the script's strings and calls.
+    # and some consumables when a new game starts (not in New Game+): when NewGamePlusCount (native 183) is 0 it calls
+    # EBOOT native 210 (0x34d2a4) once per item with (item code, quantity, 1, 0): mode 1 puts the item in the
+    # character's own storage (0x3ff34c -> 0x3ea104), character 0 = the avatar (0x3fc060) — Confirmed in the game code.
     # Kept in start as 'bag:<quantity>' (the avatar's bag), beside the names of those who wear it
     try:
         d = fs.read('/data/rc/script/quest_0_27c/qm1000.stb')
@@ -1163,13 +1164,13 @@ def build(fs, progress=lambda m: None):
         ng = next((i for i in range(n) if w[i] < len(d) and sstr(w[i]) == 'NewGamePlusCount' and w[i - 1] == 3), None)
         if ng is not None:
             for i in range(ng, n - 12):
-                # call: 0x96 3 1 <function> 6 0 0, then the arguments: 3 3 <string> 3 1 <quantity>
+                # call native 150 + 60: push 150, push 60, add, then the arguments: 3 3 <string> 3 1 <quantity>
                 if w[i] == 0x96 and w[i + 1] == 3 and w[i + 2] == 1 and w[i + 4] == 6 and w[i + 7] == 3 and w[i + 8] == 3:
                     code = sstr(w[i + 9])
                     if code.startswith('Appear') or code == 'GetPlatinumClown1st':
-                        break
+                        break       # end of the new-game block (later gifts depend on other checks)
                     iid = crc(code)
-                    if iid in items and w[i + 10] == 3 and w[i + 11] == 1:
+                    if w[i + 3] == 60 and iid in items and w[i + 10] == 3 and w[i + 11] == 1:
                         q = w[i + 12]
                         lab = 'bag:%d' % q
                         tgt = start.setdefault(iid, [])
