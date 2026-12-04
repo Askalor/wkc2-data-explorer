@@ -843,7 +843,7 @@ function varLabel(v, places) {
 }
 // weaknesses and resistances of the whole body (ene_btl_param 161, first part), by level bracket:
 // [[level min, max], [Slash, Thrust, Strike, Fire, Water, Wind, Earth]]; positive = resists (takes less damage),
-// negative = weak (takes more). Colours for the player: weak = good (green), resists = bad (red)
+// negative = weak (takes more) — game code: damage ×(1 + 0.01 × (ATK − DEF − resist)), kept between ×0.5 and ×2 (0x5abb74). Colours for the player: weak = good (green), resists = bad (red)
 const RES_KIND = [['Slash', 'ico_attr_s'], ['Thrust', 'ico_attr_t'], ['Strike', 'ico_attr_a'], ['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e']];
 function resHtml(list) {
   // one compact table: a row per level range, a column per damage kind; [low, high] over the body parts
@@ -854,7 +854,7 @@ function resHtml(list) {
       : lo < 0 && hi > 0 ? ['', `+${-lo}% / −${hi}%`] : ['', '—'];
     return `<td class="${t[0]}"${lo !== hi ? ' title="Depends on the body part that is hit"' : ''}>${t[1]}</td>`; };
   const head = RES_KIND.map(([n, ic]) => `<th><span>${ic ? gameIcon(ic, n) : ''}${n}</span></th>`).join('');
-  return `<h3>Weaknesses &amp; Resistances</h3><div class="note">Damage taken: <span class="weak">+ Weak</span> = more damage, <span class="strong">− Resists</span> = less. A range depends on the body part that is hit.</div>
+  return `<h3>Weaknesses &amp; Resistances</h3><div class="note">Damage taken: <span class="weak">+ Weak</span> = more damage, <span class="strong">− Resists</span> = less. Each point is 1% of the damage and adds to the defence against that kind of attack; with attack and defence the game keeps the total between half and double damage. A range depends on the body part that is hit.</div>
     <div class="restbl"><table><tr><th>Level</th>${head}</tr>${list.map(([lv, r]) =>
       `<tr><td class="lv">${lv[0] === lv[1] ? lv[0] : lv[0] + ' – ' + lv[1]}</td>${[0, 1, 2, 3, 4, 5, 6].map(k => cell(r, k)).join('')}</tr>`).join('')}</table></div>`;
 }

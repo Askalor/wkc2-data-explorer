@@ -545,8 +545,9 @@ def build(fs, progress=lambda m: None):
             elif br is not None and x['id'] == 151 and 'hp' not in br:
                 br['hp'] = p[:2]
             elif br is not None and x['id'] == 161 and len(p) >= 10:
-                # one per body part: [HP min, max, Slash, Thrust, Strike, ?, Fire, Water, Wind, Earth, ?]; positive =
-                # resists, negative = weak (% of damage) — Likely, see docs/FORMATS.md. The first part has no
+                # one per body part: [HP min, max, Slash, Thrust, Strike, Magic, Fire, Water, Wind, Earth, ?]; positive =
+                # resists, negative = weak, in % of damage — Confirmed in the game code (see docs/FORMATS.md: damage
+                # routine 0x5abb74). Magic and the last value are 0 for every enemy. The first part has no
                 # Slash/Thrust/Strike values: those depend on the part that is hit
                 v = [i32(a) for a in p[2:10]]
                 br.setdefault('parts', []).append(v[0:3] + v[4:8])

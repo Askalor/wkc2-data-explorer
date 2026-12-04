@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Enemies: weaknesses and resistances are confirmed in the game code (each point is 1% of the damage, added to the defence; with attack and defence the total stays between half and double damage). The note on the enemy page now says so.
+
 - Georama residents: the grid square where a resident stands is no longer marked "likely" (checked in the game code), and NPC paths are now read as tables, which finds the start point of 2 more paths.
 
 - Enemies: items from breaking a part are no longer marked "likely" (the whole path from the break to the item roll was checked in the game code).
