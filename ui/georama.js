@@ -251,7 +251,7 @@ const ptsAt = lv => glv(lv).pts || 0;
 const isPointPart = id => !!D.items[id]?.dgp;
 const harvestCopies = plan => plan.parts.filter(x => isPointPart(x.id)).reduce((a, x) => a + x.n, 0);
 // what the plan must have: the harvest statue bonuses asked for, and the job parts you chose (at least that many copies)
-// with "Always Show My Gathering Parts": parts with a gathering point never go past the points the town shows
+// with "Make Sure My Gathering Points Above Are Always Available": parts with a gathering point never go past the points the town shows
 // (Georama level + statue bonus 1), so every one of them is shown (the town picks among all placed point parts,
 // EBOOT 0x2ff958…0x2ffa24); if you chose more than that yourself, nothing is added to them
 const gatherCap = plan => Math.max(ptsAt(GC.level) + statueEffects(plan.statues).pts, gcFixed().filter(f => isPointPart(f.id)).reduce((a, f) => a + f.n, 0));
@@ -511,7 +511,7 @@ function gatherHtml() {
   return `<h3>Gathering Points</h3><p class="sub">Pick a type, how many of its points you want, then which parts give them. Your town shows ${shown} gathering point${shown === 1 ? '' : 's'} at a time (Georama Lv. ${GC.level}${GC.hp ? ` + ${GC.hp} from statues` : ''}); with more parts placed, a random ${shown} of them appear each time.</p>
     <div class="gcopt">${types.filter(k => !GC.gather.some(g => g.k === k)).map(k => `<button class="btn gct-add" data-gk="${k}" title="Add ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
     ${GC.gather.map(card).join('')}
-    ${GC.gather.length ? `<div class="gcopt"><label title="Other parts with a gathering point are added only while every part you chose still shows (at most ${shown} parts with a gathering point in all)"><input type="checkbox" id="gclock"${GC.lock ? ' checked' : ''}> Always Show My Gathering Parts</label></div>` : ''}`;
+    ${GC.gather.length ? `<div class="gcopt"><label title="Your town shows ${shown} gathering points at a time, picked among all parts with a gathering point. Checked: other parts with a gathering point are added only while every part you chose above can still show."><input type="checkbox" id="gclock"${GC.lock ? ' checked' : ''}> Make sure my gathering points above are always available</label></div>` : ''}`;
 }
 function gcRender() {
   const el = document.getElementById('gcalc');
