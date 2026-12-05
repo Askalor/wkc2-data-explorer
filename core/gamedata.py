@@ -76,6 +76,9 @@ def weight(v):
     return None if not v else 'Light' if v <= 100 else 'Medium' if v < 200 else 'Heavy'
 
 WEAPON_ROWS = (1201, 1202, 1203, 1205, 1207, 1301)
+# Damage Calculator: equipment tables and rows (meanings in docs/FORMATS.md, section 6b)
+EQ_KEYS = ('item_weapon', 'item_armor_armor', 'item_armor_shield', 'item_accessory')
+EQ_ROWS = (1101, 1202, 1203, 1204, 1205, 1209, 1210, 1301, 1302, 1311)
 
 
 SMALL_WORDS = {'of', 'the', 'and', 'a', 'an', 'to', 'in', 'on', 'for', 'at', 'by', 'with', 'from', 'de', 'du', 'la', 'le',
@@ -157,6 +160,34 @@ def artifact_row(cur, rid, p, s, knight):
         cur['mdl'] = knight[p[0]]
     if not st:
         del cur['st']
+
+
+def calc_equipment(eqraw, items):
+    """what the Damage Calculator needs of each piece of equipment — every field read by the game code
+    (docs/FORMATS.md 6b): slot (equip routine 0x3b6030: weapon, armor x5, shield, accessory x2), weapon type
+    (1101[1], record +9), 1202 stat bonuses (record +36…, summed by 0x3b0fe0), 1203 weapon element attack
+    [Fire, Earth, Wind, Water] (+62, weapon vt180…192), 1204 armor element resistance, 1205 weapon kinds
+    [Slash, Thrust, Strike, Magic] (+66, status array +176), 1209 [highest enhancement, durability] (+82, +84),
+    1301 [ATK, MAG ATK, hit, critical, slayer], 1302 [second value], 1311 [DEF, MAG DEF, guard, guard reduction]"""
+    out = {}
+    slot = {'item_weapon': 'w', 'item_armor_shield': 'sh', 'item_armor_armor': 'ar', 'item_accessory': 'ac'}
+    for iid, r in eqraw.items():
+        if iid not in items or not items[iid].get('n'):
+            continue
+        z = lambda rid, n: (r.get(rid, []) + [0] * n)[:n]
+        e = dict(s=slot[r['key']], b=z(1202, 8))
+        if r['key'] == 'item_weapon':
+            e.update(t=z(1101, 2)[1], a=z(1301, 5), sv=z(1302, 1)[0], k=z(1205, 4), e=z(1203, 4))
+        elif r['key'] == 'item_accessory':
+            e.update(a=z(1301, 4), d=z(1311, 3), e=z(1204, 4))
+        else:
+            e.update(d=z(1311, 4), e=z(1204, 4))
+            if r['key'] == 'item_armor_armor':
+                e['p'] = z(1210, 1)[0]
+        if 1209 in r:
+            e['mx'], e['du'] = z(1209, 2)
+        out[str(iid)] = e
+    return out
 
 
 def _hp_enc(v):
@@ -251,6 +282,7 @@ def build(fs, progress=lambda m: None):
         h = crc(p.rsplit('/', 1)[-1][:-4])
         knight.setdefault(h, p)
         knight.setdefault(h ^ 0xffffffff, p)
+    eqraw = {}   # equipment rows the Damage Calculator needs (see calc_equipment)
     for nm in sorted(fs.hpk(COMMON)):
         key = nm[:-8]
         if not (key.startswith('item_') and nm.endswith('.cfg.bin')):
@@ -262,11 +294,14 @@ def build(fs, progress=lambda m: None):
         for x in e:
             p = x['params']
             if x['id'] == 1000:
+                p_id = p[0]
                 cur = items[p[0]] = dict(k=s.get(p[2]), n=names['item_text_en.cfg.bin'].get(p[1]), g=grp, c=cat)
                 kind = [0, 0, 0]
             elif cur is None:
                 continue
-            elif x['id'] == 1102:
+            if key in EQ_KEYS and x['id'] in EQ_ROWS:
+                eqraw.setdefault(p_id, {'key': key})[x['id']] = [i32(v) for v in p]
+            if x['id'] == 1102:
                 cur['d'] = descs['item_text_en.cfg.bin'].get(p[0])
             elif key == 'item_dioramaparts' and x['id'] == 1505 and len(p) > 2:   # [job, ?, residents - 1]
                 if p[0]:
@@ -566,6 +601,7 @@ def build(fs, progress=lambda m: None):
                 cur['br'].append(br)
             elif br is not None and x['id'] == 151 and 'hp' not in br:
                 br['hp'] = p[:2]
+                br['s'] = [i32(v) for v in p[:18]]   # 9 pairs: HP, MP, ?, STR, VIT, INT, SPR, AGI, DEX
             elif br is not None and x['id'] == 161 and len(p) >= 10:
                 # one per body part: [HP min, max, Slash, Thrust, Strike, Magic, Fire, Water, Wind, Earth, ?]; positive =
                 # resists, negative = weak, in % of damage — Confirmed in the game code (see docs/FORMATS.md: damage
@@ -636,6 +672,7 @@ def build(fs, progress=lambda m: None):
 
     # ---------------- enemies (grouped by name, one variant per distinct drop table) ----------------
     groups = {}
+    calc_st, calc_foes = {}, {}
     for m, (s, e) in game_tables(RX_GRP):
         if m.group('m'):
             place = dict(t='field', map=m.group('m'))
@@ -660,8 +697,9 @@ def build(fs, progress=lambda m: None):
             sig = repr(drops[dk]) if dk else 'none'
             v = g['vars'].setdefault(sig, dict(drop=dk, places={}, hp=set()))
             scope = m.string[:-len('_ene_grp.cfg.bin')]
-            st = (stats.get((scope, btl)) or stats.get((scope.replace('_boss', ''), btl))
-                  or stats.get(('map_' + place['map'], btl)) or stats.get(('common', btl)))
+            skey = next((k for k in ((scope, btl), (scope.replace('_boss', ''), btl), ('map_' + place['map'], btl),
+                                     ('common', btl)) if k in stats), None)
+            st = stats.get(skey)
             # the bracket for the enemy's level; HP between the bracket's two values by level (game code).
             # A few rows give an enemy another monster's stats (e.g. a Fire Giant with e0052's): left out
             num = lambda t: (re.search(r'[a-z]+0*(\d+)', t or '') or [None, None])[1]
@@ -673,6 +711,14 @@ def build(fs, progress=lambda m: None):
                     if n not in g['brk']:
                         g['brk'].append(n)
             br = next((b for b in (st or {}).get('br', []) if b['lv'][0] <= lvl <= b['lv'][1]), None)
+            if br and 's' in br and place.get('q'):
+                # Damage Calculator: the enemy in each quest, by level, with its stats table
+                sk = '%s:%d' % skey
+                calc_st.setdefault(sk, [[b['lv'], b['s'], b.get('parts', [])] for b in st['br'] if 's' in b])
+                foe = calc_foes.setdefault(name, {})
+                lv_list = foe.setdefault(place['q'], {}).setdefault(sk, [])
+                if lvl not in lv_list:
+                    lv_list.append(lvl)
             if br and 'hp' in br:
                 v['hp'].add((lvl, enemy_hp(br['lv'], br['hp'], lvl)))
             if br and 'res' in br:
@@ -1354,4 +1400,6 @@ def build(fs, progress=lambda m: None):
         packs={str(k): [str(i) for i in v] for k, v in packs.items()},
         pack_max={str(k): v for k, v in pack_max.items()}, unlocks={str(k): v for k, v in unlocks.items()},
         formulas=formulas(fs),
+        calc=dict(eq=calc_equipment(eqraw, items), st=calc_st,
+                  foes={n: {q: {k: sorted(v) for k, v in d.items()} for q, d in qs.items()} for n, qs in calc_foes.items()}),
     )

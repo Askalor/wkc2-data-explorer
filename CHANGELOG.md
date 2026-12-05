@@ -8,7 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-
+- Tools → Damage Calculator: equipment for each slot (type or pick a name), enhancement with element levels, broken weapon,
+  your stats (without equipment or as the Status screen shows them), an enemy, one of its quests and its level there; shows hit
+  chance, critical chance, ATK and the damage of a Slash, Strike or Thrust hit on each body part (normal and critical).
+- Game Formulas: physical damage, hit and dodge, critical hits, guard (with Light and Heavy shields), every weapon class's hit,
+  critical, damage kind and second value, durability, and magic damage.
 - UI text: home card subtitles, item counts and the "·" segments of page headers now follow Title Case / a capital at the start of each segment.
 
 - Crafting Recipes: a Binding Rank column (the rank a recipe needs to appear at the Binding Post), and the categories are now buttons with icons above the table instead of a drop-down.

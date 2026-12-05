@@ -273,7 +273,7 @@ const NAV = [
   {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
@@ -328,7 +328,8 @@ P.home = () => {
     ${card('#/georama', icon('house'), 'Georama', 'Residents, Houses, Job Parts, Stats')}
   </div>
   ${sec('Tools', '', 'var(--violet)')}<div class="cards">
-    ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama stats planner')}
+    ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama Stats Planner')}
+    ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
     ${card('#/tools/formulas', icon('table'), 'Game Formulas', 'Damage and Other Rules')}
     ${card('#/tools/files', icon('file'), 'Loaded Files', count(D.game.packages.length, 'package', 'packages'))}
     ${card('#/tools/inspector', icon('table'), 'Table Inspector', 'Raw Game Tables')}
@@ -1407,10 +1408,129 @@ P.formulas = () => {
     </ul>
     <p class="note">Constants from <code>battle_base.cfg.bin</code>; routines in the game code: damage <code>0x5abb74</code>,
       attack, defence and resistance <code>0x5aac48</code>, body part values <code>0x5a7944</code>.
-      Base Damage comes from other values of the attacker and the target that are not mapped yet.</p>`;
-  return page(`<h1>Game Formulas</h1><p class="sub">How the game calculates things, read from its code.</p>
-    ${sec('Damage: Attack, Defence and Resistance', '', 'var(--violet)')}${dmg}`);
+      Base Damage: see Physical Damage above.</p>`;
+  return page(`<h1>Game Formulas</h1><p class="sub">How the game calculates things, read from its code. Try them with your own
+    equipment in the <a href="#/tools/damage">Damage Calculator</a>.</p>
+    ${sec('Physical Damage', '', 'var(--violet)')}${fPhysical()}
+    ${sec('Damage: Attack, Defence and Resistance', '', 'var(--violet)')}${dmg}
+    ${sec('Hit Chance and Dodge', '', 'var(--violet)')}${fHit()}
+    ${sec('Critical Hits', '', 'var(--violet)')}${fCrit()}
+    ${sec('Guard (Block)', '', 'var(--violet)')}${fGuard()}
+    ${sec('Weapon Classes', '', 'var(--violet)')}${fClasses()}
+    ${sec('Durability', '', 'var(--violet)')}${fDurability()}
+    ${sec('Magic Damage', '', 'var(--violet)')}${fMagic()}`);
 };
+const fPct = (x, d = 2) => (Math.round(x * 100 * 10 ** d) / 10 ** d) + '%';
+function fPhysical() {
+  return `<div class="fbox"><div>Base = ATK − 0.5 × (DEF + VIT of the target)</div>
+      <div>Damage = Base × (1 + m), at most 9,999 (m: see below)</div>
+      <div>Critical = Damage × 1.5 · Blocked = Damage × (1 − 0.4 − Guard Reduction)</div>
+      <div>Final = n or n − 1 (50% each) when n ≥ 3</div></div>
+    <ul class="flist">
+      <li><b>ATK</b> is the ATK of the Status screen: the weapon's ATK (with its enhancement) + the accessories' ATK + STR. STR counts once.</li>
+      <li><b>Your stats</b>: your own value + every piece of equipment's stat bonuses (row <code>1202</code>) + the bonuses of its enhancement levels.</li>
+      <li><b>Enemies</b> have DEF 0 and no defence values: only VIT and the values of the body part that is hit count.</li>
+      <li><b>Physical skills have no power of their own</b>: a skill changes the damage only through its kind (Slash, Strike, Thrust), its
+        element, its combo step and its extra effects.</li>
+      <li><b>After that</b>: combo bonus (a table per weapon type, step 1 = ×1), dual wield, distance, statuses, Slayer (+10% against the
+        weapon's family), Curse Mark (+20% each).</li>
+    </ul>
+    <p class="note">Routines: <code>0x58f760</code>, <code>0x5abb74</code>, <code>0x567e1c</code>, <code>0x5630f8</code>; ATK built by
+      <code>0x3b0fe0</code>; enemy values set by <code>0x3a932c</code>.</p>`;
+}
+function fHit() {
+  return `<div class="fbox"><div>Hit = 0.2 × AGI + 0.8 × DEX (of the attacker)</div>
+      <div>Evasion = 0.8 × AGI + 0.2 × DEX (of the target)</div>
+      <div>Hit Chance = 90% + 0.1% × (Hit − Evasion) + Weapon Hit%, kept between 0% and 100%</div></div>
+    <ul class="flist">
+      <li>Each point of <b>your DEX</b> gives +0.08%, each point of your AGI +0.02%. Each point of the enemy's AGI takes 0.08%, each point of its DEX 0.02%.</li>
+      <li><b>Weapon Hit</b>: the weapon's hit value (row <code>1301[2]</code>) in %, see Weapon Classes below. No accessory has one.</li>
+      <li>A failed roll is a miss (the target dodged); the guard is checked only after a hit lands.</li>
+    </ul>
+    <p class="note">Routines: <code>0x58ae14</code> → <code>0x563020</code> → <code>0x5ab034</code>; constants 0.9 and 100 from <code>battle_base.cfg.bin</code>.</p>`;
+}
+function fCrit() {
+  return `<div class="fbox"><div>Critical Chance = 0.78125% + (Weapon Critical + Accessories' Critical) ÷ 255</div></div>
+    <ul class="flist">
+      <li>The base 0.78125% is the same for every weapon type. No stat changes it.</li>
+      <li>Weapon Critical (row <code>1301[3]</code>) is 0, 10 (+3.92%), 18 (+7.06%) or 25 (+9.80%); accessories of the Sets group have 2 (+0.78%).</li>
+      <li>A broken weapon (durability 0) gives only half of its critical value.</li>
+      <li>Statuses: Critical Rate Up (also near death), Weapon Mastery.</li>
+    </ul>
+    <p class="note">Routines: <code>0x58a63c</code> → <code>0x562f48</code> → <code>0x5ab134</code>; weapon value <code>0x3ef0ec</code>.</p>`;
+}
+function fGuard() {
+  // shields grouped by weight (from their description): guard chance and reduction, rows 1311[2] and 1311[3]
+  const g = {};
+  for (const [id, e] of Object.entries(D.calc?.eq || {})) {
+    if (e.s !== 'sh' || (I(id)?.n || '').startsWith('? ? ?')) continue;
+    const k = (I(id)?.t || '?') + '|' + e.d[2] + '|' + e.d[3];
+    g[k] = (g[k] || 0) + 1;
+  }
+  const rows = Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, n]) => { const [w, c, r] = k.split('|'); return `<tr><td>${esc(w)}</td><td class="num">+${c}%</td><td class="num">${r}%</td><td class="num">${n}</td></tr>`; }).join('');
+  return `<div class="fbox"><div>Guard Chance = 0.05 ^ (1 − (Evasion − Hit) ÷ 200) + Guard Bonus, kept between 0% and 100%</div>
+      <div>Blocked Damage = Damage × (1 − 0.4 − Guard Reduction)</div>
+      <div>Turn Break skills: the shield's own chance, or 30%</div></div>
+    <ul class="flist">
+      <li>Only for a player with a shield, and only after the hit landed. Here Evasion is yours and Hit is the attacker's.</li>
+      <li><b>Guard Bonus</b> = the shield's guard chance + each armor piece's (0–3%) + each accessory's (0 or 3%).</li>
+      <li><b>Guard Reduction</b> comes only from the shield. A block always takes 40% off, plus the shield's reduction.</li>
+      <li><b>Light shields</b> block more often but take less off; <b>Heavy shields</b> block less often and take more off:</li>
+    </ul>
+    <div class="tbl" style="max-width:560px"><table><thead><tr><th>Shield Weight</th><th>Guard Chance</th><th>Guard Reduction</th><th>Shields</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">Routines: <code>0x59032c</code>, <code>0x562e70</code> → <code>0x5abe1c</code> (the power function <code>0xa75590</code> — Likely);
+      shield rows <code>1311</code> (handler <code>0x4624ac</code>); weight from each shield's description.</p>`;
+}
+function fClasses() {
+  const by = {};
+  for (const [id, e] of Object.entries(D.calc?.eq || {})) {
+    const n = I(id)?.n || '';
+    if (e.s !== 'w' || n.startsWith('? ? ?') || !I(id)?.t) continue;
+    const c = by[I(id).t] = by[I(id).t] || {n: 0, hit: {}, crit: {}, sv: {}, k: {}};
+    c.n++;
+    c.hit[e.a[2]] = (c.hit[e.a[2]] || 0) + 1;
+    c.crit[e.a[3]] = (c.crit[e.a[3]] || 0) + 1;
+    c.sv[e.sv] = (c.sv[e.sv] || 0) + 1;
+    const kinds = [['Slash', e.k[0]], ['Strike', e.k[2]], ['Thrust', e.k[1]]].filter(x => x[1]).map(x => x[0]).join(' + ') || 'None';
+    c.k[kinds] = (c.k[kinds] || 0) + 1;
+  }
+  const list = (o, f) => { const ks = Object.keys(o); return ks.length === 1 ? f(ks[0]) + ' (all)' : ks.sort((a, b) => o[b] - o[a]).map(k => `${f(k)} (${o[k]})`).join(', '); };
+  const order = (D.type_order || []).filter(t => by[t]);
+  const rows = order.map(t => { const c = by[t]; return `<tr><td>${esc(t)}</td><td class="num">${c.n}</td>
+      <td>${list(c.hit, k => (+k > 0 ? '+' : '') + String(k).replace('-', '−') + '%')}</td>
+      <td>${list(c.crit, k => fPct(0.0078125 + k / 255))}</td>
+      <td>${list(c.k, k => k)}</td><td>${list(c.sv, k => k + '%')}</td></tr>`; }).join('');
+  return `<p>Values of every weapon of each class (rows <code>1301</code>, <code>1205</code> and <code>1302</code> of <code>item_weapon</code>);
+      the number of weapons with each value is in brackets. Critical already includes the base 0.78125%.</p>
+    <div class="tbl"><table><thead><tr><th>Class</th><th>Weapons</th><th>Hit Bonus</th><th>Critical Chance</th><th>Damage Kind</th><th>Second Value</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <ul class="flist">
+      <li><b>Damage Kind</b>: the weapon's own Slash / Strike / Thrust value, added to m when a skill of that kind hits.</li>
+      <li><b>Second Value</b>: worked out with every hit (× (1 + value)), but the only part of the game code that reads it throws it away.
+        Its effect is Unknown.</li>
+    </ul>`;
+}
+function fDurability() {
+  return `<ul class="flist">
+      <li>Every weapon has a durability (row <code>1209[1]</code>: 3,000 to 9,000; armor and shields 1,000). Weapon Repair raises it again:
+        its effect 武器耐久値回復 adds a part of the maximum to the current value, never above the maximum.</li>
+      <li><b>At 0</b>, the weapon's ATK and MAG ATK (with enhancement), its critical value and its enhancement stat bonuses are halved
+        (rounded down). Its own stat bonuses (row <code>1202</code>), hit value and element are not.</li>
+    </ul>
+    <p class="note">Routines: durability is the weapon's value <code>+12</code> (read by <code>0x3e4d60</code>, set by <code>0x3e4d6c</code> between 0 and the
+      maximum <code>0x3ef4bc</code>); Weapon Repair <code>0x552738</code> → <code>0x433e18</code>; halving in <code>0x3ef310</code>, <code>0x3ef1ec</code>,
+      <code>0x3ef0ec</code>, <code>0x3e4f18</code>. What lowers it during play was not read.</p>`;
+}
+function fMagic() {
+  return `<div class="fbox"><div>Base = (MAG ATK + INT − MAG DEF − SPR) × 1.275 + Spell Power</div>
+      <div>Base kept between 1.2 × Spell Power and 1000 × Spell Power</div>
+      <div>Damage = Base × (1 + m), m kept between −0.5 and +2, at most 9,999</div>
+      <div>Final = up to 5% less, at random</div></div>
+    <ul class="flist">
+      <li>Spells cannot be critical hits and cannot be blocked. A spell with no element deals 0.</li>
+      <li>Magic Damage Up (element) multiplies the four elements; Holy is unchanged.</li>
+    </ul>
+    <p class="note">Routines: <code>0x58f254</code>, <code>0x5aba94</code>, <code>0x5631b0</code>, <code>0x55c8e4</code>.</p>`;
+}
 P.files = () => {
   crumbs([['Tools', '#/'], ['Loaded Files', '#/tools/files']]);
   const g = D.game, ov = g.packages.some(p => p.override);
@@ -1503,6 +1623,7 @@ function route() {
       : a === 'resident' ? P.resident(+b)
       : a === 'georama' ? P.georama(b)
       : a === 'tools' && b === 'georama' ? P.gCalc()
+      : a === 'tools' && b === 'damage' ? P.damage()
       : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()
       : a === 'tools' && b === 'inspector' ? P.inspector(c, d)

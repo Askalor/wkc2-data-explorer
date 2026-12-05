@@ -1,0 +1,297 @@
+'use strict';
+// ======================================================================
+// Damage Calculator (Tools): physical hit of one skill, no buffs, against an enemy of a quest.
+// Every rule comes from the game code — docs/FORMATS.md, section 6b.
+// ======================================================================
+const DC_KEY = 'wkc2.damage';
+const DC_SLOTS = [
+  ['w', 'Weapon'], ['sh', 'Shield'], ['ar2', 'Body'], ['ar3', 'Arms'], ['ar4', 'Legs'], ['ar5', 'Feet'],
+  ['ac1', 'Accessory 1'], ['ac2', 'Accessory 2'],
+];
+const DC_STATS = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'];
+// Enhancement elements: the weapon's four element values (row 1203 and the status array) are kept in the order
+// Fire, Earth, Wind, Water (weapon getters vt180…vt192, record +62…+65)
+const DC_ELEM = ['Fire', 'Earth', 'Wind', 'Water'];
+const DC_ELEM_IC = {Fire: 'ico_attr_f', Water: 'ico_attr_i', Wind: 'ico_attr_w', Earth: 'ico_attr_e'};
+const DC_KINDS = [['Slash', 'ico_attr_s'], ['Strike', 'ico_attr_a'], ['Thrust', 'ico_attr_t']];
+const DC_QUEST_KINDS = new Set([2, 3, 8]);     // quest_summary 300[2]: quests (2, 3) and the Sinca Pilgrimage (8)
+let DC = null;
+
+function dcLoad() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
+  DC = Object.assign({slots: {}, base: {STR: 100, VIT: 100, INT: 100, SPR: 100, AGI: 100, DEX: 100}, mode: 'base',
+    foe: 'Fire Giant', q: '', lv: 0, slayer: false}, s || {});
+  for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
+}
+function dcSave() { try { localStorage.setItem(DC_KEY, JSON.stringify(DC)); } catch (e) { /* storage not available */ } }
+
+const f32 = Math.fround;
+const EQ = id => D.calc?.eq?.[id];
+// equipment that fits a slot, by name (the first item of a name wins, as in the item lists)
+function dcChoices(slot) {
+  const out = [], seen = new Set();
+  for (const [id, e] of Object.entries(D.calc?.eq || {})) {
+    const ok = slot === 'w' ? e.s === 'w' : slot === 'sh' ? e.s === 'sh' : slot.startsWith('ac') ? e.s === 'ac'
+      : e.s === 'ar' && e.p === +slot.slice(2);
+    const n = iname(id);
+    if (ok && !seen.has(n)) { seen.add(n); out.push([n, id]); }
+  }
+  return out.sort((a, b) => a[0].localeCompare(b[0]));
+}
+const dcByName = {};
+function dcIdOf(slot, name) {
+  dcByName[slot] = dcByName[slot] || new Map(dcChoices(slot));
+  return dcByName[slot].get(name) || '';
+}
+
+// one piece of equipment: what it adds, as the recalculation 0x3b0fe0 sums it
+function dcItem(sl) {
+  const e = EQ(sl.id);
+  if (!e) return null;
+  const ups = D.enhance?.[sl.id] || [];
+  const n = Math.min(sl.lv || 0, ups.length), elv = sl.el ? Math.min(sl.elv || 0, n) : 0, a = n - elv;
+  const half = sl.broken && 'du' in e;      // durability 0: weapon vt96 (+12) ≤ 0
+  let atk = 0, mag = 0, el = 0;
+  const add = [0, 0, 0, 0, 0, 0, 0, 0];
+  // a normal level adds the stat table's value for the n-th normal level (vt84 0x3f3874, instance +40/+42);
+  // an element level adds that element's value and leaves ATK alone (+48…+54); the stat bonus table goes by the
+  // total level (instance +24…+38)
+  for (let i = 0; i < a; i++) { atk += ups[i][2] || 0; mag += ups[i][3] || 0; }
+  for (let i = 0; i < elv; i++) el += ups[i][7] || 0;
+  for (let i = 0; i < n; i++) BONUS_KEYS.forEach((k, j) => { add[j] += ups[i][4]?.[k] || 0; });
+  const r = {e, n, stats: e.b.slice(0, 8)};
+  // stat bonuses: the item's own (1202, never halved) + its enhancement adds (halved, truncated, when broken)
+  add.forEach((v, j) => { r.stats[j] += half ? Math.trunc(f32(v * 0.5)) : v; });
+  if (e.s === 'w') {
+    // ATK / MAG ATK: vt168 / vt172 — (1301 value + enhancement) × 0.5 when broken, truncated
+    r.atk = Math.trunc(f32((e.a[0] + atk) * (half ? 0.5 : 1)));
+    r.mag = Math.trunc(f32((e.a[1] + mag) * (half ? 0.5 : 1)));
+    r.hit = e.a[2];
+    r.crit = half ? f32(e.a[3] * 0.5) : e.a[3];      // vt176 0x3ef0ec
+    // elements (vt180…vt192): an enhanced element = its levels + the weapon's own value; once any element is
+    // enhanced, the weapon's other elements count 0
+    const enh = [0, 0, 0, 0];
+    if (sl.el && elv) enh[DC_ELEM.indexOf(sl.el)] = el;
+    const any = enh.some(v => v);
+    r.el = e.e.map((v, j) => enh[j] ? enh[j] + v : any ? 0 : v);
+    r.kinds = e.k;
+    r.slay = e.a[4];
+  } else if (e.s === 'ac') {
+    r.atk = e.a[0]; r.mag = e.a[1]; r.hit = e.a[2]; r.crit = e.a[3];
+  }
+  return r;
+}
+const BONUS_KEYS = ['HP', 'MP', 'STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'];
+
+// the character with this equipment (copy 1 of the status object, read by the battle through 0x54c088)
+function dcChar() {
+  const its = {};
+  for (const [k] of DC_SLOTS) its[k] = dcItem(DC.slots[k]);
+  const gear = [0, 0, 0, 0, 0, 0];
+  for (const it of Object.values(its)) if (it) for (let j = 0; j < 6; j++) gear[j] += it.stats[j + 2];
+  const st = {};
+  DC_STATS.forEach((k, j) => {
+    const typed = +DC.base[k] || 0;
+    const base = DC.mode === 'screen' ? typed - gear[j] : typed;
+    st[k] = Math.max(0, Math.min(65535, base + gear[j]));
+    st['base' + k] = base;
+  });
+  const w = its.w, acc = [its.ac1, its.ac2].filter(Boolean);
+  const atk = Math.max(0, (w?.atk || 0) + acc.reduce((s, a) => s + a.atk, 0));
+  const hitB = ((w?.hit || 0) + acc.reduce((s, a) => s + a.hit, 0)) / 100;
+  const critP = f32(0.0078125 + f32(((w?.crit || 0) + acc.reduce((s, a) => s + a.crit, 0)) / 255));
+  // attack values: kinds [Slash, Thrust, Strike, Magic] from 1205 → battle order Slash, Strike, Thrust;
+  // elements [Fire, Earth, Wind, Water] → Fire, Water, Wind, Earth (0x54c088 byte order); each kept in 0…255
+  const cl = v => Math.max(0, Math.min(255, v));
+  const k = w?.kinds || [0, 0, 0, 0], el = w?.el || [0, 0, 0, 0];
+  const A = {Slash: cl(k[0]), Strike: cl(k[2]), Thrust: cl(k[1]), Fire: cl(el[0]), Water: cl(el[3]), Wind: cl(el[2]), Earth: cl(el[1])};
+  return {its, st, gear, atk, menuAtk: atk + st.STR, hitB, critP, A,
+    hit: f32(f32(0.2 * st.AGI) + f32(0.8 * st.DEX)), wt: w?.e.t, slay: w?.slay || 0};
+}
+
+// the enemy at a level (0x3a932c): the bracket that holds the level, each value on the line between the
+// bracket's two levels
+const hpDec = e => e & 0x8000 ? (e & 0x7fff) * 100 + 32767 : e;
+const hpEnc = v => v <= 32767 ? v : 0x8000 | Math.trunc((v - 32767) / 100);
+function dcLine(lo, hi, lv, l0, l1) {
+  if (l1 <= l0) return lo;
+  return lo + Math.trunc(f32(f32(f32(hi - lo) / (l1 - l0)) * (lv - l0) + 0.5));
+}
+function dcFoe(skey, lv) {
+  const br = (D.calc?.st?.[skey] || []).find(b => b[0][0] <= lv && lv <= b[0][1]);
+  if (!br) return null;
+  const [[l0, l1], s, parts] = br;
+  const v = i => dcLine(s[2 * i], s[2 * i + 1], lv, l0, l1);
+  const hlo = hpDec(hpEnc(s[0])), hhi = hpDec(hpEnc(s[1]));
+  const st = {HP: hpDec(hpEnc(dcLine(hlo, hhi, lv, l0, l1))), STR: v(3), VIT: v(4), INT: v(5), SPR: v(6), AGI: v(7), DEX: v(8)};
+  st.eva = f32(f32(0.8 * st.AGI) + f32(0.2 * st.DEX));
+  // part values (161): [Slash, Thrust, Strike, Fire, Water, Wind, Earth] → resistances by name
+  st.parts = parts.map(p => ({Slash: p[0], Thrust: p[1], Strike: p[2], Fire: p[3], Water: p[4], Wind: p[5], Earth: p[6]}));
+  return st;
+}
+
+// one physical hit (0x5aac48 → 0x5abb74 → 0x567e1c): a skill whose only damage value is 1 on its kind
+function dcHit(c, foe, part, kind) {
+  // no element on the skill: the attacker's strongest element, if any (0x5aa9c8 / 0x5aaa3c)
+  let elem = null, best = 0;
+  for (const n of ['Fire', 'Water', 'Wind', 'Earth']) if (c.A[n] > best) { best = c.A[n]; elem = n; }
+  const atkV = c.A[kind] + 1 + (elem ? c.A[elem] : 0);
+  const res = (part[kind] || 0) + (elem ? part[elem] || 0 : 0);
+  let m = f32(0.01 * (atkV - res));                // enemies have no defence values (0x3a932c sets them to 0)
+  m = Math.max(-0.5, Math.min(1, m));
+  const base = f32(c.menuAtk - f32(0.5 * foe.VIT)); // attack − 0.5 × (DEF + VIT); enemy DEF = 0
+  const d = Math.min(9999, f32(base * f32(1 + m)));
+  const cr = f32(d * 1.5);                         // critical: after the 9,999 cap
+  // 0x567e1c: below 0 → 0, truncated; spread for physical hits: n or n − 1 when n ≥ 3 (0x5630f8 with x = 0);
+  // then the bonuses of the chosen result (0x58f760): Slayer adds 0.1 × D, truncated
+  const fix = x => Math.max(0, Math.trunc(x));
+  const slay = x => DC.slayer ? Math.trunc(f32(x + f32(0.1 * x))) : x;
+  const n = fix(d), nc = fix(cr);
+  return {m, elem, base, n: slay(n), lo: slay(n >= 3 ? n - 1 : n), nc: slay(nc), loc: slay(nc >= 3 ? nc - 1 : nc)};
+}
+
+function dcQuests(name) {
+  const qs = D.calc?.foes?.[name] || {}, out = [];
+  for (const [q, byStats] of Object.entries(qs)) {
+    const Q = D.quests?.[q];
+    if (!Q || !DC_QUEST_KINDS.has(Q.k)) continue;
+    for (const [sk, lvs] of Object.entries(byStats)) out.push({q, sk, lvs, Q});
+  }
+  return out.sort((a, b) => (a.lvs[0] - b.lvs[0]) || (a.Q.t || '').localeCompare(b.Q.t || ''));
+}
+const dcFoeNames = () => Object.keys(D.calc?.foes || {}).filter(n => dcQuests(n).length).sort((a, b) => a.localeCompare(b));
+
+P.damage = () => {
+  crumbs([['Tools', '#/'], ['Damage Calculator', '#/tools/damage']]);
+  if (!DC) dcLoad();
+  setTimeout(dcRender);
+  return page(`<h1>Damage Calculator</h1><p class="lead">Pick your equipment, type your stats and choose an enemy of a quest: the
+    calculator shows your hit and critical chance and the damage of one physical skill, with no buffs. Every rule is read from
+    the game code (see <a href="#/tools/formulas">Game Formulas</a>).</p><div id="dcalc"></div>`);
+};
+
+function dcRender() {
+  const el = document.getElementById('dcalc');
+  if (!el) return;
+  const c = dcChar();
+  const qs = dcQuests(DC.foe);
+  let pick = qs.find(x => x.q + '|' + x.sk === DC.q) || qs[0];
+  if (pick && !pick.lvs.includes(+DC.lv)) DC.lv = pick.lvs[0];
+  const foe = pick ? dcFoe(pick.sk, +DC.lv) : null;
+  const num = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en-US');
+  const pct = x => num(x * 100, 2) + '%';
+
+  // ---- equipment ----
+  const slotRow = ([k, label]) => {
+    const sl = DC.slots[k], e = EQ(sl.id), ups = D.enhance?.[sl.id] || [];
+    const it = c.its[k];
+    let extra = '';
+    if (e && ups.length) {
+      extra += `<label>Enhancement <select data-dlv="${k}">${Array.from({length: ups.length + 1}, (_, i) => `<option value="${i}"${i === it.n ? ' selected' : ''}>+${i}</option>`).join('')}</select></label>`;
+      if (e.s === 'w') extra += `<label>Element <select data-del="${k}"><option value="">None</option>${['Fire', 'Water', 'Wind', 'Earth'].map(n => `<option${sl.el === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` +
+        (sl.el ? `<label>Element Levels <select data-delv="${k}">${Array.from({length: it.n + 1}, (_, i) => `<option value="${i}"${i === Math.min(sl.elv, it.n) ? ' selected' : ''}>${i}</option>`).join('')}</select></label>` : '');
+    }
+    if (e && 'du' in e && e.s === 'w') extra += `<label title="Durability 0: the weapon's ATK, MAG ATK, critical bonus and enhancement stat bonuses are halved (game code: weapon vt96 / vt168 / vt176)"><input type="checkbox" data-dbr="${k}"${sl.broken ? ' checked' : ''}> Broken (Durability 0)</label>`;
+    const sum = it ? [
+      it.atk ? `ATK ${it.atk}` : '', it.mag ? `MAG ATK ${it.mag}` : '',
+      ...BONUS_KEYS.slice(2).map((n, j) => it.stats[j + 2] ? `${n}${it.stats[j + 2] > 0 ? '+' : ''}${it.stats[j + 2]}` : ''),
+      it.hit ? `Hit ${it.hit > 0 ? '+' : ''}${it.hit}` : '', it.crit ? `Critical +${num(it.crit / 255 * 100, 2)}%` : '',
+      e.s === 'w' ? Object.entries({Slash: it.kinds[0], Strike: it.kinds[2], Thrust: it.kinds[1]}).filter(([, v]) => v).map(([n, v]) => `${n} ${v}`).join(' ') : '',
+      e.s === 'w' ? it.el.map((v, j) => v ? `${DC_ELEM[j]} +${v}` : '').filter(Boolean).join(' ') : '',
+      e.d ? `DEF ${e.d[0]}` : '',
+    ].filter(Boolean).join(' · ') : '';
+    return `<div class="dcrow"><span class="dcl">${esc(label)}</span>
+      <input class="dcin" list="dl-${k}" data-dsl="${k}" value="${esc(sl.id ? iname(sl.id) : '')}" placeholder="Type or pick…">
+      ${sl.id ? `<a href="javascript:void 0" data-dclr="${k}" title="Remove">✕</a>` : ''}${extra}
+      ${sum ? `<div class="dcsum sub">${esc(sum)}${sl.id ? ` · <a href="#/item/${sl.id}">Item Page</a>` : ''}</div>` : ''}</div>`;
+  };
+  const lists = DC_SLOTS.map(([k]) => `<datalist id="dl-${k}">${dcChoices(k).map(([n, id]) => {
+    const e = EQ(id); const t = e.s === 'w' ? (D.items[id]?.t || '') + ' · ATK ' + e.a[0] : e.d ? 'DEF ' + e.d[0] : '';
+    return `<option value="${esc(n)}" label="${esc(t)}">`; }).join('')}</datalist>`).join('');
+
+  // ---- stats ----
+  const statIn = DC_STATS.map((k, j) => `<label class="dcst"><span>${k}</span><input type="number" min="0" max="9999" value="${+DC.base[k] || 0}" data-dst="${k}">
+    <small class="sub">${DC.mode === 'screen' ? `Base ${c.st['base' + k]}` : `With Gear <b>${c.st[k]}</b>`}${c.gear[j] ? ` (${c.gear[j] > 0 ? '+' : ''}${c.gear[j]})` : ''}</small></label>`).join('');
+
+  // ---- target ----
+  const foeOpts = `<datalist id="dl-foe">${dcFoeNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  const qOpts = qs.map(x => `<option value="${esc(x.q + '|' + x.sk)}"${x === pick ? ' selected' : ''}>${esc(x.Q.t || x.q)}${x.Q.gr ? ` · GR ${x.Q.gr}+` : ''} · Lv. ${x.lvs.join(', ')}</option>`).join('');
+  const lvOpts = pick ? pick.lvs.map(l => `<option${l === +DC.lv ? ' selected' : ''}>${l}</option>`).join('') : '';
+
+  let res = '';
+  if (!foe) {
+    res = `<p class="sub">${qs.length ? 'No stats for this level.' : 'This enemy is in no quest. Pick another enemy.'}</p>`;
+  } else {
+    const hitC = Math.max(0, Math.min(1, f32(0.9 + f32(0.001 * f32(c.hit - foe.eva)) + c.hitB)));
+    const head = `<div class="gcstats dctiles">
+      <div class="gcs"><span>Hit Chance</span><b>${pct(hitC)}</b></div>
+      <div class="gcs"><span>Critical Chance</span><b>${pct(c.critP)}</b></div>
+      <div class="gcs"><span>ATK (Status Screen)</span><b>${fmtN(c.menuAtk)}</b></div>
+      <div class="gcs"><span>Your Hit Value</span><b>${num(c.hit)}</b></div>
+      <div class="gcs"><span>Enemy Evasion</span><b>${num(foe.eva)}</b></div></div>`;
+    const rows = foe.parts.map((p, i) => {
+      const cells = DC_KINDS.map(([k]) => {
+        const h = dcHit(c, foe, p, k);
+        return `<td class="num" title="m = ${num(h.m, 3)}${h.elem ? ' · Element: ' + h.elem : ''}">${h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}</td>
+          <td class="num sub">${h.loc === h.nc ? fmtN(h.nc) : fmtN(h.loc) + '–' + fmtN(h.nc)}</td>`;
+      }).join('');
+      const rtxt = ['Slash', 'Strike', 'Thrust', 'Fire', 'Water', 'Wind', 'Earth'].filter(k => p[k]).map(k => `${k} ${p[k] > 0 ? '+' : ''}${p[k]}`).join(' · ');
+      return `<tr><td>${i === 0 ? 'Part 1 (Whole Body)' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No resistances')}</div></td>${cells}</tr>`;
+    }).join('');
+    const e0 = dcHit(c, foe, foe.parts[0] || {}, 'Slash');
+    res = head + `<h3>Damage per Hit</h3>
+      <p class="sub">One hit of a skill whose only damage value is 1 on its kind (like the first skills of each weapon), outside a combo,
+      with no buffs or statuses. Each hit lands on one body part; its values change the damage.
+      ${e0.elem ? `Your weapon's element <b>${e0.elem}</b> is added, because these skills have none of their own.` : 'Your weapon has no element.'}</p>
+      <div class="tbl dctbl"><table><thead><tr><th rowspan="2">Body Part</th>${DC_KINDS.map(([k, ic]) => `<th colspan="2">${gameIcon(ic, k)} ${k}</th>`).join('')}</tr>
+      <tr>${DC_KINDS.map(() => '<th>Normal</th><th>Critical</th>').join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="fbox"><div>Base = ATK ${fmtN(c.menuAtk)} − 0.5 × VIT ${foe.VIT} = ${num(e0.base)}</div>
+        <div>m = 0.01 × (your kind value + 1 + your element − the part's values for both), kept between −0.5 and +1</div>
+        <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div></div>`;
+  }
+  const foeBox = foe ? `<div class="dcfoe sub">Lv. ${DC.lv} · HP ${fmtN(foe.HP)} · STR ${foe.STR} · VIT ${foe.VIT} · INT ${foe.INT} · SPR ${foe.SPR} · AGI ${foe.AGI} · DEX ${foe.DEX}</div>` : '';
+  const slayN = KILLER_NAMES[c.slay];
+
+  el.innerHTML = lists + foeOpts + `
+    ${sec('Equipment', '', 'var(--violet)')}
+    <div class="dcslots">${DC_SLOTS.map(slotRow).join('')}</div>
+    <p class="note">The calculator does not check which weapons the game lets you use with a shield (not found in the game code yet).
+      A shield only changes your stats here, not the damage.</p>
+    ${sec('Your Stats', '', 'var(--violet)')}
+    <div class="gcopt"><label><input type="radio" name="dcm" value="base"${DC.mode === 'base' ? ' checked' : ''}> My numbers are without equipment</label>
+      <label><input type="radio" name="dcm" value="screen"${DC.mode === 'screen' ? ' checked' : ''}> My numbers are from the Status screen, with the equipment above</label></div>
+    <div class="dcstats">${statIn}</div>
+    <p class="note">Passive skills that raise a stat are not added here: if the Status screen shows them, use those numbers with the second option.</p>
+    ${sec('Target', '', 'var(--violet)')}
+    <div class="gcopt"><label>Enemy <input class="dcin" list="dl-foe" data-dfoe value="${esc(DC.foe)}" placeholder="Type or pick…"></label>
+      ${qs.length ? `<label>Quest <select data-dq>${qOpts}</select></label><label>Level <select data-dlvl>${lvOpts}</select></label>` : ''}
+      ${slayN ? `<label title="Slayer weapons deal 10% more to their family (game code: 0x5aa4fc). Which family each enemy belongs to is not mapped yet."><input type="checkbox" data-dslay${DC.slayer ? ' checked' : ''}> Enemy is a ${esc(slayN)} (Slayer +10%)</label>` : ''}</div>
+    ${foeBox}
+    ${sec('Result', '', 'var(--violet)')}${res}
+    <p class="note">Not included: combo bonus, buffs and statuses, passive skills, Slayer (unless checked), skills with their own element or extra effects,
+      magic. The enemy's level in each quest is read from the quest's enemy table (<code>ene_grp</code> row 521) — Likely.</p>`;
+
+  const q = (s, f) => el.querySelectorAll(s).forEach(f);
+  const re = () => { dcSave(); dcRender(); };
+  q('[data-dsl]', i => i.onchange = () => { const s = DC.slots[i.dataset.dsl]; s.id = dcIdOf(i.dataset.dsl, i.value.trim()); s.lv = 0; s.elv = 0; s.el = ''; s.broken = false; re(); });
+  q('[data-dclr]', a => a.onclick = () => { DC.slots[a.dataset.dclr] = {id: '', lv: 0, el: '', elv: 0, broken: false}; re(); });
+  q('[data-dlv]', s => s.onchange = () => { const x = DC.slots[s.dataset.dlv]; x.lv = +s.value; x.elv = Math.min(x.elv, x.lv); re(); });
+  q('[data-del]', s => s.onchange = () => { const x = DC.slots[s.dataset.del]; x.el = s.value; x.elv = s.value ? x.lv : 0; re(); });
+  q('[data-delv]', s => s.onchange = () => { DC.slots[s.dataset.delv].elv = +s.value; re(); });
+  q('[data-dbr]', s => s.onchange = () => { DC.slots[s.dataset.dbr].broken = s.checked; re(); });
+  q('[data-dst]', s => s.onchange = () => { DC.base[s.dataset.dst] = Math.max(0, Math.min(9999, +s.value || 0)); re(); });
+  q('input[name=dcm]', r => r.onchange = () => {
+    // keep the same character: turn the typed numbers into the other kind
+    const cc = dcChar();
+    DC.mode = r.value;
+    DC_STATS.forEach(k => { DC.base[k] = r.value === 'screen' ? cc.st[k] : cc.st['base' + k]; });
+    re();
+  });
+  q('[data-dfoe]', i => i.onchange = () => { if (D.calc?.foes?.[i.value.trim()]) { DC.foe = i.value.trim(); DC.q = ''; DC.lv = 0; } re(); });
+  q('[data-dq]', s => s.onchange = () => { DC.q = s.value; DC.lv = 0; re(); });
+  q('[data-dlvl]', s => s.onchange = () => { DC.lv = +s.value; re(); });
+  q('[data-dslay]', s => s.onchange = () => { DC.slayer = s.checked; re(); });
+}
+const KILLER_NAMES = {1: 'Human', 2: 'Beast', 3: 'Insect', 4: 'Plant', 5: 'Troll', 6: 'Golem', 7: 'Dragon', 8: 'Elemental',
+  9: 'Undead', 10: 'Daemos', 11: 'Lizard', 12: 'Gigas', 13: 'Incorruptus'};
