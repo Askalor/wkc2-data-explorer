@@ -412,3 +412,4 @@ td.thc{width:52px;padding:3px 6px}
 .dctiles{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));max-width:1000px}
 .dctbl{max-width:1000px}.dctbl td.num{text-align:right;font-variant-numeric:tabular-nums}.dctbl th{text-align:center}
 #dcalc .gcopt input.dcin{width:240px}
+.ftitle{font-size:20px;margin:18px 0 8px}

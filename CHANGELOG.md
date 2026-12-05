@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chance, critical chance, ATK and the damage of a Slash, Strike or Thrust hit on each body part (normal and critical).
 - Game Formulas: physical damage, hit and dodge, critical hits, guard (with Light and Heavy shields), every weapon class's hit,
   critical, damage kind and second value, durability, and magic damage.
+- Game Formulas: one table per weapon family (and shields) with the critical, hit and guard of every item, exceptions by name.
 - UI text: home card subtitles, item counts and the "·" segments of page headers now follow Title Case / a capital at the start of each segment.
 
 - Crafting Recipes: a Binding Rank column (the rank a recipe needs to appear at the Binding Post), and the categories are now buttons with icons above the table instead of a drop-down.

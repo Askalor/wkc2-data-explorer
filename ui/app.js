@@ -1416,7 +1416,7 @@ P.formulas = () => {
     ${sec('Hit Chance and Dodge', '', 'var(--violet)')}${fHit()}
     ${sec('Critical Hits', '', 'var(--violet)')}${fCrit()}
     ${sec('Guard (Block)', '', 'var(--violet)')}${fGuard()}
-    ${sec('Weapon Classes', '', 'var(--violet)')}${fClasses()}
+    ${sec('Critical, Hit and Guard by Item', '', 'var(--violet)')}${fClasses()}
     ${sec('Durability', '', 'var(--violet)')}${fDurability()}
     ${sec('Magic Damage', '', 'var(--violet)')}${fMagic()}`);
 };
@@ -1482,32 +1482,37 @@ function fGuard() {
       shield rows <code>1311</code> (handler <code>0x4624ac</code>); weight from each shield's description.</p>`;
 }
 function fClasses() {
+  // families as the game groups weapon types (0x3ae474): Sword, Longsword, Axe, Spear, Bow, Staff
+  const FAM = [['Swords', ['Shortsword', 'Sword', 'Cleaver']], ['Longswords', ['Longsword', 'Katana']], ['Axes', ['Axe', 'Cudgel']],
+    ['Spears', ['Spear']], ['Bows', ['Bow']], ['Staves', ['Staff']], ['Shields', ['Light', 'Heavy']]];
+  const PL = {Shortsword: 'Shortswords', Sword: 'Swords', Cleaver: 'Cleavers', Longsword: 'Longswords', Katana: 'Katanas', Axe: 'Axes',
+    Cudgel: 'Cudgels', Spear: 'Spears', Bow: 'Bows', Staff: 'Staves', Light: 'Light Shields', Heavy: 'Heavy Shields'};
+  const pct = v => (Math.round(v * 100) / 100).toFixed(2) + '%';
+  const sg = v => v > 0 ? '+' + v + '%' : v < 0 ? '−' + (-v) + '%' : '0%';
   const by = {};
   for (const [id, e] of Object.entries(D.calc?.eq || {})) {
-    const n = I(id)?.n || '';
-    if (e.s !== 'w' || n.startsWith('? ? ?') || !I(id)?.t) continue;
-    const c = by[I(id).t] = by[I(id).t] || {n: 0, hit: {}, crit: {}, sv: {}, k: {}};
-    c.n++;
-    c.hit[e.a[2]] = (c.hit[e.a[2]] || 0) + 1;
-    c.crit[e.a[3]] = (c.crit[e.a[3]] || 0) + 1;
-    c.sv[e.sv] = (c.sv[e.sv] || 0) + 1;
-    const kinds = [['Slash', e.k[0]], ['Strike', e.k[2]], ['Thrust', e.k[1]]].filter(x => x[1]).map(x => x[0]).join(' + ') || 'None';
-    c.k[kinds] = (c.k[kinds] || 0) + 1;
+    const n = I(id)?.n || '', t = I(id)?.t;
+    if (!t || n.startsWith('? ? ?') || !/[A-Za-z]/.test(n) || (e.s !== 'w' && e.s !== 'sh')) continue;
+    const v = e.s === 'w' ? [pct((0.0078125 + e.a[3] / 255) * 100), sg(e.a[2])] : [e.d[2] + '%', e.d[3] + '%'];
+    const g = (by[t] = by[t] || {});
+    (g[v.join('|')] = g[v.join('|')] || []).push(n);
   }
-  const list = (o, f) => { const ks = Object.keys(o); return ks.length === 1 ? f(ks[0]) + ' (all)' : ks.sort((a, b) => o[b] - o[a]).map(k => `${f(k)} (${o[k]})`).join(', '); };
-  const order = (D.type_order || []).filter(t => by[t]);
-  const rows = order.map(t => { const c = by[t]; return `<tr><td>${esc(t)}</td><td class="num">${c.n}</td>
-      <td>${list(c.hit, k => (+k > 0 ? '+' : '') + String(k).replace('-', '−') + '%')}</td>
-      <td>${list(c.crit, k => fPct(0.0078125 + k / 255))}</td>
-      <td>${list(c.k, k => k)}</td><td>${list(c.sv, k => k + '%')}</td></tr>`; }).join('');
-  return `<p>Values of every weapon of each class (rows <code>1301</code>, <code>1205</code> and <code>1302</code> of <code>item_weapon</code>);
-      the number of weapons with each value is in brackets. Critical already includes the base 0.78125%.</p>
-    <div class="tbl"><table><thead><tr><th>Class</th><th>Weapons</th><th>Hit Bonus</th><th>Critical Chance</th><th>Damage Kind</th><th>Second Value</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <ul class="flist">
-      <li><b>Damage Kind</b>: the weapon's own Slash / Strike / Thrust value, added to m when a skill of that kind hits.</li>
-      <li><b>Second Value</b>: worked out with every hit (× (1 + value)), but the only part of the game code that reads it throws it away.
-        Its effect is Unknown.</li>
-    </ul>`;
+  return `<p>Critical and hit of every weapon, and guard of every shield, from the item files (<code>item_weapon</code> row <code>1301</code>,
+      <code>item_armor_shield</code> row <code>1311</code>). Critical already includes the base 0.78125%. Weapons are grouped as the game groups them.</p>` +
+    FAM.map(([fam, types]) => {
+      const rows = [];
+      for (const t of types) {
+        const g = by[t]; if (!g) continue;
+        const ks = Object.keys(g).sort((x, y) => g[y].length - g[x].length);
+        const main = ks[0];
+        ks.slice(1).sort().forEach(k => rows.push([g[k].sort().join(', '), t, ...k.split('|')]));
+        rows.push([ks.length > 1 ? `All other ${PL[t]}` : `All ${PL[t]}`, t, ...main.split('|'), 1]);
+      }
+      const sh = fam === 'Shields';
+      return `<h3 class="ftitle">${fam}</h3><div class="tbl" style="max-width:900px"><table><thead><tr><th>Names</th><th>Type</th>
+        <th>${sh ? 'Guard Chance' : 'Critical'}</th><th>${sh ? 'Guard Reduction' : 'Hit'}</th></tr></thead><tbody>${rows.map(r =>
+        `<tr${r[4] ? ' class="sub"' : ''}><td>${r[4] ? '<i>' + esc(r[0]) + '</i>' : esc(r[0])}</td><td>${esc(r[1])}</td><td class="num">${r[2]}</td><td class="num">${r[3]}</td></tr>`).join('')}</tbody></table></div>`;
+    }).join('');
 }
 function fDurability() {
   return `<ul class="flist">
