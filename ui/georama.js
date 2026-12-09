@@ -552,9 +552,8 @@ function gatherHtml() {
     const free = all.filter(pt => !g.parts.some(p => p.id === pt.id));
     return `<div class="gcg"><div class="gcg-h">${statImg(g.k)}<b>${esc(statName(g.k))}</b><span class="sub">Points</span>${gStep('gn', g.n).replace(/data-gn="/g, `data-gn="${gi}|`)}
         <button class="gx" data-gx="${gi}" aria-label="Remove ${esc(statName(g.k))}" title="Remove">✕</button></div>` +
-      g.parts.map((p, pi) => { const [a, b] = polyOf(p.id), d = D.items[p.id].dgp; return `<div class="gcg-r"><div class="gcg-n">${ilink(p.id)}${dlcTag(p.id)}
+      g.parts.map((p, pi) => { const [a, b] = polyOf(p.id), d = D.items[p.id].dgp; return `<div class="gcg-r"><div class="gcg-n"><span>${ilink(p.id)}${dlcTag(p.id)}</span>
         <span class="sub">Gives ${d[1]}–${d[2]} items · ${a} Polyn, +${b} per extra copy${isDlc(p.id) && ownMax(p.id) < Infinity ? ` · You own at most ${ownMax(p.id)}` : ''}</span></div>
-        <span class="gtag${p.man ? ' man' : ''}" title="${p.man ? 'Set by you' : 'Filled in by the calculator: the points you asked for, in list order'}">${p.man ? 'Yours' : 'Auto'}</span>
         ${gStep('gc', p.n).replace(/data-gc="/g, `data-gc="${gi}|${pi}|`)}
         <button class="gx" data-gd="${gi}|${pi}" aria-label="Remove part" title="Remove">✕</button></div>`; }).join('') +
       (free.length ? `<div class="gcg-r"><select data-ga="${gi}"><option value="">+ Add a Part…</option>${free.map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}</option>`).join('')}</select></div>` : '') +
@@ -564,8 +563,7 @@ function gatherHtml() {
       <span class="sub gcount">Chosen <b class="${want > shown ? 'miss' : ''}">${want}</b> · Your town shows <b>${shown}</b> at a time (Georama Lv. ${GC.level}${GC.hp ? ` + ${GC.hp} from statues` : ''})</span></div>
     <div class="gcpills">${types.map(k => `<button class="gpill gtype${GC.gather.some(g => g.k === k) ? ' on' : ''}" data-gk="${k}" title="${GC.gather.some(g => g.k === k) ? 'Remove' : 'Add'} ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
     ${GC.gather.length ? `<div class="gcgrid">${GC.gather.map(card).join('')}</div>
-    <div class="gcopt">${gPill('glock', 1, GC.lock, 'Always Show My Points')}${gTip(`Your town shows ${shown} gathering points at a time, picked at random among all parts with a gathering point. On: no other parts with a gathering point are added beyond the points you asked for above (or the ${shown} your town shows, if that is more), so the points always come from yours.`)}
-      <span class="sub">“Auto” copies fill the points you asked for in list order; change one and it becomes “Yours”.</span></div>` : ''}`;
+    <div class="gcopt"><span class="gpt">${gPill('glock', 1, GC.lock, 'Always Show My Points')}${gTip(`Your town shows ${shown} gathering points at a time, picked at random from every part that has one. On: the calculator adds no other parts with a gathering point, so the points you see are always the ones you asked for. Example: you ask for ${shown} Ore points. Off, the calculator may also place a Mushroom Field to raise Mushrooms; then ${shown} points are picked from ${shown + 1} parts, and one Ore point can be missing.`)}</span></div>` : ''}`;
 }
 function gcRender() {
   const el = document.getElementById('gcalc');
@@ -666,10 +664,12 @@ function gcRender() {
   gq('[data-glock]', go(() => { GC.lock = !GC.lock; }));
   gq('[data-gk]', go(b => { const k = +b.dataset.gk, i = GC.gather.findIndex(g => g.k === k); if (i >= 0) GC.gather.splice(i, 1); else GC.gather.push({k, n: 1, parts: []}); }));
   gq('[data-gx]', go(b => { GC.gather.splice(+b.dataset.gx, 1); }));
-  gq('[data-gn]', go(b => { const [gi, s] = b.dataset.gn.split('|').map(Number), g = GC.gather[gi]; g.n = Math.max(1, Math.min(30, g.n + s)); gcFill(g); }));
+  // Points never go below the copies you set by hand (the other copies fill what is left)
+  const manSum = g => g.parts.filter(p => p.man).reduce((a, p) => a + p.n, 0);
+  gq('[data-gn]', go(b => { const [gi, s] = b.dataset.gn.split('|').map(Number), g = GC.gather[gi]; g.n = Math.max(1, manSum(g), Math.min(30, g.n + s)); gcFill(g); }));
   gq('[data-ga]', b => b.onchange = () => { if (!b.value) return; const g = GC.gather[+b.dataset.ga]; g.parts.push({id: b.value, n: 0, man: false}); gcFill(g); re(); gcRender(); });
   gq('[data-gc]', go(b => { const [gi, pi, s] = b.dataset.gc.split('|').map(Number), g = GC.gather[gi], p = g.parts[pi];
-    p.n = Math.max(0, Math.min(30, ownMax(p.id), p.n + s)); p.man = true; gcFill(g); }));
+    p.n = Math.max(0, Math.min(30, ownMax(p.id), p.n + s)); p.man = true; g.n = Math.max(1, Math.min(30, Math.max(g.n, manSum(g)))); gcFill(g); }));
   gq('[data-gd]', go(b => { const [gi, pi] = b.dataset.gd.split('|').map(Number), g = GC.gather[gi]; g.parts.splice(pi, 1); gcFill(g); }));
   document.getElementById('gcclr').onclick = () => { GC.t.fill(0); GC.p.fill(2); GC.result = null; gcRender(); };
   townsBind(el);

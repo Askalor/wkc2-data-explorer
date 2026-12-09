@@ -52,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enemy size is no longer marked likely: the game's own value (chara_visual row 330) splits small from large enemies, and the game treats the two groups differently. The 10 biggest bosses show as "Large · Giant" and are included in the Large filter.
 
 ### Fixed
+- Town Calculator: a gathering type's Points go up with the copies you set (5 Shiny Boulders = 5 Ore points) and never go below them; the DLC mark sits beside the part's name; hover texts wrap inside their box; clearer “Always Show My Points” help; the Auto/Yours marks and the extra line are gone.
 - Skills: Twin Blades now shows its bonus (+30% Damage; weapon skills, not spells) and is listed under Buffs.
 - Damage Calculator: the screenshot reader asks you to check the list only when something was not read or the ATK/MAG of the picture do not match; otherwise it says “Everything matches”.
 - Damage Calculator: with an element chosen, Element Levels start at 1 (an element is only set by an element level); the element choice shows only from +1.
