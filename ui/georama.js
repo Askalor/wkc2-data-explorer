@@ -535,7 +535,7 @@ P.gCalc = () => {
   crumbs([['Tools', '#/'], ['Town Calculator', '#/tools/georama']]);
   setTimeout(gcRender);
   return page(`<h1>Georama Town Calculator</h1><p class="lead">Plan your Georama before you build it. Tell it which stats you want and how high, and it finds the residents,
-    houses, job parts and statues that get you there for the least Polyn, following the game's own rules.</p><div id="gcalc"></div>`);
+    houses, job parts and statues that get you there for the least Polyn.</p><div id="gcalc"></div>`);
 };
 const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(r.sq) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
 // small controls of the calculator: "?" with a hover text, a row of buttons (one on), a − value + stepper, an on/off pill
