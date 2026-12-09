@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Skills → Buffs: every active skill that applies a buff or debuff, one table per status (the game's internal name), strongest first, with what each adds (e.g. War Cry: ATK +20% +10 · DEF −20% −10) and the game's rules for which buffs stack or replace each other. Each wheel's Bonus column now also shows what a buff skill adds.
 - Damage Calculator: Read a Screenshot / Paste a Screenshot — a picture of the Status screen fills in the equipment (with +levels) and the stats, checked against the ATK and MAG on the picture. Uses the text recognition built into Windows 10/11; nothing to install.
 - Damage Calculator: a shield can only be used with a Sword, Cleaver, Shortsword or Spear (the weapon list follows the shield, and other weapons close the shield slot); unnamed test items (“? ? ?”) are no longer listed.
 - Skills: Damage Formula column — the stat weights of each weapon skill (e.g. ATK + STR 0.8× + DEX 0.3×) and the formula and power of each spell, with its kind and element values.

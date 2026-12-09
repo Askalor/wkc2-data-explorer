@@ -271,7 +271,7 @@ const NAV = [
   {t: 'Knight', i: 'shield', items: [['Weapons', '#/items/Artifact%20Weapons'], ['Armor', '#/items/Artifact%20Armor'], ['Shields', '#/items/Artifact%20Shields'], ['Accessories', '#/items/Artifact%20Accessories']]},
   {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather'], ['Enemies', '#/enemies']]},
   {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
-  {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8']]},
+  {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
   {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
@@ -1446,11 +1446,11 @@ P.skills = c => {
   const S = D.skills || {}, cls = (S.classes || []).find(x => x.id === c) || {n: '?', d: ''};
   crumbs([['Skills', '#/skills/1'], [cls.n, '']]);
   const rows = (S.list || []).filter(r => r.c === c);
-  const chips = `<div class="chips">${(S.classes || []).map(x => `<a class="chip${x.id === c ? ' on' : ''}" href="#/skills/${x.id}">${esc(x.n)} <small>${(S.list || []).filter(r => r.c === x.id).length}</small></a>`).join('')}</div>`;
+  const chips = skillChips(c);
   const body = rows.map(r => {
     const [eff, ...rest] = String(r.d || '').split('\\n');
     return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td><b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td><td class="num">${r.ac || '<span class="sub">—</span>'}</td>
-      <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillFormula(r)}</td><td>${skillBonus(r.b)}</td></tr>`;
+      <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillFormula(r)}</td><td>${skillBonus(r.b)}${skillBuffs(r.bf)}</td></tr>`;
   }).join('');
   const sp = rows.reduce((t, r) => t + r.sp, 0);
   return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
@@ -1495,6 +1495,52 @@ function skillHpTable(rows) {
       at least 1 step and at most 100 (<code>0x55d2d4</code>). Final Stand adds ATK × 50% × that ÷ 100 (<code>0x59f6d4</code>), so at 47% HP left it is +26.5%.
       ${hs.some(r => r.b.hp.k === 'wait') ? 'Adrenaline Rush multiplies the timer by 1 − 50% × that ÷ 100 (<code>0x55db84</code>, together with Haste-type statuses) ' + PROV + '.' : ''}</p>`;
 }
+function skillChips(c) {
+  const S = D.skills || {};
+  return `<div class="chips">${(S.classes || []).map(x => `<a class="chip${x.id === c ? ' on' : ''}" href="#/skills/${x.id}">${esc(x.n)} <small>${(S.list || []).filter(r => r.c === x.id).length}</small></a>`).join('')}<a class="chip${c === 'buffs' ? ' on' : ''}" href="#/skills/buffs">Buffs <small>${(S.list || []).filter(r => r.bf).length}</small></a></div>`;
+}
+// what a skill's buff statuses add (core.gamedata.buff_text)
+function skillBuffs(bf) {
+  return (bf || []).map(b => `<div>${esc(b.a)}${b.l ? ' ' + PROV : ''}</div>`).join('');
+}
+// ---------------- Buffs: active skills grouped by the status they apply ----------------
+// The same status never stacks: a new one with a lower value 1 is refused (the old one keeps its time), an equal or
+// higher one replaces it (0x565ce8, 0x5a4dd4, 0x5a4c60). Different statuses all stack.
+const BUFF_ORDER = ['物理攻撃力UP', '物理攻撃力UP、物理防御力DOWN', '物理防御力UP', '物理防御力UP、物理攻撃力DOWN', '魔法力UP、魔法防御力DOWN',
+  '魔法防御力UP', '魔法防御力UP、魔法力DOWN', '命中率UP', '命中率UP、回避率DOWN', '回避率UP', 'クリティカル率UP', '炎属性耐性UP', '水属性耐性UP',
+  '風属性耐性UP', '土属性耐性UP', '炎属性値UP', '水属性値UP', '風属性値UP', '土属性値UP', '物理ダメージカット', '魔法ダメージカット',
+  '物理、魔法ダメージカット', 'クロックUP', 'リジェネ', 'ヒーリング効果UP', '毒付加攻撃', '麻痺付加攻撃', '眠り付加攻撃', '沈黙付加攻撃',
+  '物理攻撃力DOWN', '物理防御力DOWN', 'クロックDOWN'];
+P.buffs = () => {
+  const S = D.skills || {}, cls = Object.fromEntries((S.classes || []).map(x => [x.id, x.n]));
+  crumbs([['Skills', '#/skills/1'], ['Buffs', '']]);
+  const g = {};
+  for (const r of S.list || []) for (const b of r.bf || []) (g[b.j] = g[b.j] || []).push([r, b]);
+  const keys = Object.keys(g).sort((a, b) => ((BUFF_ORDER.indexOf(a) + 1) || 99) - ((BUFF_ORDER.indexOf(b) + 1) || 99));
+  const tables = keys.map(k => {
+    const rows = g[k].sort((x, y) => y[1].v[0] - x[1].v[0] || y[1].v[1] - x[1].v[1] || y[1].v[2] - x[1].v[2]);
+    const top = rows[0][1].v[0];
+    return `<h2>${esc(k)}</h2><div class="tbl"><table><thead><tr><th>Skill</th><th>Skill Wheel</th><th>Effect</th>
+      <th title="Value 1 of the status: a new cast of the same status replaces the active one only when this is equal or higher">Strength</th></tr></thead><tbody>
+      ${rows.map(([r, b]) => `<tr><td><a href="#/skills/${r.c}"><b>${esc(r.n)}</b></a></td><td>${esc(cls[r.c] || '')}</td>
+        <td>${esc(b.a)}${b.l ? ' ' + PROV : ''}</td><td class="num">${b.v[0] === top ? `<b>${b.v[0]}</b>` : b.v[0]}</td></tr>`).join('')}
+      </tbody></table></div>`;
+  }).join('');
+  return page(`<h1>Buffs</h1><p class="lead">Active skills grouped by the status they apply (the game's internal name). Strongest first.</p>${skillChips('buffs')}
+    <div class="fbox"><div>Same status: a new cast with a higher or equal Strength replaces the active one (and starts its time again); a lower one does nothing — the active one keeps its time.</div>
+      <div>Different statuses always stack, even when the game shows the same icon. Each one is computed from the value without statuses, and the results add up (+20% and +20% = +40%).</div>
+      <div>A plain Up and its plain Down cancel: the new one removes the old one. The mixed statuses (Up、Down) are not opposites of the plain ones.</div></div>
+    ${tables}
+    <p class="note">From <code>battle_cmd</code>: each skill effect's status (row <code>110</code>) and its values (row <code>160</code>), applied by
+      runtime effect 33 (<code>0x58bf98</code>). ATK/DEF/MAG/MAG DEF: the stat × value 1 % + a flat value (<code>0x59f620</code>, <code>0x59f4bc</code>,
+      <code>0x59f1e8</code>, <code>0x59f06c</code>, <code>0x59ef08</code>, <code>0x59ed8c</code>, <code>0x59ec80</code>, <code>0x59eb1c</code>); “ATK” is the attack of the hit
+      (with the skill's stat weights), not only the weapon's. Hit Chance, Evasion and Critical Chance: points added to the chance in %
+      (<code>0x59ea94</code>, <code>0x59e8b0</code>, <code>0x59e810</code>, <code>0x59e760</code>). Element defence: added to the defence value of that element
+      (<code>0x5a0a08</code>), where 1 point is about 1% of the damage (see <a href="#/tools/formulas">Game Formulas</a>).
+      Strength = value 1, the only value the game compares (table <code>0x1417cdc</code>, <code>0x5a4dd4</code>).
+      Marked “likely”: statuses whose effect was not followed in the code; their raw values are shown. 命中率UP (Aim) is not read by the hit routines
+      and its use was not found. Passive skills are not listed here (see each wheel's Bonus column).</p>`);
+};
 function skillBonus(b) {
   if (!b) return '';
   return `${esc(b.a)}${b.l ? ' ' + PROV : ''}${b.c ? `<div class="sub">${esc(b.c)}</div>` : ''}`;
@@ -1715,6 +1761,7 @@ function route() {
       : a === 'georama' ? P.georama(b)
       : a === 'tools' && b === 'georama' ? P.gCalc()
       : a === 'tools' && b === 'damage' ? P.damage()
+      : a === 'skills' && b === 'buffs' ? P.buffs()
       : a === 'skills' ? P.skills(+b || 1)
       : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()

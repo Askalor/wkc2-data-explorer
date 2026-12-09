@@ -353,6 +353,64 @@ def passive_bonus(skill, status, v):
     return r
 
 
+# statuses an active skill applies (runtime effect 33, 0x58bf98: instance shorts +22…+30 = the effect's row 160 values
+# 1–5; value ÷ 100 by 0x5a4870). Each part: (label, sign, % value index, flat value index or None). Every amount is
+# computed from the value before any status (0x59f808), so different statuses add up. Re-checked 2026-12-09:
+# ATK 0x59f620 / 0x59f4bc, DEF 0x59f1e8 / 0x59f06c, MAG 0x59ef08 / 0x59ed8c, MAG DEF 0x59ec80 / 0x59eb1c,
+# hit/evasion 0x59ea94 / 0x59e9d0 / 0x59e8b0 / 0x59e810 (chance points), critical 0x59e760, element defence
+# 0x5a065c, 0x5a0758, 0x5a0854, 0x5a08f8 (callback 0x5a0a08). l = the effect was not followed in the code (Likely).
+BUFFS = {
+    0x7940cff5: ('物理攻撃力UP', [('ATK', 1, 0, 1)]),
+    0x7c0fd970: ('物理攻撃力DOWN', [('ATK', -1, 0, 1)]),
+    0x974eaed9: ('物理防御力UP', [('DEF', 1, 0, 1)]),
+    0x0b08e9e6: ('物理防御力DOWN', [('DEF', -1, 0, 1)]),
+    0x009c7751: ('魔法力UP', [('MAG', 1, 0, 1)]),
+    0x9201b85c: ('魔法力DOWN', [('MAG', -1, 0, 1)]),
+    0x779b47c7: ('魔法防御力UP', [('MAG DEF', 1, 0, 1)]),
+    0xe50688ca: ('魔法防御力DOWN', [('MAG DEF', -1, 0, 1)]),
+    0x0e47ff63: ('物理攻撃力UP、物理防御力DOWN', [('ATK', 1, 0, 2), ('DEF', -1, 1, 2)]),
+    0xe0499e4f: ('物理防御力UP、物理攻撃力DOWN', [('DEF', 1, 0, 2), ('ATK', -1, 0, 2)]),   # ATK: value 1 (0x59f5f8)
+    0x7e2d0bec: ('魔法力UP、魔法防御力DOWN', [('MAG', 1, 0, 2), ('MAG DEF', -1, 1, 2)]),
+    0x092a3b7a: ('魔法防御力UP、魔法力DOWN', [('MAG DEF', 1, 0, 2), ('MAG', -1, 1, 2)]),
+    0x90236ac0: ('命中率UP、回避率DOWN', [('Hit Chance', 1, 0, 'pt'), ('Evasion', -1, 1, 'pt')]),
+    0xe7245a56: ('回避率UP、命中率DOWN', [('Evasion', 1, 0, 'pt'), ('Hit Chance', -1, 1, 'pt')]),
+    0x526d9c36: ('回避率UP', [('Evasion', 1, 0, 'pt')]),
+    0x0c652dff: ('回避率DOWN', [('Evasion', -1, 0, 'pt')]),
+    0x7b621d69: ('命中率DOWN', [('Hit Chance', -1, 0, 'pt')]),
+    0x2f1a6873: ('クリティカル率UP', [('Critical Chance', 1, 0, 'pt')]),
+    0x04373bb0: ('炎属性耐性UP', [('Fire Defence', 1, 0, 'flat')]),
+    0x73300b26: ('水属性耐性UP', [('Water Defence', 1, 0, 'flat')]),
+    0xea395a9c: ('風属性耐性UP', [('Wind Defence', 1, 0, 'flat')]),
+    0x9d3e6a0a: ('土属性耐性UP', [('Earth Defence', 1, 0, 'flat')]),
+}
+# statuses whose effect was not followed in the code: shown with their values only
+BUFF_OTHER = {0x581d58e5: '命中率UP', 0x4b76ad77: 'クロックUP', 0x57228ab3: 'クロックDOWN', 0x0aaeef14: '物理ダメージカット',
+              0x93a7beae: '魔法ダメージカット', 0xe4a08e38: '物理、魔法ダメージカット', 0x745dcf3f: '炎属性値UP',
+              0xed549e85: '水属性値UP', 0x9a53ae13: '風属性値UP', 0x0aecb382: '土属性値UP', 0x328c2580: 'リジェネ',
+              0xab85743a: 'ヒーリング効果UP', 0x466badbd: '毒付加攻撃', 0xdf62fc07: '麻痺付加攻撃', 0xa865cc91: '眠り付加攻撃',
+              0x38dad100: '沈黙付加攻撃'}
+
+
+def buff_text(status, v):
+    """what a buff status does with its row 160 values: (text, Likely)"""
+    v = (v + [0] * 5)[:5]
+    if status in BUFFS:
+        out = []
+        for lab, s, p, f in BUFFS[status][1]:
+            sg = '+' if s > 0 else '−'
+            if f == 'pt':
+                out.append(f'{lab} {sg}{v[p]}%')
+            elif f == 'flat':
+                out.append(f'{lab} {sg}{v[p]}')
+            else:
+                out.append(f'{lab} {sg}{v[p]}%' + (f' {sg}{v[f]}' if v[f] else ''))
+        return ' · '.join(out), False
+    w = v[:]
+    while w and not w[-1]:
+        w = w[:-1]
+    return 'Values ' + ', '.join(map(str, w)), True
+
+
 SKILL_CLASSES = ['Sword', 'Longsword', 'Axe', 'Spear', 'Bow', 'Staff', 'Elemental Magic', 'Divine Magic']
 
 
@@ -401,7 +459,7 @@ def skills(fs):
                 first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
     # base MP cost: battle_cmd 261 [n] (command +14) -> entry n of the 610…620 table (TOC table +2900, 28 bytes each,
     # 0x4259a8), whose row 680 is the MP cost byte +25 (handler 0x42a024) read by 0x550710 / 0x55fb70
-    mp, ac, dmg = {}, {}, {}
+    mp, ac, dmg, buffs = {}, {}, {}, {}
     if cdata:
         ent, e, c261, cur = [], None, {}, None
         for x in crow:
@@ -463,6 +521,22 @@ def skills(fs):
                     pw = int(struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0]) if t == 2 else i32(v)
                 dmg[cur] = dict(v=(r[150] + [0] * 9)[:9], w=(r[180] + [0] * 6)[:6] if 180 in r else None, p=pw,
                                 mg=1 if cur in magic else 0, h=hits.get(cur, 1), x=mult.get(cur, [0, 0]))
+        # buffs a skill applies: its effects whose status is in BUFFS / BUFF_OTHER, values = row 160
+        cur = None
+        for x in crow:
+            if x['id'] == 210:
+                cur = x['params'][0] & 0xffffffff
+            elif x['id'] == 250 and cur is not None and x['params'] and x['params'][0] < len(effs):
+                e = effs[x['params'][0]]
+                st = crow[e]['params'][0] & 0xffffffff
+                if st not in BUFFS and st not in BUFF_OTHER:
+                    continue
+                v = next(([i32(a) for a in q['params']] for q in crow[e + 1:e + 8] if q['id'] == 160), None)
+                if v is None or any(b['s'] == st for b in buffs.get(cur, [])):
+                    continue
+                t, lk = buff_text(st, v)
+                buffs.setdefault(cur, []).append(dict(s=st, j=BUFFS[st][0] if st in BUFFS else BUFF_OTHER[st],
+                                                      v=(v + [0] * 5)[:5], a=t, l=lk))
     lst = []
     for k in out:
         if 130 not in k or not 1 <= k[130][0] <= 8 or 150 not in k:
@@ -470,7 +544,8 @@ def skills(fs):
         g = k[130][1]
         lst.append(dict(i=k[110][0], c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
                         k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), dm=dmg.get(k[110][0]), d=desc.get(k[150][1], ''),
-                        b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None))
+                        b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None,
+                        bf=buffs.get(k[110][0]) if k.get(175, [0])[0] != 3 else None))
     lst.sort(key=lambda r: (r['c'], r['o']))
     # wheel names and their descriptions (main_menu_text_en)
     info = {}
