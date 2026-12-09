@@ -1,7 +1,7 @@
 /* the website: only the Town Calculator, no app menu or game-folder controls */
 .web aside, .web .top, .web #pal{display:none!important}
 .web #app{grid-template-columns:1fr!important}
-.web .webfoot{padding:24px 40px 32px;color:var(--mute);font-size:12px}
+.web .webfoot{padding:24px 40px 32px;color:var(--mute);font-size:12px;text-align:center}
 .web .webfoot a{color:var(--mute)}
 /* the page scrolls as a whole (the footer at the end, not fixed) */
 .web html, html.web, html.web body{height:auto;overflow:auto}
