@@ -20,7 +20,7 @@ let DC = null;
 function dcLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
-  DC = Object.assign({slots: {}, base: {STR: 100, VIT: 100, INT: 100, SPR: 100, AGI: 100, DEX: 100}, mode: 'base',
+  DC = Object.assign({slots: {}, base: {STR: 100, VIT: 100, INT: 100, SPR: 100, AGI: 100, DEX: 100}, mode: 'level', plv: 80, sup: {},
     foe: 'Fire Giant', q: '', lv: 0, slayer: false, undead: false, pas: {}, hpl: 100}, s || {});
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
 }
@@ -84,16 +84,36 @@ function dcItem(sl) {
 }
 const BONUS_KEYS = ['HP', 'MP', 'STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'];
 
+// the player's stats without equipment from the level (D.calc.lv, see core.gamedata.player_levels): start values
+// (chara_btl_param 420) + the level-up rows 1…level (chara_levelup 520), + the Stat Up passives checked (+5 each)
+const DC_STAT_UP = /^\+(\d+) (STR|VIT|INT|SPR|AGI|DEX)$/;
+function dcStatUps() {
+  return (D.skills?.list || []).filter(r => r.k === 3 && DC_STAT_UP.test(r.b?.a || ''))
+    .map(r => { const m = r.b.a.match(DC_STAT_UP); return {...r, key: r.c + '|' + r.o, st: m[2], v: +m[1]}; });
+}
+function dcLevelBase() {
+  const L = D.calc?.lv;
+  if (!L) return null;
+  const lv = Math.max(1, Math.min(L.n, +DC.plv || 1)), out = {}, up = {};
+  for (const r of dcStatUps()) if (DC.sup[r.key]) up[r.st] = (up[r.st] || 0) + r.v;
+  DC_STATS.forEach((k, j) => {
+    let v = L.b[j + 2];
+    for (let i = 0; i < lv; i++) v += L.g[i][j + 2];
+    out['lv' + k] = v; out[k] = v + (up[k] || 0);
+  });
+  return out;
+}
+
 // the character with this equipment (copy 1 of the status object, read by the battle through 0x54c088)
 function dcChar() {
   const its = {};
   for (const [k] of DC_SLOTS) its[k] = dcItem(DC.slots[k]);
   const gear = [0, 0, 0, 0, 0, 0];
   for (const it of Object.values(its)) if (it) for (let j = 0; j < 6; j++) gear[j] += it.stats[j + 2];
-  const st = {};
+  const st = {}, lvb = dcLevelBase();
   DC_STATS.forEach((k, j) => {
     const typed = +DC.base[k] || 0;
-    const base = DC.mode === 'screen' ? typed - gear[j] : typed;
+    const base = DC.mode === 'level' && lvb ? lvb[k] : DC.mode === 'screen' ? typed - gear[j] : typed;
     st[k] = Math.max(0, Math.min(65535, base + gear[j]));
     st['base' + k] = base;
   });
@@ -118,7 +138,7 @@ function dcChar() {
     if (r.b.pw) { pAtk += r.b.pw.atk; pCrit += r.b.pw.crit; }
     if (r.b.hp?.k === 'atk') fs.push(r.b.hp.v);
   }
-  return {its, st, gear, atk, mag, menuMag: mag + st.INT, menuAtk, pAtk, fs, hitB, critP: f32(critP + f32(pCrit / 100)), pCrit, A,
+  return {its, st, gear, lvb, atk, mag, menuMag: mag + st.INT, menuAtk, pAtk, fs, hitB, critP: f32(critP + f32(pCrit / 100)), pCrit, A,
     hit: f32(f32(0.2 * st.AGI) + f32(0.8 * st.DEX)), wt: w?.e.t, slay: w?.slay || 0};
 }
 
@@ -290,8 +310,20 @@ function dcRender() {
     return `<option value="${esc(n)}" label="${esc(t)}">`; }).join('')}</datalist>`).join('');
 
   // ---- stats ----
-  const statIn = DC_STATS.map((k, j) => `<label class="dcst"><span>${k}</span><input type="number" min="0" max="9999" value="${+DC.base[k] || 0}" data-dst="${k}">
+  const lvMode = DC.mode === 'level' && c.lvb;
+  const statIn = lvMode
+    ? DC_STATS.map((k, j) => `<div class="dcst"><span>${k}</span><b>${c.st[k]}</b>
+      <small class="sub">Level ${c.lvb['lv' + k]}${c.lvb[k] !== c.lvb['lv' + k] ? ` · Passives +${c.lvb[k] - c.lvb['lv' + k]}` : ''}${c.gear[j] ? ` · Gear ${c.gear[j] > 0 ? '+' : ''}${c.gear[j]}` : ''}</small></div>`).join('')
+    : DC_STATS.map((k, j) => `<label class="dcst"><span>${k}</span><input type="number" min="0" max="9999" value="${+DC.base[k] || 0}" data-dst="${k}">
     <small class="sub">${DC.mode === 'screen' ? `Base ${c.st['base' + k]}` : `With Gear <b>${c.st[k]}</b>`}${c.gear[j] ? ` (${c.gear[j] > 0 ? '+' : ''}${c.gear[j]})` : ''}</small></label>`).join('');
+  let lvBox = '';
+  if (lvMode) {
+    const L = D.calc.lv, ups = dcStatUps(), cls = Object.fromEntries((D.skills?.classes || []).map(x => [x.id, x.n]));
+    const byStat = DC_STATS.map(k => [k, ups.filter(r => r.st === k)]).filter(([, l]) => l.length);
+    lvBox = `<div class="gcopt"><label>Level <select data-dplv>${Array.from({length: L.n}, (_, i) => `<option${i + 1 === +DC.plv ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label></div>
+      <p class="sub">Stat Up passives you learned (each adds its value to the stat; learned ones add up):</p>
+      <div class="dcsup">${byStat.map(([k, l]) => `<div><b>${k}</b> ${l.map(r => `<label><input type="checkbox" data-dsup="${esc(r.key)}"${DC.sup[r.key] ? ' checked' : ''}> ${esc(cls[r.c] || '')} ${esc(r.n.replace(/^\w+ Up/, '').replace(/[()]/g, '').trim() || 'Lv. 1')} <span class="sub">+${r.v}</span></label>`).join(' ')}</div>`).join('')}</div>`;
+  }
 
   // ---- target ----
   const foeOpts = `<datalist id="dl-foe">${dcFoeNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
@@ -320,10 +352,14 @@ function dcRender() {
     <p class="note">The calculator does not check which weapons the game lets you use with a shield (not found in the game code yet).
       A shield only changes your stats here, not the damage.</p>
     ${sec('Your Stats', '', 'var(--violet)')}
-    <div class="gcopt"><label><input type="radio" name="dcm" value="base"${DC.mode === 'base' ? ' checked' : ''}> My numbers are without equipment</label>
-      <label><input type="radio" name="dcm" value="screen"${DC.mode === 'screen' ? ' checked' : ''}> My numbers are from the Status screen, with the equipment above</label></div>
+    <div class="gcopt">${D.calc?.lv ? `<label><input type="radio" name="dcm" value="level"${DC.mode === 'level' ? ' checked' : ''}> From my level and passives</label>` : ''}
+      <label><input type="radio" name="dcm" value="base"${DC.mode === 'base' ? ' checked' : ''}> I type them, without equipment</label>
+      <label><input type="radio" name="dcm" value="screen"${DC.mode === 'screen' ? ' checked' : ''}> I type them from the Status screen, with the equipment above</label></div>
+    ${lvBox}
     <div class="dcstats">${statIn}</div>
-    <p class="note">Passive skills that raise a stat (STR Up…) are already in the Status screen: use those numbers with the second option.</p>
+    <p class="note">${lvMode ? `Stats by level are read from the game: start values (<code>chara_btl_param</code> row 420) plus the gain of every level up to yours
+      (<code>chara_levelup</code> row 520, the same for every race and gender). Game code: level-up <code>0x3c5b4c</code>, start values <code>0x38e780</code>.
+      Levels go to ${D.calc.lv.n}: the table has no gains above that.` : 'Passive skills that raise a stat (STR Up…) are already in the Status screen: use those numbers with the last option.'}</p>
     ${dcPassHtml(c)}
     ${sec('Target', '', 'var(--violet)')}
     <div class="gcopt"><label>Enemy <input class="dcin" list="dl-foe" data-dfoe value="${esc(DC.foe)}" placeholder="Type or pick…"></label>
@@ -343,12 +379,14 @@ function dcRender() {
   q('[data-dbr]', s => s.onchange = () => { DC.slots[s.dataset.dbr].broken = s.checked; re(); });
   q('[data-dst]', s => s.onchange = () => { DC.base[s.dataset.dst] = Math.max(0, Math.min(9999, +s.value || 0)); re(); });
   q('input[name=dcm]', r => r.onchange = () => {
-    // keep the same character: turn the typed numbers into the other kind
+    // keep the same character: turn the numbers into the other kind
     const cc = dcChar();
     DC.mode = r.value;
-    DC_STATS.forEach(k => { DC.base[k] = r.value === 'screen' ? cc.st[k] : cc.st['base' + k]; });
+    if (r.value !== 'level') DC_STATS.forEach(k => { DC.base[k] = r.value === 'screen' ? cc.st[k] : cc.st['base' + k]; });
     re();
   });
+  q('[data-dplv]', s => s.onchange = () => { DC.plv = +s.value; re(); });
+  q('[data-dsup]', s => s.onchange = () => { DC.sup[s.dataset.dsup] = s.checked; re(); });
   q('[data-dfoe]', i => i.onchange = () => { if (D.calc?.foes?.[i.value.trim()]) { DC.foe = i.value.trim(); DC.q = ''; DC.lv = 0; } re(); });
   q('[data-dq]', s => s.onchange = () => { DC.q = s.value; DC.lv = 0; re(); });
   q('[data-dlvl]', s => s.onchange = () => { DC.lv = +s.value; re(); });

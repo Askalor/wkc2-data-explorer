@@ -408,6 +408,7 @@ td.thc{width:52px;padding:3px 6px}
 .dcstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;max-width:1000px;margin:6px 0}
 .dcst{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
 .dcst span{width:34px;font-weight:600}.dcst input{width:70px}.dcst small{flex-basis:100%}
+.dcst b{font-size:16px}.dcsup{display:flex;flex-direction:column;gap:4px;margin:4px 0 6px;font-size:13px}.dcsup>div{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}.dcsup>div>b{width:34px}
 .dcfoe{margin:-4px 0 10px}
 .dctiles{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));max-width:1000px}
 .dctbl{max-width:1000px}.dctbl td.num{text-align:right;font-variant-numeric:tabular-nums}.dctbl th{text-align:center}

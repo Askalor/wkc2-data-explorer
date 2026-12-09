@@ -250,6 +250,41 @@ def formulas(fs):
                 mg=mg if len(mg) == len(mk) else None)
 
 
+def player_levels(fs):
+    """the player character's stats without equipment, by level (re-checked in the game code 2026-12-09):
+    - start values: chara_btl_param 410 [crc(prm key)] → 420 [HP, MP, STR, VIT, INT, SPR, AGI, DEX, …] (handler 0x4393cc:
+      values 0-7 → entry shorts +4…+18, 44-byte entries, looked up by 0x43aad4); vt548 0x38e780 → vt556 0x38ed68 writes
+      them as stats 1-8 (HP … DEX) with vt560 0x38f138 (normal form +48 block).
+    - gains: chara_levelup 510 [crc(name), count] → 520 [level, EXP, HP, MP, STR, VIT, INT, SPR, AGI, DEX, a, b] (handlers
+      0x43a088 / 0x439010: 16-byte rows, stats at +7…+14). Level-up vt1196 0x3c5b4c adds the row of the level to stats
+      1-8 of copy 0 and writes all three copies (vt560 copy 3, loop 0x3c5e70). Setting up a character at level L (0x3b7ed0)
+      sets the start values, then runs vt1196 for levels 1…L. So stats = start + rows 1…L.
+    - keys: the character's lvup crc (vt1132 0x38beb4 → status +20) and prm crc (vt428). The avatar strings in the EBOOT
+      (char creation) are avatar_<race>_<m|f>_prm0001 and wk_lvup_avatar_<race>_<m|f>; all 8 (hum, hap, war, for × m/f)
+      have the same values, so one is used."""
+    _, e1 = cfg_parse(fs.hpk(COMMON).get('chara_btl_param.cfg.bin') or b'')
+    _, e2 = cfg_parse(fs.hpk(COMMON).get('chara_levelup.cfg.bin') or b'')
+    prm, lvk = crc('avatar_hum_m_prm0001'), crc('wk_lvup_avatar_hum_m')
+    start, cur = None, None
+    for x in e1:
+        if x['id'] == 410:
+            cur = x['params'][0] & 0xffffffff
+        elif x['id'] == 420 and cur == prm and start is None:
+            start = [i32(v) for v in x['params'][:8]]
+    rows, cur = [], None
+    for x in e2:
+        if x['id'] == 510:
+            cur = x['params'][0] & 0xffffffff
+        elif x['id'] == 520 and cur == lvk:
+            rows.append([i32(v) for v in x['params'][:10]])
+    if not start or not rows:
+        return None
+    # the table runs to Lv. 99; gains and EXP stop after Lv. 90 (rows 91-99 are all 0)
+    last = max((i for i, r in enumerate(rows) if any(r[1:])), default=-1)
+    rows = rows[:last + 1]
+    return dict(b=start, g=[r[2:10] for r in rows], n=len(rows))
+
+
 # bonus of a passive skill's status (battle_cmd row 160 values), as the game code uses them (re-checked 2026-12-08,
 # see FORMATS 6b "Passive bonuses"). Each result: a = what it adds, c = when it works, l = part of it is Likely.
 # Weapon conditions come from 0x55de24, by skill id: 武器修練 needs the weapon type in its value 3 (0x433550), 盾修練 a
@@ -1641,6 +1676,6 @@ def build(fs, progress=lambda m: None):
         pack_max={str(k): v for k, v in pack_max.items()}, unlocks={str(k): v for k, v in unlocks.items()},
         formulas=formulas(fs),
         skills=skills(fs),
-        calc=dict(eq=calc_equipment(eqraw, items), st=calc_st, pn=calc_pn,
+        calc=dict(eq=calc_equipment(eqraw, items), st=calc_st, pn=calc_pn, lv=player_levels(fs),
                   foes={n: {q: {k: sorted(v) for k, v in d.items()} for q, d in qs.items()} for n, qs in calc_foes.items()}),
     )

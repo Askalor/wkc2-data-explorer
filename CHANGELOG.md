@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Damage Calculator: "From my level and passives" (new default) — pick your level and the Stat Up passives you learned; the calculator works out your stats from the game's own tables (start values and the gain of every level), so nothing has to be typed. Checked against a Lv. 80 character.
 - Damage Calculator: spells. Every Elemental and Divine damage spell can be picked (with any weapon); it uses your MAG, the spell's power and element and the enemy's SPR, with the game's limits and the 5% random spread. Holy Light on a target that is not Undead deals only its power × (1 + m), as in the game code.
 - Damage Calculator: pick the skill. Each skill uses its own attack values, element and stat weights (e.g. 0.8 × STR + 0.3 × DEX), read from the game files; checked against six hits in game (Giant Headache and Giant Headache Ⅱ).
 - Damage Calculator: body parts show the game's names (Head, Belly, Left Leg…) instead of Part 1, Part 2…
