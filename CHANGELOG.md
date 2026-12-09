@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Damage Calculator: body parts show the game's names (Head, Belly, Left Leg…) instead of Part 1, Part 2…
 - Damage Calculator: Passive Skills section. Shows the passives that work with the chosen weapon (Prowess levels, Final Stand with the HP left) and adds their ATK and critical bonus, which the Status screen does not show.
 - Town Calculator: Saved Towns. Save the goals, options and result under a name, load or delete them later (kept in `%APPDATA%\WKC2DataExplorer\towns`, so they stay after closing the app), and export or import a town as a file.
 - Tools → Damage Calculator: equipment for each slot (type or pick a name), enhancement with element levels, broken weapon,

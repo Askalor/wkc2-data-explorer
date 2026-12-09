@@ -752,6 +752,13 @@ def build(fs, progress=lambda m: None):
                 br = None
             elif cur is not None and x['id'] == 111 and len(p) > 1:
                 cur['mdl'] = s.get(p[1]) or ''      # e.g. e0012.cfp
+            # 121 [target crc, name text key] (record +36, handler 0x44dbfc) and 131 [function point crc] (record +40,
+            # 0x44db98): 0x3a932c gives body part i the id 131[i] (part +8) and the values of 161[i] of the bracket.
+            # The crcs are of the .cfp names (cp932): TARGET "TG…" and FUNC_POINT "FP…"
+            elif cur is not None and x['id'] == 121 and len(p) > 1:
+                cur.setdefault('tg', []).append((p[0] & 0xffffffff, p[1] & 0xffffffff))
+            elif cur is not None and x['id'] == 131 and p:
+                cur.setdefault('fp', []).append(p[0] & 0xffffffff)
             elif cur is None:
                 continue
             # one level bracket per 150 (140 = bracket count): 150 [level min, max], 151 stats at those two
@@ -832,7 +839,35 @@ def build(fs, progress=lambda m: None):
 
     # ---------------- enemies (grouped by name, one variant per distinct drop table) ----------------
     groups = {}
-    calc_st, calc_foes = {}, {}
+    calc_st, calc_foes, calc_pn = {}, {}, {}
+
+    # body part names: function point (131) -> the cfp TARGET_FP that lists it (TGFP_SET) -> its 121 name text
+    cfp_tg = {}
+    for nm, d in cfp.items():
+        t = re.sub(r'//[^\n]*', '', d.decode('cp932', 'replace'))
+        m_ = {}
+        for m in re.finditer(r'TARGET_FP\s+"([^"]+)"(.*?)TARGET_FP_END', t, re.S):
+            for f in re.findall(r'TGFP_SET\s+"([^"]+)"', m.group(2)):
+                try:
+                    m_.setdefault(crc(f.encode('cp932')), crc(m.group(1).encode('cp932')))
+                except UnicodeEncodeError:
+                    pass
+        cfp_tg[nm] = m_
+
+    def part_names(st):
+        tgn = {k: names['chara_text_en.cfg.bin'].get(t) for k, t in st.get('tg', [])}
+        fm = cfp_tg.get(st.get('mdl'), {})
+        out = []
+        for i, f in enumerate(st.get('fp', [])):
+            n = tgn.get(fm.get(f))
+            out.append(' '.join(w[:1].upper() + w[1:] for w in n.split()) if n else ('Whole Body' if i == 0 else ''))
+        # the same target for several parts: number them
+        for n in set(out):
+            idx = [i for i, x in enumerate(out) if x == n]
+            if n and len(idx) > 1:
+                for j, i in enumerate(idx):
+                    out[i] = '%s (%d)' % (n, j + 1)
+        return out
     for m, (s, e) in game_tables(RX_GRP):
         if m.group('m'):
             place = dict(t='field', map=m.group('m'))
@@ -875,6 +910,8 @@ def build(fs, progress=lambda m: None):
                 # Damage Calculator: the enemy in each quest, by level, with its stats table
                 sk = '%s:%d' % skey
                 calc_st.setdefault(sk, [[b['lv'], b['s'], b.get('parts', [])] for b in st['br'] if 's' in b])
+                if sk not in calc_pn:
+                    calc_pn[sk] = part_names(st)
                 foe = calc_foes.setdefault(name, {})
                 lv_list = foe.setdefault(place['q'], {}).setdefault(sk, [])
                 if lvl not in lv_list:
@@ -1561,6 +1598,6 @@ def build(fs, progress=lambda m: None):
         pack_max={str(k): v for k, v in pack_max.items()}, unlocks={str(k): v for k, v in unlocks.items()},
         formulas=formulas(fs),
         skills=skills(fs),
-        calc=dict(eq=calc_equipment(eqraw, items), st=calc_st,
+        calc=dict(eq=calc_equipment(eqraw, items), st=calc_st, pn=calc_pn,
                   foes={n: {q: {k: sorted(v) for k, v in d.items()} for q, d in qs.items()} for n, qs in calc_foes.items()}),
     )

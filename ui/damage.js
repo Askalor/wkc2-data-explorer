@@ -257,12 +257,15 @@ function dcRender() {
           <td class="num sub">${h.loc === h.nc ? fmtN(h.nc) : fmtN(h.loc) + '–' + fmtN(h.nc)}</td>`;
       }).join('');
       const rtxt = ['Slash', 'Strike', 'Thrust', 'Fire', 'Water', 'Wind', 'Earth'].filter(k => p[k]).map(k => `${k} ${p[k] > 0 ? '+' : ''}${p[k]}`).join(' · ');
-      return `<tr><td>${i === 0 ? 'Part 1 (Whole Body)' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No resistances')}</div></td>${cells}</tr>`;
+      const pn = D.calc?.pn?.[pick.sk]?.[i];
+      return `<tr><td>${pn ? esc(pn) : i === 0 ? 'Whole Body' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No resistances')}</div></td>${cells}</tr>`;
     }).join('');
     const e0 = dcHit(c, foe, foe.parts[0] || {}, 'Slash');
     res = head + `<h3>Damage per Hit</h3>
       <p class="sub">One hit of a skill whose only damage value is 1 on its kind (like the first skills of each weapon), outside a combo,
       with no buffs or statuses. Each hit lands on one body part; its values change the damage.
+      Part names: the game's lock-on targets that hold each part (<code>.cfp</code> TARGET_FP); a target with two parts shows (1) and (2) —
+      the first is used while its condition holds (for example before the head is broken, or while the enemy charges an attack).
       ${e0.elem ? `Your weapon's element <b>${e0.elem}</b> is added, because these skills have none of their own.` : 'Your weapon has no element.'}</p>
       <div class="tbl dctbl"><table><thead><tr><th rowspan="2">Body Part</th>${DC_KINDS.map(([k, ic]) => `<th colspan="2">${gameIcon(ic, k)} ${k}</th>`).join('')}</tr>
       <tr>${DC_KINDS.map(() => '<th>Normal</th><th>Critical</th>').join('')}</tr></thead><tbody>${rows}</tbody></table></div>
