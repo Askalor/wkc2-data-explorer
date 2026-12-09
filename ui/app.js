@@ -1422,6 +1422,22 @@ P.formulas = () => {
     ${sec('Magic Damage', '', 'var(--violet)')}${fMagic()}`);
 };
 const fPct = (x, d = 2) => (Math.round(x * 100 * 10 ** d) / 10 ** d) + '%';
+// damage formula of a skill (its HPダメージ effect): stat weights (row 180, × battle_base 0x9fdcef7b) or, for a spell,
+// the magic formula with its power (row 170)
+const SK_STATS = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'], SK_V = ['Slash', 'Strike', 'Thrust', 'Magic', 'Fire', 'Water', 'Wind', 'Earth', 'Holy'];
+function skillFormula(r) {
+  const dm = r.dm;
+  if (!dm || r.k === 3) return '<span class="sub">—</span>';
+  const vals = dm.v.map((x, j) => x ? `${SK_V[j]} ${x > 0 ? '+' : ''}${x}` : '').filter(Boolean).join(' · ');
+  if (dm.mg) {
+    const holy = r.i === 0xfdd256c2 || r.i === 0x64db0778;
+    return `(MAG − SPR) × ${D.formulas?.mg?.f ?? 1.275} + Power ${dm.p}${holy ? '<div class="sub">Not Undead: Power × (1 + m) only</div>' : ''}${vals ? `<div class="sub">${esc(vals)}</div>` : ''}`;
+  }
+  const wt = D.formulas?.wt || [];
+  const w = dm.w || [10, 0, 0, 0, 0, 0];
+  const parts = w.map((n, j) => n ? `${SK_STATS[j]} ${+(wt[n] ?? n / 10).toFixed(2)}×` : '').filter(Boolean).join(' + ');
+  return `ATK + ${parts}${dm.w ? '' : ' <span class="sub">(Default)</span>'}${vals ? `<div class="sub">${esc(vals)}</div>` : ''}`;
+}
 // ---------------- Skills: the eight skill wheels ----------------
 P.skills = c => {
   const S = D.skills || {}, cls = (S.classes || []).find(x => x.id === c) || {n: '?', d: ''};
@@ -1431,16 +1447,21 @@ P.skills = c => {
   const body = rows.map(r => {
     const [eff, ...rest] = String(r.d || '').split('\\n');
     return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td><b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td><td class="num">${r.ac || '<span class="sub">—</span>'}</td>
-      <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillBonus(r.b)}</td></tr>`;
+      <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillFormula(r)}</td><td>${skillBonus(r.b)}</td></tr>`;
   }).join('');
   const sp = rows.reduce((t, r) => t + r.sp, 0);
   return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
     <div class="gcstats dctiles"><div class="gcs"><span>Skills in the File</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div></div>
-    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs">AC Cost</th><th>Effect</th><th>Description</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs">AC Cost</th><th>Effect</th><th>Description</th><th title="What the hit's attack is made of (see the note below)">Damage Formula</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
     ${skillHpTable(rows)}
     <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
       <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows fewer skills than the file has
       (Sword 66 of 74, Axe 62 of 70: the last ones of each list). Which skills it hides, and why, was not found in the game code yet.</p>
+    <p class="note">Damage Formula: weapon skills — the attack of the hit is your stored ATK (weapon and accessories) plus your stats
+      × the skill's weights (<code>HPダメージ</code> row <code>180</code>, each step 0.1×; a skill without the row uses STR 1×, <code>0x5a6d88</code>);
+      then Damage = (Attack − 0.5 × enemy VIT) × (1 + m). Spells — (MAG − enemy SPR) × 1.275 + the spell's power (row <code>170</code>), kept between
+      1.2× and 1,000× the power, × (1 + m); stat weights do not count (<code>0x5aba94</code>). Kind and element values are the skill's row <code>150</code>.
+      See <a href="#/tools/formulas">Game Formulas</a>.</p>
     <p class="note">MP Cost: <code>battle_cmd</code> row <code>680</code> of the skill's entry (<code>0x550710</code> takes it, before MP-saving bonuses).
       AC Cost: row <code>660</code> value 1; to use the skill the game checks that the unit's <code>vt520</code> is at least this much (<code>0x3aee18</code>,
       a separate error from the MP check). That <code>vt520</code> is the AC gauge matches the game (Crowd Control 2 AC, Demon Wrath 1 AC); the getter itself was not read.</p>
