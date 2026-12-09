@@ -321,7 +321,8 @@ def main():
     import webview
     api = Api()
     w = webview.create_window('WKC2 Data Explorer ' + __version__, os.path.join(HERE, 'ui', 'index.html'), js_api=api,
-                              width=1440, height=900, min_size=(1000, 640), background_color='#0b0d12')
+                              width=1440, height=900, min_size=(1000, 640), background_color='#0b0d12',
+                              maximized=True)   # opens filling the screen; restoring goes back to 1440 × 900
     api._window = w  # attributes starting with _ are not exposed to the interface
     webview.start(debug='--debug' in sys.argv)
 

@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shops: the Dahlia Exchange (`t_shop`) of every Adventurer's Guild counter (Malcolm, Aaron, Raimondo, Dyne, Uropus, Elias), with its prices in Dahlia; it is listed on each counter's map, and item pages list every counter clerk as its own row. The quest counters are now called Adventurer's Guild.
 
 ### Changed
+- The app opens maximized, filling the screen.
 
 - Enemy size is no longer marked likely: the game's own value (chara_visual row 330) splits small from large enemies, and the game treats the two groups differently. The 10 biggest bosses show as "Large · Giant" and are included in the Large filter.
 
