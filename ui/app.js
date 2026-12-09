@@ -1430,13 +1430,13 @@ P.skills = c => {
   const chips = `<div class="chips">${(S.classes || []).map(x => `<a class="chip${x.id === c ? ' on' : ''}" href="#/skills/${x.id}">${esc(x.n)} <small>${(S.list || []).filter(r => r.c === x.id).length}</small></a>`).join('')}</div>`;
   const body = rows.map(r => {
     const [eff, ...rest] = String(r.d || '').split('\\n');
-    return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td><b>${esc(r.n)}</b></td><td class="num">${r.sp}</td>
+    return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td><b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td>
       <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillBonus(r.b)}</td></tr>`;
   }).join('');
   const sp = rows.reduce((t, r) => t + r.sp, 0);
   return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
     <div class="gcstats dctiles"><div class="gcs"><span>Skills in the File</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div></div>
-    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th>SP</th><th>Effect</th><th>Description</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th>Effect</th><th>Description</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
     ${skillHpTable(rows)}
     <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
       <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows fewer skills than the file has

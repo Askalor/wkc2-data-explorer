@@ -336,13 +336,29 @@ def skills(fs):
                 e = effs[crow[j]['params'][0]]
                 vals = next((r['params'] for r in crow[e + 1:e + 8] if r['id'] == 160), [])
                 first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
+    # base MP cost: battle_cmd 261 [n] (command +14) -> entry n of the 610…620 table (TOC table +2900, 28 bytes each,
+    # 0x4259a8), whose row 680 is the MP cost byte +25 (handler 0x42a024) read by 0x550710 / 0x55fb70
+    mp = {}
+    if cdata:
+        ent, e, c261, cur = [], None, {}, None
+        for x in crow:
+            if x['id'] == 610:
+                e = {}
+                ent.append(e)
+            elif x['id'] == 680 and e is not None:
+                e[680] = x['params'][0] & 0xff
+            elif x['id'] == 210:      # command id = player_skill 110 [skill id]
+                cur = x['params'][0] & 0xffffffff
+            elif x['id'] == 261 and cur is not None and cur not in c261:
+                c261[cur] = x['params'][0]
+        mp = {c: ent[n].get(680, 0) for c, n in c261.items() if 0 <= n < len(ent)}
     lst = []
     for k in out:
         if 130 not in k or not 1 <= k[130][0] <= 8 or 150 not in k:
             continue
         g = k[130][1]
         lst.append(dict(c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
-                        k=k.get(175, [0])[0], g=g if g < 255 else 0, d=desc.get(k[150][1], ''),
+                        k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), d=desc.get(k[150][1], ''),
                         b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None))
     lst.sort(key=lambda r: (r['c'], r['o']))
     # wheel names and their descriptions (main_menu_text_en)
