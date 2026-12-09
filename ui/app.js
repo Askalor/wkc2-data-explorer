@@ -1923,3 +1923,11 @@ document.addEventListener('mouseout', e => {
   clearTimeout(HOVMAP.t); HOVMAP.cur = null; HOVMAP.el?.remove();
 });
 window.addEventListener('hashchange', () => { HOVMAP.cur = null; HOVMAP.el?.remove(); });
+// hover boxes (.hv > .tp) are placed on the screen itself, so a table or panel never cuts them or draws over them
+document.addEventListener('mouseover', e => {
+  const h = e.target.closest?.('.hv'); if (!h) return;
+  const tp = h.querySelector(':scope > .tp'); if (!tp) return;
+  const r = h.getBoundingClientRect();
+  tp.style.position = 'fixed'; tp.style.left = Math.max(8, Math.min(r.left, innerWidth - 290)) + 'px'; tp.style.top = (r.bottom + 6) + 'px';
+  requestAnimationFrame(() => { const b = tp.getBoundingClientRect(); if (b.bottom > innerHeight - 8) tp.style.top = Math.max(8, r.top - 6 - b.height) + 'px'; });
+});

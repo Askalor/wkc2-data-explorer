@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enemy size is no longer marked likely: the game's own value (chara_visual row 330) splits small from large enemies, and the game treats the two groups differently. The 10 biggest bosses show as "Large · Giant" and are included in the Large filter.
 
 ### Fixed
+- Hover boxes (statues, coins, house groups) no longer get cut by the table or covered by the next lines.
 - Town Calculator result: no dotted lines under names (they still show more on hover); a resident's coin or item on its own line; Job Parts with separate "Stats (+1 per Copy)" and "Stats Total" columns.
 - Town Calculator: every Georama part now has the game's own copy limit (item_dioramaparts 1103: 5 per house, 1–30 per job part); before, only DLC parts had one.
 - Town Calculator: the DLC option only allows DLC parts; a normal part is used whenever it is as good, and a DLC one only when it is strictly better.
