@@ -255,7 +255,7 @@ SKILL_NEEDS = {0xc3c733bd: 'Only With an Axe or Cudgel', 0x89a02a9b: 'Only With 
 
 def passive_bonus(skill, status, v):
     v = (v + [0] * 5)[:5]
-    c, l = SKILL_NEEDS.get(skill, ''), False
+    c, l, hp = SKILL_NEEDS.get(skill, ''), False, None
     if status == 0xc21309d9:      # 武器修練: ATK as is (0x59f620), critical % (0x59e768 -> damage block +24)
         a, c = f'+{v[0]} ATK · +{v[1]}% Critical', 'Only With ' + ('an ' if PROWESS_WEAPON.get(v[2], '?')[0] in 'AEIOU' else 'a ') + PROWESS_WEAPON.get(v[2], '?')
     elif status == 0x5b1a5863:    # 盾修練: guard chance / reduction in % (0x59dba8, 0x59dc40)
@@ -264,9 +264,9 @@ def passive_bonus(skill, status, v):
         a = f'+{v[0]} {STAT_UP[status]}'
     elif status == 0x2c1d68f5:    # 底力: × stage = 100 − 100 × HP / Max HP (0x55d2d4)
         if v[0]:
-            a = f'Up to +{v[0]}% ATK as HP Drops'
+            a, hp = f'Up to +{v[0]}% ATK as HP Drops', dict(k='atk', v=v[0])
         else:
-            a, l = f'Up to −{v[1]}% Wait Time as HP Drops', True
+            a, l, hp = f'Up to −{v[1]}% Wait Time as HP Drops', True, dict(k='wait', v=v[1])
     elif status == 0x69cb82cc:    # 倍撃: chance v2, damage × v1 (0x58fc08)
         a = f'{v[1]}% Chance of Damage ×{v[0] / 100:g}'
     elif status == 0x3c719de1:    # ACチャージUP: kind 1 / 2 (0x5a2e4c, 0x592124 / 0x5925d0)
@@ -287,7 +287,7 @@ def passive_bonus(skill, status, v):
         while v and not v[-1]:
             v = v[:-1]
         return dict(a='Values ' + ', '.join(map(str, v)), c=c, l=True) if v else None
-    return dict(a=a, c=c, l=l)
+    return dict(a=a, c=c, l=l, hp=hp) if hp else dict(a=a, c=c, l=l)
 
 
 SKILL_CLASSES = ['Sword', 'Longsword', 'Axe', 'Spear', 'Bow', 'Staff', 'Elemental Magic', 'Divine Magic']

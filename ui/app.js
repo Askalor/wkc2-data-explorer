@@ -1437,6 +1437,7 @@ P.skills = c => {
   return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
     <div class="gcstats dctiles"><div class="gcs"><span>Skills in the File</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div></div>
     <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th>SP</th><th>Effect</th><th>Description</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
+    ${skillHpTable(rows)}
     <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
       <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows fewer skills than the file has
       (Sword 66 of 74, Axe 62 of 70: the last ones of each list). Which skills it hides, and why, was not found in the game code yet.</p>
@@ -1447,6 +1448,24 @@ P.skills = c => {
       (the game calls it Speed); Guardian and Focus raise the AC gain of two different AC sources, and which one is hits taken and which one is attacks
       is from the game's own descriptions.</p>`);
 };
+// Final Stand / Adrenaline Rush by HP left: stage = 100 − whole part of (100 × HP ÷ Max HP), kept between 1 and 100 (0x55d2d4)
+function skillHpTable(rows) {
+  const hs = rows.filter(r => r.b && r.b.hp);
+  if (!hs.length) return '';
+  const st = p => Math.min(100, Math.max(1, 100 - Math.floor(p)));
+  const steps = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 5, 0.5];
+  const cell = (h, p) => {
+    const x = h.v * st(p) / 100;
+    return h.k === 'atk' ? `+${fmtN(+x.toFixed(1))}% ATK` : `×${(1 - x / 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')} Wait Time`;
+  };
+  return `<h2>${hs.map(r => esc(r.n)).join(' and ')} by HP Left</h2>
+    <div class="tbl"><table><thead><tr><th>HP Left</th>${hs.map(r => `<th>${esc(r.n)}</th>`).join('')}</tr></thead><tbody>
+    ${steps.map(p => `<tr><td class="num">${p === 0.5 ? 'Under 1%' : p + '%'}</td>${hs.map(r => `<td>${cell(r.b.hp, p)}</td>`).join('')}</tr>`).join('')}
+    </tbody></table></div>
+    <p class="note">The bonus goes up 1 step for each full 1% of Max HP lost: bonus × (100 − whole part of 100 × HP ÷ Max HP) ÷ 100,
+      at least 1 step and at most 100 (<code>0x55d2d4</code>). Final Stand adds ATK × 50% × that ÷ 100 (<code>0x59f6d4</code>), so at 47% HP left it is +26.5%.
+      ${hs.some(r => r.b.hp.k === 'wait') ? 'Adrenaline Rush multiplies the timer by 1 − 50% × that ÷ 100 (<code>0x55db84</code>, together with Haste-type statuses) ' + PROV + '.' : ''}</p>`;
+}
 function skillBonus(b) {
   if (!b) return '';
   return `${esc(b.a)}${b.l ? ' ' + PROV : ''}${b.c ? `<div class="sub">${esc(b.c)}</div>` : ''}`;
