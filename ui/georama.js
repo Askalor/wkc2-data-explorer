@@ -14,6 +14,8 @@ const rpin = r => r?.map && r.pt ? ` data-pin="${r.map}|${[r.pt, ...(r.alt || []
 const rlink = i => `<a${WEB ? '' : ` href="#/resident/${i}"`}${rpin(D.residents[i])}>${esc(D.residents[i]?.n || '?')}</a>`;
 // parts sold only in the Online Store packs (downloadable content)
 const dlcTag = id => isDlc(id) ? ' <span class="pill" title="Comes from Online Store packs (downloadable content)">DLC</span>' : '';
+// parts in the order of the game's Edit Georama parts list (item_dioramaparts 1101 index; see docs/FORMATS.md)
+const partsOrder = list => list.slice().sort((a, b) => (D.items[a.id]?.ix ?? 1e9) - (D.items[b.id]?.ix ?? 1e9));
 const gcrumbs = (l, h) => crumbs([['Georama', '#/georama'], ...(l ? [[l, h || '']] : [])]);
 
 P.georama = sub => {
@@ -221,7 +223,7 @@ function gatherHtml() {
   const shown = ptsAt(GC.level) + GC.hp, want = GC.gather.reduce((a, g) => a + g.n, 0);
   const card = (g, gi) => {
     const all = pointParts(g.k);
-    const free = all.filter(pt => !g.parts.some(p => p.id === pt.id));
+    const free = partsOrder(all.filter(pt => !g.parts.some(p => p.id === pt.id)));
     return `<div class="gcg"><div class="gcg-h">${statImg(g.k)}<b>${esc(statName(g.k))}</b><span class="sub">Points</span>${gStep('gn', g.n).replace(/data-gn="/g, `data-gn="${gi}|`)}
         <button class="gx" data-gx="${gi}" aria-label="Remove ${esc(statName(g.k))}" title="Remove">✕</button></div>` +
       g.parts.map((p, pi) => { const [a, b] = polyOf(p.id), d = D.items[p.id].dgp; return `<div class="gcg-r"><div class="gcg-n"><span>${ilink(p.id)}${dlcTag(p.id)}</span>
@@ -326,7 +328,7 @@ function gcRender() {
           return D.items[p.id].dsk.map(([k, v]) => `<span class="gt gtot">${statImg(k)}${esc(statName(k))} ${v}${x ? `<small>(+${x})</small>` : ''}</span>`).join(' '); }},
         {l: 'Stats Total', h: p => { const x = Math.min(p.n, 5) - 1;
           return D.items[p.id].dsk.map(([k, v]) => `<span class="gt">${statImg(k)}${esc(statName(k))} <b>${v + x}</b></span>`).join(' '); }},
-      ], r.parts, {search: false}) + '<p class="sub">Each extra copy adds +1 to each stat of the part (up to 4 extra copies).</p>' : '<p class="sub">No job parts needed.</p>')) +
+      ], partsOrder(r.parts), {search: false}) + '<p class="sub">Each extra copy adds +1 to each stat of the part (up to 4 extra copies).</p>' : '<p class="sub">No job parts needed.</p>')) +
       (GC.tab !== 'statues' ? '' : (r.statues.size ? table('gcs', [
         {l: 'Statues', h: x => sNeed(x) + x.ids.map(id => `${statueLink(id)} <span class="sub">${anyStatue(x.b) && sOther(x, id) ? 'Already placed for the bonus above' : polyOf(id)[0] + ' Polyn'}</span>`).join('<br>')},
         {l: 'Bonus', h: x => esc((x.b.t || '').replace('{PARAM_VALUE}', x.b.v))},
@@ -486,7 +488,7 @@ function townApply(d) {
 // ---------- town link: the whole town (goals, options and result) after #town= in the website's address ----------
 // "z" + base64url of the town compressed with deflate (or "j" + base64url of the plain text where the browser cannot
 // compress). dv = the data version of the website's export: a link made with other data says so when opened.
-const SITE = 'https://askalor.github.io/wkc2-data-explorer/';
+const SITE = 'https://askalor.github.io/wkc2-data-explorer/town-calculator/';
 const b64u = b => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const deflate = async (b, pack) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(pack ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw'))).arrayBuffer());

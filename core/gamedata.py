@@ -654,6 +654,10 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 1101:          # [type, subtype, index]
                 kind[0], kind[1] = p[0], p[1]
                 cur['o'] = p[2] if len(p) > 2 else 0   # position in the game's own list
+                if key == 'item_dioramaparts' and len(p) > 3:
+                    # Georama parts: [type, subtype, class, index]; the parts storage is kept sorted by index (EBOOT
+                    # 0x406bec, compare 0x3fb758 on part record +10), so it is the order of the Edit Georama parts list
+                    cur['ix'] = p[3]
             elif x['id'] == 1214 and p and x['types'][0] == 0 and key in ('item_weapon', 'item_armor_shield'):
                 cur['mdl'] = s.get(p[0])   # 3D model package (several items share one)
             elif x['id'] == 1213 and key == 'item_armor_armor' and p:

@@ -1,6 +1,6 @@
 name: Publish Website
 
-# The website (GitHub Pages): the Town Calculator, built from the app's pages (ui/) and the site's own files (web/),
+# The website (GitHub Pages): a start page (web/home.html) and the Town Calculator (…/town-calculator/), built from the app's pages (ui/) and the site's own files (web/),
 # with the data exported by the app (Town Calculator → Export Website Data → web/data). Runs on every push to main
 # that changes ui/ or web/, or by hand (Actions → Publish Website → Run workflow).
 # One-time setup: Settings → Pages → Build and deployment → Source: GitHub Actions.
@@ -30,10 +30,12 @@ jobs:
           test -f web/data/data.json || { echo "web/data/data.json is missing: export it from the app (Town Calculator → Export Website Data) and push it."; exit 1; }
       - name: Put the site together
         run: |
-          mkdir _site
-          cp ui/style.css ui/icons.js ui/app.js ui/georama_calc.js ui/georama.js _site/
-          cp web/index.html web/web.js web/web.css _site/
-          cp -r web/data _site/data
+          # each tool in its own folder (…/town-calculator/); the start page lists them
+          mkdir -p _site/town-calculator
+          cp ui/style.css ui/icons.js ui/app.js ui/georama_calc.js ui/georama.js _site/town-calculator/
+          cp web/index.html web/web.js web/web.css _site/town-calculator/
+          cp -r web/data _site/town-calculator/data
+          cp web/home.html _site/index.html
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

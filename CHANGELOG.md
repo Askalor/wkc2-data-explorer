@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Website (GitHub Pages) with the Town Calculator: `web/` (page, `web.js`, `web.css`) runs the app's own pages from exported data; `.github/workflows/pages.yml` publishes it on every push to main that changes `ui/` or `web/`. Works on phones (one column).
+- Website (GitHub Pages): a start page listing the tools, and the Town Calculator at …/town-calculator/ (old …/#town= links still open); `web/` (page, `web.js`, `web.css`) runs the app's own pages from exported data; `.github/workflows/pages.yml` publishes it on every push to main that changes `ui/` or `web/`. Works on phones (one column).
 - Town Calculator → Export Website Data (app): writes the calculator's data and the town map pictures to `web/data` (`core/webexport.py`).
 - Town Calculator → Copy Link: the whole town (goals, options and result) in a website link; opening it shows the town at once, and says so if the website's data changed since.
 
@@ -62,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enemy size is no longer marked likely: the game's own value (chara_visual row 330) splits small from large enemies, and the game treats the two groups differently. The 10 biggest bosses show as "Large · Giant" and are included in the Large filter.
 
 ### Fixed
+- Town Calculator: Job Parts result and the "+ Add a Part…" lists follow the game's Edit Georama parts list order (item_dioramaparts 1101 index; the parts storage is kept sorted by it, EBOOT 0x406bec).
 - Town Calculator: Calculate runs in the background with a progress percentage and a Cancel button, so the window never freezes; about 3–4× faster (all 18 stats at 50: 10 s → 2.7 s); the improve step now stops after a fixed number of tries instead of a time limit, so every computer gets the same result.
 - Hover boxes (statues, coins, house groups) no longer get cut by the table or covered by the next lines.
 - Town Calculator result: no dotted lines under names (they still show more on hover); a resident's coin or item on its own line; Job Parts with separate "Stats (+1 per Copy)" and "Stats Total" columns.
