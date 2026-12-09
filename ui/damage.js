@@ -21,7 +21,7 @@ function dcLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
   DC = Object.assign({slots: {}, base: {STR: 100, VIT: 100, INT: 100, SPR: 100, AGI: 100, DEX: 100}, mode: 'level', plv: 80, sup: {},
-    foe: 'Fire Giant', q: '', lv: 0, slayer: false, undead: false, pas: {}, hpl: 100, buf: {}}, s || {});
+    foe: 'Fire Giant', q: '', lv: 0, slayer: false, undead: false, pas: {}, hpl: 100, buf: {}, twin: false}, s || {});
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
   // an older save may hold a shield with a weapon that cannot take one
   if (DC.slots.w.id && DC.slots.sh.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) DC.slots.sh = {id: '', lv: 0, el: '', elv: 0, broken: false};
@@ -229,6 +229,9 @@ function dcBuffAdd(c, kind, val) {
     return t + f[0] * (Math.trunc(f32(v0 * f32(x.b.v[f[1]] / 100))) + (x.b.v[f[2]] || 0));
   }, 0);
 }
+// Twin Blades: its status value 1 (battle_cmd row 160, core.gamedata buff_text), when picked
+function dcTwinSkill() { return (D.skills?.list || []).find(r => r.bf?.some(b => b.j === '二刀流')); }
+function dcTwin() { const r = dcTwinSkill(); return DC.twin && r ? r.bf.find(b => b.j === '二刀流').v[0] : 0; }
 function dcBuffHtml(c) {
   const g = dcBuffSkills();
   const lab = {atk: 'ATK', mag: 'MAG', hit: 'Hit', crit: 'Critical'};
@@ -238,10 +241,10 @@ function dcBuffHtml(c) {
   return `${sec('Buffs', '', 'var(--violet)')}
     <p class="sub">One skill per status: the same status does not stack (the stronger one stays), different statuses add up.
       Each % is taken from the value without buffs, then the flat value is added.</p>
-    <div class="gcopt dcpas">${keys.map(row).join('<br>')}</div>
+    <div class="gcopt dcpas">${keys.map(row).join('<br>')}${dcTwinSkill() ? `<br><label><input type="checkbox" data-dtwin${DC.twin ? ' checked' : ''}> ${esc(dcTwinSkill().n)} <span class="sub">(${esc(dcTwinSkill().bf.find(b => b.j === '二刀流').a)}; ${esc(D.skills.classes.find(x => x.id === dcTwinSkill().c)?.n || '')} skill)</span></label>` : ''}</div>
     <p class="note">Only the buffs that change ATK, MAG, hit or critical. Game code: <code>0x565ce8</code> (which buffs stack),
       <code>0x59f620</code> / <code>0x59f4bc</code> (ATK), <code>0x59ef08</code> / <code>0x59ed8c</code> (MAG), <code>0x59ea94</code> / <code>0x59e9d0</code> (hit),
-      <code>0x59e760</code> (critical). See <a href="#/skills/buffs">Buffs</a>.</p>`;
+      <code>0x59e760</code> (critical), <code>0x58fa98</code> → <code>0x5a2048</code> (Twin Blades: + the whole part of 30% of each physical hit, normal or critical, added like Slayer). See <a href="#/skills/buffs">Buffs</a>.</p>`;
 }
 const dcStage = () => Math.min(100, Math.max(1, 100 - Math.floor(+DC.hpl || 0)));
 // passive skills of D.skills that work with this weapon type and change physical damage or critical
@@ -311,7 +314,10 @@ function dcHit(c, foe, part, sk, atkB) {
   // 0x567e1c: below 0 → 0, truncated; spread for physical hits: n or n − 1 when n ≥ 3 (0x5630f8 with x = 0);
   // then the bonuses of the chosen result (0x58f760): Slayer adds 0.1 × D, truncated
   const fix = x => Math.max(0, Math.trunc(x));
-  const slay = x => DC.slayer ? Math.trunc(f32(x + f32(0.1 * x))) : x;
+  // Twin Blades (二刀流): + whole part of D × value 1 ÷ 100 (0x58fa98 → 0x5a2048, D = the hit as dealt, normal or
+  // critical, after the spread: f30 from 0x567e1c); Slayer adds 0.1 × D; the sum is truncated
+  const tw = dcTwin();
+  const slay = x => { let t = x; if (tw) t += Math.trunc(f32(x * f32(tw / 100))); if (DC.slayer) t = f32(t + f32(0.1 * x)); return Math.trunc(t); };
   const n = fix(d), nc = fix(cr);
   const [k0, k1] = dcMult(sk), h = sk.dm.h || 1;
   const r = {m, kind, elem, base, k: [k0, k1], n: dcTimes(slay(n), k1), lo: dcTimes(slay(n >= 3 ? n - 1 : n), k0),
@@ -508,6 +514,7 @@ function dcRender() {
   q('[data-ocr]', b => b.onclick = () => ocrRun(b.dataset.ocr === 'clip'));
   q('[data-dund]', s => s.onchange = () => { DC.undead = s.checked; re(); });
   q('[data-dpas]', s => s.onchange = () => { DC.pas[s.dataset.dpas] = s.checked; re(); });
+  q('[data-dtwin]', s => s.onchange = () => { DC.twin = s.checked; re(); });
   q('[data-dbuf]', s => s.onchange = () => { if (s.value) DC.buf[s.dataset.dbuf] = s.value; else delete DC.buf[s.dataset.dbuf]; re(); });
   q('[data-dhpl]', s => s.onchange = () => { DC.hpl = Math.max(0, Math.min(100, +s.value || 0)); re(); });
 }
@@ -555,7 +562,8 @@ function dcPhysHtml(c, foe, pick, sk, sks) {
     <div class="fbox"><div>ATK of this skill = stored ATK ${fmtN(c.atk)} + ${esc(ws)} = ${num(A.b)}${c.pAtk ? ` + ${fmtN(c.pAtk)} (Prowess)` : ''}${A.fsAdd ? ` + ${fmtN(A.fsAdd)} (Final Stand)` : ''}${A.bAdd ? ` ${A.bAdd > 0 ? '+' : '−'} ${fmtN(Math.abs(A.bAdd))} (Buffs)` : ''} = ${num(A.atk)}</div>
       <div>Base = ${num(A.atk)} − 0.5 × VIT ${foe.VIT} = ${num(e0.base)}</div>
       <div>m = 0.01 × (your ${e0.kind} + the skill's ${e0.kind}${e0.elem ? ` + your ${e0.elem} + the skill's ${e0.elem}` : ''} − the part's values for both), kept between −0.5 and +1</div>
-      <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div>
+      <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div>${dcTwin() ? `
+      <div>Then + the whole part of ${dcTwin()}% of it (Twin Blades)${DC.slayer ? ' and + 10% (Slayer)' : ''}</div>` : ''}
       <div>Then the skill's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div></div>`;
 }
 // ---- result: one spell ----

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Damage Calculator: Twin Blades — when checked, each physical hit gets + 30% of its damage (normal or critical), as the game adds it.
 - Town Calculator: new layout — the goals (same two-column order as the game) with the options beside them as buttons (Georama level, residents, copies, statues, DLC, house sizes, statue bonuses), priority as L / N / H buttons, a “?” with a hover text on every option, and the gathering points as cards with − / + counters and Auto / Yours marks. “Copies per Job Part” is now “Most Copies the Calculator Adds”.
 - Damage Calculator: Buffs — pick the skill buffs that change ATK, MAG, hit or critical (one skill per status, as the game does); the attack, MAG, hit chance and critical chance include them.
 - Skills → Buffs: every active skill that applies a buff or debuff, one table per status (the game's internal name), strongest first, with what each adds (e.g. War Cry: ATK +20% +10 · DEF −20% −10) and the game's rules for which buffs stack or replace each other. Each wheel's Bonus column now also shows what a buff skill adds.
