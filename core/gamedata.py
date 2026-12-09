@@ -645,6 +645,10 @@ def build(fs, progress=lambda m: None):
                 cur['dsp'] = p[0]
             elif key == 'item_dioramaparts' and x['id'] == 1501 and len(p) > 4:   # [model, ?, ?, Polyn, Polyn of a copy, ?]
                 cur['poly'] = [p[3], p[4]]
+            elif key == 'item_dioramaparts' and x['id'] == 1103 and p:
+                # most copies of the part you can own: kept at part record +20 (row handler 0x463ba8, mode 10 set by
+                # the 1500 row), read as +22 by the storage add 0x3e9ba0 (type 96: count + added must stay <= it)
+                cur['mx'] = p[0]
             elif key == 'item_dioramaparts' and x['id'] == 1502:   # job part skills: [stat, value] × 4
                 cur['dsk'] = [[p[i], p[i + 1]] for i in range(0, len(p) - 1, 2) if p[i]]
             elif x['id'] == 1101:          # [type, subtype, index]

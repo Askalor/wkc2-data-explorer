@@ -216,11 +216,12 @@ function gcFill(g) {
 const typePts = (plan, k) => plan.parts.filter(x => D.items[x.id]?.dgp?.[0] === k).reduce((a, x) => a + x.n, 0);
 // cheapest house part for each size
 // houses of one size, cheapest first
-const HF = {}, housesFor = cap => HF[cap + '' + GC.dlc] || (HF[cap + '' + GC.dlc] = housing().filter(h => h.cap === cap && (GC.dlc || !isDlc(h.id))).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || ownMax(b.id) - ownMax(a.id) || /House/.test(b.n) - /House/.test(a.n)));
-// (same Polyn: a house you can place without a copy limit first, so all houses of a size can be the same one — the cheapest)
-// most copies of a part you can own: a DLC part comes only from its Online Store packs, and the game gives the
-// largest pack's count, not the sum of the packs (item_commerce 1402; EBOOT 0x406e44 / 0x3fd834)
-const ownMax = id => isDlc(id) && D.pack_max?.[id] ? D.pack_max[id] : Infinity;
+const HF = {}, housesFor = cap => HF[cap + '' + GC.dlc] || (HF[cap + '' + GC.dlc] = housing().filter(h => h.cap === cap && (GC.dlc || !isDlc(h.id))).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || isDlc(a.id) - isDlc(b.id) || /House/.test(b.n) - /House/.test(a.n)));
+// (same Polyn: a normal house before a DLC one — DLC parts are only allowed, never preferred)
+// most copies of a part you can own: every part has its own limit (item_dioramaparts 1103, e.g. 5 for each house;
+// EBOOT storage add 0x3e9ba0). A DLC part comes only from its Online Store packs, and the game gives the largest
+// pack's count, not the sum of the packs (item_commerce 1402; EBOOT 0x406e44 / 0x3fd834), never above that limit
+const ownMax = id => Math.min(D.items[id]?.mx || Infinity, isDlc(id) && D.pack_max?.[id] ? D.pack_max[id] : Infinity);
 // what one house adds to the town (foreman, workers and their +1s), before the stat limit
 function houseStats(h) {
   const st = Array(19).fill(0);
@@ -354,7 +355,7 @@ function solveRun(goals, K, seed = null) {
       if (g <= 0) return;
       // residents first (easier to get), then job parts, then statues
       const pref = !GC.prefer ? 1 : what[0] === 'h' || what[0] === 'w' ? 4 : what[0] === 's' ? 0.5 : 1;
-      const r = pref * g / (Math.max(0, cost) + K);
+      const r = pref * g / (Math.max(0, cost) + K) * (what[0] === 'p' && isDlc(what[1]) ? 1 - 1e-6 : 1);   // a DLC part only when it is strictly better
       if (!best || r > best.r) best = {r, p, what};
     };
     // a worker in a house that has room (no Polyn)
@@ -381,7 +382,7 @@ function solveRun(goals, K, seed = null) {
       if (GC.lock && isPointPart(pt.id) && harvestCopies(plan) >= gatherCap()) continue;
       const p = clone(plan), c = p.parts.find(x => x.id === pt.id);
       if (c) c.n++; else p.parts.push({id: pt.id, n: 1});
-      tryPlan(p, ['p']);
+      tryPlan(p, ['p', pt.id]);
     }
     // statues for a bonus (the cheapest ones that complete it)
     if (sts.length) for (const b of D.sbonus || []) {
@@ -389,7 +390,7 @@ function solveRun(goals, K, seed = null) {
       const p = clone(plan);
       if (b.grp?.[0]) {
         const have = [...p.statues].filter(id => D.items[id].o === b.grp[0]).length;
-        sts.filter(id => D.items[id].o === b.grp[0] && !p.statues.has(id)).sort((a, c) => polyOf(a)[0] - polyOf(c)[0])
+        sts.filter(id => D.items[id].o === b.grp[0] && !p.statues.has(id)).sort((a, c) => polyOf(a)[0] - polyOf(c)[0] || isDlc(a) - isDlc(c))
           .slice(0, Math.max(0, b.grp[1] - have)).forEach(id => p.statues.add(id));
       } else (b.st || []).forEach(id => { if (D.items[id]) p.statues.add(String(id)); });
       if (sbOk(b, p.statues)) tryPlan(p, ['s']);
@@ -496,7 +497,7 @@ function solveTown(deep = true) {
           const try_ = hp.map(x => ({...x}));
           const c = try_.find(x => x.id === pt.id); if (c) c.n++; else try_.push({id: pt.id, n: 1});
           const cost = cur ? b : a, gain = goalScore(townStats({houses: [], parts: try_, statues: hs}), goals) - base;
-          const sc = gain / (cost + 1) * 1e6 - cost;
+          const sc = gain / (cost + 1) * 1e6 - cost - (isDlc(pt.id) ? 1e-3 : 0);
           if (sc > pc) { pc = sc; pick = pt.id; }
         }
         if (!pick) break;
@@ -568,7 +569,7 @@ function gatherHtml() {
     return `<div class="gcg"><div class="gcg-h">${statImg(g.k)}<b>${esc(statName(g.k))}</b><span class="sub">Points</span>${gStep('gn', g.n).replace(/data-gn="/g, `data-gn="${gi}|`)}
         <button class="gx" data-gx="${gi}" aria-label="Remove ${esc(statName(g.k))}" title="Remove">✕</button></div>` +
       g.parts.map((p, pi) => { const [a, b] = polyOf(p.id), d = D.items[p.id].dgp; return `<div class="gcg-r"><div class="gcg-n"><span>${ilink(p.id)}${dlcTag(p.id)}</span>
-        <span class="sub">Gives ${d[1]}–${d[2]} items · ${a} Polyn, +${b} per extra copy${isDlc(p.id) && ownMax(p.id) < Infinity ? ` · You own at most ${ownMax(p.id)}` : ''}</span></div>
+        <span class="sub">Gives ${d[1]}–${d[2]} items · ${a} Polyn, +${b} per extra copy${ownMax(p.id) < Infinity ? ` · At most ${ownMax(p.id)} copies` : ''}</span></div>
         ${gStep('gc', p.n).replace(/data-gc="/g, `data-gc="${gi}|${pi}|`)}
         <button class="gx" data-gd="${gi}|${pi}" aria-label="Remove part" title="Remove">✕</button></div>`; }).join('') +
       (free.length ? `<div class="gcg-r"><select data-ga="${gi}"><option value="">+ Add a Part…</option>${free.map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}</option>`).join('')}</select></div>` : '') +
@@ -596,8 +597,8 @@ function housesHtml(r) {
   const res = (x, role) => `<div class="ghr"><div class="ghn"><span class="gfore${role === 'Worker' ? ' wk' : ''}">${role}</span><b>${rlink(x.i)}</b>${x.need ? hov(`<span class="gcoin">${esc(iname(x.need))}</span>`, needTip(x.need)) : ''}</div>
       <div class="sub">${esc(GJOB(x.job))} · ${x.sk.filter(s => s[0] && s[1]).map(([k, v]) => esc(statName(k)) + ' ' + v).join(' · ')}</div></div>`;
   const grpTip = (h, k) => { const H = hk.kind(h), [a, b] = polyOf(H.id), n = size[k];
-    return `<b>Group ${k}: ${n} × the same ${h.cap}-resident house</b><br>Pick any ${h.cap}-resident house and place it ${n === 1 ? 'once' : n + ' times'}: ${a} Polyn for the first copy${n > 1 ? `, ${b} for each extra copy` : ''}. Different houses would cost ${a} each.<br>The calculator used ${esc(iname(H.id))}${isDlc(H.id) && ownMax(H.id) < Infinity ? ` (you own at most ${ownMax(H.id)})` : ''}.`; };
-  return `<p class="sub">Each house can be any house of its size, but houses in the same group must be <b>the same house</b>: extra copies of one house cost less Polyn (3-resident: 150 for the first copy, then 100; 2-resident: 130, then 80).</p>
+    return `<b>Group ${k}: ${n} × the same ${h.cap}-resident house</b><br>Pick any ${h.cap}-resident house and place it ${n === 1 ? 'once' : n + ' times'}: ${a} Polyn for the first copy${n > 1 ? `, ${b} for each extra copy` : ''}. Different houses would cost ${a} each.<br>The calculator used ${esc(iname(H.id))}${ownMax(H.id) < Infinity ? ` (the game lets you own at most ${ownMax(H.id)} of one house)` : ''}.`; };
+  return `<p class="sub">Each house can be any house of its size, but houses in the same group must be <b>the same house</b>: extra copies of one house cost less Polyn (3-resident: 150 for the first copy, then 100; 2-resident: 130, then 80). You can own at most 5 of each house, so more than 5 houses of one size need a second group.</p>
     <div class="ghouses"><div class="ghrow ghcap"><span>House</span><span>Residents</span><span>House Total</span></div>` +
     r.houses.map(h => { const k = g.get(h); return `<div class="ghrow"><div>Any ${h.cap}-Resident House<div class="sub">${k ? hov(`<span class="ggrp">Group ${k}</span>`, grpTip(h, k)) + ' · ' : ''}${1 + h.w.length} of ${h.cap} residents</div></div>
       <div class="ghres">${res(h.f, 'Foreman')}${h.w.map(w => res(w, 'Worker')).join('')}</div>

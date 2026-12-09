@@ -57,7 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enemy size is no longer marked likely: the game's own value (chara_visual row 330) splits small from large enemies, and the game treats the two groups differently. The 10 biggest bosses show as "Large · Giant" and are included in the Large filter.
 
 ### Fixed
-- Town Calculator: with DLC parts on, houses of one size were split between DLC houses you own only 5 of (e.g. 5 Large Rustic + 2 Elegant = 800 Polyn for 7); it now prefers a house with no copy limit, so all 7 can be the same (750).
+- Town Calculator: every Georama part now has the game's own copy limit (item_dioramaparts 1103: 5 per house, 1–30 per job part); before, only DLC parts had one.
+- Town Calculator: the DLC option only allows DLC parts; a normal part is used whenever it is as good, and a DLC one only when it is strictly better.
 - Town Calculator result: houses carry a group letter; houses in the same group must be the same house (any one of that size), with the Polyn rule on hover.
 - Maps: on maps with floors, NPCs and points now show on the right floor, picked by height as the game does.
 - Residents: their spot comes from the town's NPC presets, not from the first path file (Gordon was shown in the north of Balandor; he is in the south). When the story moves someone, every spot is shown (“A1 or B2, depends on story progress”).
