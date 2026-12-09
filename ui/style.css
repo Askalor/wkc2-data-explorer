@@ -488,10 +488,11 @@ a[data-pin]{text-decoration:underline dotted;text-underline-offset:3px;cursor:he
 /* Houses grouped by size, one row per house */
 .ghouses{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
 .ghh{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}.ghh b{font-size:15px}
-.ghrow{display:grid;grid-template-columns:50px minmax(0,1fr) 170px;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);align-items:start}
+.ghrow{display:grid;grid-template-columns:150px minmax(0,1fr) 170px;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);align-items:start}
 .ghrow:last-child{border-bottom:0}.ghcap{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding-top:6px;padding-bottom:6px}
 .ghres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .ghn{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.ghr .sub{font-size:12px;margin-top:3px}
 .gfore{font-size:10px;font-weight:600;color:var(--gold);border:1px solid #5c4a22;border-radius:4px;padding:0 5px;margin-right:4px}
 /* Job Parts: total big, first copy + extras small */
 .gtot b{font-size:14px;margin-left:2px}.gtot small{color:var(--mute);font-size:11px;margin-left:4px}
+.gfore.wk{color:var(--mute);border-color:var(--line2)}

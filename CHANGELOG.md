@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Town Calculator result: Town Stats in the goals' two-column order with a bar up to the stat limit (50, or 60 with the statue) and a line at the goal; the House column says “Any 3-Resident House” (or 2) instead of one house's name; job parts show each stat's total with first copy + extra copies; hover a coin for the stat it needs at the general store, a statue for its Statue Pack; names with more on hover have a dotted line.
+- Town Calculator result: Town Stats in the goals' two-column order with a bar up to the stat limit (50, or 60 with the statue) and a line at the goal; houses one row each — “Any 3-Resident House” (or 2) and how full it is, then the residents side by side marked Foreman / Worker, then the house's total; job parts show each stat's total with first copy + extra copies; hover a coin for the stat it needs at the general store, a statue for its Statue Pack; names with more on hover have a dotted line.
 - Town Calculator: “Residents Who Need Coins” option — off, residents who ask for a coin are not used.
 - Residents: hover a resident's name anywhere in the app to see a small town map with where they stand.
 - Town Calculator result: after Calculate the setup folds into one bar (Edit Setup ▾ opens it again); the result says in one line whether everything fits (or what is missing), then tabs — Town Stats, Houses, Job Parts, Statues, Gathering Points — show one section at a time.
