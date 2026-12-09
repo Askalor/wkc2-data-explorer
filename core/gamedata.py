@@ -237,6 +237,61 @@ def formulas(fs):
     return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999))
 
 
+SKILL_CLASSES = ['Sword', 'Longsword', 'Axe', 'Spear', 'Bow', 'Staff', 'Elemental Magic', 'Divine Magic']
+
+
+def skills(fs):
+    """player skills of the eight skill wheels (player_skill.cfg.bin of the newest battle_param pack). One entry runs
+    from row 110 [skill id] to row 120: 130 [wheel 1-8, group] (record +17; the menu lists a wheel's skills by it),
+    131 [order in the wheel], 150 [command, text id], 160 [SP cost] (record +15, compared with the skill points in
+    the menu 0x631b0c), 175 [kind]. Names: battle_text_en row 201 by command; descriptions: row 101 by text id.
+    Wheel names and descriptions: main_menu_text_en."""
+    packs = [p for p in fs.list('/data/rc/pack/battle/', '.hpk') if 'gd_battle_param_' in p]
+    texts = [p for p in fs.list('/data/', '.hpk') if 'gd_battle_text_en_' in p]
+    if not packs or not texts:
+        return {}
+    data = fs.hpk(packs[-1]).get('player_skill.cfg.bin')
+    tdata = fs.hpk(sorted(texts)[-1]).get('battle_text_en.cfg.bin')
+    if not data or not tdata:
+        return {}
+    ts, te = cfg_parse(tdata)
+    name = {x['params'][0] & 0xffffffff: ts.get(x['params'][3]) for x in te if x['id'] == 201 and len(x['params']) > 3}
+    desc = {x['params'][0] & 0xffffffff: ts.get(x['params'][1]) for x in te if x['id'] == 101 and len(x['params']) > 1}
+    _, rows = cfg_parse(data)
+    out, cur = [], None
+    for x in rows:
+        p = [v & 0xffffffff for v in x['params']]
+        if x['id'] == 110:
+            cur = {}
+            out.append(cur)
+        elif cur is not None and x['id'] not in cur:
+            cur[x['id']] = p
+    lst = []
+    for k in out:
+        if 130 not in k or not 1 <= k[130][0] <= 8 or 150 not in k:
+            continue
+        g = k[130][1]
+        lst.append(dict(c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
+                        k=k.get(175, [0])[0], g=g if g < 255 else 0, d=desc.get(k[150][1], '')))
+    lst.sort(key=lambda r: (r['c'], r['o']))
+    # wheel names and their descriptions (main_menu_text_en)
+    info = {}
+    for p in fs.list('/data/', '.hpk'):
+        if not p.endswith('_en.hpk') or 'main_menu' not in p:
+            continue
+        for nm, d in fs.hpk(p).items():
+            if 'main_menu_text_en' not in nm:
+                continue
+            strs, _ = cfg_parse(d)
+            for v in strs.values():
+                m = re.match(r'^Learn (.+?) Skills\\n(.+)$', v) if isinstance(v, str) else None
+                if m:
+                    info[m.group(1)] = m.group(2)
+        if info:
+            break
+    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst)
+
+
 def build(fs, progress=lambda m: None):
     src = {}   # table -> source package
 
@@ -1400,6 +1455,7 @@ def build(fs, progress=lambda m: None):
         packs={str(k): [str(i) for i in v] for k, v in packs.items()},
         pack_max={str(k): v for k, v in pack_max.items()}, unlocks={str(k): v for k, v in unlocks.items()},
         formulas=formulas(fs),
+        skills=skills(fs),
         calc=dict(eq=calc_equipment(eqraw, items), st=calc_st,
                   foes={n: {q: {k: sorted(v) for k, v in d.items()} for q, d in qs.items()} for n, qs in calc_foes.items()}),
     )

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chance, critical chance, ATK and the damage of a Slash, Strike or Thrust hit on each body part (normal and critical).
 - Game Formulas: physical damage, hit and dodge, critical hits, guard (with Light and Heavy shields), every weapon class's hit,
   critical, damage kind and second value, durability, and magic damage.
+- Skills: a page per skill wheel (Sword, Longsword, Axe, Spear, Bow, Staff, Elemental Magic, Divine Magic) with every skill in the game's order, its SP cost, effect and description.
 - Game Formulas: one table per weapon family (and shields) with the critical, hit and guard of every item, exceptions by name.
 - UI text: home card subtitles, item counts and the "·" segments of page headers now follow Title Case / a capital at the start of each segment.
 

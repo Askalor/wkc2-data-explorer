@@ -271,6 +271,7 @@ const NAV = [
   {t: 'Knight', i: 'shield', items: [['Weapons', '#/items/Artifact%20Weapons'], ['Armor', '#/items/Artifact%20Armor'], ['Shields', '#/items/Artifact%20Shields'], ['Accessories', '#/items/Artifact%20Accessories']]},
   {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather'], ['Enemies', '#/enemies']]},
   {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
+  {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
   {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
@@ -1421,6 +1422,26 @@ P.formulas = () => {
     ${sec('Magic Damage', '', 'var(--violet)')}${fMagic()}`);
 };
 const fPct = (x, d = 2) => (Math.round(x * 100 * 10 ** d) / 10 ** d) + '%';
+// ---------------- Skills: the eight skill wheels ----------------
+P.skills = c => {
+  const S = D.skills || {}, cls = (S.classes || []).find(x => x.id === c) || {n: '?', d: ''};
+  crumbs([['Skills', '#/skills/1'], [cls.n, '']]);
+  const rows = (S.list || []).filter(r => r.c === c);
+  const chips = `<div class="chips">${(S.classes || []).map(x => `<a class="chip${x.id === c ? ' on' : ''}" href="#/skills/${x.id}">${esc(x.n)} <small>${(S.list || []).filter(r => r.c === x.id).length}</small></a>`).join('')}</div>`;
+  const body = rows.map(r => {
+    const [eff, ...rest] = String(r.d || '').split('\\n');
+    return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td><b>${esc(r.n)}</b></td><td class="num">${r.sp}</td>
+      <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td></tr>`;
+  }).join('');
+  const sp = rows.reduce((t, r) => t + r.sp, 0);
+  return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
+    <div class="gcstats dctiles"><div class="gcs"><span>Skills in the File</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div></div>
+    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th>SP</th><th>Effect</th><th>Description</th></tr></thead><tbody>${body}</tbody></table></div>
+    <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
+      <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows fewer skills than the file has
+      (Sword 66 of 74, Axe 62 of 70: the last ones of each list). Which skills it hides, and why, was not found in the game code yet.</p>`);
+};
+
 function fPhysical() {
   return `<div class="fbox"><div>Base = ATK − 0.5 × (DEF + VIT of the target)</div>
       <div>Damage = Base × (1 + m), at most 9,999 (m: see below)</div>
@@ -1629,6 +1650,7 @@ function route() {
       : a === 'georama' ? P.georama(b)
       : a === 'tools' && b === 'georama' ? P.gCalc()
       : a === 'tools' && b === 'damage' ? P.damage()
+      : a === 'skills' ? P.skills(+b || 1)
       : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()
       : a === 'tools' && b === 'inspector' ? P.inspector(c, d)
