@@ -561,7 +561,7 @@ function gatherHtml() {
   };
   return `<div class="gchead"><h3>Gathering Points</h3>
       <span class="sub gcount">Chosen <b class="${want > shown ? 'miss' : ''}">${want}</b> · Your town shows <b>${shown}</b> at a time (Georama Lv. ${GC.level}${GC.hp ? ` + ${GC.hp} from statues` : ''})</span></div>
-    <p class="sub gcintro">Based on your Georama level and your statues, your town has <b>${shown}</b> gathering point${shown === 1 ? '' : 's'} to harvest after each quest you complete ${PROV}, picked at random among your parts that have one.
+    <p class="sub gcintro">Based on your Georama level and your statues, your town has <b>${shown}</b> gathering point${shown === 1 ? '' : 's'} to harvest after each quest you complete (not after one you abort or fail), picked at random among your parts that have one.
       The settings below help you make them the ones you want: pick a type, how many of its points you want, and which parts give them.</p>
     <div class="gcpills">${types.map(k => `<button class="gpill gtype${GC.gather.some(g => g.k === k) ? ' on' : ''}" data-gk="${k}" title="${GC.gather.some(g => g.k === k) ? 'Remove' : 'Add'} ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
     ${GC.gather.length ? `<div class="gcgrid">${GC.gather.map(card).join('')}</div>
