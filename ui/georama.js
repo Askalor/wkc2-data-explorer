@@ -541,7 +541,7 @@ P.gCalc = () => {
   return page(`<h1>Georama Town Calculator</h1><p class="lead">Plan your Georama before you build it. Tell it which stats you want and how high, and it finds the residents,
     houses, job parts and statues that get you there for the least Polyn.</p><div id="gcalc"></div>`);
 };
-const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(rsq(r).join(' or ')) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
+const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(rsq(r).join(' or ')) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${hov(ilink(r.need), needTip(r.need))} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
 // a name with more on hover (dotted line): html of the name, html of the box
 const hov = (name, box) => `<span class="hv">${name}<span class="tp">${box}</span></span>`;
 // how to get the item a resident asks for: the Georama general store rule (D.gprod: [[stat, value], [stat, value], condition])
@@ -586,21 +586,6 @@ function gatherHtml() {
 }
 // a statue's name with its pack on hover (D.statues: [pack, weight])
 const statueLink = id => D.statues?.[id] ? hov(ilink(id), `<b>${esc(iname(id))}</b> · Statue Pack ${D.statues[id][0]}<br>Commission Statue Pack ${D.statues[id][0]} to get it.`) : ilink(id);
-// houses grouped by size: any house of that size works (same Polyn); repeating one is cheaper (first copy full, then less)
-function housesHtml(r) {
-  const res = x => `<div class="ghr"><div class="ghn"><b>${rlink(x.i)}</b>${x.need ? hov(`<span class="gcoin">${esc(iname(x.need))}</span>`, needTip(x.need)) : ''}</div>
-      <div class="sub">${esc(GJOB(x.job))} · ${x.sk.filter(s => s[0] && s[1]).map(([k, v]) => esc(statName(k)) + ' ' + v).join(' · ')}</div></div>`;
-  return [3, 2].map(cap => {
-    const hs = r.houses.filter(h => h.cap === cap);
-    if (!hs.length) return '';
-    const ex = hs[0].id, [a, b] = ex ? polyOf(ex) : [0, 0];
-    return `<div class="ghouses"><div class="ghh"><b>${cap}-Resident House ×${hs.length}</b>
-      <span class="sub">Any one${hs.length > 1 ? `, placed ${hs.length} times` : ''}: ${a} Polyn for the first copy${hs.length > 1 ? `, ${b} for each extra copy of the same house` : ''}${ex ? ` · e.g. ${ilink(ex)}${dlcTag(ex)}` : ''}</span></div>
-      <div class="ghrow ghcap"><span>House</span><span>Residents (Foreman First)</span><span>House Total</span></div>` +
-      hs.map((h, i) => `<div class="ghrow"><span class="sub">#${i + 1}</span><div class="ghres">${res(h.f).replace('<div class="ghn">', '<div class="ghn"><span class="gfore">Foreman</span>')}${h.w.map(res).join('')}</div>
-        <div>${houseStats(h).map((v, k) => v ? `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>` : '').filter(Boolean).join('<br>')}</div></div>`).join('') + `</div>`;
-  }).join('') + '<p class="sub">Names with a dotted line show more on hover: where a resident stands, or how to get the coin they ask for.</p>';
-}
 function gcRender() {
   const el = document.getElementById('gcalc');
   if (!el) return;
@@ -658,7 +643,12 @@ function gcRender() {
       <p class="sub gcpoly">${resCount(r)} residents in ${r.houses.length} houses · <b>${fmtN(used)}</b> of ${fmtN(cap)} Polyn used (Georama Lv. ${GC.level}${GC.other ? `, ${GC.other} by other parts` : ''})</p>
       <div class="gtabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${GC.tab === k}" class="${GC.tab === k ? 'on' : ''}" data-gtab="${k}">${l}${n !== '' ? ` <span>${n}</span>` : ''}</button>`).join('')}</div>
       <div class="gtabbody">` + (GC.tab === 'stats' ? sec.stats : GC.tab === 'gather' ? sec.gather : '') +
-      (GC.tab !== 'houses' ? '' : (r.houses.length ? housesHtml(r) : '<p class="sub">No houses needed.</p>')) +
+      (GC.tab !== 'houses' ? '' : (r.houses.length ? table('gch', [
+        {l: 'House', h: h => `Any ${h.cap}-Resident House<br><span class="sub">${1 + h.w.length} of ${h.cap} residents</span>`},
+        {l: 'Foreman', h: h => resTxt(h.f)},
+        {l: 'Workers', h: h => h.w.map(resTxt).join('<br>') || '<span class="sub">—</span>'},
+        {l: 'Total', h: h => { const hs = houseStats(h); return hs.map((v, k) => v ? `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>` : '').filter(Boolean).join('<br>'); }},
+      ], r.houses, {search: false}) : '<p class="sub">No houses needed.</p>')) +
       (GC.tab !== 'parts' ? '' : (r.parts.length ? table('gcp', [
         {l: 'Part', h: p => { const [a, b] = polyOf(p.id); return hov(ilink(p.id), `<b>${esc(iname(p.id))}</b><br>${a} Polyn for the first copy, ${b} for each extra copy. The first copy adds the stats shown first; each extra copy adds 1 to each of them, up to 5 copies.`) + dlcTag(p.id); }},
         {l: 'Copies', n: 1, v: p => p.n, h: p => `<b>×${p.n}</b>`},
