@@ -638,7 +638,7 @@ function gcRender() {
         ${gSeg('glv', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], GC.level)}</div>
       <div class="gog2"><div class="gog">${lvl('Residents', 'The most residents the town may have (up to 20).')}${gStep('gres', GC.maxRes)}</div>
         <div class="gog">${lvl('Polyn of Other Parts', 'Polyn your other parts already use: foundations, shops, scenery…')}<input type="number" id="gcoth" min="0" max="3000" step="10" value="${GC.other}"></div></div>
-      <div class="gog">${lvl('Most Copies the Calculator Adds', 'When the calculator picks job parts by itself to reach your goals, it places at most this many copies of each one. Each copy after the first adds 1 to that part\'s stats, up to 5. The copies you ask for under Gathering Points are not limited by this.')}
+      <div class="gog">${lvl('Most Copies the Calculator Adds', 'When the calculator picks job parts by itself to reach your goals, it places at most this many copies of each one. The first copy gives the part\'s full stats and each extra copy adds 1, so 5 copies give the full stats + 4; a 6th copy adds nothing. The copies you ask for under Gathering Points are not limited by this.')}
         ${gSeg('gcp', [1, 2, 3, 4, 5], GC.copies)}</div>
       <div class="gog"><div class="gol">Use</div><div class="gpills">
         <span class="gpt">${gPill('gtg', 'statues', GC.statues, 'Statues')}${gTip('Let the calculator place statues when their bonus helps a goal.')}</span>
