@@ -562,7 +562,8 @@ function gatherHtml() {
   return `<div class="gchead"><h3>Gathering Points</h3>
       <span class="sub gcount">Chosen <b class="${want > shown ? 'miss' : ''}">${want}</b> · Your town shows <b>${shown}</b> at a time (Georama Lv. ${GC.level}${GC.hp ? ` + ${GC.hp} from statues` : ''})</span></div>
     <p class="sub gcintro">Based on your Georama level and your statues, your town has <b>${shown}</b> gathering point${shown === 1 ? '' : 's'} to harvest after each quest you complete (not after one you abort or fail), picked at random among your parts that have one.
-      The settings below help you make them the ones you want: pick a type, how many of its points you want, and which parts give them.</p>
+      The settings below help you make them the ones you want: pick a type and how many of its points you want.
+      Optionally, choose the parts that give them; if you don't, the calculator picks the parts of that type that help your goals most for the least Polyn.</p>
     <div class="gcpills">${types.map(k => `<button class="gpill gtype${GC.gather.some(g => g.k === k) ? ' on' : ''}" data-gk="${k}" title="${GC.gather.some(g => g.k === k) ? 'Remove' : 'Add'} ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
     ${GC.gather.length ? `<div class="gcgrid">${GC.gather.map(card).join('')}</div>
     <div class="gcopt"><span class="gpt">${gPill('glock', 1, GC.lock, 'Always Show My Points')}${gTip('On: no other Georama parts with a gathering point are added, so only the parts you picked here can become your gathering points.\nOff: more parts with a gathering point may be added to reach the stats you asked for, which lowers the chance that the points land on the parts you want.')}</span></div>` : ''}`;
