@@ -398,7 +398,7 @@ def buff_text(status, v):
     """what a buff status does with its row 160 values: (text, Likely)"""
     v = (v + [0] * 5)[:5]
     if status == 0xb279fd56:
-        return f'+{v[0]}% Damage per Physical Hit', False
+        return f'+{v[0]}% Damage', False
     if status in BUFFS:
         out = []
         for lab, s, p, f in BUFFS[status][1]:
