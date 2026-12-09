@@ -1609,7 +1609,7 @@ function fMagic() {
       <li>MAG ATK + INT is the MAG of the Status screen. The skill's stat weights (row <code>180</code>) are not used by spells.</li>
       <li>Spell Power is the <code>HPダメージ</code> row <code>170</code> (Fireball 16, Flame Lance 32, Dragonfire 64, Conflagration 128, Eclipse Gate 192, Final Apocalypse 256).</li>
       <li>Element: the first of Fire, Water, Wind, Earth, Holy the spell has (Fire if none).</li>
-      <li>Spells have no hit roll, cannot be critical hits and cannot be blocked. A spell whose highest value is Magic (no element) deals 0.</li>
+      <li>Spells cannot be critical hits and cannot be blocked; they use the same hit roll as weapons (runtime effect 19, <code>0x58a508</code> → <code>0x563020</code>). A spell whose highest value is Magic (no element) deals 0.</li>
       <li>Holy Light on a target that is not Undead (type 9) deals Spell Power × (1 + m): the caster's MAG does not count.</li>
       <li>Magic Damage Up (element) multiplies the four elements; Holy is unchanged. No player skill gives it.</li>
       <li>A spell counts as magic when its command kind (row <code>630[0]</code>) is 2 and it costs MP.</li>

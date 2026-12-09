@@ -235,7 +235,7 @@ function dcHit(c, foe, part, sk, atkB) {
 // one magic hit (runtime effect 20, 0x58f254): block 0x563700 → 0x5aadd0 / 0x5aaea8, damage 0x5aba94, spread 0x5631b0.
 // M36 = MAG ATK + INT (the MAG of the Status screen), M40 = enemy MAG DEF (0 for enemies) + SPR, M32 = power (row 170).
 // m = 0.01 × (your Magic + the spell's Magic + your element + the spell's element − the part's Magic and element),
-// element = the first of Fire … Holy the spell has, else Fire (0x5aaea8). No hit roll, no critical, no guard.
+// element = the first of Fire … Holy the spell has, else Fire (0x5aaea8). No critical, no guard; the hit roll is effect 19.
 // Holy Light (skill ids 0xfdd256c2, 0x64db0778) on a target that is not of type 9 uses power × (1 + m) (0x5ab9f8).
 function dcMagic(c, foe, part, sk) {
   const G = D.formulas?.mg;
@@ -493,8 +493,8 @@ function dcMagicHtml(c, foe, pick, sk, sks) {
     <div class="gcs"><span>Enemy SPR</span><b>${foe.SPR}</b></div>
     <div class="gcs"><span>Element</span><b>${e0.elem}</b></div></div>${holyBox}
     <h3>Damage per Hit</h3>
-    <p class="sub">One hit of ${esc(sk.n)}, with no buffs or statuses. Spells have no hit roll, no critical and no guard
-      (game code: runtime effects 12, 19 and 20 are queued, not 11, 13 or 14 — <code>0x58da64</code>). The body part's element value changes the damage.</p>
+    <p class="sub">One hit of ${esc(sk.n)}, with no buffs or statuses. Spells cannot be critical hits or be blocked
+      (game code: runtime effects 12, 19 and 20 are queued, not 13 or 14 — <code>0x58da64</code>); effect 19 (<code>0x58a508</code>) rolls the same hit chance as weapons. The body part's element value changes the damage.</p>
     <div class="tbl dctbl"><table><thead><tr><th>Body Part</th><th title="m: kept between ${G.mlo * 100}% and +${G.mhi * 100}%">Bonus (m)</th><th>Damage</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="fbox"><div>MAG = MAG ATK ${fmtN(c.mag)} (weapon and accessories) + INT ${c.st.INT} = ${fmtN(c.menuMag)}</div>${formula}
       <div>m = ${G.k} × (your Magic + the spell's Magic + your ${e0.elem} + the spell's ${e0.elem} − the part's values for both), kept between ${G.mlo} and +${G.mhi}</div>
