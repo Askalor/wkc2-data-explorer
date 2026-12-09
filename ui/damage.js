@@ -23,25 +23,37 @@ function dcLoad() {
   DC = Object.assign({slots: {}, base: {STR: 100, VIT: 100, INT: 100, SPR: 100, AGI: 100, DEX: 100}, mode: 'level', plv: 80, sup: {},
     foe: 'Fire Giant', q: '', lv: 0, slayer: false, undead: false, pas: {}, hpl: 100}, s || {});
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
+  // an older save may hold a shield with a weapon that cannot take one
+  if (DC.slots.w.id && DC.slots.sh.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) DC.slots.sh = {id: '', lv: 0, el: '', elv: 0, broken: false};
 }
 function dcSave() { try { localStorage.setItem(DC_KEY, JSON.stringify(DC)); } catch (e) { /* storage not available */ } }
 
 const f32 = Math.fround;
 const EQ = id => D.calc?.eq?.[id];
-// equipment that fits a slot, by name (the first item of a name wins, as in the item lists)
-function dcChoices(slot) {
+// equipment that fits a slot, by name (the first item of a name wins, as in the item lists). Unnamed test items
+// ("? ? ? Armor…", names that start with "?") are left out: they cannot be equipped.
+// Shield: only with a Shortsword, Sword, Cleaver or Spear (weapon types 1, 2, 3, 5) — the rule as it works in the game
+// (reported by a player); the check itself was not found in the game code (the equip routine 0x3b6030 has none).
+const DC_SHIELD_TYPES = new Set([1, 2, 3, 5]);
+function dcAll(slot) {
   const out = [], seen = new Set();
   for (const [id, e] of Object.entries(D.calc?.eq || {})) {
     const ok = slot === 'w' ? e.s === 'w' : slot === 'sh' ? e.s === 'sh' : slot.startsWith('ac') ? e.s === 'ac'
       : e.s === 'ar' && e.p === +slot.slice(2);
     const n = iname(id);
-    if (ok && !seen.has(n)) { seen.add(n); out.push([n, id]); }
+    if (ok && n && !n.startsWith('?') && !seen.has(n)) { seen.add(n); out.push([n, id]); }
   }
   return out.sort((a, b) => a[0].localeCompare(b[0]));
 }
+function dcChoices(slot) {
+  const all = dcAll(slot);
+  if (slot === 'w' && DC?.slots?.sh?.id) return all.filter(([, id]) => DC_SHIELD_TYPES.has(EQ(id)?.t));
+  if (slot === 'sh' && DC?.slots?.w?.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) return [];
+  return all;
+}
 const dcByName = {};
 function dcIdOf(slot, name) {
-  dcByName[slot] = dcByName[slot] || new Map(dcChoices(slot));
+  dcByName[slot] = dcByName[slot] || new Map(dcAll(slot));
   return dcByName[slot].get(name) || '';
 }
 
@@ -301,7 +313,9 @@ function dcRender() {
       e.d ? `DEF ${e.d[0]}` : '',
     ].filter(Boolean).join(' · ') : '';
     return `<div class="dcrow"><span class="dcl">${esc(label)}</span>
-      <input class="dcin" list="dl-${k}" data-dsl="${k}" value="${esc(sl.id ? iname(sl.id) : '')}" placeholder="Type or pick…">
+      ${k === 'sh' && !sl.id && DC.slots.w.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)
+        ? `<span class="sub">Not with ${esc(D.items[DC.slots.w.id]?.t || 'this weapon')}: only a Sword, Cleaver, Shortsword or Spear takes a shield.</span>`
+        : `<input class="dcin" list="dl-${k}" data-dsl="${k}" value="${esc(sl.id ? iname(sl.id) : '')}" placeholder="Type or pick…">`}
       ${sl.id ? `<a href="javascript:void 0" data-dclr="${k}" title="Remove">✕</a>` : ''}${extra}
       ${sum ? `<div class="dcsum sub">${esc(sum)}${sl.id ? ` · <a href="#/item/${sl.id}">Item Page</a>` : ''}</div>` : ''}</div>`;
   };
@@ -349,8 +363,9 @@ function dcRender() {
   el.innerHTML = lists + foeOpts + `
     ${sec('Equipment', '', 'var(--violet)')}
     <div class="dcslots">${DC_SLOTS.map(slotRow).join('')}</div>
-    <p class="note">The calculator does not check which weapons the game lets you use with a shield (not found in the game code yet).
-      A shield only changes your stats here, not the damage.</p>
+    <p class="note">A shield goes only with a Sword, Cleaver, Shortsword or Spear: with a shield on, the weapon list shows only those, and other
+      weapons leave the shield slot closed (the game's rule as players see it; the check was not found in the game code). A shield only changes your stats here, not the damage.
+      Unnamed test items (“? ? ?”) are not listed.</p>
     ${sec('Your Stats', '', 'var(--violet)')}
     <div class="gcopt">${D.calc?.lv ? `<label><input type="radio" name="dcm" value="level"${DC.mode === 'level' ? ' checked' : ''}> From my level and passives</label>` : ''}
       <label><input type="radio" name="dcm" value="base"${DC.mode === 'base' ? ' checked' : ''}> I type them, without equipment</label>
@@ -371,7 +386,13 @@ function dcRender() {
 
   const q = (s, f) => el.querySelectorAll(s).forEach(f);
   const re = () => { dcSave(); dcRender(); };
-  q('[data-dsl]', i => i.onchange = () => { const s = DC.slots[i.dataset.dsl]; s.id = dcIdOf(i.dataset.dsl, i.value.trim()); s.lv = 0; s.elv = 0; s.el = ''; s.broken = false; re(); });
+  q('[data-dsl]', i => i.onchange = () => {
+    const k = i.dataset.dsl, s = DC.slots[k];
+    const id = dcIdOf(k, i.value.trim());
+    // only what the slot's list offers (a shield only with a weapon that can take one, and the other way round)
+    s.id = id && dcChoices(k).some(([, x]) => x === id) ? id : ''; s.lv = 0; s.elv = 0; s.el = ''; s.broken = false;
+    re();
+  });
   q('[data-dclr]', a => a.onclick = () => { DC.slots[a.dataset.dclr] = {id: '', lv: 0, el: '', elv: 0, broken: false}; re(); });
   q('[data-dlv]', s => s.onchange = () => { const x = DC.slots[s.dataset.dlv]; x.lv = +s.value; x.elv = Math.min(x.elv, x.lv); re(); });
   q('[data-del]', s => s.onchange = () => { const x = DC.slots[s.dataset.del]; x.el = s.value; x.elv = s.value ? x.lv : 0; re(); });

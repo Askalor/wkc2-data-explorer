@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Damage Calculator: a shield can only be used with a Sword, Cleaver, Shortsword or Spear (the weapon list follows the shield, and other weapons close the shield slot); unnamed test items (“? ? ?”) are no longer listed.
 - Skills: Damage Formula column — the stat weights of each weapon skill (e.g. ATK + STR 0.8× + DEX 0.3×) and the formula and power of each spell, with its kind and element values.
 - Damage Calculator: "From my level and passives" (new default) — pick your level and the Stat Up passives you learned; the calculator works out your stats from the game's own tables (start values and the gain of every level), so nothing has to be typed. Checked against a Lv. 80 character.
 - Damage Calculator: spells. Every Elemental and Divine damage spell can be picked (with any weapon); it uses your MAG, the spell's power and element and the enemy's SPR, with the game's limits and the 5% random spread. Holy Light on a target that is not Undead deals only its power × (1 + m), as in the game code.
