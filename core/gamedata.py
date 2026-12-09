@@ -412,6 +412,19 @@ def skills(fs):
                 e[630] = x['params'][0] & 7                               # (handler 0x42b064)
             elif x['id'] == 680 and e is not None:
                 e[680] = x['params'][0] & 0xff
+            elif x['id'] == 650 and e is not None and 650 not in e:   # hits -> word +20 bits 9-11 (0x42a170)
+                e[650] = x['params'][0] & 7
+            elif x['id'] == 710 and e is not None and 710 not in e:
+                # damage multiplier [low, high] -> entry shorts +14 / +16 = whole part of value × 100 (float), kept
+                # 0…60000 (handler 0x42f7d4); 0x425a14 turns them back (÷ 100): both 0 → 1, one 0 → the other, else
+                # a random number between them. Applied after the hit by runtime effect 29 (0x5951bc → 0x5c3cb0)
+                def m100(t, v):
+                    f = struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0] if t == 2 else float(i32(v))
+                    if f > 600:
+                        return 60000
+                    return 0 if f < 0 else int(struct.unpack('>f', struct.pack('>f', f * 100))[0])
+                pr = list(zip(x['types'], x['params'])) + [(1, 0), (1, 0)]
+                e[710] = [m100(*pr[0]), m100(*pr[1])]
             elif x['id'] == 660 and e is not None:   # [AC cost, ?] -> nibbles of word +20 (handler 0x42a0c4)
                 e[660] = x['params'][0] & 0xf
             elif x['id'] == 210:      # command id = player_skill 110 [skill id]
@@ -422,6 +435,8 @@ def skills(fs):
         # magic command (0x425b2c): kind 2 (row 630[0]) and an MP cost (byte +25) — damage goes through the magic
         # block 0x563700 / runtime effect 20 (0x58f254) instead of the physical one
         magic = {c for c, n in c261.items() if 0 <= n < len(ent) and ent[n].get(630) == 2 and ent[n].get(680)}
+        hits = {c: ent[n].get(650, 1) for c, n in c261.items() if 0 <= n < len(ent)}
+        mult = {c: ent[n].get(710, [0, 0]) for c, n in c261.items() if 0 <= n < len(ent)}
         ac = {c: ent[n].get(660, 0) for c, n in c261.items() if 0 <= n < len(ent)}
         # damage of a skill: its HPダメージ effects (status 0x7e496729) — row 150 = the 9 attack values [Slash, Strike,
         # Thrust, Magic, Fire, Water, Wind, Earth, Holy] (command values C in 0x5abb74), row 180 = 4-bit stat weights
@@ -447,7 +462,7 @@ def skills(fs):
                     t, v = rr[170]['types'][0], rr[170]['params'][0]
                     pw = int(struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0]) if t == 2 else i32(v)
                 dmg[cur] = dict(v=(r[150] + [0] * 9)[:9], w=(r[180] + [0] * 6)[:6] if 180 in r else None, p=pw,
-                                mg=1 if cur in magic else 0)
+                                mg=1 if cur in magic else 0, h=hits.get(cur, 1), x=mult.get(cur, [0, 0]))
     lst = []
     for k in out:
         if 130 not in k or not 1 <= k[130][0] <= 8 or 150 not in k:

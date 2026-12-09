@@ -1428,7 +1428,10 @@ const SK_STATS = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'], SK_V = ['Slash', 'S
 function skillFormula(r) {
   const dm = r.dm;
   if (!dm || r.k === 3) return '<span class="sub">—</span>';
-  const vals = dm.v.map((x, j) => x ? `${SK_V[j]} ${x > 0 ? '+' : ''}${x}` : '').filter(Boolean).join(' · ');
+  // multiplier (row 710 ÷ 100, 0x425a14; applied to one-hit skills by runtime effect 29)
+  const [a, b] = (dm.x || [0, 0]).map(v => v / 100), k = !a && !b ? null : !a ? [b] : !b ? [a] : [Math.min(a, b), Math.max(a, b)];
+  const mul = dm.h > 1 ? ` · ${dm.h} Hits` : k && !(k.length === 1 && k[0] === 1) ? ` · × ${k.join(' to ')}` : '';
+  const vals = dm.v.map((x, j) => x ? `${SK_V[j]} ${x > 0 ? '+' : ''}${x}` : '').filter(Boolean).join(' · ') + mul;
   if (dm.mg) {
     const holy = r.i === 0xfdd256c2 || r.i === 0x64db0778;
     return `(MAG − SPR) × ${D.formulas?.mg?.f ?? 1.275} + Power ${dm.p}${holy ? '<div class="sub">Not Undead: Power × (1 + m) only</div>' : ''}${vals ? `<div class="sub">${esc(vals)}</div>` : ''}`;
@@ -1459,7 +1462,8 @@ P.skills = c => {
       (Sword 66 of 74, Axe 62 of 70: the last ones of each list). Which skills it hides, and why, was not found in the game code yet.</p>
     <p class="note">Damage Formula: weapon skills — the attack of the hit is your stored ATK (weapon and accessories) plus your stats
       × the skill's weights (<code>HPダメージ</code> row <code>180</code>, each step 0.1×; a skill without the row uses STR 1×, <code>0x5a6d88</code>);
-      then Damage = (Attack − 0.5 × enemy VIT) × (1 + m). Spells — (MAG − enemy SPR) × 1.275 + the spell's power (row <code>170</code>), kept between
+      then Damage = (Attack − 0.5 × enemy VIT) × (1 + m), then × the skill's multiplier (“× 1.2”: <code>battle_cmd</code> row <code>710</code>,
+      applied to one-hit skills by runtime effect 29, <code>0x593898</code>; two numbers = a random value between them; skills of 2–5 hits use another path). Spells — (MAG − enemy SPR) × 1.275 + the spell's power (row <code>170</code>), kept between
       1.2× and 1,000× the power, × (1 + m); stat weights do not count (<code>0x5aba94</code>). Kind and element values are the skill's row <code>150</code>.
       See <a href="#/tools/formulas">Game Formulas</a>.</p>
     <p class="note">MP Cost: <code>battle_cmd</code> row <code>680</code> of the skill's entry (<code>0x550710</code> takes it, before MP-saving bonuses).

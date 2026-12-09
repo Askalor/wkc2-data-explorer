@@ -210,6 +210,24 @@ function dcFoe(skey, lv) {
   return st;
 }
 
+// damage multiplier of a skill (battle_cmd row 710 → entry +14/+16, ÷ 100 by 0x425a14): both 0 → 1, one 0 → the
+// other, else a random number between them. Runtime effect 29 (0x593898 → 0x5951bc / 0x5c3cb0) multiplies each result
+// of a one-hit skill (row 650 = 1) by it after the hit: whole part, at most 9,999. Skills of 2–5 hits use another path
+// (0x56cfb8), not in the calculator.
+function dcMult(sk) {
+  const [a, b] = (sk.dm.x || [0, 0]).map(v => f32(v / 100));
+  if (!a && !b) return [1, 1];
+  if (!a) return [b, b];
+  if (!b) return [a, a];
+  return [Math.min(a, b), Math.max(a, b)];
+}
+const dcTimes = (n, k) => Math.min(9999, Math.trunc(f32(n * k)));
+function dcMultTxt(sk) {
+  if (sk.dm.h > 1) return `${sk.dm.h} hits: their multiplier is not included`;
+  const [a, b] = dcMult(sk), r = x => +x.toFixed(2);
+  return a === b ? `× ${r(a)}` : `× ${r(a)} to ${r(b)} (random)`;
+}
+
 // one physical hit of a skill (0x5aac48 → 0x5abb74 → 0x567e1c). kind = the first of Slash / Strike / Thrust / Magic the
 // skill has a value for, else Slash; element = the first of Fire … Holy it has, else the attacker's highest element
 function dcHit(c, foe, part, sk, atkB) {
@@ -229,7 +247,9 @@ function dcHit(c, foe, part, sk, atkB) {
   const fix = x => Math.max(0, Math.trunc(x));
   const slay = x => DC.slayer ? Math.trunc(f32(x + f32(0.1 * x))) : x;
   const n = fix(d), nc = fix(cr);
-  return {m, kind, elem, base, n: slay(n), lo: slay(n >= 3 ? n - 1 : n), nc: slay(nc), loc: slay(nc >= 3 ? nc - 1 : nc)};
+  const [k0, k1] = sk.dm.h > 1 ? [1, 1] : dcMult(sk);
+  return {m, kind, elem, base, k: [k0, k1], n: dcTimes(slay(n), k1), lo: dcTimes(slay(n >= 3 ? n - 1 : n), k0),
+    nc: dcTimes(slay(nc), k1), loc: dcTimes(slay(nc >= 3 ? nc - 1 : nc), k0)};
 }
 
 // one magic hit (runtime effect 20, 0x58f254): block 0x563700 → 0x5aadd0 / 0x5aaea8, damage 0x5aba94, spread 0x5631b0.
@@ -259,7 +279,8 @@ function dcMagic(c, foe, part, sk) {
   // spread (0x5630f8): n − whole part of a random number in [0, n × 0.05); [0, 2) when n ≥ 3 and n × 0.05 < 1
   const nx = f32(n * G.sp), top = n >= 3 && nx < 1 ? 2 : nx;
   const lo = n - Math.max(0, Math.ceil(top) - 1);
-  return {m, elem, base, n, lo, holy};
+  const [k0, k1] = sk.dm.h > 1 ? [1, 1] : dcMult(sk);
+  return {m, elem, base, n: dcTimes(n, k1), lo: dcTimes(lo, k0), k: [k0, k1], holy};
 }
 
 function dcQuests(name) {
@@ -463,7 +484,8 @@ function dcPhysHtml(c, foe, pick, sk, sks) {
     <div class="fbox"><div>ATK of this skill = stored ATK ${fmtN(c.atk)} + ${esc(ws)} = ${num(A.b)}${c.pAtk ? ` + ${fmtN(c.pAtk)} (Prowess)` : ''}${A.fsAdd ? ` + ${fmtN(A.fsAdd)} (Final Stand)` : ''} = ${num(A.atk)}</div>
       <div>Base = ${num(A.atk)} − 0.5 × VIT ${foe.VIT} = ${num(e0.base)}</div>
       <div>m = 0.01 × (your ${e0.kind} + the skill's ${e0.kind}${e0.elem ? ` + your ${e0.elem} + the skill's ${e0.elem}` : ''} − the part's values for both), kept between −0.5 and +1</div>
-      <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div></div>`;
+      <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div>
+      <div>Then the skill's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div></div>`;
 }
 // ---- result: one spell ----
 function dcMagicHtml(c, foe, pick, sk, sks) {
@@ -491,6 +513,7 @@ function dcMagicHtml(c, foe, pick, sk, sks) {
     <div class="gcs"><span>MAG (Status Screen)</span><b>${fmtN(c.menuMag)}</b></div>
     <div class="gcs"><span>Power of This Spell</span><b>${sk.dm.p}</b></div>
     <div class="gcs"><span>Enemy SPR</span><b>${foe.SPR}</b></div>
+    <div class="gcs"><span>Multiplier</span><b>${esc(dcMultTxt(sk).replace(' (random)', ''))}</b></div>
     <div class="gcs"><span>Element</span><b>${e0.elem}</b></div></div>${holyBox}
     <h3>Damage per Hit</h3>
     <p class="sub">One hit of ${esc(sk.n)}, with no buffs or statuses. Spells cannot be critical hits or be blocked
@@ -498,7 +521,8 @@ function dcMagicHtml(c, foe, pick, sk, sks) {
     <div class="tbl dctbl"><table><thead><tr><th>Body Part</th><th title="m: kept between ${G.mlo * 100}% and +${G.mhi * 100}%">Bonus (m)</th><th>Damage</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="fbox"><div>MAG = MAG ATK ${fmtN(c.mag)} (weapon and accessories) + INT ${c.st.INT} = ${fmtN(c.menuMag)}</div>${formula}
       <div>m = ${G.k} × (your Magic + the spell's Magic + your ${e0.elem} + the spell's ${e0.elem} − the part's values for both), kept between ${G.mlo} and +${G.mhi}</div>
-      <div>Then up to ${G.sp * 100}% less, at random (whole part of a random number below Damage × ${G.sp})</div></div>`;
+      <div>Then up to ${G.sp * 100}% less, at random (whole part of a random number below Damage × ${G.sp})</div>
+      <div>Then the spell's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div></div>`;
 }
 function dcPassHtml(c) {
   const ps = dcPassives(c.wt);
