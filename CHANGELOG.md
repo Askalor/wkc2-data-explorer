@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Damage Calculator: spells. Every Elemental and Divine damage spell can be picked (with any weapon); it uses your MAG, the spell's power and element and the enemy's SPR, with the game's limits and the 5% random spread. Holy Light on a target that is not Undead deals only its power × (1 + m), as in the game code.
 - Damage Calculator: pick the skill. Each skill uses its own attack values, element and stat weights (e.g. 0.8 × STR + 0.3 × DEX), read from the game files; checked against six hits in game (Giant Headache and Giant Headache Ⅱ).
 - Damage Calculator: body parts show the game's names (Head, Belly, Left Leg…) instead of Part 1, Part 2…
 - Damage Calculator: Passive Skills section. Shows the passives that work with the chosen weapon (Prowess levels, Final Stand with the HP left) and adds their ATK and critical bonus, which the Status screen does not show.
@@ -42,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enemy size is no longer marked likely: the game's own value (chara_visual row 330) splits small from large enemies, and the game treats the two groups differently. The 10 biggest bosses show as "Large · Giant" and are included in the Large filter.
 
 ### Fixed
+- Game Formulas / notes: Holy Light uses its power alone on targets that are **not** Undead (the note said the opposite); a spell with no element uses Fire for the m bonus.
 - Damage Calculator and Game Formulas: the attack of a hit is not the Status screen ATK; it depends on the skill's stat weights.
 
 - Enemies: weaknesses and resistances are confirmed in the game code (each point is 1% of the damage, added to the defence; with attack and defence the total stays between half and double damage). The note on the enemy page now says so.

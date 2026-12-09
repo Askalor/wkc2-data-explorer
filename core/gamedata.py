@@ -241,7 +241,13 @@ def formulas(fs):
         if len(r['params']) == 3 and r['params'][0] & 0xffffffff == 0x9fdcef7b and 0 <= r['params'][1] < 16:
             wt[r['params'][1]] = round(struct.unpack('>f', struct.pack('>I', r['params'][2] & 0xffffffff))[0], 6) \
                 if r['types'][2] == 2 else float(r['params'][2])
-    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999), wt=wt)
+    # magic hit (0x5aba94, 0x5aaea8, 0x5631b0): slots of the formula object F (crc → slot by the compare tree of
+    # 0x42b248): F+128 slot 120 (× (MAG − enemy MAG DEF)), F+132 slot 124 (highest, × power), F+136 slot 128
+    # (lowest, × power), F+140 slot 132 (k of m), F+144 / F+148 slots 136 / 140 (m kept between), G +556 = spread
+    mk = dict(f=0x1a30be83, hi=0xa8b841cb, lo=0xd294e5ec, k=0x340d52db, mhi=0x51e1ee46, mlo=0x3b947ff1, sp=0x6466e120)
+    mg = {n: round(v[c], 6) for n, c in mk.items() if c in v}
+    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999), wt=wt,
+                mg=mg if len(mg) == len(mk) else None)
 
 
 # bonus of a passive skill's status (battle_cmd row 160 values), as the game code uses them (re-checked 2026-12-08,
@@ -367,6 +373,8 @@ def skills(fs):
             if x['id'] == 610:
                 e = {}
                 ent.append(e)
+            elif x['id'] == 630 and e is not None and 630 not in e:   # [kind, cast time] -> kind = word +20 bits 19-21
+                e[630] = x['params'][0] & 7                               # (handler 0x42b064)
             elif x['id'] == 680 and e is not None:
                 e[680] = x['params'][0] & 0xff
             elif x['id'] == 660 and e is not None:   # [AC cost, ?] -> nibbles of word +20 (handler 0x42a0c4)
@@ -376,6 +384,9 @@ def skills(fs):
             elif x['id'] == 261 and cur is not None and cur not in c261:
                 c261[cur] = x['params'][0]
         mp = {c: ent[n].get(680, 0) for c, n in c261.items() if 0 <= n < len(ent)}
+        # magic command (0x425b2c): kind 2 (row 630[0]) and an MP cost (byte +25) — damage goes through the magic
+        # block 0x563700 / runtime effect 20 (0x58f254) instead of the physical one
+        magic = {c for c, n in c261.items() if 0 <= n < len(ent) and ent[n].get(630) == 2 and ent[n].get(680)}
         ac = {c: ent[n].get(660, 0) for c, n in c261.items() if 0 <= n < len(ent)}
         # damage of a skill: its HPダメージ effects (status 0x7e496729) — row 150 = the 9 attack values [Slash, Strike,
         # Thrust, Magic, Fire, Water, Wind, Earth, Holy] (command values C in 0x5abb74), row 180 = 4-bit stat weights
@@ -390,16 +401,24 @@ def skills(fs):
                 if crow[e]['params'][0] & 0xffffffff != 0x7e496729:
                     continue
                 k2 = next((k for k in range(e + 1, len(crow)) if crow[k]['id'] == 110), len(crow))
-                r = {q['id']: [i32(v) for v in q['params']] for q in crow[e + 1:k2]}
-                if 150 not in r:
+                rr = {q['id']: q for q in crow[e + 1:k2]}
+                r = {k: [i32(v) for v in q['params']] for k, q in rr.items()}
+                if 150 not in r or cur in dmg:
                     continue
-                dmg.setdefault(cur, dict(v=(r[150] + [0] * 9)[:9], w=(r[180] + [0] * 6)[:6] if 180 in r else None))
+                # power: row 170, read as a float (0x41b8c) and kept as a whole number at effect +18 (handler
+                # 0x42b118); the magic block reads it (0x433118 → M32)
+                pw = 0
+                if 170 in rr and rr[170]['params']:
+                    t, v = rr[170]['types'][0], rr[170]['params'][0]
+                    pw = int(struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0]) if t == 2 else i32(v)
+                dmg[cur] = dict(v=(r[150] + [0] * 9)[:9], w=(r[180] + [0] * 6)[:6] if 180 in r else None, p=pw,
+                                mg=1 if cur in magic else 0)
     lst = []
     for k in out:
         if 130 not in k or not 1 <= k[130][0] <= 8 or 150 not in k:
             continue
         g = k[130][1]
-        lst.append(dict(c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
+        lst.append(dict(i=k[110][0], c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
                         k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), dm=dmg.get(k[110][0]), d=desc.get(k[150][1], ''),
                         b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None))
     lst.sort(key=lambda r: (r['c'], r['o']))

@@ -1,6 +1,6 @@
 'use strict';
 // ======================================================================
-// Damage Calculator (Tools): physical hit of one skill, no buffs, against an enemy of a quest.
+// Damage Calculator (Tools): one hit of a weapon skill or a spell, no buffs, against an enemy of a quest.
 // Every rule comes from the game code — docs/FORMATS.md, section 6b.
 // ======================================================================
 const DC_KEY = 'wkc2.damage';
@@ -21,7 +21,7 @@ function dcLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
   DC = Object.assign({slots: {}, base: {STR: 100, VIT: 100, INT: 100, SPR: 100, AGI: 100, DEX: 100}, mode: 'base',
-    foe: 'Fire Giant', q: '', lv: 0, slayer: false, pas: {}, hpl: 100}, s || {});
+    foe: 'Fire Giant', q: '', lv: 0, slayer: false, undead: false, pas: {}, hpl: 100}, s || {});
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
 }
 function dcSave() { try { localStorage.setItem(DC_KEY, JSON.stringify(DC)); } catch (e) { /* storage not available */ } }
@@ -99,6 +99,7 @@ function dcChar() {
   });
   const w = its.w, acc = [its.ac1, its.ac2].filter(Boolean);
   const atk = Math.max(0, (w?.atk || 0) + acc.reduce((s, a) => s + a.atk, 0));
+  const mag = Math.max(0, (w?.mag || 0) + acc.reduce((s, a) => s + a.mag, 0));     // stored MAG ATK (vt832)
   const hitB = ((w?.hit || 0) + acc.reduce((s, a) => s + a.hit, 0)) / 100;
   const critP = f32(0.0078125 + f32(((w?.crit || 0) + acc.reduce((s, a) => s + a.crit, 0)) / 255));
   // attack values: kinds [Slash, Thrust, Strike, Magic] from 1205 → battle order Slash, Strike, Thrust;
@@ -117,7 +118,7 @@ function dcChar() {
     if (r.b.pw) { pAtk += r.b.pw.atk; pCrit += r.b.pw.crit; }
     if (r.b.hp?.k === 'atk') fs.push(r.b.hp.v);
   }
-  return {its, st, gear, atk, menuAtk, pAtk, fs, hitB, critP: f32(critP + f32(pCrit / 100)), pCrit, A,
+  return {its, st, gear, atk, mag, menuMag: mag + st.INT, menuAtk, pAtk, fs, hitB, critP: f32(critP + f32(pCrit / 100)), pCrit, A,
     hit: f32(f32(0.2 * st.AGI) + f32(0.8 * st.DEX)), wt: w?.e.t, slay: w?.slay || 0};
 }
 
@@ -139,9 +140,11 @@ function dcAtk(c, sk) {
 // skills of the equipped weapon's class with a damage value (player_skill wheels 1–6; the class of a weapon type:
 // 0x5a46e0, the skill check 0x3ae474)
 const DC_WCLASS = {1: 1, 2: 1, 3: 1, 6: 2, 18: 2, 22: 2, 19: 3, 26: 3, 5: 4, 21: 4, 7: 5, 23: 5, 4: 6, 20: 6};
+// Magic (wheels 7 and 8): the skill check 0x3ae474 has no weapon test for them, so every damage spell is listed
 function dcSkills(wt) {
   const cl = DC_WCLASS[wt];
-  return (D.skills?.list || []).filter(r => r.c === cl && r.dm && r.k !== 3 && r.n !== 'reserve').map(r => ({...r, key: r.c + '|' + r.o}));
+  return (D.skills?.list || []).filter(r => r.dm && r.k !== 3 && r.n !== 'reserve' && (r.dm.mg ? r.c === 7 || r.c === 8 : r.c === cl))
+    .map(r => ({...r, key: r.c + '|' + r.o}));
 }
 const DC_V = ['Slash', 'Strike', 'Thrust', 'Magic', 'Fire', 'Water', 'Wind', 'Earth', 'Holy'];
 
@@ -197,6 +200,36 @@ function dcHit(c, foe, part, sk, atkB) {
   return {m, kind, elem, base, n: slay(n), lo: slay(n >= 3 ? n - 1 : n), nc: slay(nc), loc: slay(nc >= 3 ? nc - 1 : nc)};
 }
 
+// one magic hit (runtime effect 20, 0x58f254): block 0x563700 → 0x5aadd0 / 0x5aaea8, damage 0x5aba94, spread 0x5631b0.
+// M36 = MAG ATK + INT (the MAG of the Status screen), M40 = enemy MAG DEF (0 for enemies) + SPR, M32 = power (row 170).
+// m = 0.01 × (your Magic + the spell's Magic + your element + the spell's element − the part's Magic and element),
+// element = the first of Fire … Holy the spell has, else Fire (0x5aaea8). No hit roll, no critical, no guard.
+// Holy Light (skill ids 0xfdd256c2, 0x64db0778) on a target that is not of type 9 uses power × (1 + m) (0x5ab9f8).
+function dcMagic(c, foe, part, sk) {
+  const G = D.formulas?.mg;
+  if (!G) return null;
+  const v = sk.dm.v, ei = v.slice(4).findIndex(x => x > 0), elem = DC_V[4 + (ei < 0 ? 0 : ei)];
+  const atkV = (c.A.Magic || 0) + v[3] + (c.A[elem] || 0) + v[DC_V.indexOf(elem)];
+  const res = (part.Magic || 0) + (part[elem] || 0);
+  let m = f32(f32(atkV - res) * G.k);
+  m = Math.max(G.mlo, Math.min(G.mhi, m));
+  const p = sk.dm.p, M36 = c.menuMag, M40 = foe.SPR;
+  const holy = sk.i === 0xfdd256c2 || sk.i === 0x64db0778;
+  let base;
+  if (holy && !DC.undead) base = p;
+  else {
+    base = f32(f32(M36 - M40) * G.f + p);
+    const hi = f32(p * G.hi), lo = f32(p * G.lo);
+    base = base > hi ? hi : base < lo ? lo : base;
+  }
+  const d = Math.min(9999, f32(f32(base * m) + base));
+  const n = Math.max(0, Math.trunc(d));
+  // spread (0x5630f8): n − whole part of a random number in [0, n × 0.05); [0, 2) when n ≥ 3 and n × 0.05 < 1
+  const nx = f32(n * G.sp), top = n >= 3 && nx < 1 ? 2 : nx;
+  const lo = n - Math.max(0, Math.ceil(top) - 1);
+  return {m, elem, base, n, lo, holy};
+}
+
 function dcQuests(name) {
   const qs = D.calc?.foes?.[name] || {}, out = [];
   for (const [q, byStats] of Object.entries(qs)) {
@@ -213,7 +246,7 @@ P.damage = () => {
   if (!DC) dcLoad();
   setTimeout(dcRender);
   return page(`<h1>Damage Calculator</h1><p class="lead">Pick your equipment, type your stats and choose an enemy of a quest: the
-    calculator shows your hit and critical chance and the damage of one physical skill, with no buffs. Every rule is read from
+    calculator shows your hit and critical chance and the damage of one weapon skill or spell, with no buffs. Every rule is read from
     the game code (see <a href="#/tools/formulas">Game Formulas</a>).</p><div id="dcalc"></div>`);
 };
 
@@ -275,41 +308,7 @@ function dcRender() {
       res = `<p class="sub">Pick a weapon to choose one of its skills.</p>`;
     } else {
       DC.sk = sk.key;
-      const A = dcAtk(c, sk);
-      const ws = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'].map((k, j) => A.w[j] ? `${num(A.w[j], 1)} × ${k} ${c.st[k]}` : '').filter(Boolean).join(' + ');
-      const vtxt = sk.dm.v.map((x, j) => x ? `${DC_V[j]} ${x > 0 ? '+' : ''}${x}` : '').filter(Boolean).join(' · ');
-      const skOpts = sks.map(x => `<option value="${esc(x.key)}"${x === sk ? ' selected' : ''}>${esc(x.n)} (${esc(x.dm.v.map((y, j) => y ? DC_V[j] + ' ' + y : '').filter(Boolean).join(', '))})</option>`).join('');
-      const hitC = Math.max(0, Math.min(1, f32(0.9 + f32(0.001 * f32(c.hit - foe.eva)) + c.hitB)));
-      const head = `<div class="gcopt"><label>Skill <select data-dsk>${skOpts}</select></label></div>
-        <p class="sub">${esc(sk.n)}: ${esc(vtxt)} · Stat Weights ${sk.dm.w ? esc(ws) : esc(ws) + ' (Default)'}</p>
-        <div class="gcstats dctiles">
-        <div class="gcs"><span>Hit Chance</span><b>${pct(hitC)}</b></div>
-        <div class="gcs"><span>Critical Chance</span><b>${pct(c.critP)}</b></div>
-        <div class="gcs"><span>ATK (Status Screen)</span><b>${fmtN(c.menuAtk)}</b></div>
-        <div class="gcs"><span>ATK of This Skill</span><b>${num(A.atk)}</b></div>
-        <div class="gcs"><span>Your Hit Value</span><b>${num(c.hit)}</b></div>
-        <div class="gcs"><span>Enemy Evasion</span><b>${num(foe.eva)}</b></div></div>`;
-      let e0 = null;
-      const rows = foe.parts.map((p, i) => {
-        const h = dcHit(c, foe, p, sk, A.atk);
-        if (!e0) e0 = h;
-        const rtxt = ['Slash', 'Strike', 'Thrust', 'Fire', 'Water', 'Wind', 'Earth'].filter(k => p[k]).map(k => `${k} ${p[k] > 0 ? '+' : ''}${p[k]}`).join(' · ');
-        const pn = D.calc?.pn?.[pick.sk]?.[i];
-        return `<tr><td>${pn ? esc(pn) : i === 0 ? 'Whole Body' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No resistances')}</div></td>
-          <td class="num">${num(h.m * 100, 0)}%</td>
-          <td class="num">${h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}</td>
-          <td class="num sub">${h.loc === h.nc ? fmtN(h.nc) : fmtN(h.loc) + '–' + fmtN(h.nc)}</td></tr>`;
-      }).join('');
-      res = head + `<h3>Damage per Hit</h3>
-        <p class="sub">One hit of ${esc(sk.n)}, outside a combo, with no buffs or statuses. Each hit lands on one body part; its values change the damage.
-        Part names: the game's lock-on targets that hold each part (<code>.cfp</code> TARGET_FP); a target with two parts shows (1) and (2) —
-        the first is used while its condition holds (for example before the head is broken, or while the enemy charges an attack).
-        Kind: <b>${e0.kind}</b>${e0.elem ? ` · Element: <b>${e0.elem}</b>${sk.dm.v[DC_V.indexOf(e0.elem)] ? '' : ' (your weapon\'s, because the skill has none)'}` : ''}.</p>
-        <div class="tbl dctbl"><table><thead><tr><th>Body Part</th><th title="m: kept between −50% and +100%">Bonus (m)</th><th>Normal</th><th>Critical</th></tr></thead><tbody>${rows}</tbody></table></div>
-        <div class="fbox"><div>ATK of this skill = stored ATK ${fmtN(c.atk)} + ${esc(ws)} = ${num(A.b)}${c.pAtk ? ` + ${fmtN(c.pAtk)} (Prowess)` : ''}${A.fsAdd ? ` + ${fmtN(A.fsAdd)} (Final Stand)` : ''} = ${num(A.atk)}</div>
-          <div>Base = ${num(A.atk)} − 0.5 × VIT ${foe.VIT} = ${num(e0.base)}</div>
-          <div>m = 0.01 × (your ${e0.kind} + the skill's ${e0.kind}${e0.elem ? ` + your ${e0.elem} + the skill's ${e0.elem}` : ''} − the part's values for both), kept between −0.5 and +1</div>
-          <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div></div>`;
+      res = sk.dm.mg ? dcMagicHtml(c, foe, pick, sk, sks) : dcPhysHtml(c, foe, pick, sk, sks);
     }
   }
   const foeBox = foe ? `<div class="dcfoe sub">Lv. ${DC.lv} · HP ${fmtN(foe.HP)} · STR ${foe.STR} · VIT ${foe.VIT} · INT ${foe.INT} · SPR ${foe.SPR} · AGI ${foe.AGI} · DEX ${foe.DEX}</div>` : '';
@@ -332,7 +331,7 @@ function dcRender() {
       ${slayN ? `<label title="Slayer weapons deal 10% more to their family (game code: 0x5aa4fc). Which family each enemy belongs to is not mapped yet."><input type="checkbox" data-dslay${DC.slayer ? ' checked' : ''}> Enemy is a ${esc(slayN)} (Slayer +10%)</label>` : ''}</div>
     ${foeBox}
     ${sec('Result', '', 'var(--violet)')}${res}
-    <p class="note">Not included: combo bonus, buffs and statuses, passive skills other than the ones above, Slayer (unless checked), extra effects of skills, magic. The enemy's level in each quest is read from the quest's enemy table (<code>ene_grp</code> row 521) — Likely.</p>`;
+    <p class="note">Not included: combo bonus, buffs and statuses, passive skills other than the ones above, Slayer (unless checked), extra effects of skills, Magic Damage Up statuses (no player skill gives them). The enemy's level in each quest is read from the quest's enemy table (<code>ene_grp</code> row 521) — Likely.</p>`;
 
   const q = (s, f) => el.querySelectorAll(s).forEach(f);
   const re = () => { dcSave(); dcRender(); };
@@ -355,8 +354,90 @@ function dcRender() {
   q('[data-dlvl]', s => s.onchange = () => { DC.lv = +s.value; re(); });
   q('[data-dslay]', s => s.onchange = () => { DC.slayer = s.checked; re(); });
   q('[data-dsk]', s => s.onchange = () => { DC.sk = s.value; re(); });
+  q('[data-dund]', s => s.onchange = () => { DC.undead = s.checked; re(); });
   q('[data-dpas]', s => s.onchange = () => { DC.pas[s.dataset.dpas] = s.checked; re(); });
   q('[data-dhpl]', s => s.onchange = () => { DC.hpl = Math.max(0, Math.min(100, +s.value || 0)); re(); });
+}
+const dcNum = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en-US');
+// the skill picker: the weapon's skills, then the spells
+function dcSkillSel(sks, sk) {
+  const opt = x => `<option value="${esc(x.key)}"${x === sk ? ' selected' : ''}>${esc(x.n)} (${esc(x.dm.v.map((y, j) => y ? DC_V[j] + ' ' + y : '').filter(Boolean).join(', '))}${x.dm.mg ? ', Power ' + x.dm.p : ''})</option>`;
+  const grp = (t, l) => l.length ? `<optgroup label="${esc(t)}">${l.map(opt).join('')}</optgroup>` : '';
+  return `<div class="gcopt"><label>Skill <select data-dsk>${grp('Weapon Skills', sks.filter(x => !x.dm.mg))}${grp('Elemental Magic', sks.filter(x => x.dm.mg && x.c === 7))}${grp('Divine Magic', sks.filter(x => x.dm.mg && x.c === 8))}</select></label></div>`;
+}
+// ---- result: one physical skill ----
+function dcPhysHtml(c, foe, pick, sk, sks) {
+  const num = dcNum;
+  const pct = x => num(x * 100, 2) + '%';
+  const A = dcAtk(c, sk);
+  const ws = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'].map((k, j) => A.w[j] ? `${num(A.w[j], 1)} × ${k} ${c.st[k]}` : '').filter(Boolean).join(' + ');
+  const vtxt = sk.dm.v.map((x, j) => x ? `${DC_V[j]} ${x > 0 ? '+' : ''}${x}` : '').filter(Boolean).join(' · ');
+  const hitC = Math.max(0, Math.min(1, f32(0.9 + f32(0.001 * f32(c.hit - foe.eva)) + c.hitB)));
+  const head = `${dcSkillSel(sks, sk)}
+    <p class="sub">${esc(sk.n)}: ${esc(vtxt)} · Stat Weights ${sk.dm.w ? esc(ws) : esc(ws) + ' (Default)'}</p>
+    <div class="gcstats dctiles">
+    <div class="gcs"><span>Hit Chance</span><b>${pct(hitC)}</b></div>
+    <div class="gcs"><span>Critical Chance</span><b>${pct(c.critP)}</b></div>
+    <div class="gcs"><span>ATK (Status Screen)</span><b>${fmtN(c.menuAtk)}</b></div>
+    <div class="gcs"><span>ATK of This Skill</span><b>${num(A.atk)}</b></div>
+    <div class="gcs"><span>Your Hit Value</span><b>${num(c.hit)}</b></div>
+    <div class="gcs"><span>Enemy Evasion</span><b>${num(foe.eva)}</b></div></div>`;
+  let e0 = null;
+  const rows = foe.parts.map((p, i) => {
+    const h = dcHit(c, foe, p, sk, A.atk);
+    if (!e0) e0 = h;
+    const rtxt = ['Slash', 'Strike', 'Thrust', 'Fire', 'Water', 'Wind', 'Earth'].filter(k => p[k]).map(k => `${k} ${p[k] > 0 ? '+' : ''}${p[k]}`).join(' · ');
+    const pn = D.calc?.pn?.[pick.sk]?.[i];
+    return `<tr><td>${pn ? esc(pn) : i === 0 ? 'Whole Body' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No resistances')}</div></td>
+      <td class="num">${num(h.m * 100, 0)}%</td>
+      <td class="num">${h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}</td>
+      <td class="num sub">${h.loc === h.nc ? fmtN(h.nc) : fmtN(h.loc) + '–' + fmtN(h.nc)}</td></tr>`;
+  }).join('');
+  return head + `<h3>Damage per Hit</h3>
+    <p class="sub">One hit of ${esc(sk.n)}, outside a combo, with no buffs or statuses. Each hit lands on one body part; its values change the damage.
+    Part names: the game's lock-on targets that hold each part (<code>.cfp</code> TARGET_FP); a target with two parts shows (1) and (2) —
+    the first is used while its condition holds (for example before the head is broken, or while the enemy charges an attack).
+    Kind: <b>${e0.kind}</b>${e0.elem ? ` · Element: <b>${e0.elem}</b>${sk.dm.v[DC_V.indexOf(e0.elem)] ? '' : ' (your weapon\'s, because the skill has none)'}` : ''}.</p>
+    <div class="tbl dctbl"><table><thead><tr><th>Body Part</th><th title="m: kept between −50% and +100%">Bonus (m)</th><th>Normal</th><th>Critical</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="fbox"><div>ATK of this skill = stored ATK ${fmtN(c.atk)} + ${esc(ws)} = ${num(A.b)}${c.pAtk ? ` + ${fmtN(c.pAtk)} (Prowess)` : ''}${A.fsAdd ? ` + ${fmtN(A.fsAdd)} (Final Stand)` : ''} = ${num(A.atk)}</div>
+      <div>Base = ${num(A.atk)} − 0.5 × VIT ${foe.VIT} = ${num(e0.base)}</div>
+      <div>m = 0.01 × (your ${e0.kind} + the skill's ${e0.kind}${e0.elem ? ` + your ${e0.elem} + the skill's ${e0.elem}` : ''} − the part's values for both), kept between −0.5 and +1</div>
+      <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div></div>`;
+}
+// ---- result: one spell ----
+function dcMagicHtml(c, foe, pick, sk, sks) {
+  const num = dcNum;
+  if (!D.formulas?.mg) return dcSkillSel(sks, sk) + '<p class="sub">The magic constants were not found in battle_base.</p>';
+  const vtxt = sk.dm.v.map((x, j) => x ? `${DC_V[j]} ${x > 0 ? '+' : ''}${x}` : '').filter(Boolean).join(' · ');
+  const G = D.formulas.mg;
+  let e0 = null;
+  const rows = foe.parts.map((p, i) => {
+    const h = dcMagic(c, foe, p, sk);
+    if (!e0) e0 = h;
+    const rtxt = ['Fire', 'Water', 'Wind', 'Earth'].filter(k => p[k]).map(k => `${k} ${p[k] > 0 ? '+' : ''}${p[k]}`).join(' · ');
+    const pn = D.calc?.pn?.[pick.sk]?.[i];
+    return `<tr><td>${pn ? esc(pn) : i === 0 ? 'Whole Body' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No element resistances')}</div></td>
+      <td class="num">${num(h.m * 100, 0)}%</td>
+      <td class="num">${h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}</td></tr>`;
+  }).join('');
+  const holyBox = e0.holy ? `<div class="gcopt"><label title="Holy Light uses the full formula only on targets of type 9 (Undead, the same family number as Slayer weapons); on any other target it deals its power × (1 + m). Game code: 0x58f3e8 / 0x5ab9f8"><input type="checkbox" data-dund${DC.undead ? ' checked' : ''}> Enemy is Undead</label></div>` : '';
+  const formula = e0.holy && !DC.undead
+    ? `<div>Holy Light on a target that is not Undead: Damage = Power ${sk.dm.p} × (1 + m) = ${num(e0.base * (1 + e0.m))} (your MAG does not count)</div>`
+    : `<div>Base = (MAG ${fmtN(c.menuMag)} − enemy SPR ${foe.SPR}) × ${G.f} + Power ${sk.dm.p}, kept between ${G.lo} × Power and ${fmtN(G.hi)} × Power = ${num(e0.base)}</div>
+      <div>Damage = Base × (1 + m), at most 9,999</div>`;
+  return dcSkillSel(sks, sk) + `<p class="sub">${esc(sk.n)}: ${esc(vtxt)} · Power ${sk.dm.p} · MP ${sk.mp}</p>
+    <div class="gcstats dctiles">
+    <div class="gcs"><span>MAG (Status Screen)</span><b>${fmtN(c.menuMag)}</b></div>
+    <div class="gcs"><span>Power of This Spell</span><b>${sk.dm.p}</b></div>
+    <div class="gcs"><span>Enemy SPR</span><b>${foe.SPR}</b></div>
+    <div class="gcs"><span>Element</span><b>${e0.elem}</b></div></div>${holyBox}
+    <h3>Damage per Hit</h3>
+    <p class="sub">One hit of ${esc(sk.n)}, with no buffs or statuses. Spells have no hit roll, no critical and no guard
+      (game code: runtime effects 12, 19 and 20 are queued, not 11, 13 or 14 — <code>0x58da64</code>). The body part's element value changes the damage.</p>
+    <div class="tbl dctbl"><table><thead><tr><th>Body Part</th><th title="m: kept between ${G.mlo * 100}% and +${G.mhi * 100}%">Bonus (m)</th><th>Damage</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="fbox"><div>MAG = MAG ATK ${fmtN(c.mag)} (weapon and accessories) + INT ${c.st.INT} = ${fmtN(c.menuMag)}</div>${formula}
+      <div>m = ${G.k} × (your Magic + the spell's Magic + your ${e0.elem} + the spell's ${e0.elem} − the part's values for both), kept between ${G.mlo} and +${G.mhi}</div>
+      <div>Then up to ${G.sp * 100}% less, at random (whole part of a random number below Damage × ${G.sp})</div></div>`;
 }
 function dcPassHtml(c) {
   const ps = dcPassives(c.wt);

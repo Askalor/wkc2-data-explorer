@@ -1581,13 +1581,20 @@ function fDurability() {
 function fMagic() {
   return `<div class="fbox"><div>Base = (MAG ATK + INT − MAG DEF − SPR) × 1.275 + Spell Power</div>
       <div>Base kept between 1.2 × Spell Power and 1000 × Spell Power</div>
+      <div>m = 0.01 × (Magic and element attack of the caster and the spell − Magic and element values of the target and the part hit)</div>
       <div>Damage = Base × (1 + m), m kept between −0.5 and +2, at most 9,999</div>
       <div>Final = up to 5% less, at random</div></div>
     <ul class="flist">
-      <li>Spells cannot be critical hits and cannot be blocked. A spell with no element deals 0.</li>
-      <li>Magic Damage Up (element) multiplies the four elements; Holy is unchanged.</li>
+      <li>MAG ATK + INT is the MAG of the Status screen. The skill's stat weights (row <code>180</code>) are not used by spells.</li>
+      <li>Spell Power is the <code>HPダメージ</code> row <code>170</code> (Fireball 16, Flame Lance 32, Dragonfire 64, Conflagration 128, Eclipse Gate 192, Final Apocalypse 256).</li>
+      <li>Element: the first of Fire, Water, Wind, Earth, Holy the spell has (Fire if none).</li>
+      <li>Spells have no hit roll, cannot be critical hits and cannot be blocked. A spell whose highest value is Magic (no element) deals 0.</li>
+      <li>Holy Light on a target that is not Undead (type 9) deals Spell Power × (1 + m): the caster's MAG does not count.</li>
+      <li>Magic Damage Up (element) multiplies the four elements; Holy is unchanged. No player skill gives it.</li>
+      <li>A spell counts as magic when its command kind (row <code>630[0]</code>) is 2 and it costs MP.</li>
     </ul>
-    <p class="note">Routines: <code>0x58f254</code>, <code>0x5aba94</code>, <code>0x5631b0</code>, <code>0x55c8e4</code>.</p>`;
+    <p class="note">Routines: <code>0x58f254</code> (runtime effect 20), <code>0x563700</code> → <code>0x5aadd0</code> / <code>0x5aaea8</code> (block), <code>0x5aba94</code>,
+      <code>0x5ab9f8</code> (Holy Light), <code>0x5631b0</code> (spread), <code>0x55c8e4</code>, <code>0x425b2c</code> (magic check). Constants: <code>battle_base</code>.</p>`;
 }
 P.files = () => {
   crumbs([['Tools', '#/'], ['Loaded Files', '#/tools/files']]);
