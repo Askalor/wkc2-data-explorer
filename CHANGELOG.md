@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enemy size is no longer marked likely: the game's own value (chara_visual row 330) splits small from large enemies, and the game treats the two groups differently. The 10 biggest bosses show as "Large · Giant" and are included in the Large filter.
 
 ### Fixed
+- Damage Calculator: with an element chosen, Element Levels start at 1 (an element is only set by an element level); the element choice shows only from +1.
 - Damage Calculator: skills of 2–5 hits — each hit is multiplied by the skill's per-hit factor when all hits land (Moon Slash × 0.8 each), and the total of all hits is shown, plus the damage when only one lands (× 1); checked with a player's Moon Slash (322 with both hits, 203 with one).
 - Enemy level per quest is confirmed in the game code (the whole spawn chain); no longer marked Likely.
 - Damage Calculator: each skill's own damage multiplier (battle_cmd row 710, e.g. Icebreaker × 2.3, Mana Slash × 1.2) is now applied after the hit, as the game does; checked against Icebolt, Icebreaker and Fireball in game. The Skills page shows it in the Damage Formula column.

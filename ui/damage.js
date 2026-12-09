@@ -62,7 +62,7 @@ function dcItem(sl) {
   const e = EQ(sl.id);
   if (!e) return null;
   const ups = D.enhance?.[sl.id] || [];
-  const n = Math.min(sl.lv || 0, ups.length), elv = sl.el ? Math.min(sl.elv || 0, n) : 0, a = n - elv;
+  const n = Math.min(sl.lv || 0, ups.length), elv = sl.el && n ? Math.max(1, Math.min(sl.elv || 0, n)) : 0, a = n - elv;
   const half = sl.broken && 'du' in e;      // durability 0: weapon vt96 (+12) ≤ 0
   let atk = 0, mag = 0, el = 0;
   const add = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -390,8 +390,8 @@ function dcRender() {
     let extra = '';
     if (e && ups.length) {
       extra += `<label>Enhancement <select data-dlv="${k}">${Array.from({length: ups.length + 1}, (_, i) => `<option value="${i}"${i === it.n ? ' selected' : ''}>+${i}</option>`).join('')}</select></label>`;
-      if (e.s === 'w') extra += `<label>Element <select data-del="${k}"><option value="">None</option>${['Fire', 'Water', 'Wind', 'Earth'].map(n => `<option${sl.el === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` +
-        (sl.el ? `<label>Element Levels <select data-delv="${k}">${Array.from({length: it.n + 1}, (_, i) => `<option value="${i}"${i === Math.min(sl.elv, it.n) ? ' selected' : ''}>${i}</option>`).join('')}</select></label>` : '');
+      if (e.s === 'w' && it.n) extra += `<label>Element <select data-del="${k}"><option value="">None</option>${['Fire', 'Water', 'Wind', 'Earth'].map(n => `<option${sl.el === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` +
+        (sl.el ? `<label>Element Levels <select data-delv="${k}">${Array.from({length: it.n}, (_, i) => i + 1).map(i => `<option value="${i}"${i === Math.max(1, Math.min(sl.elv, it.n)) ? ' selected' : ''}>${i}</option>`).join('')}</select></label>` : '');
     }
     if (e && 'du' in e && e.s === 'w') extra += `<label title="Durability 0: the weapon's ATK, MAG ATK, critical bonus and enhancement stat bonuses are halved (game code: weapon vt96 / vt168 / vt176)"><input type="checkbox" data-dbr="${k}"${sl.broken ? ' checked' : ''}> Broken (Durability 0)</label>`;
     const sum = it ? [
@@ -486,7 +486,7 @@ function dcRender() {
     re();
   });
   q('[data-dclr]', a => a.onclick = () => { DC.slots[a.dataset.dclr] = {id: '', lv: 0, el: '', elv: 0, broken: false}; re(); });
-  q('[data-dlv]', s => s.onchange = () => { const x = DC.slots[s.dataset.dlv]; x.lv = +s.value; x.elv = Math.min(x.elv, x.lv); re(); });
+  q('[data-dlv]', s => s.onchange = () => { const x = DC.slots[s.dataset.dlv]; x.lv = +s.value; x.elv = Math.max(1, Math.min(x.elv, x.lv)); if (!x.lv) { x.el = ''; x.elv = 0; } re(); });
   q('[data-del]', s => s.onchange = () => { const x = DC.slots[s.dataset.del]; x.el = s.value; x.elv = s.value ? x.lv : 0; re(); });
   q('[data-delv]', s => s.onchange = () => { DC.slots[s.dataset.delv].elv = +s.value; re(); });
   q('[data-dbr]', s => s.onchange = () => { DC.slots[s.dataset.dbr].broken = s.checked; re(); });
