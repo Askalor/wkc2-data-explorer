@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WKC2 Town Calculator</title>
+<meta name="description" content="Plan your White Knight Chronicles II Georama: the residents, houses, job parts and statues that reach the town stats you want for the least Polyn.">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="web.css">
+</head>
+<body>
+<div id="app">
+  <aside>
+    <div class="brand"><div class="logo">WKC2</div><span>Data Explorer</span></div>
+    <nav id="nav"></nav>
+    <div class="foot" id="foot"><span class="dot off"></span><span></span></div>
+  </aside>
+  <div class="main">
+    <div class="top">
+      <div class="navl"><button class="nb" id="back" disabled></button><button class="nb" id="fwd" disabled></button><div class="crumbs" id="crumbs"></div></div>
+      <div class="search" id="searchbtn"></div>
+      <div class="topr"><button class="btn" id="openbtn"></button></div>
+    </div>
+    <div id="view"></div>
+    <footer class="webfoot">Made with <a href="https://github.com/Askalor/wkc2-data-explorer">WKC2 Data Explorer</a>. Data read from the game files. Fan-made, not affiliated with Level-5 or Sony Interactive Entertainment. White Knight Chronicles II © Sony Interactive Entertainment.</footer>
+  </div>
+</div>
+<div id="pal"><div class="box2"><input id="palq" autocomplete="off"><div class="res" id="palres"></div></div></div>
+<!-- the site: the same pages as the app (ui/), with the data from data/ instead of the game files -->
+<script src="web.js"></script>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+<script src="georama_calc.js"></script>
+<script src="georama.js"></script>
+</body>
+</html>

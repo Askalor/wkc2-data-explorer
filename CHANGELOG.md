@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Website (GitHub Pages) with the Town Calculator: `web/` (page, `web.js`, `web.css`) runs the app's own pages from exported data; `.github/workflows/pages.yml` publishes it on every push to main that changes `ui/` or `web/`. Works on phones (one column).
+- Town Calculator → Export Website Data (app): writes the calculator's data and the town map pictures to `web/data` (`core/webexport.py`).
+- Town Calculator → Copy Link: the whole town (goals, options and result) in a website link; opening it shows the town at once, and says so if the website's data changed since.
+
+### Added
 - Town Calculator result: Town Stats in the goals' two-column order with a bar up to the stat limit (50, or 60 with the statue) and a line at the goal; houses one row each — “Any 3-Resident House” (or 2) and how full it is, then the residents side by side marked Foreman / Worker, then the house's total; job parts show each stat's total with first copy + extra copies; hover a coin for the stat it needs at the general store, a statue for its Statue Pack; names with more on hover have a dotted line.
 - Town Calculator: “Residents Who Need Coins” option — off, residents who ask for a coin are not used.
 - Residents: hover a resident's name anywhere in the app to see a small town map with where they stand.

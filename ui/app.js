@@ -3,6 +3,8 @@
 // Headings use Title Case.
 
 let API = null, D = null;
+// the website (web/web.js): only the Town Calculator, from exported data; names are text, not links to app pages
+const WEB = !!window.WKC2_WEB;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 // game text: \n becomes a line break; icon codes such as [ico_dsta12] become the game's own icon
@@ -135,13 +137,13 @@ const iname = id => (I(id) && (I(id).n || I(id).k)) || '#' + id;
 // item type icon from the game (sheet mmico01); falls back to a simple line icon
 const iimg = (id, cls = 'ii') => { const k = I(id)?.ic; return k && D.item_icons?.[k] ? `<img class="${cls}" src="${D.item_icons[k]}" alt="">` : ''; };
 const iicon = id => iimg(id, 'big') || icon(CAT_ICON[I(id)?.c] || 'box');
-const ilink = id => `<a href="#/item/${id}" class="il">${iimg(id)}${esc(iname(id))}</a>`;
+const ilink = id => WEB ? `<span class="il">${iimg(id)}${esc(iname(id))}</span>` : `<a href="#/item/${id}" class="il">${iimg(id)}${esc(iname(id))}</a>`;
 // recipe material: name, required upgrade level (+N) and quantity
 const plus = n => n ? `<b class="plus">+${n}</b>` : '';
 const MSEP = '<span class="csep">,</span>';   // comma between materials, with room before the next icon
 const matlink = ([id, q, up]) => `${ilink(id)}${plus(up)}${q > 1 ? ' ×' + q : ''}`;
 const mname = m => D.maps[m] || X.mapGuess?.[m] || m.toUpperCase();
-const mlink = m => `<a href="#/map/${m}">${esc(mname(m))}</a>`;
+const mlink = m => WEB ? esc(mname(m)) : `<a href="#/map/${m}">${esc(mname(m))}</a>`;
 const qname = q => D.quests[q]?.t || q;
 const qlink = q => `<a href="#/quest/${q}">${esc(qname(q))}</a> <span class="pill">${q}</span>`;
 // the enemy's main drop table (the common table used in the most places); other tables are quest- or boss-specific
@@ -1746,7 +1748,8 @@ function route() {
   const [a, b, c, d] = (location.hash || '#/').slice(2).split('/');
   let html;
   try {
-    html = !a ? P.home()
+    html = WEB ? P.gCalc()
+      : !a ? P.home()
       : a === 'items' ? (b === 'group' && c ? P.items(decodeURIComponent(c)) : b ? P.cat(b, c, d) : P.items())
       : a === 'item' ? P.item(b)
       : a === 'enemies' ? P.enemies()

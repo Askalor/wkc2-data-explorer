@@ -11,7 +11,7 @@ const rsq = r => [r.sq, ...(r.alt || []).map(x => x[0])].filter(Boolean);
 const foundIn = r => r.map ? `${mlink(r.map)}${r.sq ? ' ' + rsq(r).map(q => `<span class="pill" title="Grid square on the map screen${r.mv ? ' where they start' : ''}">${esc(q)}</span>`).join(' or ') + (r.alt ? ' <small class="sub">(depends on story progress)</small>' : '') : ''}${r.mv ? '<br><small class="sub" style="font-weight:400">Moves around the town (square where they start)</small>' : ''}` : '';
 // a resident's spots for the hover map (app.js hovMapShow): map|layer|px|py;layer|px|py…
 const rpin = r => r?.map && r.pt ? ` data-pin="${r.map}|${[r.pt, ...(r.alt || []).map(a => a.slice(1))].map(p => p.join('|')).join(';')}" data-pincap="${esc(mname(r.map) + (r.sq ? ' · ' + [r.sq, ...(r.alt || []).map(a => a[0])].join(' or ') : ''))}"` : '';
-const rlink = i => `<a href="#/resident/${i}"${rpin(D.residents[i])}>${esc(D.residents[i]?.n || '?')}</a>`;
+const rlink = i => `<a${WEB ? '' : ` href="#/resident/${i}"`}${rpin(D.residents[i])}>${esc(D.residents[i]?.n || '?')}</a>`;
 // parts sold only in the Online Store packs (downloadable content)
 const dlcTag = id => isDlc(id) ? ' <span class="pill" title="Comes from Online Store packs (downloadable content)">DLC</span>' : '';
 const gcrumbs = (l, h) => crumbs([['Georama', '#/georama'], ...(l ? [[l, h || '']] : [])]);
@@ -187,10 +187,19 @@ P.gStatues = () => {
 
 P.gCalc = () => {
   crumbs([['Tools', '#/'], ['Town Calculator', '#/tools/georama']]);
-  setTimeout(gcRender);
+  setTimeout(() => { gcRender(); if (WEB) townOpenLink(); });
   return page(`<h1>Georama Town Calculator</h1><p class="lead">Plan your Georama before you build it. Tell it which stats you want and how high, and it finds the residents,
-    houses, job parts and statues that get you there for the least Polyn.</p><div id="gcalc"></div>`);
+    houses, job parts and statues that get you there for the least Polyn.</p><div id="gcalc"></div>${WEB || !API?.export_web ? '' : `
+    <h3>Website</h3><p class="sub">Writes this calculator's data and the town maps to the web/data folder, for the website. Then commit and push that folder.</p>
+    <p><button class="btn" onclick="gcExport(this)">Export Website Data</button> <span class="sub" id="gcexp"></span></p>`}`);
 };
+async function gcExport(b) {
+  const out = document.getElementById('gcexp');
+  b.disabled = true; out.innerHTML = '<span class="spin"></span>Exporting…';
+  const r = await API.export_web();
+  b.disabled = false;
+  out.textContent = !r ? '' : r.error ? r.error : `Done: ${Math.round(r.size / 1024)} KB of data and ${r.maps} map pictures in ${r.folder} (data version ${r.dv}).`;
+}
 const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(rsq(r).join(' or ')) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${hov(ilink(r.need), needTip(r.need))} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
 // a name with more on hover: html of the name, html of the box
 const hov = (name, box) => `<span class="hv">${name}<span class="tp">${box}</span></span>`;
@@ -474,6 +483,45 @@ function townApply(d) {
   }
   return lost ? `Loaded, but ${lost} resident${lost > 1 ? 's' : ''}, part${lost > 1 ? 's' : ''} or statue${lost > 1 ? 's' : ''} not found in this game data ${lost > 1 ? 'were' : 'was'} left out.` : '';
 }
+// ---------- town link: the whole town (goals, options and result) after #town= in the website's address ----------
+// "z" + base64url of the town compressed with deflate (or "j" + base64url of the plain text where the browser cannot
+// compress). dv = the data version of the website's export: a link made with other data says so when opened.
+const SITE = 'https://askalor.github.io/wkc2-data-explorer/';
+const b64u = b => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const deflate = async (b, pack) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(pack ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw'))).arrayBuffer());
+async function townLink() {
+  const d = townData(); delete d.saved; d.dv = D.web?.dv || null;
+  const txt = new TextEncoder().encode(JSON.stringify(d));
+  let code;
+  try { code = 'z' + b64u(await deflate(txt, true)); } catch (e) { code = 'j' + b64u(txt); }
+  return (WEB ? location.href.split('#')[0] : SITE) + '#town=' + code;
+}
+async function townFromLink(code) {
+  try {
+    const b = unb64u(code.slice(1));
+    return JSON.parse(new TextDecoder().decode(code[0] === 'z' ? await deflate(b, false) : b));
+  } catch (e) { return null; }
+}
+let TOWN_LINK = '';
+// on the website: open the town in the address (once per link)
+async function townOpenLink() {
+  const m = /#town=([\w-]+)/.exec(location.hash);
+  if (!m || m[1] === TOWN_LINK) return;
+  TOWN_LINK = m[1];
+  const d = await townFromLink(m[1]);
+  if (!d) { TOWN_MSG = 'This town link is damaged or incomplete.'; return gcRender(); }
+  const w = townApply(d);
+  GC.open = !GC.result;
+  TOWN_MSG = w || (d.dv && D.web?.dv && d.dv !== D.web.dv ? 'This town was made with other game data: press Calculate to see the result with the current data.' : 'Town opened from a link.');
+  gcRender();
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {
+    const a = Object.assign(document.createElement('textarea'), {value: t}); document.body.appendChild(a); a.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } a.remove(); return ok;
+  }
+}
 async function townList() {
   if (hasTownApi()) { try { TOWNS = await API.list_towns(); } catch (e) { TOWNS = []; } }
   else { let m = {}; try { m = JSON.parse(localStorage.getItem(TOWN_LS) || '{}'); } catch (e) { /* none */ } TOWNS = Object.keys(m).map(name => ({name, time: m[name].t || 0})).sort((a, b) => b.time - a.time); }
@@ -501,6 +549,7 @@ function townsHtml() {
           <button class="gtpick" data-gtl="${i}" title="Load this town"><b>${esc(t.name)}</b><span class="sub">${esc(when(t.time))}</span></button>
           <button class="gx" data-gtd="${i}" aria-label="Delete ${esc(t.name)}" title="Delete"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"></path></svg></button></div>`).join('')
           : '<div class="sub gtnone">No saved towns yet. Type a name and press Save.</div>'}</div>` : ''}</div>
+      <button class="btn" id="gtlink" title="Copies a link to this town (goals, options and result): anyone who opens it on the website sees this town">Copy Link</button>
       ${hasTownApi() ? `<button class="btn" id="gtexp" title="Save this town to a file of your choice, to keep it elsewhere or send it to someone">Export to File</button> <button class="btn" id="gtimp" title="Open a town file someone sent you">Import from File</button>` : ''}
     </div>${TOWN_MSG ? `<p class="sub">${esc(TOWN_MSG)}</p>` : ''}`;
 }
@@ -527,6 +576,7 @@ function townsBind(el) {
     if (!confirm(`Delete the saved town "${name}"?`)) return;
     await townDelete(name); await townList(); msg(`Deleted "${name}".`);
   });
+  $('gtlink').onclick = async () => { const ok = await copyText(await townLink()); msg(ok ? `Link copied. Anyone who opens it ${WEB ? '' : 'on the website '}sees this town.` : 'Could not copy the link.'); };
   if ($('gtexp')) $('gtexp').onclick = async () => { const ok = await API.export_town(($('gtname').value || '').trim() || 'Town', townData()); if (ok) msg('Exported.'); };
   if ($('gtimp')) $('gtimp').onclick = async () => { const d = await API.import_town(); if (!d) return; const w = townApply(d); msg(w || 'Imported. Type a name and press Save to keep it in the list.'); };
 }

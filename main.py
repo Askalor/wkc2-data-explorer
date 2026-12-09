@@ -119,6 +119,26 @@ class Api:
     def get_data(self):
         return self._data
 
+    # ---------- website export (web/data, used by the GitHub Pages site) ----------
+    def export_web(self):
+        """writes the Town Calculator's data and map pictures for the website. Run from the source folder: into
+        <app folder>/web/data (then commit and push it); from the .exe: into a folder you choose"""
+        if not (self._fs and self._data):
+            return dict(error='Load the game first.')
+        if getattr(sys, 'frozen', False):
+            r = self._window.create_file_dialog(webview.FOLDER_DIALOG)
+            if not r:
+                return None
+            out = os.path.join(r[0] if isinstance(r, (list, tuple)) else r, 'data')
+        else:
+            out = os.path.join(HERE, 'web', 'data')
+        try:
+            from core.webexport import export_web
+            return export_web(self._data, self._fs, out, __version__)
+        except Exception as e:
+            traceback.print_exc()
+            return dict(error=str(e))
+
     # ---------- table inspector ----------
     def map_image(self, code):
         """data URL of a map's picture (cached), or None"""

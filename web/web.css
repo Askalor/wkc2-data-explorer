@@ -1,0 +1,20 @@
+/* the website: only the Town Calculator, no app menu or game-folder controls */
+.web aside, .web .top, .web #pal{display:none!important}
+.web #app{grid-template-columns:1fr!important}
+.web .webfoot{padding:24px 40px 32px;color:var(--mute);font-size:12px}
+.web .webfoot a{color:var(--mute)}
+/* the page scrolls as a whole (the footer at the end, not fixed) */
+.web html, html.web, html.web body{height:auto;overflow:auto}
+.web #app{height:auto;min-height:100vh}
+.web #view{overflow:visible}
+/* phones and narrow windows: one column */
+@media (max-width: 760px) {
+  .web .page{padding:16px!important}
+  .web .ghrow{grid-template-columns:1fr}
+  .web .ghcap{display:none}
+  .web .ghres{grid-template-columns:1fr;gap:8px}
+  .web .gtabs{flex-wrap:wrap}
+  .web table{font-size:13px}
+  .web .webfoot{padding:16px}
+  .web .gcstats.gc6{grid-template-columns:1fr!important;grid-template-rows:none!important;grid-auto-flow:row!important}
+}
