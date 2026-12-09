@@ -1431,16 +1431,27 @@ P.skills = c => {
   const body = rows.map(r => {
     const [eff, ...rest] = String(r.d || '').split('\\n');
     return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td><b>${esc(r.n)}</b></td><td class="num">${r.sp}</td>
-      <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td></tr>`;
+      <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillBonus(r.b)}</td></tr>`;
   }).join('');
   const sp = rows.reduce((t, r) => t + r.sp, 0);
   return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
     <div class="gcstats dctiles"><div class="gcs"><span>Skills in the File</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div></div>
-    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th>SP</th><th>Effect</th><th>Description</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th>SP</th><th>Effect</th><th>Description</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
     <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
       <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows fewer skills than the file has
-      (Sword 66 of 74, Axe 62 of 70: the last ones of each list). Which skills it hides, and why, was not found in the game code yet.</p>`);
+      (Sword 66 of 74, Axe 62 of 70: the last ones of each list). Which skills it hides, and why, was not found in the game code yet.</p>
+    <p class="note">Bonus: what a passive skill adds, read from its effect in <code>battle_cmd</code>. Prowess skills add their ATK as is and
+      their critical in %, only while a weapon of that type is equipped; Shield Prowess adds guard chance and guard reduction in %
+      while any shield is equipped, with any weapon (game code: <code>0x59f620</code>, <code>0x59e768</code>, <code>0x433550</code>,
+      <code>0x59dba8</code>, <code>0x55de24</code>). Stat ups add the value their description gives. For the others only the raw values are shown.</p>`);
 };
+function skillBonus(b) {
+  if (!b) return '';
+  if (b.t === 'w') return `+${b.atk} ATK · +${b.crit}% Critical<div class="sub">Only With a ${esc(b.w)}</div>`;
+  if (b.t === 'sh') return `+${b.g}% Guard Chance · +${b.r}% Guard Reduction<div class="sub">Needs a Shield (Any Weapon)</div>`;
+  if (b.t === 'st') return `+${b.v} ${esc(b.s)}`;
+  return b.v.length ? `<span class="sub">Values ${b.v.join(', ')}</span> ${PROV}` : '';
+}
 
 function fPhysical() {
   return `<div class="fbox"><div>Base = ATK − 0.5 × (DEF + VIT of the target)</div>

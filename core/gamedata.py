@@ -237,6 +237,29 @@ def formulas(fs):
     return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999))
 
 
+# bonus of a passive skill's status (battle_cmd row 160 values), as the game code uses them:
+# 武器修練: value 1 added to ATK as is (0x59f620), value 2 / 100 added to critical (0x59e768 -> 0x59f808), only when the
+#   equipped weapon type matches value 3 (0x433550 / 0x55de24); 盾修練: values / 100 added to guard chance and guard
+#   reduction (0x59dba8, 0x59dc40), only with a shield in slot 6 (0x55de24 -> 0x5a5668). Stat ups: the value, as the
+#   game's own description says (code not followed).
+PROWESS_WEAPON = {1: 'Sword', 2: 'Cleaver', 3: 'Shortsword', 4: 'Longsword', 5: 'Katana', 6: 'Axe', 7: 'Cudgel', 8: 'Spear'}
+STAT_UP = {0x3b1c59f8: 'Max HP', 0xa2150842: 'Max MP', 0xa88274bc: 'STR', 0xdf85442a: 'VIT', 0x468c1590: 'INT',
+           0x318b2506: 'SPR', 0xafefb0a5: 'AGI', 0xd8e88033: 'DEX'}
+
+
+def passive_bonus(status, v):
+    v = (v + [0] * 5)[:5]
+    if status == 0xc21309d9:
+        return dict(t='w', atk=v[0], crit=v[1], w=PROWESS_WEAPON.get(v[2], '?'))
+    if status == 0x5b1a5863:
+        return dict(t='sh', g=v[0], r=v[1])
+    if status in STAT_UP:
+        return dict(t='st', s=STAT_UP[status], v=v[0])
+    while v and not v[-1]:
+        v = v[:-1]
+    return dict(t='raw', v=v)
+
+
 SKILL_CLASSES = ['Sword', 'Longsword', 'Axe', 'Spear', 'Bow', 'Staff', 'Elemental Magic', 'Divine Magic']
 
 
@@ -266,13 +289,31 @@ def skills(fs):
             out.append(cur)
         elif cur is not None and x['id'] not in cur:
             cur[x['id']] = p
+    # first effect of each command (battle_cmd: 240 [command] ... 250 [n] -> effect n of the list; an effect is
+    # 110 [status] followed by its rows, 160 = its values) — used for the bonuses of passive skills
+    cdata = fs.hpk(packs[-1]).get('battle_cmd.cfg.bin')
+    first = {}
+    if cdata:
+        _, crow = cfg_parse(cdata)
+        effs = [i for i, x in enumerate(crow) if x['id'] == 110]
+        for i, x in enumerate(crow):
+            if x['id'] != 240:
+                continue
+            j = i + 1
+            while j < len(crow) and crow[j]['id'] not in (240, 250):
+                j += 1
+            if j < len(crow) and crow[j]['id'] == 250 and crow[j]['params'][0] < len(effs):
+                e = effs[crow[j]['params'][0]]
+                vals = next((r['params'] for r in crow[e + 1:e + 8] if r['id'] == 160), [])
+                first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
     lst = []
     for k in out:
         if 130 not in k or not 1 <= k[130][0] <= 8 or 150 not in k:
             continue
         g = k[130][1]
         lst.append(dict(c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
-                        k=k.get(175, [0])[0], g=g if g < 255 else 0, d=desc.get(k[150][1], '')))
+                        k=k.get(175, [0])[0], g=g if g < 255 else 0, d=desc.get(k[150][1], ''),
+                        b=passive_bonus(*first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None))
     lst.sort(key=lambda r: (r['c'], r['o']))
     # wheel names and their descriptions (main_menu_text_en)
     info = {}
