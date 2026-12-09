@@ -1506,7 +1506,7 @@ function skillBuffs(bf) {
 // ---------------- Buffs: active skills grouped by the status they apply ----------------
 // The same status never stacks: a new one with a lower value 1 is refused (the old one keeps its time), an equal or
 // higher one replaces it (0x565ce8, 0x5a4dd4, 0x5a4c60). Different statuses all stack.
-const BUFF_ORDER = ['物理攻撃力UP', '物理攻撃力UP、物理防御力DOWN', '物理防御力UP', '物理防御力UP、物理攻撃力DOWN', '魔法力UP、魔法防御力DOWN',
+const BUFF_ORDER = ['物理攻撃力UP', '物理攻撃力UP、物理防御力DOWN', '二刀流', '物理防御力UP', '物理防御力UP、物理攻撃力DOWN', '魔法力UP、魔法防御力DOWN',
   '魔法防御力UP', '魔法防御力UP、魔法力DOWN', '命中率UP', '命中率UP、回避率DOWN', '回避率UP', 'クリティカル率UP', '炎属性耐性UP', '水属性耐性UP',
   '風属性耐性UP', '土属性耐性UP', '炎属性値UP', '水属性値UP', '風属性値UP', '土属性値UP', '物理ダメージカット', '魔法ダメージカット',
   '物理、魔法ダメージカット', 'クロックUP', 'リジェネ', 'ヒーリング効果UP', '毒付加攻撃', '麻痺付加攻撃', '眠り付加攻撃', '沈黙付加攻撃',
@@ -1538,7 +1538,7 @@ P.buffs = () => {
       (<code>0x59ea94</code>, <code>0x59e8b0</code>, <code>0x59e810</code>, <code>0x59e760</code>). Element defence: added to the defence value of that element
       (<code>0x5a0a08</code>), where 1 point is about 1% of the damage (see <a href="#/tools/formulas">Game Formulas</a>).
       Strength = value 1, the only value the game compares (table <code>0x1417cdc</code>, <code>0x5a4dd4</code>).
-      Marked “likely”: statuses whose effect was not followed in the code; their raw values are shown. 命中率UP (Aim) is not read by the hit routines
+      二刀流 (Twin Blades): each physical hit gets + the whole part of its damage × 30% (<code>0x58fa58</code> → <code>0x5a2048</code>), added like the combo bonus; the number of hits does not change. Marked “likely”: statuses whose effect was not followed in the code; their raw values are shown. 命中率UP (Aim) is not read by the hit routines
       and its use was not found. Passive skills are not listed here (see each wheel's Bonus column).</p>`);
 };
 function skillBonus(b) {

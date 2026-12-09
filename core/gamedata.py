@@ -389,11 +389,16 @@ BUFF_OTHER = {0x581d58e5: '命中率UP', 0x4b76ad77: 'クロックUP', 0x57228ab
               0xed549e85: '水属性値UP', 0x9a53ae13: '風属性値UP', 0x0aecb382: '土属性値UP', 0x328c2580: 'リジェネ',
               0xab85743a: 'ヒーリング効果UP', 0x466badbd: '毒付加攻撃', 0xdf62fc07: '麻痺付加攻撃', 0xa865cc91: '眠り付加攻撃',
               0x38dad100: '沈黙付加攻撃'}
+# 二刀流 (Twin Blades): each physical hit + whole part of (damage × value 1 ÷ 100), added like the combo bonus, on every
+# combo step (runtime effect 16: 0x58fa58 → 0x56216c finds the status → 0x5a2048); the hit count does not change
+BUFF_SPECIAL = {0xb279fd56: '二刀流'}
 
 
 def buff_text(status, v):
     """what a buff status does with its row 160 values: (text, Likely)"""
     v = (v + [0] * 5)[:5]
+    if status == 0xb279fd56:
+        return f'+{v[0]}% Damage per Physical Hit', False
     if status in BUFFS:
         out = []
         for lab, s, p, f in BUFFS[status][1]:
@@ -529,13 +534,13 @@ def skills(fs):
             elif x['id'] == 250 and cur is not None and x['params'] and x['params'][0] < len(effs):
                 e = effs[x['params'][0]]
                 st = crow[e]['params'][0] & 0xffffffff
-                if st not in BUFFS and st not in BUFF_OTHER:
+                if st not in BUFFS and st not in BUFF_OTHER and st not in BUFF_SPECIAL:
                     continue
                 v = next(([i32(a) for a in q['params']] for q in crow[e + 1:e + 8] if q['id'] == 160), None)
                 if v is None or any(b['s'] == st for b in buffs.get(cur, [])):
                     continue
                 t, lk = buff_text(st, v)
-                buffs.setdefault(cur, []).append(dict(s=st, j=BUFFS[st][0] if st in BUFFS else BUFF_OTHER[st],
+                buffs.setdefault(cur, []).append(dict(s=st, j=BUFFS[st][0] if st in BUFFS else BUFF_OTHER.get(st) or BUFF_SPECIAL[st],
                                                       v=(v + [0] * 5)[:5], a=t, l=lk))
     lst = []
     for k in out:
