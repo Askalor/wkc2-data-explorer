@@ -216,7 +216,8 @@ function gcFill(g) {
 const typePts = (plan, k) => plan.parts.filter(x => D.items[x.id]?.dgp?.[0] === k).reduce((a, x) => a + x.n, 0);
 // cheapest house part for each size
 // houses of one size, cheapest first
-const HF = {}, housesFor = cap => HF[cap + '' + GC.dlc] || (HF[cap + '' + GC.dlc] = housing().filter(h => h.cap === cap && (GC.dlc || !isDlc(h.id))).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || /House/.test(b.n) - /House/.test(a.n)));
+const HF = {}, housesFor = cap => HF[cap + '' + GC.dlc] || (HF[cap + '' + GC.dlc] = housing().filter(h => h.cap === cap && (GC.dlc || !isDlc(h.id))).sort((a, b) => polyOf(a.id)[0] - polyOf(b.id)[0] || polyOf(a.id)[1] - polyOf(b.id)[1] || ownMax(b.id) - ownMax(a.id) || /House/.test(b.n) - /House/.test(a.n)));
+// (same Polyn: a house you can place without a copy limit first, so all houses of a size can be the same one — the cheapest)
 // most copies of a part you can own: a DLC part comes only from its Online Store packs, and the game gives the
 // largest pack's count, not the sum of the packs (item_commerce 1402; EBOOT 0x406e44 / 0x3fd834)
 const ownMax = id => isDlc(id) && D.pack_max?.[id] ? D.pack_max[id] : Infinity;
@@ -586,15 +587,22 @@ function gatherHtml() {
 }
 // a statue's name with its pack on hover (D.statues: [pack, weight])
 const statueLink = id => D.statues?.[id] ? hov(ilink(id), `<b>${esc(iname(id))}</b> · Statue Pack ${D.statues[id][0]}<br>Commission Statue Pack ${D.statues[id][0]} to get it.`) : ilink(id);
-// houses: one row per house; the first column says only its size (any house of that size will do)
+// houses: one row per house. Each group (letter) must be one same house, any one of that size: the first copy of a
+// house costs its full Polyn, every extra copy of the same house less (houseKinds: copies up to what you own)
 function housesHtml(r) {
+  const hk = houseKinds(r), ids = [], grp = h => { const H = hk.kind(h); if (!H) return ''; if (!ids.includes(H.id)) ids.push(H.id); return String.fromCharCode(65 + ids.indexOf(H.id)); };
+  const g = new Map(r.houses.map(h => [h, grp(h)]));
+  const size = {}; r.houses.forEach(h => { const k = g.get(h); size[k] = (size[k] || 0) + 1; });
   const res = (x, role) => `<div class="ghr"><div class="ghn"><span class="gfore${role === 'Worker' ? ' wk' : ''}">${role}</span><b>${rlink(x.i)}</b>${x.need ? hov(`<span class="gcoin">${esc(iname(x.need))}</span>`, needTip(x.need)) : ''}</div>
       <div class="sub">${esc(GJOB(x.job))} · ${x.sk.filter(s => s[0] && s[1]).map(([k, v]) => esc(statName(k)) + ' ' + v).join(' · ')}</div></div>`;
-  return `<div class="ghouses"><div class="ghrow ghcap"><span>House</span><span>Residents</span><span>House Total</span></div>` +
-    r.houses.map(h => `<div class="ghrow"><div>Any ${h.cap}-Resident House<div class="sub">${1 + h.w.length} of ${h.cap} residents</div></div>
+  const grpTip = (h, k) => { const H = hk.kind(h), [a, b] = polyOf(H.id), n = size[k];
+    return `<b>Group ${k}: ${n} × the same ${h.cap}-resident house</b><br>Pick any ${h.cap}-resident house and place it ${n === 1 ? 'once' : n + ' times'}: ${a} Polyn for the first copy${n > 1 ? `, ${b} for each extra copy` : ''}. Different houses would cost ${a} each.<br>The calculator used ${esc(iname(H.id))}${isDlc(H.id) && ownMax(H.id) < Infinity ? ` (you own at most ${ownMax(H.id)})` : ''}.`; };
+  return `<p class="sub">Each house can be any house of its size, but houses in the same group must be <b>the same house</b>: extra copies of one house cost less Polyn (3-resident: 150 for the first copy, then 100; 2-resident: 130, then 80).</p>
+    <div class="ghouses"><div class="ghrow ghcap"><span>House</span><span>Residents</span><span>House Total</span></div>` +
+    r.houses.map(h => { const k = g.get(h); return `<div class="ghrow"><div>Any ${h.cap}-Resident House<div class="sub">${k ? hov(`<span class="ggrp">Group ${k}</span>`, grpTip(h, k)) + ' · ' : ''}${1 + h.w.length} of ${h.cap} residents</div></div>
       <div class="ghres">${res(h.f, 'Foreman')}${h.w.map(w => res(w, 'Worker')).join('')}</div>
-      <div>${houseStats(h).map((v, k) => v ? `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>` : '').filter(Boolean).join('<br>')}</div></div>`).join('') +
-    `</div><p class="sub">Names with a dotted line show more on hover: where a resident stands, or how to get the coin they ask for.</p>`;
+      <div>${houseStats(h).map((v, k) => v ? `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>` : '').filter(Boolean).join('<br>')}</div></div>`; }).join('') +
+    `</div><p class="sub">Names with a dotted line show more on hover: where a resident stands, how to get the coin they ask for, or what a house group means.</p>`;
 }
 function gcRender() {
   const el = document.getElementById('gcalc');

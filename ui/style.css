@@ -496,3 +496,4 @@ a[data-pin]{text-decoration:underline dotted;text-underline-offset:3px;cursor:he
 /* Job Parts: total big, first copy + extras small */
 .gtot b{font-size:14px;margin-left:2px}.gtot small{color:var(--mute);font-size:11px;margin-left:4px}
 .gfore.wk{color:var(--mute);border-color:var(--line2)}
+.ggrp{font-weight:600;color:var(--text)}
