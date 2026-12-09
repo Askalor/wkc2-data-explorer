@@ -212,8 +212,11 @@ function dcFoe(skey, lv) {
 
 // damage multiplier of a skill (battle_cmd row 710 → entry +14/+16, ÷ 100 by 0x425a14): both 0 → 1, one 0 → the
 // other, else a random number between them. Runtime effect 29 (0x593898 → 0x5951bc / 0x5c3cb0) multiplies each result
-// of a one-hit skill (row 650 = 1) by it after the hit: whole part, at most 9,999. Skills of 2–5 hits use another path
-// (0x56cfb8), not in the calculator.
+// of a one-hit skill (row 650 = 1) by it after the hit: whole part, at most 9,999 (0x595134 → 0x5c3cb0).
+// Skills of 2–5 hits (row 650 = hits): effect 29 first groups the results by target (0x589f40 adds each result to the
+// group of its target, 0x5c25f8; 0x5896c4 reads a group) and counts the hits that landed (state ≠ 1, 0x5c3b38); with 2
+// or more landed, every hit on that target is multiplied by 1 + (k − 1) × (landed − 1) / (hits − 1) (0x593a1c…0x593b38);
+// with only 1 landed, × 1. So all hits landing → each × k. The game's damage line shows the sum of the hits.
 function dcMult(sk) {
   const [a, b] = (sk.dm.x || [0, 0]).map(v => f32(v / 100));
   if (!a && !b) return [1, 1];
@@ -223,8 +226,8 @@ function dcMult(sk) {
 }
 const dcTimes = (n, k) => Math.min(9999, Math.trunc(f32(n * k)));
 function dcMultTxt(sk) {
-  if (sk.dm.h > 1) return `${sk.dm.h} hits: their multiplier is not included`;
   const [a, b] = dcMult(sk), r = x => +x.toFixed(2);
+  if (sk.dm.h > 1) return `${sk.dm.h} hits, each × ${a === b ? r(a) : r(a) + ' to ' + r(b)} when all land (× 1 if only one lands)`;
   return a === b ? `× ${r(a)}` : `× ${r(a)} to ${r(b)} (random)`;
 }
 
@@ -247,9 +250,12 @@ function dcHit(c, foe, part, sk, atkB) {
   const fix = x => Math.max(0, Math.trunc(x));
   const slay = x => DC.slayer ? Math.trunc(f32(x + f32(0.1 * x))) : x;
   const n = fix(d), nc = fix(cr);
-  const [k0, k1] = sk.dm.h > 1 ? [1, 1] : dcMult(sk);
-  return {m, kind, elem, base, k: [k0, k1], n: dcTimes(slay(n), k1), lo: dcTimes(slay(n >= 3 ? n - 1 : n), k0),
-    nc: dcTimes(slay(nc), k1), loc: dcTimes(slay(nc >= 3 ? nc - 1 : nc), k0)};
+  const [k0, k1] = dcMult(sk), h = sk.dm.h || 1;
+  const r = {m, kind, elem, base, k: [k0, k1], n: dcTimes(slay(n), k1), lo: dcTimes(slay(n >= 3 ? n - 1 : n), k0),
+    nc: dcTimes(slay(nc), k1), loc: dcTimes(slay(nc >= 3 ? nc - 1 : nc), k0), h};
+  // several hits on the same part, all landing, no criticals: the sum the game shows; one landed: that hit × 1
+  if (h > 1) { r.tlo = h * r.lo; r.tn = h * r.n; r.one = [slay(n >= 3 ? n - 1 : n), slay(n)]; }
+  return r;
 }
 
 // one magic hit (runtime effect 20, 0x58f254): block 0x563700 → 0x5aadd0 / 0x5aaea8, damage 0x5aba94, spread 0x5631b0.
@@ -404,7 +410,7 @@ function dcRender() {
       ${slayN ? `<label title="Slayer weapons deal 10% more to their family (game code: 0x5aa4fc). Which family each enemy belongs to is not mapped yet."><input type="checkbox" data-dslay${DC.slayer ? ' checked' : ''}> Enemy is a ${esc(slayN)} (Slayer +10%)</label>` : ''}</div>
     ${foeBox}
     ${sec('Result', '', 'var(--violet)')}${res}
-    <p class="note">Not included: combo bonus, buffs and statuses, passive skills other than the ones above, Slayer (unless checked), extra effects of skills, Magic Damage Up statuses (no player skill gives them). The enemy's level in each quest is read from the quest's enemy table (<code>ene_grp</code> row 521) — Likely.</p>`;
+    <p class="note">Not included: combo bonus, buffs and statuses, passive skills other than the ones above, Slayer (unless checked), extra effects of skills, Magic Damage Up statuses (no player skill gives them). The enemy's level in each quest is read from the quest's enemy table (<code>ene_grp</code> row 521, 4th value) — confirmed in the game code (spawn <code>0x23e964</code> → <code>0x23d884</code> → member <code>+18</code> → set level <code>0x3a41a4</code>).</p>`;
 
   const q = (s, f) => el.querySelectorAll(s).forEach(f);
   const re = () => { dcSave(); dcRender(); };
@@ -472,7 +478,7 @@ function dcPhysHtml(c, foe, pick, sk, sks) {
     const pn = D.calc?.pn?.[pick.sk]?.[i];
     return `<tr><td>${pn ? esc(pn) : i === 0 ? 'Whole Body' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No resistances')}</div></td>
       <td class="num">${num(h.m * 100, 0)}%</td>
-      <td class="num">${h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}</td>
+      <td class="num">${h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}${h.h > 1 ? `<div class="sub">All ${h.h} hits: ${fmtN(h.tlo)}–${fmtN(h.tn)}</div><div class="sub">Only 1 lands: ${h.one[0] === h.one[1] ? fmtN(h.one[1]) : fmtN(h.one[0]) + '–' + fmtN(h.one[1])}</div>` : ''}</td>
       <td class="num sub">${h.loc === h.nc ? fmtN(h.nc) : fmtN(h.loc) + '–' + fmtN(h.nc)}</td></tr>`;
   }).join('');
   return head + `<h3>Damage per Hit</h3>

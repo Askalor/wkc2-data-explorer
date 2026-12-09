@@ -1430,7 +1430,7 @@ function skillFormula(r) {
   if (!dm || r.k === 3) return '<span class="sub">—</span>';
   // multiplier (row 710 ÷ 100, 0x425a14; applied to one-hit skills by runtime effect 29)
   const [a, b] = (dm.x || [0, 0]).map(v => v / 100), k = !a && !b ? null : !a ? [b] : !b ? [a] : [Math.min(a, b), Math.max(a, b)];
-  const mul = dm.h > 1 ? ` · ${dm.h} Hits` : k && !(k.length === 1 && k[0] === 1) ? ` · × ${k.join(' to ')}` : '';
+  const mul = dm.h > 1 ? ` · ${dm.h} Hits, each × ${(k || [1]).join(' to ')} when all land` : k && !(k.length === 1 && k[0] === 1) ? ` · × ${k.join(' to ')}` : '';
   const vals = dm.v.map((x, j) => x ? `${SK_V[j]} ${x > 0 ? '+' : ''}${x}` : '').filter(Boolean).join(' · ') + mul;
   if (dm.mg) {
     const holy = r.i === 0xfdd256c2 || r.i === 0x64db0778;
@@ -1463,7 +1463,8 @@ P.skills = c => {
     <p class="note">Damage Formula: weapon skills — the attack of the hit is your stored ATK (weapon and accessories) plus your stats
       × the skill's weights (<code>HPダメージ</code> row <code>180</code>, each step 0.1×; a skill without the row uses STR 1×, <code>0x5a6d88</code>);
       then Damage = (Attack − 0.5 × enemy VIT) × (1 + m), then × the skill's multiplier (“× 1.2”: <code>battle_cmd</code> row <code>710</code>,
-      applied to one-hit skills by runtime effect 29, <code>0x593898</code>; two numbers = a random value between them; skills of 2–5 hits use another path). Spells — (MAG − enemy SPR) × 1.275 + the spell's power (row <code>170</code>), kept between
+      applied by runtime effect 29, <code>0x593898</code>; two numbers = a random value between them). Skills of 2–5 hits: when all land each hit is × the multiplier,
+      with fewer it moves toward × 1 (one hit landed = × 1), and the damage line shows the sum. Spells — (MAG − enemy SPR) × 1.275 + the spell's power (row <code>170</code>), kept between
       1.2× and 1,000× the power, × (1 + m); stat weights do not count (<code>0x5aba94</code>). Kind and element values are the skill's row <code>150</code>.
       See <a href="#/tools/formulas">Game Formulas</a>.</p>
     <p class="note">MP Cost: <code>battle_cmd</code> row <code>680</code> of the skill's entry (<code>0x550710</code> takes it, before MP-saving bonuses).
