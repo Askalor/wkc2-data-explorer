@@ -1440,17 +1440,16 @@ P.skills = c => {
     <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
       <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows fewer skills than the file has
       (Sword 66 of 74, Axe 62 of 70: the last ones of each list). Which skills it hides, and why, was not found in the game code yet.</p>
-    <p class="note">Bonus: what a passive skill adds, read from its effect in <code>battle_cmd</code>. Prowess skills add their ATK as is and
-      their critical in %, only while a weapon of that type is equipped; Shield Prowess adds guard chance and guard reduction in %
-      while any shield is equipped, with any weapon (game code: <code>0x59f620</code>, <code>0x59e768</code>, <code>0x433550</code>,
-      <code>0x59dba8</code>, <code>0x55de24</code>). Stat ups add the value their description gives. For the others only the raw values are shown.</p>`);
+    <p class="note">Bonus: what a passive skill adds, read from its effect in <code>battle_cmd</code> and followed in the game code
+      (<code>0x55de24</code> picks the passives that work with the equipped weapon). Prowess ATK is added as is, critical and guard in %.
+      “As HP drops”: the bonus × (100 − 100 × HP ÷ Max HP) ÷ 100 (kept between 1 and 100, <code>0x55d2d4</code>), so Final Stand at 10% HP left adds ATK × 50% × 90% = +45% ATK.
+      When both Bolt skills trigger, the larger one counts. Marked “likely”: Adrenaline Rush shortens a countdown timer the game reloads after it runs out
+      (the game calls it Speed); Guardian and Focus raise the AC gain of two different AC sources, and which one is hits taken and which one is attacks
+      is from the game's own descriptions.</p>`);
 };
 function skillBonus(b) {
   if (!b) return '';
-  if (b.t === 'w') return `+${b.atk} ATK · +${b.crit}% Critical<div class="sub">Only With a ${esc(b.w)}</div>`;
-  if (b.t === 'sh') return `+${b.g}% Guard Chance · +${b.r}% Guard Reduction<div class="sub">Needs a Shield (Any Weapon)</div>`;
-  if (b.t === 'st') return `+${b.v} ${esc(b.s)}`;
-  return b.v.length ? `<span class="sub">Values ${b.v.join(', ')}</span> ${PROV}` : '';
+  return `${esc(b.a)}${b.l ? ' ' + PROV : ''}${b.c ? `<div class="sub">${esc(b.c)}</div>` : ''}`;
 }
 
 function fPhysical() {

@@ -237,27 +237,57 @@ def formulas(fs):
     return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999))
 
 
-# bonus of a passive skill's status (battle_cmd row 160 values), as the game code uses them:
-# 武器修練: value 1 added to ATK as is (0x59f620), value 2 / 100 added to critical (0x59e768 -> 0x59f808), only when the
-#   equipped weapon type matches value 3 (0x433550 / 0x55de24); 盾修練: values / 100 added to guard chance and guard
-#   reduction (0x59dba8, 0x59dc40), only with a shield in slot 6 (0x55de24 -> 0x5a5668). Stat ups: the value, as the
-#   game's own description says (code not followed).
+# bonus of a passive skill's status (battle_cmd row 160 values), as the game code uses them (re-checked 2026-12-08,
+# see FORMATS 6b "Passive bonuses"). Each result: a = what it adds, c = when it works, l = part of it is Likely.
+# Weapon conditions come from 0x55de24, by skill id: 武器修練 needs the weapon type in its value 3 (0x433550), 盾修練 a
+# shield (0x5a5668); some skills need a weapon class (0x5a46e0: weapon type -> skill wheel number; 2 Longsword/Katana,
+# 3 Axe/Cudgel, 4 Spear, 5 Bow) or a staff (weapon type 4 or 20).
 PROWESS_WEAPON = {1: 'Sword', 2: 'Cleaver', 3: 'Shortsword', 4: 'Longsword', 5: 'Katana', 6: 'Axe', 7: 'Cudgel', 8: 'Spear'}
 STAT_UP = {0x3b1c59f8: 'Max HP', 0xa2150842: 'Max MP', 0xa88274bc: 'STR', 0xdf85442a: 'VIT', 0x468c1590: 'INT',
            0x318b2506: 'SPR', 0xafefb0a5: 'AGI', 0xd8e88033: 'DEX'}
+_BOW, _STAFF = 'Only With a Bow', 'Only With a Staff'
+SKILL_NEEDS = {0xc3c733bd: 'Only With an Axe or Cudgel', 0x89a02a9b: 'Only With a Longsword or Katana',
+               0x98844a98: 'Only With a Spear', 0xfea3c464: _BOW, 0x89a4f4f2: _BOW, 0x10ada548: _BOW, 0x67aa95de: _BOW,
+               0xf9ce007d: _BOW, 0xdb551f95: _BOW, 0xac522f03: _BOW, 0x7c208c5b: _STAFF, 0x0b27bccd: _STAFF,
+               0x9543296e: _STAFF, 0xe24419f8: _STAFF, 0x7b4d4842: _STAFF, 0x0c4a78d4: _STAFF, 0x9cf56545: _STAFF,
+               0xebf255d3: _STAFF}
 
 
-def passive_bonus(status, v):
+def passive_bonus(skill, status, v):
     v = (v + [0] * 5)[:5]
-    if status == 0xc21309d9:
-        return dict(t='w', atk=v[0], crit=v[1], w=PROWESS_WEAPON.get(v[2], '?'))
-    if status == 0x5b1a5863:
-        return dict(t='sh', g=v[0], r=v[1])
-    if status in STAT_UP:
-        return dict(t='st', s=STAT_UP[status], v=v[0])
-    while v and not v[-1]:
-        v = v[:-1]
-    return dict(t='raw', v=v)
+    c, l = SKILL_NEEDS.get(skill, ''), False
+    if status == 0xc21309d9:      # 武器修練: ATK as is (0x59f620), critical % (0x59e768 -> damage block +24)
+        a, c = f'+{v[0]} ATK · +{v[1]}% Critical', 'Only With ' + ('an ' if PROWESS_WEAPON.get(v[2], '?')[0] in 'AEIOU' else 'a ') + PROWESS_WEAPON.get(v[2], '?')
+    elif status == 0x5b1a5863:    # 盾修練: guard chance / reduction in % (0x59dba8, 0x59dc40)
+        a, c = f'+{v[0]}% Guard Chance · +{v[1]}% Guard Reduction', 'Needs a Shield (Any Weapon)'
+    elif status in STAT_UP:       # added as is to the stat (0x559754 -> 0x5a6e60 / 0x5b9710)
+        a = f'+{v[0]} {STAT_UP[status]}'
+    elif status == 0x2c1d68f5:    # 底力: × stage = 100 − 100 × HP / Max HP (0x55d2d4)
+        if v[0]:
+            a = f'Up to +{v[0]}% ATK as HP Drops'
+        else:
+            a, l = f'Up to −{v[1]}% Wait Time as HP Drops', True
+    elif status == 0x69cb82cc:    # 倍撃: chance v2, damage × v1 (0x58fc08)
+        a = f'{v[1]}% Chance of Damage ×{v[0] / 100:g}'
+    elif status == 0x3c719de1:    # ACチャージUP: kind 1 / 2 (0x5a2e4c, 0x592124 / 0x5925d0)
+        a, l = f'+{v[0]}% AC Gained ' + ('When Hit' if v[1] == 1 else 'by Attacking'), True
+    elif status == 0x42e6d10f:
+        a = f'+{v[0]}% HP Recovered by Items'
+    elif status == 0xdbef80b5:
+        a = f'+{v[0]}% MP Recovered by Items'
+    elif status == 0xace8b023:
+        a = f'+{v[1]}% Damage of Attack Items'
+    elif status == 0x3c57adb2:
+        a = f'{v[0]}% Chance an Item Is Not Used Up'
+    elif status in (0xd27ffccd, 0x4c1b696e):
+        a = f'−{v[0]}% ' + ('Elemental' if status == 0xd27ffccd else 'Divine') + ' Magic Casting Time'
+    elif status in (0xdc65fc81, 0x456cad3b):
+        a = f'−{v[0]}% ' + ('Elemental' if status == 0xdc65fc81 else 'Divine') + ' Magic MP Cost'
+    else:
+        while v and not v[-1]:
+            v = v[:-1]
+        return dict(a='Values ' + ', '.join(map(str, v)), c=c, l=True) if v else None
+    return dict(a=a, c=c, l=l)
 
 
 SKILL_CLASSES = ['Sword', 'Longsword', 'Axe', 'Spear', 'Bow', 'Staff', 'Elemental Magic', 'Divine Magic']
@@ -285,7 +315,7 @@ def skills(fs):
     for x in rows:
         p = [v & 0xffffffff for v in x['params']]
         if x['id'] == 110:
-            cur = {}
+            cur = {110: p}
             out.append(cur)
         elif cur is not None and x['id'] not in cur:
             cur[x['id']] = p
@@ -313,7 +343,7 @@ def skills(fs):
         g = k[130][1]
         lst.append(dict(c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
                         k=k.get(175, [0])[0], g=g if g < 255 else 0, d=desc.get(k[150][1], ''),
-                        b=passive_bonus(*first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None))
+                        b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None))
     lst.sort(key=lambda r: (r['c'], r['o']))
     # wheel names and their descriptions (main_menu_text_en)
     info = {}
