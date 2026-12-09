@@ -1480,7 +1480,7 @@ function fPhysical() {
       <div>Critical = Damage × 1.5 · Blocked = Damage × (1 − 0.4 − Guard Reduction)</div>
       <div>Final = n or n − 1 (50% each) when n ≥ 3</div></div>
     <ul class="flist">
-      <li><b>ATK</b> is the ATK of the Status screen: the weapon's ATK (with its enhancement) + the accessories' ATK + STR. STR counts once.</li>
+      <li><b>ATK</b> of a hit = the weapon's ATK (with its enhancement) + the accessories' ATK + your six stats × the skill's stat weights. Most weapon skills use 0.8 × STR + 0.3 × DEX, elemental weapon skills 0.7 × STR + 0.4 × INT, Staff elemental skills 0.5 × STR + 0.6 × INT; a skill with no weights of its own uses STR × 1, which is the ATK of the Status screen (game code: <code>0x5aaab8</code>, <code>0x426abc</code>, weights in <code>battle_base</code> 0x9fdcef7b). The Damage Calculator shows each skill's weights.</li>
       <li><b>Your stats</b>: your own value + every piece of equipment's stat bonuses (row <code>1202</code>) + the bonuses of its enhancement levels.</li>
       <li><b>Enemies</b> have DEF 0 and no defence values: only VIT and the values of the body part that is hit count.</li>
       <li><b>Physical skills have no power of their own</b>: a skill changes the damage only through its kind (Slash, Strike, Thrust), its

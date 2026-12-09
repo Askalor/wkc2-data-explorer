@@ -234,7 +234,14 @@ def formulas(fs):
     k, hi, lo = v.get(0xcd4250e3), v.get(0x35902993), v.get(0x5fe5b824)
     if None in (k, hi, lo):
         return {}
-    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999))
+    # stat weights of skills: battle_base [0x9fdcef7b, n, value] -> G +476 + 4n (handler 0x42b70c); a skill's
+    # 4-bit weight n is turned into this value by 0x434e28 / 0x4288a8. A value with no row stays 0 (0x42d2f4).
+    wt = [0.0] * 16
+    for r in rows:
+        if len(r['params']) == 3 and r['params'][0] & 0xffffffff == 0x9fdcef7b and 0 <= r['params'][1] < 16:
+            wt[r['params'][1]] = round(struct.unpack('>f', struct.pack('>I', r['params'][2] & 0xffffffff))[0], 6) \
+                if r['types'][2] == 2 else float(r['params'][2])
+    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999), wt=wt)
 
 
 # bonus of a passive skill's status (battle_cmd row 160 values), as the game code uses them (re-checked 2026-12-08,
@@ -353,7 +360,7 @@ def skills(fs):
                 first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
     # base MP cost: battle_cmd 261 [n] (command +14) -> entry n of the 610…620 table (TOC table +2900, 28 bytes each,
     # 0x4259a8), whose row 680 is the MP cost byte +25 (handler 0x42a024) read by 0x550710 / 0x55fb70
-    mp, ac = {}, {}
+    mp, ac, dmg = {}, {}, {}
     if cdata:
         ent, e, c261, cur = [], None, {}, None
         for x in crow:
@@ -370,13 +377,30 @@ def skills(fs):
                 c261[cur] = x['params'][0]
         mp = {c: ent[n].get(680, 0) for c, n in c261.items() if 0 <= n < len(ent)}
         ac = {c: ent[n].get(660, 0) for c, n in c261.items() if 0 <= n < len(ent)}
+        # damage of a skill: its HPダメージ effects (status 0x7e496729) — row 150 = the 9 attack values [Slash, Strike,
+        # Thrust, Magic, Fire, Water, Wind, Earth, Holy] (command values C in 0x5abb74), row 180 = 4-bit stat weights
+        # [STR, VIT, INT, SPR, AGI, DEX] (× 0.1, battle_base 0x9fdcef7b; 0x426abc → attack B76). No row 180: the default
+        # weights STR × 1 (static object TOC+6448 +436…+456, read by 0x5a6d88)
+        dmg, cur = {}, None
+        for i, x in enumerate(crow):
+            if x['id'] == 210:
+                cur = x['params'][0] & 0xffffffff
+            elif x['id'] == 250 and cur is not None and x['params'] and x['params'][0] < len(effs):
+                e = effs[x['params'][0]]
+                if crow[e]['params'][0] & 0xffffffff != 0x7e496729:
+                    continue
+                k2 = next((k for k in range(e + 1, len(crow)) if crow[k]['id'] == 110), len(crow))
+                r = {q['id']: [i32(v) for v in q['params']] for q in crow[e + 1:k2]}
+                if 150 not in r:
+                    continue
+                dmg.setdefault(cur, dict(v=(r[150] + [0] * 9)[:9], w=(r[180] + [0] * 6)[:6] if 180 in r else None))
     lst = []
     for k in out:
         if 130 not in k or not 1 <= k[130][0] <= 8 or 150 not in k:
             continue
         g = k[130][1]
         lst.append(dict(c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
-                        k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), d=desc.get(k[150][1], ''),
+                        k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), dm=dmg.get(k[110][0]), d=desc.get(k[150][1], ''),
                         b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None))
     lst.sort(key=lambda r: (r['c'], r['o']))
     # wheel names and their descriptions (main_menu_text_en)
