@@ -538,27 +538,34 @@ P.gCalc = () => {
     to reach them using as little Polyn as possible, with the game's own rules (see <a href="#/georama/stats">Town Stats</a> and <a href="#/georama/statues">Statues</a>).</p><div id="gcalc"></div>`);
 };
 const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(r.sq) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
+// small controls of the calculator: "?" with a hover text, a row of buttons (one on), a − value + stepper, an on/off pill
+const gTip = t => `<span class="gtip" tabindex="0" aria-label="${esc(t)}">?<span>${esc(t)}</span></span>`;
+const gSeg = (attr, vals, cur, lab = v => v) => `<div class="gseg">${vals.map(v => `<button class="${v === cur ? 'on' : ''}" data-${attr}="${v}">${lab(v)}</button>`).join('')}</div>`;
+const gStep = (attr, val, off = false) => `<div class="gstep${off ? ' off' : ''}"><button data-${attr}="-1" aria-label="Less">−</button><span>${val}</span><button data-${attr}="1" aria-label="More">+</button></div>`;
+const gPill = (attr, v, on, label) => `<button class="gpill${on ? ' on' : ''}" data-${attr}="${v}" aria-pressed="${on}">${label}</button>`;
 // the gathering points you want: pick a type by its icon, how many points, then which of its parts and how many of each
 function gatherHtml() {
   const types = [...new Set(jobParts().filter(pt => pt.dgp).map(pt => pt.dgp[0]))].sort((a, b) => a - b);
-  const shown = ptsAt(GC.level) + GC.hp;
+  const shown = ptsAt(GC.level) + GC.hp, want = GC.gather.reduce((a, g) => a + g.n, 0);
   const card = (g, gi) => {
     const all = pointParts(g.k);
     const free = all.filter(pt => !g.parts.some(p => p.id === pt.id));
-    return `<div class="gcg"><div class="gcg-h">${statImg(g.k)}<b>${esc(statName(g.k))}</b>
-        <label>Points <input type="number" min="1" max="30" value="${g.n}" data-gn="${gi}"></label>
-        <a href="javascript:void 0" data-gx="${gi}" title="Remove">✕</a></div>` +
-      g.parts.map((p, pi) => { const [a, b] = polyOf(p.id), d = D.items[p.id].dgp; return `<div class="gcg-r">${ilink(p.id)}${dlcTag(p.id)}
-        <span class="sub">Gives ${d[1]}–${d[2]} items · ${a} Polyn, ${b} per extra copy${isDlc(p.id) && ownMax(p.id) < Infinity ? ` · You own at most ${ownMax(p.id)}` : ''}</span>
-        <label>Copies <input type="number" min="0" max="${Math.min(30, ownMax(p.id))}" value="${p.n}" data-gc="${gi}|${pi}"></label>
-        <a href="javascript:void 0" data-gd="${gi}|${pi}" title="Remove">✕</a></div>`; }).join('') +
-      (free.length ? `<div class="gcg-r"><select data-ga="${gi}"><option value="">Add a Part…</option>${free.map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}</option>`).join('')}</select></div>` : '') +
+    return `<div class="gcg"><div class="gcg-h">${statImg(g.k)}<b>${esc(statName(g.k))}</b><span class="sub">Points</span>${gStep('gn', g.n).replace(/data-gn="/g, `data-gn="${gi}|`)}
+        <button class="gx" data-gx="${gi}" aria-label="Remove ${esc(statName(g.k))}" title="Remove">✕</button></div>` +
+      g.parts.map((p, pi) => { const [a, b] = polyOf(p.id), d = D.items[p.id].dgp; return `<div class="gcg-r"><div class="gcg-n">${ilink(p.id)}${dlcTag(p.id)}
+        <span class="sub">Gives ${d[1]}–${d[2]} items · ${a} Polyn, +${b} per extra copy${isDlc(p.id) && ownMax(p.id) < Infinity ? ` · You own at most ${ownMax(p.id)}` : ''}</span></div>
+        <span class="gtag${p.man ? ' man' : ''}" title="${p.man ? 'Set by you' : 'Filled in by the calculator: the points you asked for, in list order'}">${p.man ? 'Yours' : 'Auto'}</span>
+        ${gStep('gc', p.n).replace(/data-gc="/g, `data-gc="${gi}|${pi}|`)}
+        <button class="gx" data-gd="${gi}|${pi}" aria-label="Remove part" title="Remove">✕</button></div>`; }).join('') +
+      (free.length ? `<div class="gcg-r"><select data-ga="${gi}"><option value="">+ Add a Part…</option>${free.map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}</option>`).join('')}</select></div>` : '') +
       `</div>`;
   };
-  return `<h3>Gathering Points</h3><p class="sub">Pick a type, how many of its points you want, then which parts give them. Your town shows ${shown} gathering point${shown === 1 ? '' : 's'} at a time (Georama Lv. ${GC.level}${GC.hp ? ` + ${GC.hp} from statues` : ''}); with more parts placed, a random ${shown} of them appear each time.</p>
-    <div class="gcopt">${types.filter(k => !GC.gather.some(g => g.k === k)).map(k => `<button class="btn gct-add" data-gk="${k}" title="Add ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
-    ${GC.gather.map(card).join('')}
-    ${GC.gather.length ? `<div class="gcopt"><label title="Your town shows ${shown} gathering points at a time, picked at random among all parts with a gathering point. Checked: no other parts with a gathering point are added beyond the points you asked for above (or the ${shown} your town shows, if that is more), so the points always come from yours."><input type="checkbox" id="gclock"${GC.lock ? ' checked' : ''}> Make sure my gathering points above are always available</label></div>` : ''}`;
+  return `<div class="gchead"><h3>Gathering Points</h3>${gTip('Pick a type, how many of its points you want, then which parts give them. With more parts placed than your town shows, a random set of them appears each time.')}
+      <span class="sub gcount">Chosen <b class="${want > shown ? 'miss' : ''}">${want}</b> · Your town shows <b>${shown}</b> at a time (Georama Lv. ${GC.level}${GC.hp ? ` + ${GC.hp} from statues` : ''})</span></div>
+    <div class="gcpills">${types.map(k => `<button class="gpill gtype${GC.gather.some(g => g.k === k) ? ' on' : ''}" data-gk="${k}" title="${GC.gather.some(g => g.k === k) ? 'Remove' : 'Add'} ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
+    ${GC.gather.length ? `<div class="gcgrid">${GC.gather.map(card).join('')}</div>
+    <div class="gcopt">${gPill('glock', 1, GC.lock, 'Always Show My Points')}${gTip(`Your town shows ${shown} gathering points at a time, picked at random among all parts with a gathering point. On: no other parts with a gathering point are added beyond the points you asked for above (or the ${shown} your town shows, if that is more), so the points always come from yours.`)}
+      <span class="sub">“Auto” copies fill the points you asked for in list order; change one and it becomes “Yours”.</span></div>` : ''}`;
 }
 function gcRender() {
   const el = document.getElementById('gcalc');
@@ -569,7 +576,7 @@ function gcRender() {
     return `<div class="gcs gct${cls}">${statImg(k)}<span>${esc(statName(k))}</span>
       ${st ? `<b title="Result">${st[k]}${st[k] >= st.limit ? ' ★' : ''}</b>` : ''}
       <input type="number" min="0" max="60" placeholder="—" value="${t || ''}" data-gt="${k}" title="Value you want">
-      <select data-gp="${k}" title="Priority"${t ? '' : ' disabled'}>${PRIO.map(([v, l]) => `<option value="${v}"${String(GC.p[k]) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
+      <div class="gprio${t ? '' : ' off'}">${[['1', 'L', 'Low'], ['2', 'N', 'Normal'], ['3', 'H', 'High']].map(([v, l, n]) => `<button class="${String(GC.p[k]) === v ? 'on' : ''}" data-gp="${k}|${v}" title="${n} priority" aria-label="${esc(statName(k))}: ${n} priority">${l}</button>`).join('')}</div></div>`;
   };
   let out = '';
   if (r) {
@@ -620,44 +627,50 @@ function gcRender() {
       ], sRows, {search: false}) + (sLeft.length ? `<p class="sub">Also placed (no bonus of their own here): ${sLeft.map(ilink).join(' · ')}</p>` : '') : '<p class="sub">No statues needed.</p>') +
       `<h3>Gathering</h3>` + hHtml;
   }
-  el.innerHTML = `<h3>Goals</h3><div class="gcstats gc6">${Array.from({length: 18}, (_, i) => tile(i + 1)).join('')}</div>
-    <h3>Options</h3><div class="gcopt">
-      <label>Georama Level <select id="gclv">${Array.from({length: 10}, (_, i) => `<option value="${i + 1}"${GC.level === i + 1 ? ' selected' : ''}>${i + 1} (${glv(i + 1).poly} Polyn)</option>`).join('')}</select></label>
-      <label>Residents <input type="number" id="gcres" min="1" max="20" value="${GC.maxRes}"></label>
-      <label>Copies per Job Part <input type="number" id="gcpar" min="1" max="5" value="${GC.copies}"></label>
-      <label title="Polyn your other parts already use: foundations, shops, scenery…">Polyn Used by Other Parts <input type="number" id="gcoth" min="0" max="3000" step="10" value="${GC.other}"></label>
-      <label><input type="checkbox" id="gcsta"${GC.statues ? ' checked' : ''}> Use Statues</label>
-      <label title="Parts that only come from Online Store packs (downloadable content)"><input type="checkbox" id="gcdlc"${GC.dlc ? ' checked' : ''}> Use DLC Parts</label>
-      <label title="Residents are easier to get than job parts and statues"><input type="checkbox" id="gcpre"${GC.prefer ? ' checked' : ''}> Prefer Residents</label>
-    </div><div class="gcopt">${[3, 2].map(c => `<label><input type="checkbox" data-gu="${c}"${GC.use[c] ? ' checked' : ''}> ${c}-Resident Houses</label>
-      <label title="Leave empty for no limit">At Most <input type="number" min="0" max="20" placeholder="Any" value="${GC.maxH[c]}" data-gm="${c}"${GC.use[c] ? '' : ' disabled'}></label>`).join('')}
-    </div><div class="gcopt">
-      <label title="Statue bonus: more gathering points appear in your town">Extra Harvest Points <select id="gchp">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hp === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
-      <label title="Statue bonus: each gathering point gives more items">Extra Items per Point <select id="gchf">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hf === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
-    </div>${gatherHtml()}<div class="gcopt"><button class="btn primary" id="gcgo">Calculate</button> <button class="btn" id="gcclr">Clear</button></div>${townsHtml()}${out}`;
+  const lvl = (lab, t, right = '') => `<div class="gol">${lab} ${gTip(t)}${right}</div>`;
+  el.innerHTML = `<div class="gclay"><div class="gclay-g"><div class="gchead"><h3>Goals</h3><span class="sub">Priority: L Low · N Normal · H High</span></div>
+      <div class="gcstats gc6">${Array.from({length: 18}, (_, i) => tile(i + 1)).join('')}</div></div>
+    <div class="gclay-o"><h3>Options</h3>
+      <div class="gog">${lvl('Georama Level', 'Your Georama\'s level. It sets how much Polyn you can spend and how many gathering points your town shows.', `<span class="gpoly">${fmtN(glv(GC.level).poly)} Polyn</span>`)}
+        ${gSeg('glv', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], GC.level)}</div>
+      <div class="gog2"><div class="gog">${lvl('Residents', 'The most residents the town may have (up to 20).')}${gStep('gres', GC.maxRes)}</div>
+        <div class="gog">${lvl('Polyn of Other Parts', 'Polyn your other parts already use: foundations, shops, scenery…')}<input type="number" id="gcoth" min="0" max="3000" step="10" value="${GC.other}"></div></div>
+      <div class="gog">${lvl('Most Copies the Calculator Adds', 'When the calculator picks job parts by itself to reach your goals, it places at most this many copies of each one. Each copy after the first adds 1 to that part\'s stats, up to 5. The copies you ask for under Gathering Points are not limited by this.')}
+        ${gSeg('gcp', [1, 2, 3, 4, 5], GC.copies)}</div>
+      <div class="gog"><div class="gol">Use</div><div class="gpills">
+        <span class="gpt">${gPill('gtg', 'statues', GC.statues, 'Statues')}${gTip('Let the calculator place statues when their bonus helps a goal.')}</span>
+        <span class="gpt">${gPill('gtg', 'dlc', GC.dlc, 'DLC Parts')}${gTip('Parts that only come from Online Store packs (downloadable content).')}</span>
+        <span class="gpt">${gPill('gtg', 'prefer', GC.prefer, 'Prefer Residents')}${gTip('Residents are easier to get than job parts and statues: the calculator tries residents first.')}</span></div></div>
+      <div class="gog">${lvl('Houses', 'Which house sizes the calculator may use, and the most of each. “Any” = no limit.')}
+        ${[3, 2].map(c => `<div class="ghouse">${gPill('gu', c, GC.use[c], c + '-Resident Houses')}<span class="sub">At Most</span>${gStep('gm', GC.maxH[c] === '' ? 'Any' : GC.maxH[c], !GC.use[c]).replace(/data-gm="/g, `data-gm="${c}|`)}</div>`).join('')}</div>
+      <div class="gog2"><div class="gog">${lvl('Extra Harvest Points', 'Statue bonus: more gathering points appear in your town.')}${gSeg('ghp', [0, 1, 2, 3], GC.hp, v => v ? '+' + v : 'None')}</div>
+        <div class="gog">${lvl('Extra Items per Point', 'Statue bonus: each gathering point gives more items.')}${gSeg('ghf', [0, 1, 2, 3], GC.hf, v => v ? '+' + v : 'None')}</div></div>
+      <div class="gogo"><button class="btn primary" id="gcgo">Calculate</button><button class="btn" id="gcclr">Clear</button></div>
+    </div></div>
+    ${gatherHtml()}${townsHtml()}${out}`;
   const re = () => { GC.result = null; };
   el.querySelectorAll('[data-gt]').forEach(s => s.onchange = () => { const k = +s.dataset.gt; GC.t[k] = Math.max(0, Math.min(60, +s.value || 0)); re(); gcRender(); });
-  el.querySelectorAll('[data-gp]').forEach(s => s.onchange = () => { GC.p[+s.dataset.gp] = +s.value; re(); });
-  document.getElementById('gclv').onchange = e => { GC.level = +e.target.value; re(); };
-  document.getElementById('gcres').onchange = e => { GC.maxRes = Math.max(1, Math.min(20, +e.target.value || 20)); re(); };
-  document.getElementById('gcpar').onchange = e => { GC.copies = Math.max(1, Math.min(5, +e.target.value || 5)); re(); };
-  document.getElementById('gcoth').onchange = e => { GC.other = Math.max(0, Math.min(3000, +e.target.value || 0)); re(); };
-  el.querySelectorAll('[data-gu]').forEach(b => b.onchange = () => { GC.use[+b.dataset.gu] = b.checked; re(); gcRender(); });
-  el.querySelectorAll('[data-gm]').forEach(b => b.onchange = () => { GC.maxH[+b.dataset.gm] = b.value === '' ? '' : Math.max(0, Math.min(20, +b.value)); re(); });
-  document.getElementById('gcdlc').onchange = e => { GC.dlc = e.target.checked; re(); };
-  document.getElementById('gcpre').onchange = e => { GC.prefer = e.target.checked; re(); };
-  document.getElementById('gchp').onchange = e => { GC.hp = +e.target.value; re(); };
-  document.getElementById('gchf').onchange = e => { GC.hf = +e.target.value; re(); };
   const gq = (sel, f) => el.querySelectorAll(sel).forEach(f);
-  document.getElementById('gclock')?.addEventListener('change', e => { GC.lock = e.target.checked; re(); });
-  gq('[data-gk]', b => b.onclick = () => { GC.gather.push({k: +b.dataset.gk, n: 1, parts: []}); re(); gcRender(); });
-  gq('[data-gx]', b => b.onclick = () => { GC.gather.splice(+b.dataset.gx, 1); re(); gcRender(); });
-  gq('[data-gn]', b => b.onchange = () => { const g = GC.gather[+b.dataset.gn]; g.n = Math.max(1, Math.min(30, +b.value || 1)); gcFill(g); re(); gcRender(); });
+  const go = f => b => b.onclick = () => { f(b); re(); gcRender(); };
+  gq('[data-gp]', go(b => { const [k, v] = b.dataset.gp.split('|').map(Number); if (GC.t[k]) GC.p[k] = v; }));
+  gq('[data-glv]', go(b => { GC.level = +b.dataset.glv; }));
+  gq('[data-gres]', go(b => { GC.maxRes = Math.max(1, Math.min(20, GC.maxRes + +b.dataset.gres)); }));
+  gq('[data-gcp]', go(b => { GC.copies = +b.dataset.gcp; }));
+  gq('[data-ghp]', go(b => { GC.hp = +b.dataset.ghp; }));
+  gq('[data-ghf]', go(b => { GC.hf = +b.dataset.ghf; }));
+  gq('[data-gtg]', go(b => { const k = b.dataset.gtg; GC[k] = !GC[k]; }));
+  gq('[data-gu]', go(b => { const c = +b.dataset.gu; GC.use[c] = !GC.use[c]; }));
+  gq('[data-gm]', go(b => { const [c, s] = b.dataset.gm.split('|').map(Number); if (!GC.use[c]) return; const v = GC.maxH[c] === '' ? 0 : GC.maxH[c];
+    const n = Math.min(20, v + s); GC.maxH[c] = n < 1 ? '' : n; }));
+  document.getElementById('gcoth').onchange = e => { GC.other = Math.max(0, Math.min(3000, +e.target.value || 0)); re(); };
+  gq('[data-glock]', go(() => { GC.lock = !GC.lock; }));
+  gq('[data-gk]', go(b => { const k = +b.dataset.gk, i = GC.gather.findIndex(g => g.k === k); if (i >= 0) GC.gather.splice(i, 1); else GC.gather.push({k, n: 1, parts: []}); }));
+  gq('[data-gx]', go(b => { GC.gather.splice(+b.dataset.gx, 1); }));
+  gq('[data-gn]', go(b => { const [gi, s] = b.dataset.gn.split('|').map(Number), g = GC.gather[gi]; g.n = Math.max(1, Math.min(30, g.n + s)); gcFill(g); }));
   gq('[data-ga]', b => b.onchange = () => { if (!b.value) return; const g = GC.gather[+b.dataset.ga]; g.parts.push({id: b.value, n: 0, man: false}); gcFill(g); re(); gcRender(); });
-  gq('[data-gc]', b => b.onchange = () => { const [gi, pi] = b.dataset.gc.split('|').map(Number), g = GC.gather[gi], p = g.parts[pi];
-    p.n = Math.max(0, Math.min(30, ownMax(p.id), +b.value || 0)); p.man = true; gcFill(g); re(); gcRender(); });
-  gq('[data-gd]', b => b.onclick = () => { const [gi, pi] = b.dataset.gd.split('|').map(Number), g = GC.gather[gi]; g.parts.splice(pi, 1); gcFill(g); re(); gcRender(); });
-  document.getElementById('gcsta').onchange = e => { GC.statues = e.target.checked; re(); };
+  gq('[data-gc]', go(b => { const [gi, pi, s] = b.dataset.gc.split('|').map(Number), g = GC.gather[gi], p = g.parts[pi];
+    p.n = Math.max(0, Math.min(30, ownMax(p.id), p.n + s)); p.man = true; gcFill(g); }));
+  gq('[data-gd]', go(b => { const [gi, pi] = b.dataset.gd.split('|').map(Number), g = GC.gather[gi]; g.parts.splice(pi, 1); gcFill(g); }));
   document.getElementById('gcclr').onclick = () => { GC.t.fill(0); GC.p.fill(2); GC.result = null; gcRender(); };
   townsBind(el);
   document.getElementById('gcgo').onclick = e => {
