@@ -559,11 +559,13 @@ function gatherHtml() {
       (free.length ? `<div class="gcg-r"><select data-ga="${gi}"><option value="">+ Add a Part…</option>${free.map(pt => `<option value="${pt.id}">${esc(pt.n)}${isDlc(pt.id) ? ' (DLC)' : ''}</option>`).join('')}</select></div>` : '') +
       `</div>`;
   };
-  return `<div class="gchead"><h3>Gathering Points</h3>${gTip('Pick a type, how many of its points you want, then which parts give them. With more parts placed than your town shows, a random set of them appears each time.')}
+  return `<div class="gchead"><h3>Gathering Points</h3>
       <span class="sub gcount">Chosen <b class="${want > shown ? 'miss' : ''}">${want}</b> · Your town shows <b>${shown}</b> at a time (Georama Lv. ${GC.level}${GC.hp ? ` + ${GC.hp} from statues` : ''})</span></div>
+    <p class="sub gcintro">Based on your Georama level and your statues, your town has <b>${shown}</b> gathering point${shown === 1 ? '' : 's'} to harvest after each quest you complete ${PROV}, picked at random among your parts that have one.
+      The settings below help you make them the ones you want: pick a type, how many of its points you want, and which parts give them.</p>
     <div class="gcpills">${types.map(k => `<button class="gpill gtype${GC.gather.some(g => g.k === k) ? ' on' : ''}" data-gk="${k}" title="${GC.gather.some(g => g.k === k) ? 'Remove' : 'Add'} ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
     ${GC.gather.length ? `<div class="gcgrid">${GC.gather.map(card).join('')}</div>
-    <div class="gcopt"><span class="gpt">${gPill('glock', 1, GC.lock, 'Always Show My Points')}${gTip(`Your town shows ${shown} gathering points at a time, picked at random from every part that has one. On: the calculator adds no other parts with a gathering point, so the points you see are always the ones you asked for. Example: you ask for ${shown} Ore points. Off, the calculator may also place a Mushroom Field to raise Mushrooms; then ${shown} points are picked from ${shown + 1} parts, and one Ore point can be missing.`)}</span></div>` : ''}`;
+    <div class="gcopt"><span class="gpt">${gPill('glock', 1, GC.lock, 'Always Show My Points')}${gTip('On: the calculator adds no other Georama parts that have a gathering point, so only the parts you picked here can become your gathering points. Off: it may add more parts with a gathering point to reach the stats you asked for, which lowers the chance that the points land on the parts you want.')}</span></div>` : ''}`;
 }
 function gcRender() {
   const el = document.getElementById('gcalc');

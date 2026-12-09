@@ -452,3 +452,4 @@ td.thc{width:52px;padding:3px 6px}
 .gtrow{display:flex;align-items:center;gap:4px;border-radius:7px}.gtrow:hover,.gtrow.on{background:var(--hover)}
 .gtpick{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:0;background:none;color:var(--text);text-align:left;padding:7px 10px;cursor:pointer;font-family:inherit;font-size:13px}
 .gtpick .sub{font-size:11px}.gtnone{padding:10px 12px}
+.gcintro{margin:2px 0 10px;max-width:900px}.gcintro b{color:var(--text)}
