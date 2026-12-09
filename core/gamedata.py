@@ -246,6 +246,12 @@ PROWESS_WEAPON = {1: 'Sword', 2: 'Cleaver', 3: 'Shortsword', 4: 'Longsword', 5: 
 STAT_UP = {0x3b1c59f8: 'Max HP', 0xa2150842: 'Max MP', 0xa88274bc: 'STR', 0xdf85442a: 'VIT', 0x468c1590: 'INT',
            0x318b2506: 'SPR', 0xafefb0a5: 'AGI', 0xd8e88033: 'DEX'}
 _BOW, _STAFF = 'Only With a Bow', 'Only With a Staff'
+# record weapon types (item 1101[1]) by 武器修練 value 3 (0x433550 switch) and by weapon class (0x5a46e0 table)
+PROWESS_TYPE = {1: 2, 2: 3, 3: 1, 4: 18, 5: 22, 6: 19, 7: 26, 8: 5}
+CLASS_TYPES = {1: [1, 2, 3], 2: [6, 18, 22], 3: [19, 26], 4: [5, 21], 5: [7, 23], 6: [4, 20]}
+SKILL_CLASS = {0xc3c733bd: 3, 0x89a02a9b: 2, 0x98844a98: 4, 0xfea3c464: 5, 0x89a4f4f2: 5, 0x10ada548: 5, 0x67aa95de: 5,
+               0xf9ce007d: 5, 0xdb551f95: 5, 0xac522f03: 5, 0x7c208c5b: 6, 0x0b27bccd: 6, 0x9543296e: 6, 0xe24419f8: 6,
+               0x7b4d4842: 6, 0x0c4a78d4: 6, 0x9cf56545: 6, 0xebf255d3: 6}
 SKILL_NEEDS = {0xc3c733bd: 'Only With an Axe or Cudgel', 0x89a02a9b: 'Only With a Longsword or Katana',
                0x98844a98: 'Only With a Spear', 0xfea3c464: _BOW, 0x89a4f4f2: _BOW, 0x10ada548: _BOW, 0x67aa95de: _BOW,
                0xf9ce007d: _BOW, 0xdb551f95: _BOW, 0xac522f03: _BOW, 0x7c208c5b: _STAFF, 0x0b27bccd: _STAFF,
@@ -256,8 +262,10 @@ SKILL_NEEDS = {0xc3c733bd: 'Only With an Axe or Cudgel', 0x89a02a9b: 'Only With 
 def passive_bonus(skill, status, v):
     v = (v + [0] * 5)[:5]
     c, l, hp = SKILL_NEEDS.get(skill, ''), False, None
+    wt, pw = CLASS_TYPES.get(SKILL_CLASS.get(skill), []), None
     if status == 0xc21309d9:      # 武器修練: ATK as is (0x59f620), critical % (0x59e768 -> damage block +24)
         a, c = f'+{v[0]} ATK · +{v[1]}% Critical', 'Only With ' + ('an ' if PROWESS_WEAPON.get(v[2], '?')[0] in 'AEIOU' else 'a ') + PROWESS_WEAPON.get(v[2], '?')
+        wt, pw = [PROWESS_TYPE.get(v[2], -1)], dict(atk=v[0], crit=v[1])
     elif status == 0x5b1a5863:    # 盾修練: guard chance / reduction in % (0x59dba8, 0x59dc40)
         a, c = f'+{v[0]}% Guard Chance · +{v[1]}% Guard Reduction', 'Needs a Shield (Any Weapon)'
     elif status in STAT_UP:       # added as is to the stat (0x559754 -> 0x5a6e60 / 0x5b9710)
@@ -287,7 +295,14 @@ def passive_bonus(skill, status, v):
         while v and not v[-1]:
             v = v[:-1]
         return dict(a='Values ' + ', '.join(map(str, v)), c=c, l=True) if v else None
-    return dict(a=a, c=c, l=l, hp=hp) if hp else dict(a=a, c=c, l=l)
+    r = dict(a=a, c=c, l=l)
+    if hp:
+        r['hp'] = hp
+    if pw:
+        r['pw'] = pw
+    if wt:
+        r['wt'] = wt
+    return r
 
 
 SKILL_CLASSES = ['Sword', 'Longsword', 'Axe', 'Spear', 'Bow', 'Staff', 'Elemental Magic', 'Divine Magic']

@@ -21,7 +21,7 @@ function dcLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
   DC = Object.assign({slots: {}, base: {STR: 100, VIT: 100, INT: 100, SPR: 100, AGI: 100, DEX: 100}, mode: 'base',
-    foe: 'Fire Giant', q: '', lv: 0, slayer: false}, s || {});
+    foe: 'Fire Giant', q: '', lv: 0, slayer: false, pas: {}, hpl: 100}, s || {});
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
 }
 function dcSave() { try { localStorage.setItem(DC_KEY, JSON.stringify(DC)); } catch (e) { /* storage not available */ } }
@@ -106,8 +106,27 @@ function dcChar() {
   const cl = v => Math.max(0, Math.min(255, v));
   const k = w?.kinds || [0, 0, 0, 0], el = w?.el || [0, 0, 0, 0];
   const A = {Slash: cl(k[0]), Strike: cl(k[2]), Thrust: cl(k[1]), Fire: cl(el[0]), Water: cl(el[3]), Wind: cl(el[2]), Earth: cl(el[1])};
-  return {its, st, gear, atk, menuAtk: atk + st.STR, hitB, critP, A,
+  // passive skills that work with this weapon (0x55de24) and change the hit: 武器修練 adds its ATK as is to the
+  // attack (0x59f620 → damage block +76) and value 2 / 100 to the critical chance (0x59e768 → block +24); 底力 adds
+  // ATK × value / 100 × stage / 100, truncated, stage = 100 − whole part of 100 × HP ÷ Max HP, kept 1…100 (0x55d2d4).
+  // Each learned passive is its own entry in the list, so Prowess 1, 2 and 3 add up. None of this shows on the Status screen.
+  const menuAtk = atk + st.STR, pas = dcPassives(w?.e.t).filter(r => DC.pas[r.key]);
+  let pAtk = 0, pCrit = 0;
+  for (const r of pas) {
+    if (r.b.pw) { pAtk += r.b.pw.atk; pCrit += r.b.pw.crit; }
+    if (r.b.hp?.k === 'atk') pAtk += Math.trunc(f32(f32(menuAtk * f32(r.b.hp.v / 100)) * f32(dcStage() / 100)));
+  }
+  return {its, st, gear, atk, menuAtk, battleAtk: menuAtk + pAtk, pAtk, hitB, critP: f32(critP + f32(pCrit / 100)), pCrit, A,
     hit: f32(f32(0.2 * st.AGI) + f32(0.8 * st.DEX)), wt: w?.e.t, slay: w?.slay || 0};
+}
+
+const dcStage = () => Math.min(100, Math.max(1, 100 - Math.floor(+DC.hpl || 0)));
+// passive skills of D.skills that work with this weapon type and change physical damage or critical
+function dcPassives(wt) {
+  if (!wt) return [];
+  return (D.skills?.list || []).filter(r => r.b?.wt?.includes(wt) && (r.b.pw || r.b.hp?.k === 'atk'))
+    .map(r => ({...r, key: r.c + '|' + r.o}))
+    .filter((r, i, a) => a.findIndex(x => x.n === r.n) === i);
 }
 
 // the enemy at a level (0x3a932c): the bracket that holds the level, each value on the line between the
@@ -140,7 +159,7 @@ function dcHit(c, foe, part, kind) {
   const res = (part[kind] || 0) + (elem ? part[elem] || 0 : 0);
   let m = f32(0.01 * (atkV - res));                // enemies have no defence values (0x3a932c sets them to 0)
   m = Math.max(-0.5, Math.min(1, m));
-  const base = f32(c.menuAtk - f32(0.5 * foe.VIT)); // attack − 0.5 × (DEF + VIT); enemy DEF = 0
+  const base = f32(c.battleAtk - f32(0.5 * foe.VIT)); // attack − 0.5 × (DEF + VIT); enemy DEF = 0
   const d = Math.min(9999, f32(base * f32(1 + m)));
   const cr = f32(d * 1.5);                         // critical: after the 9,999 cap
   // 0x567e1c: below 0 → 0, truncated; spread for physical hits: n or n − 1 when n ≥ 3 (0x5630f8 with x = 0);
@@ -228,6 +247,7 @@ function dcRender() {
       <div class="gcs"><span>Hit Chance</span><b>${pct(hitC)}</b></div>
       <div class="gcs"><span>Critical Chance</span><b>${pct(c.critP)}</b></div>
       <div class="gcs"><span>ATK (Status Screen)</span><b>${fmtN(c.menuAtk)}</b></div>
+      ${c.pAtk ? `<div class="gcs"><span>ATK in Battle (With Passives)</span><b>${fmtN(c.battleAtk)}</b></div>` : ''}
       <div class="gcs"><span>Your Hit Value</span><b>${num(c.hit)}</b></div>
       <div class="gcs"><span>Enemy Evasion</span><b>${num(foe.eva)}</b></div></div>`;
     const rows = foe.parts.map((p, i) => {
@@ -246,7 +266,7 @@ function dcRender() {
       ${e0.elem ? `Your weapon's element <b>${e0.elem}</b> is added, because these skills have none of their own.` : 'Your weapon has no element.'}</p>
       <div class="tbl dctbl"><table><thead><tr><th rowspan="2">Body Part</th>${DC_KINDS.map(([k, ic]) => `<th colspan="2">${gameIcon(ic, k)} ${k}</th>`).join('')}</tr>
       <tr>${DC_KINDS.map(() => '<th>Normal</th><th>Critical</th>').join('')}</tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="fbox"><div>Base = ATK ${fmtN(c.menuAtk)} − 0.5 × VIT ${foe.VIT} = ${num(e0.base)}</div>
+      <div class="fbox"><div>Base = ATK ${fmtN(c.battleAtk)}${c.pAtk ? ` (${fmtN(c.menuAtk)} + ${fmtN(c.pAtk)} from passives)` : ''} − 0.5 × VIT ${foe.VIT} = ${num(e0.base)}</div>
         <div>m = 0.01 × (your kind value + 1 + your element − the part's values for both), kept between −0.5 and +1</div>
         <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div></div>`;
   }
@@ -262,14 +282,15 @@ function dcRender() {
     <div class="gcopt"><label><input type="radio" name="dcm" value="base"${DC.mode === 'base' ? ' checked' : ''}> My numbers are without equipment</label>
       <label><input type="radio" name="dcm" value="screen"${DC.mode === 'screen' ? ' checked' : ''}> My numbers are from the Status screen, with the equipment above</label></div>
     <div class="dcstats">${statIn}</div>
-    <p class="note">Passive skills that raise a stat are not added here: if the Status screen shows them, use those numbers with the second option.</p>
+    <p class="note">Passive skills that raise a stat (STR Up…) are already in the Status screen: use those numbers with the second option.</p>
+    ${dcPassHtml(c)}
     ${sec('Target', '', 'var(--violet)')}
     <div class="gcopt"><label>Enemy <input class="dcin" list="dl-foe" data-dfoe value="${esc(DC.foe)}" placeholder="Type or pick…"></label>
       ${qs.length ? `<label>Quest <select data-dq>${qOpts}</select></label><label>Level <select data-dlvl>${lvOpts}</select></label>` : ''}
       ${slayN ? `<label title="Slayer weapons deal 10% more to their family (game code: 0x5aa4fc). Which family each enemy belongs to is not mapped yet."><input type="checkbox" data-dslay${DC.slayer ? ' checked' : ''}> Enemy is a ${esc(slayN)} (Slayer +10%)</label>` : ''}</div>
     ${foeBox}
     ${sec('Result', '', 'var(--violet)')}${res}
-    <p class="note">Not included: combo bonus, buffs and statuses, passive skills, Slayer (unless checked), skills with their own element or extra effects,
+    <p class="note">Not included: combo bonus, buffs and statuses, passive skills other than the ones above, Slayer (unless checked), skills with their own element or extra effects,
       magic. The enemy's level in each quest is read from the quest's enemy table (<code>ene_grp</code> row 521) — Likely.</p>`;
 
   const q = (s, f) => el.querySelectorAll(s).forEach(f);
@@ -292,6 +313,26 @@ function dcRender() {
   q('[data-dq]', s => s.onchange = () => { DC.q = s.value; DC.lv = 0; re(); });
   q('[data-dlvl]', s => s.onchange = () => { DC.lv = +s.value; re(); });
   q('[data-dslay]', s => s.onchange = () => { DC.slayer = s.checked; re(); });
+  q('[data-dpas]', s => s.onchange = () => { DC.pas[s.dataset.dpas] = s.checked; re(); });
+  q('[data-dhpl]', s => s.onchange = () => { DC.hpl = Math.max(0, Math.min(100, +s.value || 0)); re(); });
+}
+function dcPassHtml(c) {
+  const ps = dcPassives(c.wt);
+  if (!c.wt) return '';
+  const wt0 = D.items[DC.slots.w.id]?.t || 'weapon', wname = (/^[AEIOU]/.test(wt0) ? 'an ' : 'a ') + wt0;
+  if (!ps.length) return `${sec('Passive Skills', '', 'var(--violet)')}<p class="sub">No passive skill changes the damage of ${esc(wname)}.</p>`;
+  const row = r => {
+    const extra = r.b.hp?.k === 'atk' && DC.pas[r.key] ? ` <label>HP Left <input type="number" min="0" max="100" value="${+DC.hpl}" data-dhpl style="width:64px">%</label>
+      <span class="sub">Step ${dcStage()} of 100 · +${fmtN(Math.trunc(f32(f32(c.menuAtk * f32(r.b.hp.v / 100)) * f32(dcStage() / 100))))} ATK</span>` : '';
+    return `<label><input type="checkbox" data-dpas="${esc(r.key)}"${DC.pas[r.key] ? ' checked' : ''}> ${esc(r.n)} <span class="sub">(${esc(r.b.a)})</span></label>${extra}`;
+  };
+  return `${sec('Passive Skills', '', 'var(--violet)')}
+    <p class="sub">Check the ones you learned. Only the passives that work with ${esc(wname)} are listed. Their bonus is added in battle and
+      does not show on the Status screen.</p>
+    <div class="gcopt dcpas">${ps.map(row).join('<br>')}</div>
+    ${c.pAtk || c.pCrit ? `<p class="sub">From passives: +${fmtN(c.pAtk)} ATK${c.pCrit ? ` · +${c.pCrit}% Critical` : ''}.</p>` : ''}
+    <p class="note">Each learned Prowess level is its own passive, so Prowess 1, 2 and 3 add up (+5 +10 +15 = +30 ATK). Game code: <code>0x55de24</code>
+      (passives that work with the weapon), <code>0x59f620</code> (ATK), <code>0x59e768</code> (critical), <code>0x55d2d4</code> (Final Stand step).</p>`;
 }
 const KILLER_NAMES = {1: 'Human', 2: 'Beast', 3: 'Insect', 4: 'Plant', 5: 'Troll', 6: 'Golem', 7: 'Dragon', 8: 'Elemental',
   9: 'Undead', 10: 'Daemos', 11: 'Lizard', 12: 'Gigas', 13: 'Incorruptus'};
