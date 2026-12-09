@@ -534,8 +534,8 @@ function solveTown(deep = true) {
 P.gCalc = () => {
   crumbs([['Tools', '#/'], ['Town Calculator', '#/tools/georama']]);
   setTimeout(gcRender);
-  return page(`<h1>Georama Town Calculator</h1><p class="lead">Type the value you want for each stat and how important it is. The calculator picks residents, houses, job parts and statues
-    to reach them using as little Polyn as possible, with the game's own rules (see <a href="#/georama/stats">Town Stats</a> and <a href="#/georama/statues">Statues</a>).</p><div id="gcalc"></div>`);
+  return page(`<h1>Georama Town Calculator</h1><p class="lead">Plan your Georama before you build it. Tell it which stats you want and how high, and it finds the residents,
+    houses, job parts and statues that get you there for the least Polyn, following the game's own rules.</p><div id="gcalc"></div>`);
 };
 const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(r.sq) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
 // small controls of the calculator: "?" with a hover text, a row of buttons (one on), a − value + stepper, an on/off pill
@@ -750,8 +750,7 @@ function townsHtml() {
           <button class="gx" data-gtd="${i}" aria-label="Delete ${esc(t.name)}" title="Delete"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"></path></svg></button></div>`).join('')
           : '<div class="sub gtnone">No saved towns yet. Type a name and press Save.</div>'}</div>` : ''}</div>
       ${hasTownApi() ? `<button class="btn" id="gtexp" title="Save this town to a file of your choice, to keep it elsewhere or send it to someone">Export to File</button> <button class="btn" id="gtimp" title="Open a town file someone sent you">Import from File</button>` : ''}
-    </div>${TOWN_MSG ? `<p class="sub">${esc(TOWN_MSG)}</p>` : ''}
-    <p class="sub">${hasTownApi() ? 'Saved towns are kept in the app\'s settings folder (%APPDATA%\\WKC2DataExplorer\\towns), so they stay after you close the app or turn off the PC.' : 'Saved in this browser.'}</p>`;
+    </div>${TOWN_MSG ? `<p class="sub">${esc(TOWN_MSG)}</p>` : ''}`;
 }
 function townsBind(el) {
   const $ = id => document.getElementById(id), msg = m => { TOWN_MSG = m; gcRender(); };
