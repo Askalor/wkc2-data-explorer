@@ -565,7 +565,7 @@ function gatherHtml() {
       The settings below help you make them the ones you want: pick a type, how many of its points you want, and which parts give them.</p>
     <div class="gcpills">${types.map(k => `<button class="gpill gtype${GC.gather.some(g => g.k === k) ? ' on' : ''}" data-gk="${k}" title="${GC.gather.some(g => g.k === k) ? 'Remove' : 'Add'} ${esc(statName(k))} points">${statImg(k)} ${esc(statName(k))}</button>`).join('')}</div>
     ${GC.gather.length ? `<div class="gcgrid">${GC.gather.map(card).join('')}</div>
-    <div class="gcopt"><span class="gpt">${gPill('glock', 1, GC.lock, 'Always Show My Points')}${gTip('On: the calculator adds no other Georama parts that have a gathering point, so only the parts you picked here can become your gathering points. Off: it may add more parts with a gathering point to reach the stats you asked for, which lowers the chance that the points land on the parts you want.')}</span></div>` : ''}`;
+    <div class="gcopt"><span class="gpt">${gPill('glock', 1, GC.lock, 'Always Show My Points')}${gTip('On: no other Georama parts with a gathering point are added, so only the parts you picked here can become your gathering points.\nOff: more parts with a gathering point may be added to reach the stats you asked for, which lowers the chance that the points land on the parts you want.')}</span></div>` : ''}`;
 }
 function gcRender() {
   const el = document.getElementById('gcalc');
