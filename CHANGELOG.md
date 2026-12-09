@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Town Calculator result: after Calculate the setup folds into one bar (Edit Setup ▾ opens it again); the result says in one line whether everything fits (or what is missing), then tabs — Town Stats, Houses, Job Parts, Statues, Gathering Points — show one section at a time.
 - Town Calculator: Load ▾ opens the list of your saved towns by name and date — click one to load it, or the bin to delete it. Export/Import to File stay for towns you send or receive.
 - Damage Calculator: Twin Blades — when checked, each physical hit gets + 30% of its damage (normal or critical), as the game adds it.
 - Town Calculator: new layout — the goals (same two-column order as the game) with the options beside them as buttons (Georama level, residents, copies, statues, DLC, house sizes, statue bonuses), priority as L / N / H buttons, a “?” with a hover text on every option, and the gathering points as cards with − / + counters and Auto / Yours marks. “Copies per Job Part” is now “Most Copies the Calculator Adds”.

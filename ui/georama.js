@@ -194,7 +194,7 @@ P.gStatues = () => {
 // Rules from the game code (docs/FORMATS.md): town stats, Polyn, statue bonuses.
 // ----------------------------------------------------------------------
 const PRIO = [['3', 'High'], ['2', 'Normal'], ['1', 'Low']], PW = {3: 1e6, 2: 1e3, 1: 1};
-const GC = {t: Array(19).fill(0), p: Array(19).fill(2), use: {2: true, 3: true}, maxH: {2: '', 3: ''}, level: 10, maxRes: 20, copies: 5, other: 0, statues: true, prefer: true, dlc: false, hp: 0, hf: 0, gather: [], lock: false, result: null};
+const GC = {t: Array(19).fill(0), p: Array(19).fill(2), use: {2: true, 3: true}, maxH: {2: '', 3: ''}, level: 10, maxRes: 20, copies: 5, other: 0, statues: true, prefer: true, dlc: false, hp: 0, hf: 0, gather: [], lock: false, result: null, open: true, tab: 'stats'};
 // gathering points you want: [{k: stat, n: points, parts: [{id, n, man}]}] (man = copies typed by you, not filled in)
 const gcFixed = () => {
   const m = new Map();
@@ -608,30 +608,47 @@ function gcRender() {
     const req = [GC.hp && [`Harvest points +${GC.hp}`, fx.pts >= GC.hp], GC.hf && [`Items per point +${GC.hf}`, fx.freq >= GC.hf],
       ...gcFixed().map(f => [`${iname(f.id)} ×${f.n}`, (r.parts.find(x => x.id === f.id)?.n || 0) >= f.n]),
       ...GC.gather.map(g => [`${g.n} ${statName(g.k)} points`, typePts(r, g.k) >= g.n])].filter(Boolean);
-    out = `<h3>Result</h3><p><b>${met} of ${goals.length}</b> goals reached · ${resCount(r)} residents in ${r.houses.length} houses · ${r.parts.reduce((a, p) => a + p.n, 0)} job parts · ${r.statues.size} statues
-      ${req.length ? `· You asked for: ${req.map(([t, ok]) => `<span class="${ok ? 'ok' : 'miss'}">${ok ? '✓' : '✗'} ${esc(t)}</span>`).join(', ')}` : ''}
-      · <b>${planPolyn(r)}</b> Polyn${GC.other ? ` + ${GC.other} other` : ''} of ${glv(GC.level).poly} (Georama Lv. ${GC.level}) · Stat limit ${st.limit}</p>` +
-      `<h3>Houses</h3>` + (r.houses.length ? table('gch', [
+    // what was asked and not reached: goals below their value, and the gathering / statue requests
+    const missG = goals.filter(g => st[g.k] < g.t), missR = req.filter(([, ok]) => !ok);
+    const head = !missG.length && !missR.length
+      ? `<div class="gres ok"><b>✓ Everything you asked for fits in your town.</b></div>`
+      : `<div class="gres miss"><b>✗ Not everything fits.</b> <span>Missing: ${[...missG.map(g => `${esc(statName(g.k))} ${st[g.k]} of ${g.t}`), ...missR.map(([t]) => esc(t))].join(' · ')}</span></div>`;
+    const used = planPolyn(r) + (GC.other || 0), cap = glv(GC.level).poly;
+    const sec = {
+      stats: `<div class="gcres-st">${Array.from({length: 18}, (_, i) => i + 1).map(k => { const t = GC.t[k];
+        return `<div class="gcs${t ? (st[k] >= t ? ' ok' : ' miss') : ''}">${statImg(k)}<span>${esc(statName(k))}</span><b>${st[k]}${st[k] >= st.limit ? ' ★' : ''}</b>${t ? `<span class="sub">/ ${t}</span>` : ''}</div>`; }).join('')}</div>
+        <p class="sub">Stat limit ${st.limit}${st.limit > 50 ? ' (raised by statues)' : ''}. ★ = at the limit.</p>`,
+      houses: '', parts: '', statues: '', gather: hHtml};
+    const tabs = [['stats', 'Town Stats', ''], ['houses', 'Houses', r.houses.length], ['parts', 'Job Parts', r.parts.reduce((a, p) => a + p.n, 0)],
+      ['statues', 'Statues', r.statues.size], ['gather', 'Gathering Points', hParts.length ? hPts : '']];
+    out = `<div class="gchead"><h3>Result</h3></div>${head}
+      <p class="sub gcpoly">${resCount(r)} residents in ${r.houses.length} houses · <b>${fmtN(used)}</b> of ${fmtN(cap)} Polyn used (Georama Lv. ${GC.level}${GC.other ? `, ${GC.other} by other parts` : ''})</p>
+      <div class="gtabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${GC.tab === k}" class="${GC.tab === k ? 'on' : ''}" data-gtab="${k}">${l}${n !== '' ? ` <span>${n}</span>` : ''}</button>`).join('')}</div>
+      <div class="gtabbody">` + (GC.tab === 'stats' ? sec.stats : GC.tab === 'gather' ? sec.gather : '') +
+      (GC.tab !== 'houses' ? '' : (r.houses.length ? table('gch', [
         {l: 'House', h: h => `${h.id ? ilink(h.id) + dlcTag(h.id) : ''}<br><span class="sub">${1 + h.w.length} of ${h.cap} residents</span>`},
         {l: 'Foreman', h: h => resTxt(h.f)},
         {l: 'Workers', h: h => h.w.map(resTxt).join('<br>') || '<span class="sub">—</span>'},
         {l: 'Total', h: h => { const hs = houseStats(h); return hs.map((v, k) => v ? `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>` : '').filter(Boolean).join('<br>'); }},
-      ], r.houses, {search: false}) : '<p class="sub">No houses needed.</p>') +
-      `<h3>Job Parts</h3>` + (r.parts.length ? table('gcp', [
+      ], r.houses, {search: false}) : '<p class="sub">No houses needed.</p>')) +
+      (GC.tab !== 'parts' ? '' : (r.parts.length ? table('gcp', [
         {l: 'Part', h: p => ilink(p.id) + dlcTag(p.id)},
         {l: 'Copies', n: 1, v: p => p.n, h: p => p.n},
         {l: 'Polyn (All Copies)', n: 1, h: p => { const [a, b] = polyOf(p.id); return `<span title="${p.n > 1 ? `${a} for the first copy + ${p.n - 1} × ${b}` : `${a} for one copy`}">${a + b * (p.n - 1)}</span>`; }},
         {l: 'Stats per Copy', h: p => skillTxt(D.items[p.id].dsk)},
         {l: 'Total', h: p => D.items[p.id].dsk.map(([k, v]) => `<span class="gt">${statImg(k)}${esc(statName(k))} ${v + Math.min(p.n, 5) - 1}</span>`).join(' ')},
-      ], r.parts, {search: false}) : '<p class="sub">No job parts needed.</p>') +
-      `<h3>Statues</h3>` + (r.statues.size ? table('gcs', [
+      ], r.parts, {search: false}) : '<p class="sub">No job parts needed.</p>')) +
+      (GC.tab !== 'statues' ? '' : (r.statues.size ? table('gcs', [
         {l: 'Statues', h: x => sNeed(x) + x.ids.map(id => `${ilink(id)} <span class="sub">${anyStatue(x.b) && sOther(x, id) ? 'Already placed for the bonus above' : polyOf(id)[0] + ' Polyn'}</span>`).join('<br>')},
         {l: 'Bonus', h: x => esc((x.b.t || '').replace('{PARAM_VALUE}', x.b.v))},
-      ], sRows, {search: false}) + (sLeft.length ? `<p class="sub">Also placed (no bonus of their own here): ${sLeft.map(ilink).join(' · ')}</p>` : '') : '<p class="sub">No statues needed.</p>') +
-      `<h3>Gathering</h3>` + hHtml;
+      ], sRows, {search: false}) + (sLeft.length ? `<p class="sub">Also placed (no bonus of their own here): ${sLeft.map(ilink).join(' · ')}</p>` : '') : '<p class="sub">No statues needed.</p>')) + `</div>`;
   }
   const lvl = (lab, t, right = '') => `<div class="gol">${lab} ${gTip(t)}${right}</div>`;
-  el.innerHTML = `<div class="gclay"><div class="gclay-g"><div class="gchead"><h3>Goals</h3><span class="sub">Priority: L Low · N Normal · H High</span></div>
+  const nGoals = goals.length;
+  const bar = `<div class="gcbar"><b>Setup</b><span class="sub">${nGoals} goal${nGoals === 1 ? '' : 's'} · Georama Lv. ${GC.level} · Up to ${GC.maxRes} residents${GC.gather.length ? ` · ${GC.gather.reduce((a, g) => a + g.n, 0)} gathering points` : ''}</span>
+    <button class="btn" id="gcopen" aria-expanded="${GC.open}">${GC.open ? 'Hide Setup ▴' : 'Edit Setup ▾'}</button></div>`;
+  const setupOpen = !r || GC.open;
+  el.innerHTML = (r ? bar : '') + (!setupOpen ? '' : `<div class="gclay"><div class="gclay-g"><div class="gchead"><h3>Goals</h3><span class="sub">Priority: L Low · N Normal · H High</span></div>
       <div class="gcstats gc6">${Array.from({length: 18}, (_, i) => tile(i + 1)).join('')}</div></div>
     <div class="gclay-o"><h3>Options</h3>
       <div class="gog">${lvl('Georama Level', 'Your Georama\'s level. It sets how much Polyn you can spend and how many gathering points your town shows.', `<span class="gpoly">${fmtN(glv(GC.level).poly)} Polyn</span>`)}
@@ -650,8 +667,11 @@ function gcRender() {
         <div class="gog">${lvl('Extra Items per Point', 'Statue bonus: each gathering point gives more items.')}${gSeg('ghf', [0, 1, 2, 3], GC.hf, v => v ? '+' + v : 'None')}</div></div>
       <div class="gogo"><button class="btn primary" id="gcgo">Calculate</button><button class="btn" id="gcclr">Clear</button></div>
     </div></div>
-    ${gatherHtml()}${townsHtml()}${out}`;
+    ${gatherHtml()}`) + (r ? out : '') + townsHtml();
   const re = () => { GC.result = null; };
+  if (document.getElementById('gcopen')) document.getElementById('gcopen').onclick = () => { GC.open = !GC.open; gcRender(); };
+  el.querySelectorAll('[data-gtab]').forEach(b => b.onclick = () => { GC.tab = b.dataset.gtab; gcRender(); });
+  if (!setupOpen) { townsBind(el); return; }
   el.querySelectorAll('[data-gt]').forEach(s => s.onchange = () => { const k = +s.dataset.gt; GC.t[k] = Math.max(0, Math.min(60, +s.value || 0)); re(); gcRender(); });
   const gq = (sel, f) => el.querySelectorAll(sel).forEach(f);
   const go = f => b => b.onclick = () => { f(b); re(); gcRender(); };
@@ -680,7 +700,7 @@ function gcRender() {
   townsBind(el);
   document.getElementById('gcgo').onclick = e => {
     e.target.disabled = true; e.target.innerHTML = '<span class="spin"></span>Calculating…';
-    setTimeout(() => { GC.result = solveTown(); gcRender(); }, 30);
+    setTimeout(() => { GC.result = solveTown(); GC.open = false; gcRender(); document.getElementById('gcalc')?.scrollIntoView({block: 'start'}); }, 30);
   };
 }
 
