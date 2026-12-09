@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Town Calculator: Saved Towns. Save the goals, options and result under a name, load or delete them later (kept in `%APPDATA%\WKC2DataExplorer\towns`, so they stay after closing the app), and export or import a town as a file.
 - Tools → Damage Calculator: equipment for each slot (type or pick a name), enhancement with element levels, broken weapon,
   your stats (without equipment or as the Status screen shows them), an enemy, one of its quests and its level there; shows hit
   chance, critical chance, ATK and the damage of a Slash, Strike or Thrust hit on each body part (normal and critical).

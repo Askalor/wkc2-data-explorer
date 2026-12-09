@@ -173,6 +173,72 @@ class Api:
         except Exception:
             return False
 
+    # ---------- saved towns (Town Calculator) ----------
+    # each town is a JSON file in <settings folder>/towns, so it stays after the app or the PC is closed
+    def _town_file(self, name):
+        n = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', str(name or '').strip())[:80].strip('. ')
+        return os.path.join(CONF_DIR, 'towns', n + '.json') if n else None
+
+    def list_towns(self):
+        d = os.path.join(CONF_DIR, 'towns')
+        out = []
+        try:
+            for f in os.listdir(d):
+                if f.lower().endswith('.json'):
+                    out.append(dict(name=f[:-5], time=os.path.getmtime(os.path.join(d, f))))
+        except OSError:
+            pass
+        return sorted(out, key=lambda x: -x['time'])
+
+    def save_town(self, name, data):
+        f = self._town_file(name)
+        if not f:
+            return False
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, 'w', encoding='utf-8') as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        return True
+
+    def load_town(self, name):
+        f = self._town_file(name)
+        try:
+            return json.load(open(f, encoding='utf-8')) if f else None
+        except (OSError, ValueError):
+            return None
+
+    def delete_town(self, name):
+        f = self._town_file(name)
+        try:
+            os.remove(f)
+            return True
+        except (OSError, TypeError):
+            return False
+
+    def export_town(self, name, data):
+        """save a town to a file the user picks (to keep it elsewhere or share it)"""
+        import webview
+        r = self._window.create_file_dialog(webview.SAVE_DIALOG, directory=os.path.expanduser('~'),
+                                            save_filename=(str(name or 'Town').strip() or 'Town') + '.wkc2town.json',
+                                            file_types=('Town files (*.json)',))
+        path = r if isinstance(r, str) else (r[0] if r else None)
+        if not path:
+            return False
+        with open(path, 'w', encoding='utf-8') as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=1)
+        return True
+
+    def import_town(self):
+        """read a town file the user picks; returns its data or None"""
+        import webview
+        r = self._window.create_file_dialog(webview.OPEN_DIALOG, directory=os.path.expanduser('~'),
+                                            file_types=('Town files (*.json)', 'All files (*.*)'))
+        if not r:
+            return None
+        try:
+            return json.load(open(r[0], encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+
     def minimap(self, code, quest=None, images=True):
         """the map screen picture(s) of a map, with the points placed on it (for a quest: the quest's version):
         list of {name, url, W, H, x0, y0, cell, points} (cached); images=False leaves the pictures out"""

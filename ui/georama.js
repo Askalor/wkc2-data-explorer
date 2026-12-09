@@ -634,7 +634,7 @@ function gcRender() {
     </div><div class="gcopt">
       <label title="Statue bonus: more gathering points appear in your town">Extra Harvest Points <select id="gchp">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hp === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
       <label title="Statue bonus: each gathering point gives more items">Extra Items per Point <select id="gchf">${[0, 1, 2, 3].map(v => `<option value="${v}"${GC.hf === v ? ' selected' : ''}>${v ? '+' + v : 'None'}</option>`).join('')}</select></label>
-    </div>${gatherHtml()}<div class="gcopt"><button class="btn primary" id="gcgo">Calculate</button> <button class="btn" id="gcclr">Clear</button></div>${out}`;
+    </div>${gatherHtml()}<div class="gcopt"><button class="btn primary" id="gcgo">Calculate</button> <button class="btn" id="gcclr">Clear</button></div>${townsHtml()}${out}`;
   const re = () => { GC.result = null; };
   el.querySelectorAll('[data-gt]').forEach(s => s.onchange = () => { const k = +s.dataset.gt; GC.t[k] = Math.max(0, Math.min(60, +s.value || 0)); re(); gcRender(); });
   el.querySelectorAll('[data-gp]').forEach(s => s.onchange = () => { GC.p[+s.dataset.gp] = +s.value; re(); });
@@ -659,8 +659,101 @@ function gcRender() {
   gq('[data-gd]', b => b.onclick = () => { const [gi, pi] = b.dataset.gd.split('|').map(Number), g = GC.gather[gi]; g.parts.splice(pi, 1); gcFill(g); re(); gcRender(); });
   document.getElementById('gcsta').onchange = e => { GC.statues = e.target.checked; re(); };
   document.getElementById('gcclr').onclick = () => { GC.t.fill(0); GC.p.fill(2); GC.result = null; gcRender(); };
+  townsBind(el);
   document.getElementById('gcgo').onclick = e => {
     e.target.disabled = true; e.target.innerHTML = '<span class="spin"></span>Calculating…';
     setTimeout(() => { GC.result = solveTown(); gcRender(); }, 30);
   };
+}
+
+// ---------- saved towns: goals, options and the result, kept in the app's settings folder (or a file you pick) ----------
+const TOWN_VER = 1, TOWN_LS = 'wkc2.towns';
+const hasTownApi = () => !!(API && API.list_towns);
+let TOWNS = null, TOWN_MSG = '', TOWN_NAME = '';
+function townData() {
+  const r = GC.result;
+  return {v: TOWN_VER, game: 'BLUS30784', saved: new Date().toISOString(),
+    goals: {t: GC.t.slice(), p: GC.p.slice()},
+    opts: {use: {...GC.use}, maxH: {...GC.maxH}, level: GC.level, maxRes: GC.maxRes, copies: GC.copies, other: GC.other, statues: GC.statues,
+      prefer: GC.prefer, dlc: GC.dlc, hp: GC.hp, hf: GC.hf, lock: GC.lock},
+    gather: GC.gather.map(g => ({k: g.k, n: g.n, parts: g.parts.map(p => ({id: p.id, n: p.n, man: !!p.man}))})),
+    result: r ? {houses: r.houses.map(h => ({id: h.id || null, cap: h.cap, f: h.f.i, w: h.w.map(x => x.i)})),
+      parts: r.parts.map(p => ({id: p.id, n: p.n})), statues: [...r.statues]} : null};
+}
+// put a saved town back; residents, parts or statues this game data does not have are left out (and counted)
+function townApply(d) {
+  if (!d || !d.goals) return 'This file is not a saved town.';
+  let lost = 0;
+  const num = (v, a, b, def) => Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : def;
+  GC.t = Array.from({length: 19}, (_, k) => num(d.goals.t?.[k], 0, 60, 0));
+  GC.p = Array.from({length: 19}, (_, k) => [1, 2, 3].includes(+d.goals.p?.[k]) ? +d.goals.p[k] : 2);
+  const o = d.opts || {};
+  GC.use = {2: o.use?.[2] !== false, 3: o.use?.[3] !== false};
+  GC.maxH = {2: o.maxH?.[2] === '' || o.maxH?.[2] == null ? '' : num(o.maxH[2], 0, 20, ''), 3: o.maxH?.[3] === '' || o.maxH?.[3] == null ? '' : num(o.maxH[3], 0, 20, '')};
+  GC.level = num(o.level, 1, 10, 10); GC.maxRes = num(o.maxRes, 1, 20, 20); GC.copies = num(o.copies, 1, 5, 5); GC.other = num(o.other, 0, 3000, 0);
+  GC.statues = o.statues !== false; GC.prefer = o.prefer !== false; GC.dlc = !!o.dlc; GC.hp = num(o.hp, 0, 3, 0); GC.hf = num(o.hf, 0, 3, 0); GC.lock = !!o.lock;
+  GC.gather = (d.gather || []).map(g => ({k: +g.k, n: num(g.n, 1, 30, 1), parts: (g.parts || []).filter(p => D.items[p.id]?.dgp || (lost++, false)).map(p => ({id: String(p.id), n: num(p.n, 0, 30, 0), man: !!p.man}))}));
+  GC.result = null;
+  if (d.result) {
+    const res = new Map(residentsReal().map(r => [r.i, r]));
+    const rs = i => res.get(i) || (lost++, null);
+    const houses = (d.result.houses || []).map(h => ({id: h.id && D.items[h.id] ? String(h.id) : undefined, cap: +h.cap, f: rs(h.f), w: (h.w || []).map(rs).filter(Boolean)})).filter(h => h.f || (lost++, false));
+    const parts = (d.result.parts || []).filter(p => D.items[p.id]?.dsk || (lost++, false)).map(p => ({id: String(p.id), n: num(p.n, 1, 30, 1)}));
+    const sts = (d.result.statues || []).map(String).filter(id => isStatue(id) || (lost++, false));
+    GC.result = {houses, parts, statues: new Set(sts)};
+  }
+  return lost ? `Loaded, but ${lost} resident${lost > 1 ? 's' : ''}, part${lost > 1 ? 's' : ''} or statue${lost > 1 ? 's' : ''} not found in this game data ${lost > 1 ? 'were' : 'was'} left out.` : '';
+}
+async function townList() {
+  if (hasTownApi()) { try { TOWNS = await API.list_towns(); } catch (e) { TOWNS = []; } }
+  else { let m = {}; try { m = JSON.parse(localStorage.getItem(TOWN_LS) || '{}'); } catch (e) { /* none */ } TOWNS = Object.keys(m).map(name => ({name, time: m[name].t || 0})).sort((a, b) => b.time - a.time); }
+}
+async function townSave(name, data) {
+  if (hasTownApi()) return API.save_town(name, data);
+  try { const m = JSON.parse(localStorage.getItem(TOWN_LS) || '{}'); m[name] = {t: Date.now() / 1000, d: data}; localStorage.setItem(TOWN_LS, JSON.stringify(m)); return true; } catch (e) { return false; }
+}
+async function townLoad(name) {
+  if (hasTownApi()) return API.load_town(name);
+  try { return JSON.parse(localStorage.getItem(TOWN_LS) || '{}')[name]?.d || null; } catch (e) { return null; }
+}
+async function townDelete(name) {
+  if (hasTownApi()) return API.delete_town(name);
+  try { const m = JSON.parse(localStorage.getItem(TOWN_LS) || '{}'); delete m[name]; localStorage.setItem(TOWN_LS, JSON.stringify(m)); return true; } catch (e) { return false; }
+}
+function townsHtml() {
+  if (TOWNS === null) { townList().then(() => gcRender()); return ''; }
+  const when = t => t ? new Date(t * 1000).toLocaleString() : '';
+  return `<h3>Saved Towns</h3><div class="gcopt">
+      <label>Name <input type="text" id="gtname" maxlength="60" placeholder="My Town" value="${esc(TOWN_NAME)}" style="width:200px"></label>
+      <button class="btn" id="gtsave" title="Saves the goals, the options and the result (if you calculated one)">Save</button>
+      ${TOWNS.length ? `<label>Saved <select id="gtsel">${TOWNS.map(t => `<option value="${esc(t.name)}"${t.name === TOWN_NAME ? ' selected' : ''}>${esc(t.name)} · ${esc(when(t.time))}</option>`).join('')}</select></label>
+      <button class="btn" id="gtload">Load</button> <button class="btn" id="gtdel">Delete</button>` : '<span class="sub">No saved towns yet.</span>'}
+      ${hasTownApi() ? `<button class="btn" id="gtexp" title="Save this town to a file of your choice">Export to File</button> <button class="btn" id="gtimp" title="Open a town file">Import from File</button>` : ''}
+    </div>${TOWN_MSG ? `<p class="sub">${esc(TOWN_MSG)}</p>` : ''}
+    <p class="sub">${hasTownApi() ? 'Saved towns are kept in the app\'s settings folder (%APPDATA%\\WKC2DataExplorer\\towns), so they stay after you close the app or turn off the PC.' : 'Saved in this browser.'}</p>`;
+}
+function townsBind(el) {
+  const $ = id => document.getElementById(id), msg = m => { TOWN_MSG = m; gcRender(); };
+  if (!$('gtsave')) return;
+  $('gtname').oninput = e => { TOWN_NAME = e.target.value; };
+  $('gtsave').onclick = async () => {
+    const name = ($('gtname').value || '').trim();
+    if (!name) return msg('Type a name first.');
+    if (TOWNS.some(t => t.name === name) && !confirm(`Replace the saved town "${name}"?`)) return;
+    TOWN_NAME = name;
+    const ok = await townSave(name, townData());
+    await townList(); msg(ok ? `Saved "${name}".` : 'Could not save.');
+  };
+  if ($('gtload')) $('gtload').onclick = async () => {
+    const name = $('gtsel').value, d = await townLoad(name);
+    if (!d) return msg('Could not read that town.');
+    const w = townApply(d); TOWN_NAME = name; msg(w || `Loaded "${name}".`);
+  };
+  if ($('gtdel')) $('gtdel').onclick = async () => {
+    const name = $('gtsel').value;
+    if (!confirm(`Delete the saved town "${name}"?`)) return;
+    await townDelete(name); await townList(); msg(`Deleted "${name}".`);
+  };
+  if ($('gtexp')) $('gtexp').onclick = async () => { const ok = await API.export_town(($('gtname').value || '').trim() || 'Town', townData()); if (ok) msg('Exported.'); };
+  if ($('gtimp')) $('gtimp').onclick = async () => { const d = await API.import_town(); if (!d) return; const w = townApply(d); msg(w || 'Imported. Type a name and press Save to keep it in the list.'); };
 }
