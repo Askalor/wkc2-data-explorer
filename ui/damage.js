@@ -779,8 +779,12 @@ function ocrHtml(c) {
   let msg = '';
   if (o) {
     const chk = (lab, mine) => o.stats[lab] == null ? '' : o.stats[lab] === mine ? ` · ${lab} ${o.stats[lab]} ✓` : ` · ${lab}: picture ${o.stats[lab]}, calculator ${mine} ✗`;
+    // all good: every stat read, no notes, and the ATK and MAG of the picture match what the calculator gets from it
+    const ok = !o.missing.length && !o.notes.length && ['ATK', 'MAG'].every(l => o.stats[l] != null) &&
+      o.stats.ATK === c.menuAtk && o.stats.MAG === c.menuMag;
+    const elem = c.its.w?.n ? ' Enhancement elements are not on the Status screen: set your weapon\'s below if it has one.' : '';
     msg = `Read: ${o.n} item${o.n === 1 ? '' : 's'}${o.level ? ` · Lv. ${o.level}` : ''} · ${DC_STATS.length - o.missing.length} of 6 stats${o.missing.length ? ` (not read: ${o.missing.join(', ')})` : ''}${chk('ATK', c.menuAtk)}${chk('MAG', c.menuMag)}.
-      ${o.notes.map(esc).join(' · ')} Check the list below and fix what was misread (enhancement elements are not on the Status screen).`;
+      ${o.notes.map(esc).join(' · ')}${ok ? ' Everything matches.' + elem : ' Check the list below and fix what was misread.' + elem}`;
   }
   return `<div class="gcopt"><button class="btn" data-ocr="file">Read a Screenshot…</button><button class="btn" data-ocr="clip">Paste a Screenshot</button>
     <span class="sub" id="dcocrst">${msg}</span></div>
