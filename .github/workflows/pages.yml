@@ -26,7 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check that the data was exported
-        run: test -f web/data/data.json || { echo "web/data/data.json is missing: export it from the app (Town Calculator → Export Website Data) and push it."; exit 1; }
+        run: |
+          test -f web/data/data.json || { echo "web/data/data.json is missing: export it from the app (Town Calculator → Export Website Data) and push it."; exit 1; }
       - name: Put the site together
         run: |
           mkdir _site
