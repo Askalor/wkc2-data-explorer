@@ -22,6 +22,7 @@ from core.gamedata import build                # noqa: E402
 from core.map_images import map_image, quest_image  # noqa: E402
 from core import model as model3d             # noqa: E402
 from core.minimap import minimap
+from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -238,6 +239,20 @@ class Api:
             return json.load(open(r[0], encoding='utf-8'))
         except (OSError, ValueError):
             return None
+
+    # ---------- screenshot reader (Damage Calculator) ----------
+    def read_screenshot(self):
+        """words of a picture the user picks (Windows text recognition); None when cancelled"""
+        import webview
+        r = self._window.create_file_dialog(webview.OPEN_DIALOG, directory=os.path.expanduser('~'),
+                                            file_types=('Pictures (*.png;*.jpg;*.jpeg;*.bmp)', 'All files (*.*)'))
+        if not r:
+            return None
+        return ocr.read_words(r[0])
+
+    def read_clipboard_picture(self):
+        """words of the picture in the clipboard (a screenshot copied with Print Screen or the Snipping Tool)"""
+        return ocr.read_words(clipboard=True)
 
     def minimap(self, code, quest=None, images=True):
         """the map screen picture(s) of a map, with the points placed on it (for a quest: the quest's version):

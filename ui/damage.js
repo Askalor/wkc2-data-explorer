@@ -41,7 +41,7 @@ function dcAll(slot) {
     const ok = slot === 'w' ? e.s === 'w' : slot === 'sh' ? e.s === 'sh' : slot.startsWith('ac') ? e.s === 'ac'
       : e.s === 'ar' && e.p === +slot.slice(2);
     const n = iname(id);
-    if (ok && n && !n.startsWith('?') && !seen.has(n)) { seen.add(n); out.push([n, id]); }
+    if (ok && n && !/^[?(]/.test(n) && !seen.has(n)) { seen.add(n); out.push([n, id]); }
   }
   return out.sort((a, b) => a[0].localeCompare(b[0]));
 }
@@ -277,7 +277,7 @@ P.damage = () => {
   crumbs([['Tools', '#/'], ['Damage Calculator', '#/tools/damage']]);
   if (!DC) dcLoad();
   setTimeout(dcRender);
-  return page(`<h1>Damage Calculator</h1><p class="lead">Pick your equipment, type your stats and choose an enemy of a quest: the
+  return page(`<h1>Damage Calculator</h1><p class="lead">Pick your equipment (or read it from a screenshot), give your level or stats and choose an enemy of a quest: the
     calculator shows your hit and critical chance and the damage of one weapon skill or spell, with no buffs. Every rule is read from
     the game code (see <a href="#/tools/formulas">Game Formulas</a>).</p><div id="dcalc"></div>`);
 };
@@ -362,6 +362,7 @@ function dcRender() {
 
   el.innerHTML = lists + foeOpts + `
     ${sec('Equipment', '', 'var(--violet)')}
+    ${ocrHtml(c)}
     <div class="dcslots">${DC_SLOTS.map(slotRow).join('')}</div>
     <p class="note">A shield goes only with a Sword, Cleaver, Shortsword or Spear: with a shield on, the weapon list shows only those, and other
       weapons leave the shield slot closed (the game's rule as players see it; the check was not found in the game code). A shield only changes your stats here, not the damage.
@@ -413,6 +414,7 @@ function dcRender() {
   q('[data-dlvl]', s => s.onchange = () => { DC.lv = +s.value; re(); });
   q('[data-dslay]', s => s.onchange = () => { DC.slayer = s.checked; re(); });
   q('[data-dsk]', s => s.onchange = () => { DC.sk = s.value; re(); });
+  q('[data-ocr]', b => b.onclick = () => ocrRun(b.dataset.ocr === 'clip'));
   q('[data-dund]', s => s.onchange = () => { DC.undead = s.checked; re(); });
   q('[data-dpas]', s => s.onchange = () => { DC.pas[s.dataset.dpas] = s.checked; re(); });
   q('[data-dhpl]', s => s.onchange = () => { DC.hpl = Math.max(0, Math.min(100, +s.value || 0)); re(); });
@@ -518,3 +520,174 @@ function dcPassHtml(c) {
 }
 const KILLER_NAMES = {1: 'Human', 2: 'Beast', 3: 'Insect', 4: 'Plant', 5: 'Troll', 6: 'Golem', 7: 'Dragon', 8: 'Elemental',
   9: 'Undead', 10: 'Daemos', 11: 'Lizard', 12: 'Gigas', 13: 'Incorruptus'};
+
+// ======================================================================
+// Screenshot reader: a picture of the Status screen (equipment list and Stats) → equipment, enhancement levels,
+// level and stats. The words come from Windows' own text recognition (main.py read_screenshot / read_clipboard_picture,
+// core/ocr.py); everything below only picks them apart.
+// ======================================================================
+const OCR_LABELS = ['ATK', 'DEF', 'STR', 'VIT', 'INT', 'MAG', 'RES', 'SPR', 'AGI', 'DEX'];
+// letters the recognizer mixes up, the same way on both sides of a comparison
+const ocrNorm = t => String(t || '').toLowerCase()
+  .replace(/Ⅳ|ⅳ/g, 'iv').replace(/Ⅲ|ⅲ/g, 'iii').replace(/Ⅱ|ⅱ/g, 'ii').replace(/Ⅰ|ⅰ/g, 'i')
+  .replace(/[l1|!í]/g, 'i').replace(/0/g, 'o').replace(/[^a-z]/g, '');
+const ocrLabel = t => {
+  const u = String(t || '').toUpperCase().replace(/5/g, 'S').replace(/0/g, 'O').replace(/[1|]/g, 'I').replace(/[^A-Z]/g, '');
+  return OCR_LABELS.includes(u) ? u : null;
+};
+const ocrNum = t => {
+  const s = String(t || '').replace(/[Oo]/g, '0').replace(/[lI|]/g, '1').replace(/[,.]/g, '');
+  return /^\d{1,5}$/.test(s) ? +s : null;
+};
+// words → rows (same line on the screen)
+function ocrRows(words, split = true) {
+  const ws = words.filter(w => w && w.t).map(w => ({...w, yc: w.y + w.h / 2})).sort((a, b) => a.yc - b.yc);
+  const rows = [];
+  for (const w of ws) {
+    const r = rows.find(r => Math.abs(r.yc - w.yc) < Math.max(r.h, w.h) * 0.5);
+    if (r) { r.ws.push(w); r.h = Math.max(r.h, w.h); } else rows.push({yc: w.yc, h: w.h, ws: [w]});
+  }
+  if (!split) { rows.forEach(r => r.ws.sort((a, b) => a.x - b.x)); return rows; }
+  // a line is cut where words are far apart (the Status screen has two panels side by side)
+  const out = [];
+  for (const r of rows) {
+    r.ws.sort((a, b) => a.x - b.x);
+    let cur = null;
+    for (const w of r.ws) {
+      if (cur && w.x - (cur.ws.at(-1).x + cur.ws.at(-1).w) <= Math.max(r.h, 10) * 2.5) cur.ws.push(w);
+      else { cur = {yc: r.yc, h: r.h, ws: [w]}; out.push(cur); }
+    }
+  }
+  return out;
+}
+// edit distance (for names the recognizer got one or two letters wrong)
+function ocrDist(a, b) {
+  const d = Array.from({length: b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return d[b.length];
+}
+function ocrParse(words) {
+  const rows = ocrRows(words), stats = {};
+  let level = null;
+  for (const r of ocrRows(words, false)) {
+    r.ws.forEach((w, i) => {
+      const lab = ocrLabel(w.t);
+      if (lab && !(lab in stats)) {
+        // the nearest number to its right on the same line, before the next label
+        for (let j = i + 1; j < r.ws.length; j++) {
+          if (ocrLabel(r.ws[j].t)) break;
+          const n = ocrNum(r.ws[j].t);
+          if (n != null) { stats[lab] = n; break; }
+        }
+      }
+      const m = /^lv\.?(\d{1,2})$/i.exec(w.t.replace(/\s/g, '')) || (/^lv\.?$/i.test(w.t) && ocrNum(r.ws[i + 1]?.t) != null ? [0, ocrNum(r.ws[i + 1].t)] : null);
+      if (m && level == null && +m[1] >= 1 && +m[1] <= 99) level = +m[1];
+    });
+  }
+  // equipment: a line whose letters end with an item's name (a few stray letters from the icon may come first)
+  const names = new Map();
+  for (const [k] of DC_SLOTS) for (const [n, id] of dcAll(k)) { const key = ocrNorm(n); if (key.length >= 4 && !names.has(key)) names.set(key, id); }
+  const items = [];
+  for (const r of rows) {
+    const raw = r.ws.map(w => w.t).join(' ');
+    const pm = /\+\s*([0-9lIO|]{1,2})\s*$/.exec(raw);
+    const plus = pm ? ocrNum(pm[1]) : 0;
+    const txt = ocrNorm(pm ? raw.slice(0, pm.index) : raw);
+    if (txt.length < 4) continue;
+    // exact: the line ends with the name (up to 3 stray letters before it, from the icon); else close: the end of the
+    // line is one letter off a name (two for long names), and no other name is as close
+    let best = null;
+    for (const [key, id] of names) {
+      if (txt.endsWith(key) && txt.length - key.length <= 3 && (!best || key.length > best.key.length)) best = {key, id, q: 2};
+    }
+    if (!best) {
+      let bd = 99, tie = false;
+      for (const [key, id] of names) {
+        if (key.length < 6) continue;
+        for (const cut of [0, 1, 2, 3]) {
+          if (txt.length - cut < key.length - 2) break;
+          const dd = ocrDist(txt.slice(cut), key);
+          if (dd <= (key.length >= 12 ? 2 : 1)) {
+            if (dd < bd) { bd = dd; best = {key, id, q: 1}; tie = false; } else if (dd === bd && best.id !== id) tie = true;
+          }
+        }
+      }
+      if (tie) best = null;
+    }
+    if (best) items.push({id: best.id, q: best.q, plus: plus || 0, y: r.yc, h: r.h, raw});
+  }
+  return {stats, level, items};
+}
+// two passes (prepared picture first): stats and level from the first that has them, items from both
+function ocrMerge(res) {
+  // items: one per screen line (same height in both passes), the exact match wins over a close one
+  const out = {stats: {}, level: null, items: []};
+  for (const p of res.passes || []) {
+    const r = ocrParse(p || []);
+    for (const [k, v] of Object.entries(r.stats)) if (!(k in out.stats)) out.stats[k] = v;
+    if (out.level == null) out.level = r.level;
+    for (const it of r.items) {
+      const o = out.items.find(x => Math.abs(x.y - it.y) < Math.max(x.h, it.h) * 0.6);
+      if (!o) out.items.push(it);
+      else if (it.q > o.q) Object.assign(o, it);
+      else if (it.q === o.q && it.id === o.id && !o.plus && it.plus) o.plus = it.plus;
+    }
+  }
+  out.items.sort((a, b) => a.y - b.y);
+  return out;
+}
+// put what was read into the calculator
+function ocrApply(r) {
+  const slots = {}, notes = [];
+  for (const it of r.items) {
+    const e = EQ(it.id);
+    if (!e) continue;
+    const k = e.s === 'w' ? 'w' : e.s === 'sh' ? 'sh' : e.s === 'ac' ? (slots.ac1 ? 'ac2' : 'ac1') : 'ar' + e.p;
+    if (slots[k] || !DC.slots[k]) continue;
+    const ups = D.enhance?.[it.id] || [];
+    slots[k] = {id: it.id, lv: Math.min(it.plus, ups.length), el: '', elv: 0, broken: false};
+    if (it.plus > ups.length) notes.push(`${iname(it.id)}: +${it.plus} read, the item goes to +${ups.length}`);
+  }
+  if (Object.keys(slots).length) for (const [k] of DC_SLOTS) DC.slots[k] = slots[k] || {id: '', lv: 0, el: '', elv: 0, broken: false};
+  if (DC.slots.w.id && DC.slots.sh.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) DC.slots.sh = {id: '', lv: 0, el: '', elv: 0, broken: false};
+  const got = DC_STATS.filter(k => k in r.stats);
+  if (got.length >= 4) {
+    DC.mode = 'screen';
+    for (const k of got) DC.base[k] = r.stats[k];
+  }
+  if (r.level) DC.plv = Math.min(D.calc?.lv?.n || 90, r.level);
+  DC.ocr = {n: Object.keys(slots).length, stats: r.stats, level: r.level, notes, missing: DC_STATS.filter(k => !(k in r.stats))};
+}
+async function ocrRun(clip) {
+  const st = document.getElementById('dcocrst');
+  if (!API?.read_screenshot) { if (st) st.textContent = 'The screenshot reader works in the Windows app only.'; return; }
+  if (st) st.textContent = 'Reading the picture…';
+  let res;
+  try { res = clip ? await API.read_clipboard_picture() : await API.read_screenshot(); } catch (e) { res = {error: 'failed', detail: String(e)}; }
+  if (!res) { if (st) st.textContent = ''; return; }
+  if (res.error) {
+    const why = {'no-image': 'There is no picture in the clipboard. Copy a screenshot first (Print Screen, or Win + Shift + S).',
+      'no-engine': 'Windows has no text recognition language installed (Settings → Time & Language → Language: add English).',
+      'windows-only': 'The screenshot reader works on Windows only.', timeout: 'Reading took too long.'}[res.error] || 'The picture could not be read.';
+    if (st) st.textContent = why + (res.detail ? ' (' + res.detail + ')' : '');
+    return;
+  }
+  ocrApply(ocrMerge(res));
+  dcSave(); dcRender();
+}
+function ocrHtml(c) {
+  const o = DC.ocr;
+  let msg = '';
+  if (o) {
+    const chk = (lab, mine) => o.stats[lab] == null ? '' : o.stats[lab] === mine ? ` · ${lab} ${o.stats[lab]} ✓` : ` · ${lab}: picture ${o.stats[lab]}, calculator ${mine} ✗`;
+    msg = `Read: ${o.n} item${o.n === 1 ? '' : 's'}${o.level ? ` · Lv. ${o.level}` : ''} · ${DC_STATS.length - o.missing.length} of 6 stats${o.missing.length ? ` (not read: ${o.missing.join(', ')})` : ''}${chk('ATK', c.menuAtk)}${chk('MAG', c.menuMag)}.
+      ${o.notes.map(esc).join(' · ')} Check the list below and fix what was misread (enhancement elements are not on the Status screen).`;
+  }
+  return `<div class="gcopt"><button class="btn" data-ocr="file">Read a Screenshot…</button><button class="btn" data-ocr="clip">Paste a Screenshot</button>
+    <span class="sub" id="dcocrst">${msg}</span></div>
+    <p class="note">A picture of the Status screen (the equipment list and Stats, as in the game): the calculator fills in your equipment with its +levels
+      and your stats. The text is read by Windows' own text recognition, on this computer.</p>`;
+}

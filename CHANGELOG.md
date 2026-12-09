@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Damage Calculator: Read a Screenshot / Paste a Screenshot — a picture of the Status screen fills in the equipment (with +levels) and the stats, checked against the ATK and MAG on the picture. Uses the text recognition built into Windows 10/11; nothing to install.
 - Damage Calculator: a shield can only be used with a Sword, Cleaver, Shortsword or Spear (the weapon list follows the shield, and other weapons close the shield slot); unnamed test items (“? ? ?”) are no longer listed.
 - Skills: Damage Formula column — the stat weights of each weapon skill (e.g. ATK + STR 0.8× + DEX 0.3×) and the formula and power of each spell, with its kind and element values.
 - Damage Calculator: "From my level and passives" (new default) — pick your level and the Stat Up passives you learned; the calculator works out your stats from the game's own tables (start values and the gain of every level), so nothing has to be typed. Checked against a Lv. 80 character.
