@@ -593,7 +593,7 @@ P.item = id => {
   const stepCols = w => GSTEPS.map((s, i) => ({l: GLBL[i], n: 1, v: r => w(r)[i] || 0, h: r => w(r)[i] ? fmtN(w(r)[i]) : '<span class="sub">·</span>'}));
   const dgp = D.items[id]?.dgp, poly = D.items[id]?.poly;
   const recruits = (D.residents || []).filter(r => r.need === id);
-  if (recruits.length) h += `<h3>Georama Residents</h3><p>Needed to bring ${recruits.map(r => `${rlink(D.residents.indexOf(r))} (${esc(GJOB(r.job))}, found in ${mlink(r.map)}${r.sq ? ' ' + r.sq : ''}${r.mv ? ', moves around the town' : ''}${r.lv > 1 ? `, Georama Lv. ${r.lv}+` : ''})`).join(', ')} to live in your Georama.</p>`;
+  if (recruits.length) h += `<h3>Georama Residents</h3><p>Needed to bring ${recruits.map(r => `${rlink(D.residents.indexOf(r))} (${esc(GJOB(r.job))}, found in ${mlink(r.map)}${r.sq ? ' ' + [r.sq, ...(r.alt || []).map(x => x[0])].join(' or ') : ''}${r.mv ? ', moves around the town' : ''}${r.lv > 1 ? `, Georama Lv. ${r.lv}+` : ''})`).join(', ')} to live in your Georama.</p>`;
   if (poly?.[0]) h += `<h3>Polyn</h3><p>Placing this part uses <b>${poly[0]}</b> Polyn; each extra copy of it uses <b>${poly[1]}</b>.${D.items[id].cap ? ` It houses up to ${D.items[id].cap} residents.` : ''} <a href="#/georama/levels">Polyn limit by Georama level</a></p>`;
   if (dgp) h += `<h3>Georama Gathering Point</h3><p>Once placed in your town it can be searched for ${statImg(dgp[0])}${esc(statName(dgp[0]))} materials. Each time the point appears it gives ${dgp[1]}–${dgp[2]} items (statues can add more). Each column is the item's weight at that ${esc(statName(dgp[0]))} level of your town.</p>` +
     table('idgp', [
@@ -1014,7 +1014,9 @@ const mmGet = (code, q, images = true) => {
 function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null) {
   setTimeout(async () => {
     let ls = await mmGet(code, q);
-    if (pin) ls = ls[pin.k] ? [{...ls[pin.k], points: [], pin}] : [];
+    // pin.alt: other spots [layer, px, py] (an NPC placed elsewhere at another point of the story)
+    if (pin) { const all = [pin, ...(pin.alt || []).map(([k, px, py]) => ({k, px, py, label: pin.label2 || pin.label}))];
+      ls = [...new Set(all.map(x => x.k))].filter(k => ls[k]).map(k => ({...ls[k], points: [], pins: all.filter(x => x.k === k)})); }
     const el = document.getElementById(elId);
     if (!el || !ls.length || !ls[0].url) return;
     const cnt = {};
@@ -1048,7 +1050,7 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
       (l.points || []).map(p => { const g = p.key, ic = mmicon(g), pos = `left:${p[2]}%;top:${p[3]}%`,
         a = `class="mmpt${ic ? ' ic' : ''}${hidden(g) ? ' off' : ''}" data-g="${g}" title="${tip(p)}"`;
         return ic ? `<img ${a} src="${ic}" alt="" style="${pos}">` : `<i ${a} style="${pos};background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`; }).join('') +
-      (l.pin ? `<i class="mmpin" style="left:${(l.pin.px - l.x0) / l.W * 100}%;top:${(l.pin.py - l.y0) / l.H * 100}%" title="${esc(l.pin.label || '')}"></i>` : '') +
+      (l.pins || []).map(pn => `<i class="mmpin" style="left:${(pn.px - l.x0) / l.W * 100}%;top:${(pn.py - l.y0) / l.H * 100}%" title="${esc(pn.label || '')}"></i>`).join('') +
       `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
     el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) f.classList.toggle('zoom'); }));
     el.querySelectorAll('.mmkey').forEach(b => b.addEventListener('click', () => {
@@ -1888,3 +1890,36 @@ async function init() {
   else showSetup(null, conf.folder);
 }
 if (window.pywebview?.api) init(); else window.addEventListener('pywebviewready', init);
+
+// ---------- hover map: a small map of the town with the spot, shown while the mouse is on a resident's name ----------
+// links carry data-pin="<map code>|<layer>|<px>|<py>[;<layer>|<px>|<py>…]"
+const HOVMAP = {el: null, t: 0, cur: null};
+function hovMapShow(a, ev) {
+  const [code, ...spots] = a.dataset.pin.split(/[|;]/).reduce((o, v, i) => (i === 0 ? o.push(v) : o.push(+v), o), []);
+  const pins = []; for (let i = 0; i + 2 < spots.length; i += 3) pins.push({k: spots[i], px: spots[i + 1], py: spots[i + 2]});
+  HOVMAP.cur = a;
+  mmGet(code, null).then(ls => {
+    if (HOVMAP.cur !== a) return;
+    const ks = [...new Set(pins.map(p => p.k))].filter(k => ls[k]?.url);
+    if (!ks.length) return;
+    const el = HOVMAP.el ||= Object.assign(document.createElement('div'), {className: 'hovmap'});
+    el.innerHTML = ks.map(k => { const l = ls[k];
+      return `<div class="hovwrap"><img src="${l.url}" alt="">${pins.filter(p => p.k === k).map(p => `<i class="mmpin" style="left:${(p.px - l.x0) / l.W * 100}%;top:${(p.py - l.y0) / l.H * 100}%"></i>`).join('')}</div>`; }).join('') +
+      `<div class="hovcap">${esc(a.dataset.pincap || mname(code))}</div>`;
+    document.body.appendChild(el);
+    const r = a.getBoundingClientRect(), w = 300, h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+    el.style.top = (r.bottom + 6 + h > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  });
+}
+document.addEventListener('mouseover', e => {
+  const a = e.target.closest?.('[data-pin]');
+  if (!a || a === HOVMAP.cur) return;
+  clearTimeout(HOVMAP.t); HOVMAP.t = setTimeout(() => hovMapShow(a, e), 250);
+});
+document.addEventListener('mouseout', e => {
+  const a = e.target.closest?.('[data-pin]');
+  if (!a || (e.relatedTarget && a.contains(e.relatedTarget))) return;
+  clearTimeout(HOVMAP.t); HOVMAP.cur = null; HOVMAP.el?.remove();
+});
+window.addEventListener('hashchange', () => { HOVMAP.cur = null; HOVMAP.el?.remove(); });

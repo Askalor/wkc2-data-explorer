@@ -467,3 +467,8 @@ td.thc{width:52px;padding:3px 6px}
 .gcres-st{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
 .gcres-st .gcs{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
 .gcres-st .gcs span:first-of-type{flex:1}.gcres-st .gcs.ok{border-color:#3fbf7f}.gcres-st .gcs.miss{border-color:#e5675a}
+/* hover map: a small town map with the spot, beside a resident's name */
+.hovmap{position:fixed;z-index:60;width:300px;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:6px;box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:none}
+.hovwrap{position:relative;line-height:0}.hovwrap img{width:100%;border-radius:6px;display:block}.hovwrap+.hovwrap{margin-top:6px}
+.hovmap .mmpin{position:absolute}
+.hovcap{font-size:12px;color:var(--mute);padding:6px 4px 2px;line-height:1.3}

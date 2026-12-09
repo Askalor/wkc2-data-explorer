@@ -12,8 +12,11 @@ const glv = lv => (D.glv || [])[lv - 1] || {poly: 1200 + 200 * (lv - 1)};
 const polyOf = id => D.items[id]?.poly || [0, 0];
 const polyTxt = id => { const [a, b] = polyOf(id); return a ? `${a} <span class="sub">/ ${b} per copy</span>` : ''; };
 // the map and grid square where the resident stands (start point of its action path)
-const foundIn = r => r.map ? `${mlink(r.map)}${r.sq ? ` <span class="pill" title="Grid square on the map screen${r.mv ? ' where they start' : ''}">${esc(r.sq)}</span>` : ''}${r.mv ? '<br><small class="sub" style="font-weight:400">Moves around the town (square where they start)</small>' : ''}` : '';
-const rlink = i => `<a href="#/resident/${i}">${esc(D.residents[i]?.n || '?')}</a>`;
+const rsq = r => [r.sq, ...(r.alt || []).map(x => x[0])].filter(Boolean);
+const foundIn = r => r.map ? `${mlink(r.map)}${r.sq ? ' ' + rsq(r).map(q => `<span class="pill" title="Grid square on the map screen${r.mv ? ' where they start' : ''}">${esc(q)}</span>`).join(' or ') + (r.alt ? ' <small class="sub">(depends on story progress)</small>' : '') : ''}${r.mv ? '<br><small class="sub" style="font-weight:400">Moves around the town (square where they start)</small>' : ''}` : '';
+// a resident's spots for the hover map (app.js hovMapShow): map|layer|px|py;layer|px|py…
+const rpin = r => r?.map && r.pt ? ` data-pin="${r.map}|${[r.pt, ...(r.alt || []).map(a => a.slice(1))].map(p => p.join('|')).join(';')}" data-pincap="${esc(mname(r.map) + (r.sq ? ' · ' + [r.sq, ...(r.alt || []).map(a => a[0])].join(' or ') : ''))}"` : '';
+const rlink = i => `<a href="#/resident/${i}"${rpin(D.residents[i])}>${esc(D.residents[i]?.n || '?')}</a>`;
 // parts sold only in the Online Store packs (downloadable content)
 const isDlc = id => !!D.packs?.[id];
 const dlcTag = id => isDlc(id) ? ' <span class="pill" title="Comes from Online Store packs (downloadable content)">DLC</span>' : '';
@@ -70,7 +73,7 @@ P.gResidents = () => {
     {l: 'Name', v: r => r.n, h: r => `<b>${rlink(r.i)}</b>`},
     {l: 'Skills', s: r => r.sk.map(s => statName(s[0])).join(' '), v: r => r.sk.reduce((a, s) => a + s[1], 0), h: r => skillTxt(r.sk)},
     {l: 'Georama Lv.', n: 1, v: r => r.lv || 0, h: r => r.lv || ''},
-    {l: 'Found In', v: r => r.map ? mname(r.map) + ' ' + (r.sq || '') : '', h: foundIn},
+    {l: 'Found In', v: r => r.map ? mname(r.map) + ' ' + rsq(r).join(' ') : '', h: foundIn},
     {l: 'Item Needed', s: r => r.need ? iname(r.need) : '', v: r => r.need ? iname(r.need) : '', h: r => r.need ? ilink(r.need) : ''},
   ];
   return page(`<h1>Residents</h1><p class="lead">People you can bring to live in your Georama, by job, with their skills (from the game's scout list).
@@ -89,7 +92,8 @@ P.resident = i => {
     ['Item Needed', r.need ? ilink(r.need) : '<span class="sub">None</span>'],
     ['Found In', r.map ? foundIn(r) : '—'],
   ];
-  if (r.map && r.pt) loadMinimap(r.map, null, 'rmap', 'Where to Find ' + r.n, {k: r.pt[0], px: r.pt[1], py: r.pt[2], label: r.n + (r.sq ? ' · ' + r.sq : '') + (r.mv ? ' · start, moves around the town' : '')});
+  if (r.map && r.pt) loadMinimap(r.map, null, 'rmap', 'Where to Find ' + r.n, {k: r.pt[0], px: r.pt[1], py: r.pt[2], alt: (r.alt || []).map(x => x.slice(1)),
+    label: r.n + (r.sq ? ' · ' + r.sq : '') + (r.mv ? ' · start, moves around the town' : ''), label2: r.n + ' · another point of the story'});
   return page(`<h1>${esc(r.n)}</h1><p class="lead">${esc(GJOB(r.job))} you can bring to live in your Georama.</p>
     <div class="stats">${facts.map(([k, v]) => `<div class="stat"><small>${k}</small><b>${v}</b></div>`).join('')}</div>
     <h3>Skills</h3><p>${skillTxt(r.sk)}</p><div id="rmap"></div>`);
@@ -537,7 +541,7 @@ P.gCalc = () => {
   return page(`<h1>Georama Town Calculator</h1><p class="lead">Plan your Georama before you build it. Tell it which stats you want and how high, and it finds the residents,
     houses, job parts and statues that get you there for the least Polyn.</p><div id="gcalc"></div>`);
 };
-const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(r.sq) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
+const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(rsq(r).join(' or ')) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${ilink(r.need)} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
 // small controls of the calculator: "?" with a hover text, a row of buttons (one on), a − value + stepper, an on/off pill
 const gTip = t => `<span class="gtip" tabindex="0" aria-label="${esc(t)}">?<span>${esc(t)}</span></span>`;
 const gSeg = (attr, vals, cur, lab = v => v) => `<div class="gseg">${vals.map(v => `<button class="${v === cur ? 'on' : ''}" data-${attr}="${v}">${lab(v)}</button>`).join('')}</div>`;

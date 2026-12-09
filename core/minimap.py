@@ -103,7 +103,8 @@ def layers(mmp):
         tw, th, cols, rows = struct.unpack('>BBHH', mmp[h + 0x60:h + 0x66])
         name = mmp[h + 0x40:h + 0x60].split(b'\0')[0].decode('ascii', 'replace')
         f = struct.unpack('>10f', mmp[h + 0x68:h + 0x90])
-        # world -> picture: px = (x + ox) / scale, py = (z + oz) / scale; f[1:7] = min/max box (Likely where it is used)
+        # world -> picture: px = (x + ox) / scale, py = (z + oz) / scale; f[1:7] = header +108…+128, the layer's box
+        # (two corners x, y, z): the game shows the first layer whose box holds the position (0x5df514 → 0x5dccdc)
         out.append(dict(name=name, tw=tw, th=th, cols=cols, rows=rows, scale=f[0], ox=f[7], oz=f[9],
                         box=f[1:7], data=mmp[pos:pos + cols * rows * 4]))
         pos += cols * rows * 4
@@ -190,7 +191,9 @@ def minimap(fs, code, quest=None, images=True):
     for pt in pts:
         spots = [(k, where(b, pt)) for k, b in enumerate(built)]
         spots = [(k, xy) for k, xy in spots if xy]
-        hit = next(((k, xy) for k, xy in spots if drawn(built[k], xy)), None) or (spots[0] if spots else None)
+        # the floor the game shows for this position (in_box), else a layer with a drawn tile there
+        hit = next(((k, xy) for k, xy in spots if in_box(built[k]['ly'], pt['x'], pt['y'], pt['z'])), None) \
+            or next(((k, xy) for k, xy in spots if drawn(built[k], xy)), None) or (spots[0] if spots else None)
         if hit:
             k, (px, py) = hit
             b = built[k]
@@ -207,10 +210,22 @@ def minimap(fs, code, quest=None, images=True):
     return out
 
 
-def locate(fs, code, x, z):
+def in_box(ly, x, y, z):
+    """the game's test for which layer (floor) of the map screen shows a position: the layer's box, two corners
+    x, y, z at header +108…+128, each axis between the smaller and the larger corner (0x5df514: min/max per axis,
+    then 0x5dccdc per axis; the first layer whose box holds the position is shown)"""
+    b = ly['box']
+    return all(min(b[i], b[i + 3]) <= v <= max(b[i], b[i + 3]) for i, v in enumerate((x, y, z)))
+
+
+def locate(fs, code, x, z, y=None):
     """where a world position falls on the map picture: (grid square e.g. D4, layer index, px, py in the layer's
-    full grid) or None"""
-    for k, b in enumerate(pictures(fs, code) or []):
+    full grid) or None. With the height y, the layer (floor) is the one the game picks (in_box)"""
+    pics = pictures(fs, code) or []
+    order = list(enumerate(pics))
+    if y is not None:
+        order.sort(key=lambda kb: not in_box(kb[1]['ly'], x, y, z))
+    for k, b in order:
         ly = b['ly']
         px, py = (x + ly['ox']) / ly['scale'], (z + ly['oz']) / ly['scale']
         if 0 <= px - b['x0'] < b['W'] and 0 <= py - b['y0'] < b['H']:

@@ -1201,19 +1201,41 @@ def build(fs, progress=lambda m: None):
     progress('Reading shops…')
     npcs, scout = {}, {}
 
+    # which action paths a map's NPCs use: map_<map>_npc_appear_preset, 202 [preset name, crc] then 221 [crc of the
+    # NPC id, path name ({MAP_NAME}, {TRG_NPC_ID} filled in), …]. Which presets are out depends on the story quest in
+    # progress (quest_<q>_<map>_npc_appear lists the presets by crc). Path files no preset names (e.g. "chapter")
+    # belong to story events, not to the town.
+    appear = {}
+    for m, (s, e) in game_tables(re.compile(r'^map_(?P<m>\w+?)_npc_appear_preset\.cfg\.bin$')):
+        code = m.group('m')
+        for x in e:
+            p = x['params']
+            if x['id'] == 221 and len(p) > 1 and s.get(p[1]):
+                appear.setdefault(code, {}).setdefault(p[0] & 0xffffffff, []).append(s.get(p[1]))
+
     def resident_spot(code, npc):
-        # where the NPC starts: the first position of its action path in gd_game_map_<map>_npc_act
-        # (core.minimap.npc_path); it walks around when the path has more than one spot or is a "move" path
+        # where the NPC stands: the first position of each action path its presets use (core.minimap.npc_path);
+        # it walks around when a path has more than one spot or is a "move" path. Spots that differ by preset
+        # (story progress) are all kept: sq/pt = the first, alt = the others
         try:
             act = fs.hpk('/data/rc/pack/game/map/gd_game_map_%s_npc_act.hpk' % code)
-            name = next((n for n in sorted(act) if n.endswith('_%s_act.pth.bin' % npc)), None)
-            path = npc_path(act[name]) if name else []
-            if not path:
-                return {}
-            out = dict(mv=1) if '_move' in name or len({(round(x), round(z)) for x, _, z in path}) > 1 else {}
-            at = minimap.locate(fs, code, path[0][0], path[0][2])
-            if at:
-                out.update(sq=at[0], pt=list(at[1:]))
+            names = [t.replace('{MAP_NAME}', code).replace('{TRG_NPC_ID}', npc) for t in appear.get(code, {}).get(crc(npc) & 0xffffffff, [])]
+            names = [n for n in dict.fromkeys(names) if n in act] or \
+                [n for n in sorted(act) if n.endswith('_%s_act.pth.bin' % npc)][:1]
+            out, spots = {}, []
+            for name in names:
+                path = npc_path(act[name])
+                if not path:
+                    continue
+                if '_move' in name or len({(round(x), round(z)) for x, _, z in path}) > 1:
+                    out['mv'] = 1
+                at = minimap.locate(fs, code, path[0][0], path[0][2], path[0][1])
+                if at and at[0] not in [sp[0] for sp in spots]:
+                    spots.append([at[0], at[1], at[2], at[3]])
+            if spots:
+                out.update(sq=spots[0][0], pt=spots[0][1:])
+                if len(spots) > 1:
+                    out['alt'] = spots[1:]
             return out
         except Exception:
             return {}
