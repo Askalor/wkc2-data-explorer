@@ -472,3 +472,26 @@ td.thc{width:52px;padding:3px 6px}
 .hovwrap{position:relative;line-height:0}.hovwrap img{width:100%;border-radius:6px;display:block}.hovwrap+.hovwrap{margin-top:6px}
 .hovmap .mmpin{position:absolute}
 .hovcap{font-size:12px;color:var(--mute);padding:6px 4px 2px;line-height:1.3}
+/* names with more on hover: dotted line (residents show their map, coins and statues a box) */
+a[data-pin]{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+.hv{position:relative;display:inline-block;text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+.hv>.tp{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:40;width:270px;padding:8px 10px;border-radius:10px;background:#1d2636;border:1px solid #33405a;color:#dbe4f0;font-size:12px;font-weight:400;line-height:1.45;white-space:normal;box-shadow:0 10px 24px rgba(0,0,0,.5);text-align:left}
+.hv:hover>.tp{display:block}
+.gcoin{color:var(--gold);font-size:12px;font-weight:500;margin-left:6px}
+/* Town Stats: the goals' two columns with a bar */
+.gcres-st{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px 16px!important}
+.gcres-st .gcs{flex-direction:column;align-items:stretch!important;gap:6px!important}
+.gcs-l{display:flex;align-items:center;gap:8px}.gcs-l span:first-of-type{flex:1}.gcs-l b{font-size:15px}.gcs-l .sub{min-width:36px}
+.gbar{position:relative;height:6px;border-radius:3px;background:#1f2837}.gbar i{display:block;height:6px;border-radius:3px;background:#4b5a72}
+.gcs.ok .gbar i{background:#34d399}.gcs.miss .gbar i{background:#f59e8b}
+.gbar em{position:absolute;top:-3px;width:2px;height:12px;margin-left:-1px;background:#fff}
+/* Houses grouped by size, one row per house */
+.ghouses{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
+.ghh{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}.ghh b{font-size:15px}
+.ghrow{display:grid;grid-template-columns:50px minmax(0,1fr) 170px;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);align-items:start}
+.ghrow:last-child{border-bottom:0}.ghcap{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding-top:6px;padding-bottom:6px}
+.ghres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ghn{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.ghr .sub{font-size:12px;margin-top:3px}
+.gfore{font-size:10px;font-weight:600;color:var(--gold);border:1px solid #5c4a22;border-radius:4px;padding:0 5px;margin-right:4px}
+/* Job Parts: total big, first copy + extras small */
+.gtot b{font-size:14px;margin-left:2px}.gtot small{color:var(--mute);font-size:11px;margin-left:4px}
