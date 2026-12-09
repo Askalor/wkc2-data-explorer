@@ -544,7 +544,7 @@ P.gCalc = () => {
     houses, job parts and statues that get you there for the least Polyn.</p><div id="gcalc"></div>`);
 };
 const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(rsq(r).join(' or ')) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${hov(ilink(r.need), needTip(r.need))} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
-// a name with more on hover (dotted line): html of the name, html of the box
+// a name with more on hover: html of the name, html of the box
 const hov = (name, box) => `<span class="hv">${name}<span class="tp">${box}</span></span>`;
 // how to get the item a resident asks for: the Georama general store rule (D.gprod: [[stat, value], [stat, value], condition])
 function needTip(id) {
@@ -594,16 +594,16 @@ function housesHtml(r) {
   const hk = houseKinds(r), ids = [], grp = h => { const H = hk.kind(h); if (!H) return ''; if (!ids.includes(H.id)) ids.push(H.id); return String.fromCharCode(65 + ids.indexOf(H.id)); };
   const g = new Map(r.houses.map(h => [h, grp(h)]));
   const size = {}; r.houses.forEach(h => { const k = g.get(h); size[k] = (size[k] || 0) + 1; });
-  const res = (x, role) => `<div class="ghr"><div class="ghn"><span class="gfore${role === 'Worker' ? ' wk' : ''}">${role}</span><b>${rlink(x.i)}</b>${x.need ? hov(`<span class="gcoin">${esc(iname(x.need))}</span>`, needTip(x.need)) : ''}</div>
+  const res = (x, role) => `<div class="ghr"><div class="ghn"><span class="gfore${role === 'Worker' ? ' wk' : ''}">${role}</span><b>${rlink(x.i)}</b></div>${x.need ? `<div>${hov(`<span class="gcoin">${esc(iname(x.need))}</span>`, needTip(x.need))}</div>` : ''}
       <div class="sub">${esc(GJOB(x.job))} · ${x.sk.filter(s => s[0] && s[1]).map(([k, v]) => esc(statName(k)) + ' ' + v).join(' · ')}</div></div>`;
   const grpTip = (h, k) => { const H = hk.kind(h), [a, b] = polyOf(H.id), n = size[k];
     return `<b>Group ${k}: ${n} × the same ${h.cap}-resident house</b><br>Pick any ${h.cap}-resident house and place it ${n === 1 ? 'once' : n + ' times'}: ${a} Polyn for the first copy${n > 1 ? `, ${b} for each extra copy` : ''}. Different houses would cost ${a} each.<br>The calculator used ${esc(iname(H.id))}${ownMax(H.id) < Infinity ? ` (the game lets you own at most ${ownMax(H.id)} of one house)` : ''}.`; };
-  return `<p class="sub">Each house can be any house of its size, but houses in the same group must be <b>the same house</b>: extra copies of one house cost less Polyn (3-resident: 150 for the first copy, then 100; 2-resident: 130, then 80). You can own at most 5 of each house, so more than 5 houses of one size need a second group.</p>
+  return `<p class="sub">Each house can be any house of its size, but houses in the same group must be <b>the same house</b>: extra copies of one house cost less Polyn (3-resident: 150 for the first copy, then 100; 2-resident: 130, then 80).</p>
     <div class="ghouses"><div class="ghrow ghcap"><span>House</span><span>Residents</span><span>House Total</span></div>` +
     r.houses.map(h => { const k = g.get(h); return `<div class="ghrow"><div>Any ${h.cap}-Resident House<div class="sub">${k ? hov(`<span class="ggrp">Group ${k}</span>`, grpTip(h, k)) + ' · ' : ''}${1 + h.w.length} of ${h.cap} residents</div></div>
       <div class="ghres">${res(h.f, 'Foreman')}${h.w.map(w => res(w, 'Worker')).join('')}</div>
       <div>${houseStats(h).map((v, k) => v ? `<span class="gt">${statImg(k)}${esc(statName(k))} ${v}</span>` : '').filter(Boolean).join('<br>')}</div></div>`; }).join('') +
-    `</div><p class="sub">Names with a dotted line show more on hover: where a resident stands, how to get the coin they ask for, or what a house group means.</p>`;
+    `</div><p class="sub">Hover a name for more: where a resident stands, how to get the coin they ask for, or what a house group means.</p>`;
 }
 function gcRender() {
   const el = document.getElementById('gcalc');
@@ -667,9 +667,11 @@ function gcRender() {
         {l: 'Part', h: p => { const [a, b] = polyOf(p.id); return hov(ilink(p.id), `<b>${esc(iname(p.id))}</b><br>${a} Polyn for the first copy, ${b} for each extra copy. The first copy adds the stats shown first; each extra copy adds 1 to each of them, up to 5 copies.`) + dlcTag(p.id); }},
         {l: 'Copies', n: 1, v: p => p.n, h: p => `<b>×${p.n}</b>`},
         {l: 'Polyn', n: 1, v: p => { const [a, b] = polyOf(p.id); return a + b * (p.n - 1); }, h: p => { const [a, b] = polyOf(p.id); return a + b * (p.n - 1); }},
-        {l: 'Stats (First Copy + Extra Copies)', h: p => { const x = Math.min(p.n, 5) - 1;
-          return D.items[p.id].dsk.map(([k, v]) => `<span class="gt gtot">${statImg(k)}${esc(statName(k))} <b>${v + x}</b>${x ? `<small>${v} + ${x}</small>` : ''}</span>`).join(' '); }},
-      ], r.parts, {search: false}) + '<p class="sub">Big number = what the part adds in total. Small = first copy + extra copies.</p>' : '<p class="sub">No job parts needed.</p>')) +
+        {l: 'Stats (+1 per Copy)', h: p => { const x = Math.min(p.n, 5) - 1;
+          return D.items[p.id].dsk.map(([k, v]) => `<span class="gt gtot">${statImg(k)}${esc(statName(k))} ${v}${x ? `<small>(+${x})</small>` : ''}</span>`).join(' '); }},
+        {l: 'Stats Total', h: p => { const x = Math.min(p.n, 5) - 1;
+          return D.items[p.id].dsk.map(([k, v]) => `<span class="gt">${statImg(k)}${esc(statName(k))} <b>${v + x}</b></span>`).join(' '); }},
+      ], r.parts, {search: false}) + '<p class="sub">Each extra copy adds +1 to each stat of the part (up to 4 extra copies).</p>' : '<p class="sub">No job parts needed.</p>')) +
       (GC.tab !== 'statues' ? '' : (r.statues.size ? table('gcs', [
         {l: 'Statues', h: x => sNeed(x) + x.ids.map(id => `${statueLink(id)} <span class="sub">${anyStatue(x.b) && sOther(x, id) ? 'Already placed for the bonus above' : polyOf(id)[0] + ' Polyn'}</span>`).join('<br>')},
         {l: 'Bonus', h: x => esc((x.b.t || '').replace('{PARAM_VALUE}', x.b.v))},
