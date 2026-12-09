@@ -1430,17 +1430,20 @@ P.skills = c => {
   const chips = `<div class="chips">${(S.classes || []).map(x => `<a class="chip${x.id === c ? ' on' : ''}" href="#/skills/${x.id}">${esc(x.n)} <small>${(S.list || []).filter(r => r.c === x.id).length}</small></a>`).join('')}</div>`;
   const body = rows.map(r => {
     const [eff, ...rest] = String(r.d || '').split('\\n');
-    return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td><b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td>
+    return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td><b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td><td class="num">${r.ac || '<span class="sub">—</span>'}</td>
       <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillBonus(r.b)}</td></tr>`;
   }).join('');
   const sp = rows.reduce((t, r) => t + r.sp, 0);
   return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
     <div class="gcstats dctiles"><div class="gcs"><span>Skills in the File</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div></div>
-    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th>Effect</th><th>Description</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs">AC Cost</th><th>Effect</th><th>Description</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
     ${skillHpTable(rows)}
     <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
       <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows fewer skills than the file has
       (Sword 66 of 74, Axe 62 of 70: the last ones of each list). Which skills it hides, and why, was not found in the game code yet.</p>
+    <p class="note">MP Cost: <code>battle_cmd</code> row <code>680</code> of the skill's entry (<code>0x550710</code> takes it, before MP-saving bonuses).
+      AC Cost: row <code>660</code> value 1; to use the skill the game checks that the unit's <code>vt520</code> is at least this much (<code>0x3aee18</code>,
+      a separate error from the MP check). That <code>vt520</code> is the AC gauge matches the game (Crowd Control 2 AC, Demon Wrath 1 AC); the getter itself was not read.</p>
     <p class="note">Bonus: what a passive skill adds, read from its effect in <code>battle_cmd</code> and followed in the game code
       (<code>0x55de24</code> picks the passives that work with the equipped weapon). Prowess ATK is added as is, critical and guard in %.
       “As HP drops”: the bonus × (100 − 100 × HP ÷ Max HP) ÷ 100 (kept between 1 and 100, <code>0x55d2d4</code>), so Final Stand at 10% HP left adds ATK × 50% × 90% = +45% ATK.
