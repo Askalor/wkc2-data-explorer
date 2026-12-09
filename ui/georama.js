@@ -682,7 +682,7 @@ function gcRender() {
 // ---------- saved towns: goals, options and the result, kept in the app's settings folder (or a file you pick) ----------
 const TOWN_VER = 1, TOWN_LS = 'wkc2.towns';
 const hasTownApi = () => !!(API && API.list_towns);
-let TOWNS = null, TOWN_MSG = '', TOWN_NAME = '';
+let TOWNS = null, TOWN_MSG = '', TOWN_NAME = '', TOWN_OPEN = false;
 function townData() {
   const r = GC.result;
   return {v: TOWN_VER, game: 'BLUS30784', saved: new Date().toISOString(),
@@ -739,9 +739,12 @@ function townsHtml() {
   return `<h3>Saved Towns</h3><div class="gcopt">
       <label>Name <input type="text" id="gtname" maxlength="60" placeholder="My Town" value="${esc(TOWN_NAME)}" style="width:200px"></label>
       <button class="btn" id="gtsave" title="Saves the goals, the options and the result (if you calculated one)">Save</button>
-      ${TOWNS.length ? `<label>Saved <select id="gtsel">${TOWNS.map(t => `<option value="${esc(t.name)}"${t.name === TOWN_NAME ? ' selected' : ''}>${esc(t.name)} · ${esc(when(t.time))}</option>`).join('')}</select></label>
-      <button class="btn" id="gtload">Load</button> <button class="btn" id="gtdel">Delete</button>` : '<span class="sub">No saved towns yet.</span>'}
-      ${hasTownApi() ? `<button class="btn" id="gtexp" title="Save this town to a file of your choice">Export to File</button> <button class="btn" id="gtimp" title="Open a town file">Import from File</button>` : ''}
+      <div class="gtdd"><button class="btn" id="gtopen" aria-expanded="${TOWN_OPEN}">Load (${TOWNS.length}) <span class="gtcar">▾</span></button>
+        ${TOWN_OPEN ? `<div class="gtlist">${TOWNS.length ? TOWNS.map((t, i) => `<div class="gtrow${t.name === TOWN_NAME ? ' on' : ''}">
+          <button class="gtpick" data-gtl="${i}" title="Load this town"><b>${esc(t.name)}</b><span class="sub">${esc(when(t.time))}</span></button>
+          <button class="gx" data-gtd="${i}" aria-label="Delete ${esc(t.name)}" title="Delete"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"></path></svg></button></div>`).join('')
+          : '<div class="sub gtnone">No saved towns yet. Type a name and press Save.</div>'}</div>` : ''}</div>
+      ${hasTownApi() ? `<button class="btn" id="gtexp" title="Save this town to a file of your choice, to keep it elsewhere or send it to someone">Export to File</button> <button class="btn" id="gtimp" title="Open a town file someone sent you">Import from File</button>` : ''}
     </div>${TOWN_MSG ? `<p class="sub">${esc(TOWN_MSG)}</p>` : ''}
     <p class="sub">${hasTownApi() ? 'Saved towns are kept in the app\'s settings folder (%APPDATA%\\WKC2DataExplorer\\towns), so they stay after you close the app or turn off the PC.' : 'Saved in this browser.'}</p>`;
 }
@@ -757,16 +760,17 @@ function townsBind(el) {
     const ok = await townSave(name, townData());
     await townList(); msg(ok ? `Saved "${name}".` : 'Could not save.');
   };
-  if ($('gtload')) $('gtload').onclick = async () => {
-    const name = $('gtsel').value, d = await townLoad(name);
+  $('gtopen').onclick = async () => { TOWN_OPEN = !TOWN_OPEN; if (TOWN_OPEN) await townList(); gcRender(); };
+  el.querySelectorAll('[data-gtl]').forEach(b => b.onclick = async () => {
+    const name = TOWNS[+b.dataset.gtl].name, d = await townLoad(name);
     if (!d) return msg('Could not read that town.');
-    const w = townApply(d); TOWN_NAME = name; msg(w || `Loaded "${name}".`);
-  };
-  if ($('gtdel')) $('gtdel').onclick = async () => {
-    const name = $('gtsel').value;
+    const w = townApply(d); TOWN_NAME = name; TOWN_OPEN = false; msg(w || `Loaded "${name}".`);
+  });
+  el.querySelectorAll('[data-gtd]').forEach(b => b.onclick = async () => {
+    const name = TOWNS[+b.dataset.gtd].name;
     if (!confirm(`Delete the saved town "${name}"?`)) return;
     await townDelete(name); await townList(); msg(`Deleted "${name}".`);
-  };
+  });
   if ($('gtexp')) $('gtexp').onclick = async () => { const ok = await API.export_town(($('gtname').value || '').trim() || 'Town', townData()); if (ok) msg('Exported.'); };
   if ($('gtimp')) $('gtimp').onclick = async () => { const d = await API.import_town(); if (!d) return; const w = townApply(d); msg(w || 'Imported. Type a name and press Save to keep it in the list.'); };
 }
