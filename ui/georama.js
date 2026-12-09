@@ -653,8 +653,7 @@ function gcRender() {
       // same order as the goals (the game's two columns), with a bar up to the stat limit and a line at the goal
       stats: `<div class="gcres-st">${Array.from({length: 18}, (_, i) => i % 2 ? 10 + (i - 1) / 2 : 1 + i / 2).map(k => { const t = GC.t[k], v = st[k];
         return `<div class="gcs${t ? (v >= t ? ' ok' : ' miss') : ''}"><div class="gcs-l">${statImg(k)}<span>${esc(statName(k))}</span><b>${v}${v >= st.limit ? ' ★' : ''}</b><span class="sub">${t ? '/ ' + t : ''}</span></div>
-          <div class="gbar"><i style="width:${Math.min(100, v / st.limit * 100)}%"></i>${t ? `<em style="left:${Math.min(100, t / st.limit * 100)}%" title="Goal ${t}"></em>` : ''}</div></div>`; }).join('')}</div>
-        <p class="sub">Bar = the town's value, up to the stat limit ${st.limit}${st.limit > 50 ? ' (raised by statues)' : ''}. White line = your goal. ★ = at the limit.</p>`,
+          <div class="gbar"><i style="width:${Math.min(100, v / st.limit * 100)}%"></i>${t ? `<em style="left:${Math.min(100, t / st.limit * 100)}%" title="Goal ${t}"></em>` : ''}</div></div>`; }).join('')}</div>`,
       houses: '', parts: '', statues: '', gather: hHtml};
     const tabs = [['stats', 'Town Stats', ''], ['houses', 'Houses', r.houses.length], ['parts', 'Job Parts', r.parts.reduce((a, p) => a + p.n, 0)],
       ['statues', 'Statues', r.statues.size], ['gather', 'Gathering Points', hParts.length ? hPts : '']];
