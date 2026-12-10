@@ -498,3 +498,4 @@ a[data-pin]{cursor:help}
 .gfore.wk{color:var(--mute);border-color:var(--line2)}
 .ggrp{font-weight:600;color:var(--text)}
 .gcrun{flex:1;display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line2);border-radius:8px}.gcrun>span:nth-child(2){flex:1}.gcrun .spin{margin:0}.gcrun .btn{margin:0}
+.dctm{max-width:280px;margin-bottom:10px}

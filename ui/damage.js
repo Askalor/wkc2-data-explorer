@@ -21,7 +21,7 @@ function dcLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
   DC = Object.assign({slots: {}, base: {STR: 100, VIT: 100, INT: 100, SPR: 100, AGI: 100, DEX: 100}, mode: 'level', plv: 80, sup: {},
-    foe: 'Fire Giant', q: '', lv: 0, slayer: false, undead: false, pas: {}, hpl: 100, buf: {}, twin: false}, s || {});
+    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', msk: '', mlv: 0, slayer: false, undead: false, pas: {}, hpl: 100, buf: {}, twin: false}, s || {});
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
   // an older save may hold a shield with a weapon that cannot take one
   if (DC.slots.w.id && DC.slots.sh.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) DC.slots.sh = {id: '', lv: 0, el: '', elv: 0, broken: false};
@@ -367,13 +367,25 @@ function dcQuests(name) {
   }
   return out.sort((a, b) => (a.lvs[0] - b.lvs[0]) || (a.Q.t || '').localeCompare(b.Q.t || ''));
 }
+// "By Monster": every stats table of the monster (D.calc.mons: name → stats key → place → levels met there), with the
+// level range its brackets cover; any level in that range can be picked (e.g. read in game with a level patch)
+const dcMonNames = () => Object.keys(D.calc?.mons || {}).sort((a, b) => a.localeCompare(b));
+function dcMonVars(name) {
+  return Object.entries(D.calc?.mons?.[name] || {}).map(([sk, places]) => {
+    const brs = D.calc?.st?.[sk] || [];
+    const lo = Math.min(...brs.map(b => b[0][0])), hi = Math.max(...brs.map(b => b[0][1]));
+    const met = Object.values(places).flat();
+    return {sk, places, lo, hi, first: met.length ? Math.min(...met) : lo};
+  }).filter(v => isFinite(v.lo)).sort((a, b) => a.lo - b.lo || a.first - b.first);
+}
+const dcPlaceName = k => k.startsWith('f:') ? mname(k.slice(2)) : (D.quests?.[k.slice(2)]?.t || k.slice(2));
 const dcFoeNames = () => Object.keys(D.calc?.foes || {}).filter(n => dcQuests(n).length).sort((a, b) => a.localeCompare(b));
 
 P.damage = () => {
   crumbs([['Tools', '#/'], ['Damage Calculator', '#/tools/damage']]);
   if (!DC) dcLoad();
   setTimeout(dcRender);
-  return page(`<h1>Damage Calculator</h1><p class="lead">Pick your equipment (or read it from a screenshot), give your level or stats and choose an enemy of a quest: the
+  return page(`<h1>Damage Calculator</h1><p class="lead">Pick your equipment (or read it from a screenshot), give your level or stats and choose an enemy (by quest, or by monster and any level): the
     calculator shows your hit and critical chance and the damage of one weapon skill or spell, with your ATK, MAG and hit buffs. Every rule is read from
     the game code (see <a href="#/tools/formulas">Game Formulas</a>).</p><div id="dcalc"></div>`);
 };
@@ -385,7 +397,13 @@ function dcRender() {
   const qs = dcQuests(DC.foe);
   let pick = qs.find(x => x.q + '|' + x.sk === DC.q) || qs[0];
   if (pick && !pick.lvs.includes(+DC.lv)) DC.lv = pick.lvs[0];
-  const foe = pick ? dcFoe(pick.sk, +DC.lv) : null;
+  const mvs = dcMonVars(DC.mfoe), mv = mvs.find(v => v.sk === DC.msk) || mvs[0];
+  if (mv && !DC.mlv) DC.mlv = mv.first;
+  if (mv) DC.mlv = Math.max(mv.lo, Math.min(mv.hi, DC.mlv));   // kept inside the levels its brackets cover
+  const byMon = DC.tmode === 'm';
+  const qpick = pick;
+  if (byMon) pick = mv ? {sk: mv.sk} : null;
+  const foe = pick ? dcFoe(pick.sk, byMon ? +DC.mlv : +DC.lv) : null;
   const num = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en-US');
   const pct = x => num(x * 100, 2) + '%';
 
@@ -436,13 +454,13 @@ function dcRender() {
   }
 
   // ---- target ----
-  const foeOpts = `<datalist id="dl-foe">${dcFoeNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
-  const qOpts = qs.map(x => `<option value="${esc(x.q + '|' + x.sk)}"${x === pick ? ' selected' : ''}>${esc(x.Q.t || x.q)}${x.Q.gr ? ` · GR ${x.Q.gr}+` : ''} · Lv. ${x.lvs.join(', ')}</option>`).join('');
-  const lvOpts = pick ? pick.lvs.map(l => `<option${l === +DC.lv ? ' selected' : ''}>${l}</option>`).join('') : '';
+  const foeOpts = `<datalist id="dl-foe">${dcFoeNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="dl-mon">${dcMonNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  const qOpts = qs.map(x => `<option value="${esc(x.q + '|' + x.sk)}"${x === qpick ? ' selected' : ''}>${esc(x.Q.t || x.q)}${x.Q.gr ? ` · GR ${x.Q.gr}+` : ''} · Lv. ${x.lvs.join(', ')}</option>`).join('');
+  const lvOpts = qpick ? qpick.lvs.map(l => `<option${l === +DC.lv ? ' selected' : ''}>${l}</option>`).join('') : '';
 
   let res = '';
   if (!foe) {
-    res = `<p class="sub">${qs.length ? 'No stats for this level.' : 'This enemy is in no quest. Pick another enemy.'}</p>`;
+    res = `<p class="sub">${byMon ? (mv ? 'No stats for this level.' : 'Pick an enemy.') : qs.length ? 'No stats for this level.' : 'This enemy is in no quest. Pick another enemy.'}</p>`;
   } else {
     const sks = dcSkills(c.wt);
     const sk = sks.find(x => x.key === DC.sk) || sks[0];
@@ -453,7 +471,7 @@ function dcRender() {
       res = sk.dm.mg ? dcMagicHtml(c, foe, pick, sk, sks) : dcPhysHtml(c, foe, pick, sk, sks);
     }
   }
-  const foeBox = foe ? `<div class="dcfoe sub">Lv. ${DC.lv} · HP ${fmtN(foe.HP)} · STR ${foe.STR} · VIT ${foe.VIT} · INT ${foe.INT} · SPR ${foe.SPR} · AGI ${foe.AGI} · DEX ${foe.DEX}</div>` : '';
+  const foeBox = foe ? `<div class="dcfoe sub">Lv. ${byMon ? DC.mlv : DC.lv} · HP ${fmtN(foe.HP)} · STR ${foe.STR} · VIT ${foe.VIT} · INT ${foe.INT} · SPR ${foe.SPR} · AGI ${foe.AGI} · DEX ${foe.DEX}</div>` : '';
   const slayN = KILLER_NAMES[c.slay];
 
   el.innerHTML = lists + foeOpts + `
@@ -475,8 +493,12 @@ function dcRender() {
     ${dcPassHtml(c)}
     ${dcBuffHtml(c)}
     ${sec('Target', '', 'var(--violet)')}
-    <div class="gcopt"><label>Enemy <input class="dcin" list="dl-foe" data-dfoe value="${esc(DC.foe)}" placeholder="Type or pick…"></label>
-      ${qs.length ? `<label>Quest <select data-dq>${qOpts}</select></label><label>Level <select data-dlvl>${lvOpts}</select></label>` : ''}
+    <div class="gseg dctm"><button data-dtm="q"${byMon ? '' : ' class="on"'}>By Quest</button><button data-dtm="m"${byMon ? ' class="on"' : ''}>By Monster</button></div>
+    <div class="gcopt">${byMon ? `<label>Enemy <input class="dcin" list="dl-mon" data-dmon value="${esc(DC.mfoe)}" placeholder="Type or pick…"></label>
+      ${mvs.length > 1 ? `<label title="The monster has more than one stats table; each lists where it is met">Stats <select data-dmsk>${mvs.map(v => { const pl = Object.keys(v.places).map(dcPlaceName); return `<option value="${esc(v.sk)}"${v === mv ? ' selected' : ''}>Lv. ${v.lo}–${v.hi} · ${esc(pl.slice(0, 3).join(', '))}${pl.length > 3 ? ` +${pl.length - 3} more` : ''}</option>`; }).join('')}</select></label>` : ''}
+      ${mv ? `<label title="Any level from ${mv.lo} to ${mv.hi}">Level <input class="dcin dcnum" type="number" min="${mv.lo}" max="${mv.hi}" data-dmlv value="${DC.mlv}"></label>` : ''}`
+      : `<label>Enemy <input class="dcin" list="dl-foe" data-dfoe value="${esc(DC.foe)}" placeholder="Type or pick…"></label>
+      ${qs.length ? `<label>Quest <select data-dq>${qOpts}</select></label><label>Level <select data-dlvl>${lvOpts}</select></label>` : ''}`}
       ${slayN ? `<label title="Slayer weapons deal 10% more to their family (game code: 0x5aa4fc). Which family each enemy belongs to is not mapped yet."><input type="checkbox" data-dslay${DC.slayer ? ' checked' : ''}> Enemy is a ${esc(slayN)} (Slayer +10%)</label>` : ''}</div>
     ${foeBox}
     ${sec('Result', '', 'var(--violet)')}${res}
@@ -508,6 +530,16 @@ function dcRender() {
   q('[data-dsup]', s => s.onchange = () => { DC.sup[s.dataset.dsup] = s.checked; re(); });
   q('[data-dfoe]', i => i.onchange = () => { if (D.calc?.foes?.[i.value.trim()]) { DC.foe = i.value.trim(); DC.q = ''; DC.lv = 0; } re(); });
   q('[data-dq]', s => s.onchange = () => { DC.q = s.value; DC.lv = 0; re(); });
+  q('[data-dtm]', b => b.onclick = () => { DC.tmode = b.dataset.dtm; re(); });
+  q('[data-dmon]', i => i.onchange = () => { if (D.calc?.mons?.[i.value.trim()]) { DC.mfoe = i.value.trim(); DC.msk = ''; DC.mlv = 0; } re(); });
+  q('[data-dmsk]', s => s.onchange = () => { DC.msk = s.value; re(); });
+  q('[data-dmlv]', i => i.onchange = () => {
+    DC.mlv = Math.trunc(+i.value) || 0;
+    // a level the chosen stats table does not cover: the first table of the monster that does
+    const vs = dcMonVars(DC.mfoe), cur = vs.find(v => v.sk === DC.msk) || vs[0];
+    if (cur && !(DC.mlv >= cur.lo && DC.mlv <= cur.hi)) { const o = vs.find(v => DC.mlv >= v.lo && DC.mlv <= v.hi); if (o) DC.msk = o.sk; }
+    re();
+  });
   q('[data-dlvl]', s => s.onchange = () => { DC.lv = +s.value; re(); });
   q('[data-dslay]', s => s.onchange = () => { DC.slayer = s.checked; re(); });
   q('[data-dsk]', s => s.onchange = () => { DC.sk = s.value; re(); });

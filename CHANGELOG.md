@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Damage Calculator → Target: "By Quest" (as before) or "By Monster": pick any monster with stats, its stats table (where it is met: field maps, quests, bosses) and any level the table's brackets cover.
 - Website (GitHub Pages): a start page listing the tools, and the Town Calculator at …/town-calculator/ (old …/#town= links still open); `web/` (page, `web.js`, `web.css`) runs the app's own pages from exported data; `.github/workflows/pages.yml` publishes it on every push to main that changes `ui/` or `web/`. Works on phones (one column).
 - Town Calculator → Export Website Data (app): writes the calculator's data and the town map pictures to `web/data` (`core/webexport.py`).
 - Town Calculator → Copy Link: the whole town (goals, options and result) in a website link; opening it shows the town at once, and says so if the website's data changed since.

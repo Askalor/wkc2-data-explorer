@@ -1020,7 +1020,7 @@ def build(fs, progress=lambda m: None):
 
     # ---------------- enemies (grouped by name, one variant per distinct drop table) ----------------
     groups = {}
-    calc_st, calc_foes, calc_pn = {}, {}, {}
+    calc_st, calc_foes, calc_pn, calc_mons = {}, {}, {}, {}
 
     # body part names: function point (131) -> the cfp TARGET_FP that lists it (TGFP_SET) -> its 121 name text
     cfp_tg = {}
@@ -1087,6 +1087,16 @@ def build(fs, progress=lambda m: None):
                     if n not in g['brk']:
                         g['brk'].append(n)
             br = next((b for b in (st or {}).get('br', []) if b['lv'][0] <= lvl <= b['lv'][1]), None)
+            if st and skey and any('s' in b for b in st.get('br', [])):
+                # Damage Calculator "By Monster": each stats table of the monster with every place it is met
+                # (field map, quest or boss) and the levels there; any level its brackets cover can be picked
+                sk = '%s:%d' % skey
+                calc_st.setdefault(sk, [[b['lv'], b['s'], b.get('parts', [])] for b in st['br'] if 's' in b])
+                if sk not in calc_pn:
+                    calc_pn[sk] = part_names(st)
+                pl_ = calc_mons.setdefault(name, {}).setdefault(sk, {})
+                pk_ = place.get('q') and 'q:' + place['q'] or 'f:' + place['map']
+                pl_.setdefault(pk_, set()).add(lvl)
             if br and 's' in br and place.get('q'):
                 # Damage Calculator: the enemy in each quest, by level, with its stats table
                 sk = '%s:%d' % skey
@@ -1802,5 +1812,6 @@ def build(fs, progress=lambda m: None):
         formulas=formulas(fs),
         skills=skills(fs),
         calc=dict(eq=calc_equipment(eqraw, items), st=calc_st, pn=calc_pn, lv=player_levels(fs),
-                  foes={n: {q: {k: sorted(v) for k, v in d.items()} for q, d in qs.items()} for n, qs in calc_foes.items()}),
+                  foes={n: {q: {k: sorted(v) for k, v in d.items()} for q, d in qs.items()} for n, qs in calc_foes.items()},
+                  mons={n: {k: {p: sorted(v) for p, v in d.items()} for k, d in ks.items()} for n, ks in calc_mons.items()}),
     )
