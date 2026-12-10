@@ -323,7 +323,11 @@ function dcHit(c, foe, part, sk, atkB) {
   const r = {m, kind, elem, base, k: [k0, k1], n: dcTimes(slay(n), k1), lo: dcTimes(slay(n >= 3 ? n - 1 : n), k0),
     nc: dcTimes(slay(nc), k1), loc: dcTimes(slay(nc >= 3 ? nc - 1 : nc), k0), h};
   // several hits on the same part, all landing, no criticals: the sum the game shows; one landed: that hit × 1
-  if (h > 1) { r.tlo = h * r.lo; r.tn = h * r.n; r.one = [slay(n >= 3 ? n - 1 : n), slay(n)]; }
+  if (h > 1) { r.tlo = h * r.lo; r.tn = h * r.n; r.one = [slay(n >= 3 ? n - 1 : n), slay(n)];
+    // critical (runtime effect 13, 0x58a63c → 0x562f48) is rolled for each hit on its own; a critical hit is × 1.5
+    // and then gets the same all-landed multiplier (state 2 counts as landed, 0x5c3b38; × k on result +12 by
+    // 0x5c3cb0, capped at 9,999 by 0x5ab2f8). So a mix is the sum of each hit's own value
+    r.tloc = h * r.loc; r.tnc = h * r.nc; r.onec = [slay(nc >= 3 ? nc - 1 : nc), slay(nc)]; }
   return r;
 }
 
@@ -580,8 +584,8 @@ function dcPhysHtml(c, foe, pick, sk, sks) {
     const pn = D.calc?.pn?.[pick.sk]?.[i];
     return `<tr><td>${pn ? esc(pn) : i === 0 ? 'Whole Body' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No resistances')}</div></td>
       <td class="num">${num(h.m * 100, 0)}%</td>
-      <td class="num">${h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}${h.h > 1 ? `<div class="sub">All ${h.h} hits: ${fmtN(h.tlo)}–${fmtN(h.tn)}</div><div class="sub">Only 1 lands: ${h.one[0] === h.one[1] ? fmtN(h.one[1]) : fmtN(h.one[0]) + '–' + fmtN(h.one[1])}</div>` : ''}</td>
-      <td class="num sub">${h.loc === h.nc ? fmtN(h.nc) : fmtN(h.loc) + '–' + fmtN(h.nc)}</td></tr>`;
+      <td class="num">${h.h > 1 ? `<div>All ${h.h} hits: ${fmtN(h.tlo)}–${fmtN(h.tn)}</div><div class="sub">Only 1 lands: ${h.one[0] === h.one[1] ? fmtN(h.one[1]) : fmtN(h.one[0]) + '–' + fmtN(h.one[1])}</div>` : h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}</td>
+      <td class="num sub">${h.h > 1 ? `<div>All ${h.h} critical: ${fmtN(h.tloc)}–${fmtN(h.tnc)}</div><div>Only 1 lands: ${h.onec[0] === h.onec[1] ? fmtN(h.onec[1]) : fmtN(h.onec[0]) + '–' + fmtN(h.onec[1])}</div>` : h.loc === h.nc ? fmtN(h.nc) : fmtN(h.loc) + '–' + fmtN(h.nc)}</td></tr>`;
   }).join('');
   return head + `<h3>Damage per Hit</h3>
     <p class="sub">One hit of ${esc(sk.n)}, outside a combo, with the buffs above and no other statuses. Each hit lands on one body part; its values change the damage.
@@ -594,7 +598,8 @@ function dcPhysHtml(c, foe, pick, sk, sks) {
       <div>m = 0.01 × (your ${e0.kind} + the skill's ${e0.kind}${e0.elem ? ` + your ${e0.elem} + the skill's ${e0.elem}` : ''} − the part's values for both), kept between −0.5 and +1</div>
       <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div>${dcTwin() ? `
       <div>Then + the whole part of ${dcTwin()}% of it (Twin Blades)${DC.slayer ? ' and + 10% (Slayer)' : ''}</div>` : ''}
-      <div>Then the skill's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div></div>`;
+      <div>Then the skill's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div>${(sk.dm.h || 1) > 1 ? `
+      <div>Each hit rolls its own critical: a critical hit counts as landed and gets the same multiplier, so with some critical and some normal hits the total is the sum of each hit's own value</div>` : ''}</div>`;
 }
 // ---- result: one spell ----
 function dcMagicHtml(c, foe, pick, sk, sks) {

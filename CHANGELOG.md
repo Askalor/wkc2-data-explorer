@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enemy size is no longer marked likely: the game's own value (chara_visual row 330) splits small from large enemies, and the game treats the two groups differently. The 10 biggest bosses show as "Large · Giant" and are included in the Large filter.
 
 ### Fixed
+- Damage Calculator: skills with several hits show only the totals the game shows (all hits, only one lands) and, in the Critical column, the total when all hits are critical and when only one lands (each hit rolls its own critical, EBOOT 0x58a63c; a critical hit gets the same all-landed multiplier, 0x593a1c…0x593b38).
 - Enemies and Damage Calculator: 56 named and elite monsters (Briareus, Gog-Magog, Elite Ice Giant, Vanagandr…) were left out because their stats use their species' parts file; they are kept now when the row shows their own model.
 - Website: the Gathering Points tab showed item numbers instead of names (the export left out the items a gathering point gives); the export now includes them, and the site data was updated.
 - Town Calculator: Job Parts result and the "+ Add a Part…" lists follow the game's Edit Georama parts list order (item_dioramaparts 1101 index; the parts storage is kept sorted by it, EBOOT 0x406bec).
