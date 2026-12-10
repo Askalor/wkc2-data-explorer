@@ -1077,9 +1077,12 @@ def build(fs, progress=lambda m: None):
                                      ('common', btl)) if k in stats), None)
             st = stats.get(skey)
             # the bracket for the enemy's level; HP between the bracket's two values by level (game code).
-            # A few rows give an enemy another monster's stats (e.g. a Fire Giant with e0052's): left out
+            # A few rows give an enemy another monster's stats and model (e.g. a Fire Giant row with the Scorpion's
+            # model e052 and stats e0052): left out. Named and elite monsters (Briareus base_e912, Elite Ice Giant
+            # base_e0193…) have stats whose parts file is their species' (e0011.cfp, e0190.cfp) but show their own
+            # model (e912, e193): kept
             num = lambda t: (re.search(r'[a-z]+0*(\d+)', t or '') or [None, None])[1]
-            if st and bn[0] and num(st.get('mdl')) != num(bn[0][5:]):
+            if st and bn[0] and num(st.get('mdl')) != num(bn[0][5:]) and num(vi.get('mdl')) != num(bn[0][5:]):
                 st = None
             if st:
                 for n in breaks.get(st.get('mdl'), []):
