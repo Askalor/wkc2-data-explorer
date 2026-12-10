@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Skills → Debuffs: every skill that lowers a target's values (Mollify, Fatigue, Arm Breaker, Slow, Smoke Shot, Achilles' Shot, the element-breaking spells, Holy Light, Knightly Majesty, Spirit Dance…), one table per status, with what it does and how long it lasts.
+- Skills → Buffs: Incorruptus skills and Artifacts — Artifact weapon skills (with the weapons that give them), Artifact Sub Skills (Trump Card, Fleet Feet, Iron Wall, Final Stand, Guardian…) and Party Boosts (Champion's Grace, the Seekers, Bulwarks and Barriers…); a From column (skill wheel or Artifact) and a Time column. Every effect is now read from the game code: action speed (Haste, Initiative), near-death bonuses, guard chance, element attack and defence, damage cuts, attack cancels, barriers, regeneration, healing bonuses and ailment tips — no more “likely” values.
+
+### Fixed
+- Skills: a skill's second and later effects were ignored (e.g. Arm Breaker's ATK Down, Achilles' Shot's Evasion Down).
 - Damage Calculator → Target: "By Quest" (as before) or "By Monster": pick any monster with stats and any level; the calculator uses the monster's stats table for that level (the general one first).
 - Website (GitHub Pages): a start page listing the tools, and the Town Calculator at …/town-calculator/ (old …/#town= links still open); `web/` (page, `web.js`, `web.css`) runs the app's own pages from exported data; `.github/workflows/pages.yml` publishes it on every push to main that changes `ui/` or `web/`. Works on phones (one column).
 - Town Calculator → Export Website Data (app): writes the calculator's data and the town map pictures to `web/data` (`core/webexport.py`).

@@ -353,67 +353,117 @@ def passive_bonus(skill, status, v):
     return r
 
 
-# statuses an active skill applies (runtime effect 33, 0x58bf98: instance shorts +22…+30 = the effect's row 160 values
-# 1–5; value ÷ 100 by 0x5a4870). Each part: (label, sign, % value index, flat value index or None). Every amount is
-# computed from the value before any status (0x59f808), so different statuses add up. Re-checked 2026-12-09:
-# ATK 0x59f620 / 0x59f4bc, DEF 0x59f1e8 / 0x59f06c, MAG 0x59ef08 / 0x59ed8c, MAG DEF 0x59ec80 / 0x59eb1c,
-# hit/evasion 0x59ea94 / 0x59e9d0 / 0x59e8b0 / 0x59e810 (chance points), critical 0x59e760, element defence
-# 0x5a065c, 0x5a0758, 0x5a0854, 0x5a08f8 (callback 0x5a0a08). l = the effect was not followed in the code (Likely).
-BUFFS = {
-    0x7940cff5: ('物理攻撃力UP', [('ATK', 1, 0, 1)]),
-    0x7c0fd970: ('物理攻撃力DOWN', [('ATK', -1, 0, 1)]),
-    0x974eaed9: ('物理防御力UP', [('DEF', 1, 0, 1)]),
-    0x0b08e9e6: ('物理防御力DOWN', [('DEF', -1, 0, 1)]),
-    0x009c7751: ('魔法力UP', [('MAG', 1, 0, 1)]),
-    0x9201b85c: ('魔法力DOWN', [('MAG', -1, 0, 1)]),
-    0x779b47c7: ('魔法防御力UP', [('MAG DEF', 1, 0, 1)]),
-    0xe50688ca: ('魔法防御力DOWN', [('MAG DEF', -1, 0, 1)]),
-    0x0e47ff63: ('物理攻撃力UP、物理防御力DOWN', [('ATK', 1, 0, 2), ('DEF', -1, 1, 2)]),
-    0xe0499e4f: ('物理防御力UP、物理攻撃力DOWN', [('DEF', 1, 0, 2), ('ATK', -1, 0, 2)]),   # ATK: value 1 (0x59f5f8)
-    0x7e2d0bec: ('魔法力UP、魔法防御力DOWN', [('MAG', 1, 0, 2), ('MAG DEF', -1, 1, 2)]),
-    0x092a3b7a: ('魔法防御力UP、魔法力DOWN', [('MAG DEF', 1, 0, 2), ('MAG', -1, 1, 2)]),
-    0x90236ac0: ('命中率UP、回避率DOWN', [('Hit Chance', 1, 0, 'pt'), ('Evasion', -1, 1, 'pt')]),
-    0xe7245a56: ('回避率UP、命中率DOWN', [('Evasion', 1, 0, 'pt'), ('Hit Chance', -1, 1, 'pt')]),
-    0x526d9c36: ('回避率UP', [('Evasion', 1, 0, 'pt')]),
-    0x0c652dff: ('回避率DOWN', [('Evasion', -1, 0, 'pt')]),
-    0x7b621d69: ('命中率DOWN', [('Hit Chance', -1, 0, 'pt')]),
-    0x2f1a6873: ('クリティカル率UP', [('Critical Chance', 1, 0, 'pt')]),
-    0x04373bb0: ('炎属性耐性UP', [('Fire Defence', 1, 0, 'flat')]),
-    0x73300b26: ('水属性耐性UP', [('Water Defence', 1, 0, 'flat')]),
-    0xea395a9c: ('風属性耐性UP', [('Wind Defence', 1, 0, 'flat')]),
-    0x9d3e6a0a: ('土属性耐性UP', [('Earth Defence', 1, 0, 'flat')]),
-}
-# statuses whose effect was not followed in the code: shown with their values only
-BUFF_OTHER = {0x581d58e5: '命中率UP', 0x4b76ad77: 'クロックUP', 0x57228ab3: 'クロックDOWN', 0x0aaeef14: '物理ダメージカット',
-              0x93a7beae: '魔法ダメージカット', 0xe4a08e38: '物理、魔法ダメージカット', 0x745dcf3f: '炎属性値UP',
-              0xed549e85: '水属性値UP', 0x9a53ae13: '風属性値UP', 0x0aecb382: '土属性値UP', 0x328c2580: 'リジェネ',
-              0xab85743a: 'ヒーリング効果UP', 0x466badbd: '毒付加攻撃', 0xdf62fc07: '麻痺付加攻撃', 0xa865cc91: '眠り付加攻撃',
-              0x38dad100: '沈黙付加攻撃'}
-# 二刀流 (Twin Blades): each physical hit + whole part of (damage × value 1 ÷ 100), added like the combo bonus, on every
-# combo step (runtime effect 16: 0x58fa58 → 0x56216c finds the status → 0x5a2048); the hit count does not change
-BUFF_SPECIAL = {0xb279fd56: '二刀流'}
+# Statuses a skill applies, read 2026-12-10 (docs/FORMATS.md → Buffs and Debuffs). A skill effect (battle_cmd row 110
+# [status]) is applied by runtime effect 31 (0x58ca7c, table 0x142e260): values 1–5 = its row 160 → instance shorts
+# +22…+30 (0x5a37a8), time = 0x434f1c. Every amount is computed from the value before any status (0x59f808), so
+# different statuses add up. The kind of a status is battle_status_effect row 150 (5 = lowers, 6 = raises, 9 = shield,
+# 14 = Incorruptus aura); its own time is row 160.
+STATUS_STAT = {0x28901447: 'STR', 0xb6f481e4: 'VIT', 0xc1f3b172: 'INT', 0x58fae0c8: 'SPR'}   # 0x55ecbc
+ELEM_ATK = {0x745dcf3f: 'Fire', 0xed549e85: 'Water', 0x9a53ae13: 'Wind', 0x0aecb382: 'Earth'}   # 0x59fe74 +236…+248
+ELEM_DEF_UP = {0x04373bb0: 'Fire', 0x73300b26: 'Water', 0xea395a9c: 'Wind', 0x9d3e6a0a: 'Earth'}   # 0x5a0a08 +272…
+ELEM_DEF_DOWN = {0x01782d35: 'Fire', 0x767f1da3: 'Water', 0xef764c19: 'Wind', 0x98717c8f: 'Earth'}
+TIP = {0x466badbd: 'Poison', 0xdf62fc07: 'Paralysis', 0xa865cc91: 'Sleep', 0x38dad100: 'Silence'}   # 0x58c0d0
+NEAR = 'at 30% HP or Less'   # 0x55a610: HP ÷ Max HP ≤ 0.3
 
 
-def buff_text(status, v):
-    """what a buff status does with its row 160 values: (text, Likely)"""
+def status_text(st, v):
+    """what a status does with its values (game code, see docs/FORMATS.md); None = not a buff or debuff"""
     v = (v + [0] * 5)[:5]
-    if status == 0xb279fd56:
-        return f'+{v[0]}% Damage', False
-    if status in BUFFS:
-        out = []
-        for lab, s, p, f in BUFFS[status][1]:
-            sg = '+' if s > 0 else '−'
-            if f == 'pt':
-                out.append(f'{lab} {sg}{v[p]}%')
-            elif f == 'flat':
-                out.append(f'{lab} {sg}{v[p]}')
-            else:
-                out.append(f'{lab} {sg}{v[p]}%' + (f' {sg}{v[f]}' if v[f] else ''))
-        return ' · '.join(out), False
-    w = v[:]
-    while w and not w[-1]:
-        w = w[:-1]
-    return 'Values ' + ', '.join(map(str, w)), True
+
+    def pf(lab, sg, p, f):   # stat × value p % + value f (0x59f620 …)
+        return f'{lab} {sg}{v[p]}%' + (f' {sg}{v[f]}' if f is not None and v[f] else '')
+    if st == 0x7940cff5: return pf('ATK', '+', 0, 1)
+    if st == 0x7c0fd970: return pf('ATK', '−', 0, 1)
+    if st == 0x974eaed9: return pf('DEF', '+', 0, 1)
+    if st == 0x0b08e9e6: return pf('DEF', '−', 0, 1)
+    if st == 0x009c7751: return pf('MAG', '+', 0, 1)
+    if st == 0x9201b85c: return pf('MAG', '−', 0, 1)
+    if st == 0x779b47c7: return pf('MAG DEF', '+', 0, 1)
+    if st == 0xe50688ca: return pf('MAG DEF', '−', 0, 1)
+    if st == 0x0e47ff63: return pf('ATK', '+', 0, 2) + ' · ' + pf('DEF', '−', 1, 2)
+    if st == 0xe0499e4f: return pf('DEF', '+', 0, 2) + ' · ' + pf('ATK', '−', 0, 2)   # ATK: value 1 (0x59f5f8)
+    if st == 0x7e2d0bec: return pf('MAG', '+', 0, 2) + ' · ' + pf('MAG DEF', '−', 1, 2)
+    if st == 0x092a3b7a: return pf('MAG DEF', '+', 0, 2) + ' · ' + pf('MAG', '−', 1, 2)
+    if st == 0x90236ac0: return f'Hit Chance +{v[0]}% · Evasion −{v[1]}%'
+    if st == 0xe7245a56: return f'Evasion +{v[0]}% · Hit Chance −{v[1]}%'
+    if st == 0x526d9c36: return f'Evasion +{v[0]}%'
+    if st == 0x0c652dff: return f'Evasion −{v[0]}%'
+    if st == 0x7b621d69: return f'Hit Chance −{v[0]}%'
+    if st == 0x581d58e5: return 'No Effect (No Game Routine Reads This Status)'
+    if st == 0x2f1a6873: return f'Critical Chance +{v[0]}%'
+    if st == 0xc69e756b: return f'Critical Chance +{v[0]}% {NEAR}'
+    if st == 0x4b76ad77:   # 0x5a29f8: v1 + v2 × (1 − HP ÷ Max HP), taken from the wait-time factor (0x55db84)
+        return f'Action Wait Time −{v[0]}%' + (f' (up to −{v[0] + v[1]}% as HP drops)' if v[1] else '')
+    if st == 0x5f9724d1: return f'Action Wait Time −{v[0]}% {NEAR}'
+    if st == 0x57228ab3: return f'Action Wait Time +{v[0]}%'   # 0x5a2958
+    if st in STATUS_STAT:   # base stat × v2 % + v1 (0x43426c …)
+        return f'{STATUS_STAT[st]} ' + ' '.join(x for x in (f'+{v[1]}%' if v[1] else '', f'+{v[0]}' if v[0] else '') if x) + f' {NEAR}'
+    if st == 0xb61339c9: return f'Guard Chance +{v[0]}%'   # 0x59dba0 → stat block +204
+    if st == 0x15f499a2: return f'STR, VIT, INT, SPR, AGI and DEX +{v[0]}%'   # 0x59dd48
+    if st in ELEM_ATK: return f'{ELEM_ATK[st]} Attack +{v[0]}'   # 0x59fa7c …: |0| × v2 % + v1
+    if st in ELEM_DEF_UP: return f'{ELEM_DEF_UP[st]} Defence +{v[0]}' + (f' +{v[1]}% of it' if v[1] else '')
+    if st in ELEM_DEF_DOWN: return f'{ELEM_DEF_DOWN[st]} Defence −{v[0]}' + (f' −{v[1]}% of it' if v[1] else '')
+    if st == 0xb279fd56: return f'+{v[0]}% Damage'
+    if st == 0x328c2580: return f'+{v[1]} HP' + (f' +{v[2]}% Max HP' if v[2] else '') + f' Every {v[0]} s'   # 0x59c360
+    if st == 0x458b1516: return f'+{v[1]} MP' + (f' +{v[2]}% Max MP' if v[2] else '') + f' Every {v[0]} s'
+    if st == 0xab85743a: return 'Natural HP Recovery ' + ' '.join(x for x in (f'+{v[1]}%' if v[1] else '', f'+{v[0]}' if v[0] else '') if x)   # 0x5a1e48
+    if st == 0xb19945fd: return f'Next HP Recovery Spell Heals +{v[0]}%'   # 0x5a27a0 → 0x58abd8
+    if st in TIP: return f'+{v[0]}% Chance to Inflict {TIP[st]} With Each Hit'   # 0x58c320 …
+    if st == 0x0aaeef14: return f'Physical Damage −{v[0]}% for {v[4]} Hit' + ('s' if v[4] != 1 else '')   # 0x594fd8
+    if st == 0x93a7beae: return f'Magic Damage −{v[0]}% for {v[4]} Hit' + ('s' if v[4] != 1 else '')
+    if st == 0xe4a08e38: return f'Physical and Magic Damage −{v[0]}% for {v[4]} Hit' + ('s' if v[4] != 1 else '')
+    if st == 0x51e94858: return 'Cancels the Next Physical Attack (Not Items)'   # 0x5955b4
+    if st == 0x26ee78ce: return 'Cancels the Next Magic Attack'   # 0x595524
+    if st == 0x48f27919:   # 0x58d544: capacity = caster Max HP × v2 ÷ 10 + v1 (0x433368)
+        return 'Barrier That Takes the Damage: ' + ' + '.join(x for x in (f'{v[1] * 10}% of the Caster’s Max HP' if v[1] else '', str(v[0]) if v[0] else '') if x)
+    if st == 0x334e4fb7: return 'Undead Lose Their Magic Damage Reduction'   # 0x594a2c
+    if st == 0x29d1aa98: return f'Incorruptus MP Drain +{v[0]} Each Time'   # 0x57e160 → 0x5a32a0
+    return None
+
+
+# statuses shown on the Buffs / Debuffs pages (kind from battle_status_effect row 150, mixed statuses count as buffs)
+DEBUFF_STATUS = {0x7c0fd970, 0x0b08e9e6, 0x9201b85c, 0xe50688ca, 0x0c652dff, 0x7b621d69, 0x57228ab3, 0x334e4fb7,
+                 *ELEM_DEF_DOWN}
+BUFF_STATUS = {0x7940cff5, 0x974eaed9, 0x009c7751, 0x779b47c7, 0x0e47ff63, 0xe0499e4f, 0x7e2d0bec, 0x092a3b7a,
+               0x90236ac0, 0xe7245a56, 0x526d9c36, 0x581d58e5, 0x2f1a6873, 0xc69e756b, 0x4b76ad77, 0x5f9724d1,
+               *STATUS_STAT, 0xb61339c9, 0x15f499a2, *ELEM_ATK, *ELEM_DEF_UP, 0xb279fd56, 0x328c2580, 0x458b1516,
+               0xab85743a, 0xb19945fd, *TIP, 0x0aaeef14, 0x93a7beae, 0xe4a08e38, 0x51e94858, 0x26ee78ce, 0x48f27919}
+
+
+def status_defs(pack):
+    """battle_status_effect: crc → (Japanese name, kind row 150, own time row 160)"""
+    d = pack.get('battle_status_effect.cfg.bin')
+    if not d:
+        return {}
+    n, so, sl, _ = struct.unpack('>4I', d[:16])
+    raw, pos = {}, 0
+    for b in d[so:so + sl].split(b'\0'):
+        if b:
+            raw[pos] = b.decode('cp932', 'replace')
+        pos += len(b) + 1
+    _, rows = cfg_parse(d)
+    out, cur = {}, None
+    for x in rows:
+        if x['id'] == 110:
+            cur = x['params'][0] & 0xffffffff
+            out[cur] = ['', 0, 0]
+        elif cur is not None and x['params']:
+            if x['id'] == 130:
+                out[cur][0] = raw.get(x['params'][0], '')
+            elif x['id'] == 150:
+                out[cur][1] = i32(x['params'][0])
+            elif x['id'] == 160:
+                out[cur][2] = i32(x['params'][0])
+    return out
+
+
+def status_time(kind, own, v):
+    """0x434f1c: kinds 5, 6 and 9 last value 4 seconds when it is above 0 (below 0: no time limit), else the
+    status's own time (battle_status_effect 160)"""
+    v4 = (v + [0] * 5)[3]
+    if kind in (5, 6, 9) and v4:
+        return max(v4, 0)
+    return own
 
 
 SKILL_CLASSES = ['Sword', 'Longsword', 'Axe', 'Spear', 'Bow', 'Staff', 'Elemental Magic', 'Divine Magic']
@@ -526,22 +576,26 @@ def skills(fs):
                     pw = int(struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0]) if t == 2 else i32(v)
                 dmg[cur] = dict(v=(r[150] + [0] * 9)[:9], w=(r[180] + [0] * 6)[:6] if 180 in r else None, p=pw,
                                 mg=1 if cur in magic else 0, h=hits.get(cur, 1), x=mult.get(cur, [0, 0]))
-        # buffs a skill applies: its effects whose status is in BUFFS / BUFF_OTHER, values = row 160
+        # statuses a skill applies: every effect of its row 250 (one row can list several effects), values = row 160
+        sdef = status_defs(fs.hpk(packs[-1]))
         cur = None
         for x in crow:
             if x['id'] == 210:
                 cur = x['params'][0] & 0xffffffff
-            elif x['id'] == 250 and cur is not None and x['params'] and x['params'][0] < len(effs):
-                e = effs[x['params'][0]]
-                st = crow[e]['params'][0] & 0xffffffff
-                if st not in BUFFS and st not in BUFF_OTHER and st not in BUFF_SPECIAL:
-                    continue
-                v = next(([i32(a) for a in q['params']] for q in crow[e + 1:e + 8] if q['id'] == 160), None)
-                if v is None or any(b['s'] == st for b in buffs.get(cur, [])):
-                    continue
-                t, lk = buff_text(st, v)
-                buffs.setdefault(cur, []).append(dict(s=st, j=BUFFS[st][0] if st in BUFFS else BUFF_OTHER.get(st) or BUFF_SPECIAL[st],
-                                                      v=(v + [0] * 5)[:5], a=t, l=lk))
+            elif x['id'] == 250 and cur is not None:
+                for n in x['params']:
+                    if n >= len(effs):
+                        continue
+                    e = effs[n]
+                    st = crow[e]['params'][0] & 0xffffffff
+                    if st not in BUFF_STATUS and st not in DEBUFF_STATUS:
+                        continue
+                    v = next(([i32(a) for a in q['params']] for q in crow[e + 1:e + 8] if q['id'] == 160), [])
+                    if any(b['s'] == st for b in buffs.get(cur, [])):
+                        continue
+                    nm, kind, own = sdef.get(st, ['', 0, 0])
+                    buffs.setdefault(cur, []).append(dict(s=st, j=nm, v=(v + [0] * 5)[:5], a=status_text(st, v),
+                                                          t=status_time(kind, own, v), d=1 if st in DEBUFF_STATUS else 0))
     lst = []
     for k in out:
         if 130 not in k or not 1 <= k[130][0] <= 8 or 150 not in k:
@@ -552,6 +606,50 @@ def skills(fs):
                         b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None,
                         bf=buffs.get(k[110][0]) if k.get(175, [0])[0] != 3 else None))
     lst.sort(key=lambda r: (r['c'], r['o']))
+    # Incorruptus (Knight) skills, wheel 10. Where they come from (files): player_skill rows outside the skill entries,
+    # 210 [weapon artifact, count] + 230 [skill] (the skills an Artifact weapon gives); an Artifact accessory's item id
+    # (item_jewel_accessory 1000) is the id of its skill. battle_cmd list 0x49a107c7 (rows 410/420) holds the Party Boost
+    # skills: the 0.5 s check of the Incorruptus's skill slots (0x5837c0 → 0x55f160) skips them; the rest of the slot
+    # statuses are added there with no time limit, and クロックUP(瀕死時) / クリティカル率UP(瀕死時) only at 30% HP or
+    # less (0x55a610); 強さ/守り/賢さ/精神UP(瀕死時) are added to the stats instead (0x55ecbc).
+    wlists, cw = {}, None
+    inblock = False
+    for x in rows:
+        if x['id'] == 110:
+            inblock = True
+        elif x['id'] == 120:
+            inblock = False
+        elif not inblock and x['id'] == 210:
+            cw = x['params'][0] & 0xffffffff
+        elif not inblock and x['id'] == 230 and cw is not None:
+            wlists.setdefault(x['params'][0] & 0xffffffff, []).append(cw)
+    acc = set()
+    try:
+        _, arows = cfg_parse(fs.hpk(COMMON)['item_jewel_accessory.cfg.bin'])
+        acc = {x['params'][0] & 0xffffffff for x in arows if x['id'] == 1000}
+    except Exception:
+        pass
+    boost, cl = set(), None
+    if cdata:
+        for x in crow:
+            if x['id'] == 410:
+                cl = x['params'][0] & 0xffffffff
+            elif x['id'] == 420 and cl == 0x49a107c7:
+                boost.add(x['params'][0] & 0xffffffff)
+    knight = []
+    for k in out:
+        if k.get(130, [0])[0] != 10 or 150 not in k:
+            continue
+        sid = k[110][0]
+        n = name.get(k[150][0]) or '?'
+        if n in ('reserve', '?'):
+            continue
+        src = 'boost' if sid in boost else 'sub' if sid in acc else 'weapon' if sid in wlists else ''
+        knight.append(dict(i=sid, n=n, d=desc.get(k[150][1], ''), o=k.get(131, [0])[0], src=src,
+                           w=sorted(set(wlists.get(sid, []))), a=sid if sid in acc else None,
+                           # slot statuses are added with time 0 = no time limit (0x583ad4 → 0x5a38b4(0))
+                           bf=[dict(b, t=-1) for b in buffs[sid]] if src == 'sub' and sid in buffs else buffs.get(sid)))
+    knight.sort(key=lambda r: r['o'])
     # wheel names and their descriptions (main_menu_text_en)
     info = {}
     for p in fs.list('/data/', '.hpk'):
@@ -567,7 +665,7 @@ def skills(fs):
                     info[m.group(1)] = m.group(2)
         if info:
             break
-    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst)
+    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, knight=knight)
 
 
 def build(fs, progress=lambda m: None):
