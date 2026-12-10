@@ -21,7 +21,7 @@ function dcLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
   DC = Object.assign({slots: {}, base: {STR: 100, VIT: 100, INT: 100, SPR: 100, AGI: 100, DEX: 100}, mode: 'level', plv: 80, sup: {},
-    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', msk: '', mlv: 0, slayer: false, undead: false, pas: {}, hpl: 100, buf: {}, twin: false}, s || {});
+    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', mlv: 0, slayer: false, undead: false, pas: {}, hpl: 100, buf: {}, twin: false}, s || {});
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
   // an older save may hold a shield with a weapon that cannot take one
   if (DC.slots.w.id && DC.slots.sh.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) DC.slots.sh = {id: '', lv: 0, el: '', elv: 0, broken: false};
@@ -397,9 +397,15 @@ function dcRender() {
   const qs = dcQuests(DC.foe);
   let pick = qs.find(x => x.q + '|' + x.sk === DC.q) || qs[0];
   if (pick && !pick.lvs.includes(+DC.lv)) DC.lv = pick.lvs[0];
-  const mvs = dcMonVars(DC.mfoe), mv = mvs.find(v => v.sk === DC.msk) || mvs[0];
-  if (mv && !DC.mlv) DC.mlv = mv.first;
-  if (mv) DC.mlv = Math.max(mv.lo, Math.min(mv.hi, DC.mlv));   // kept inside the levels its brackets cover
+  // the monster's stats table for the level: one whose brackets hold it, the general one first (common, then the
+  // map's, then a quest's own); a level no table covers is moved to the nearest level that one does
+  const mvs = dcMonVars(DC.mfoe);
+  const mlo = mvs.length ? Math.min(...mvs.map(v => v.lo)) : 0, mhi = mvs.length ? Math.max(...mvs.map(v => v.hi)) : 0;
+  if (mvs.length && !DC.mlv) DC.mlv = Math.min(...mvs.map(v => v.first));
+  if (mvs.length) DC.mlv = Math.max(mlo, Math.min(mhi, DC.mlv));
+  const rank = v => (v.sk.startsWith('common:') ? 0 : v.sk.startsWith('map_') ? 1 : 2);
+  const mv = mvs.filter(v => dcFoe(v.sk, DC.mlv)).sort((a, b) => rank(a) - rank(b) || Object.keys(b.places).length - Object.keys(a.places).length)[0]
+    || mvs.sort((a, b) => rank(a) - rank(b))[0];
   const byMon = DC.tmode === 'm';
   const qpick = pick;
   if (byMon) pick = mv ? {sk: mv.sk} : null;
@@ -495,8 +501,7 @@ function dcRender() {
     ${sec('Target', '', 'var(--violet)')}
     <div class="gseg dctm"><button data-dtm="q"${byMon ? '' : ' class="on"'}>By Quest</button><button data-dtm="m"${byMon ? ' class="on"' : ''}>By Monster</button></div>
     <div class="gcopt">${byMon ? `<label>Enemy <input class="dcin" list="dl-mon" data-dmon value="${esc(DC.mfoe)}" placeholder="Type or pick…"></label>
-      ${mvs.length > 1 ? `<label title="The monster has more than one stats table; each lists where it is met">Stats <select data-dmsk>${mvs.map(v => { const pl = Object.keys(v.places).map(dcPlaceName); return `<option value="${esc(v.sk)}"${v === mv ? ' selected' : ''}>Lv. ${v.lo}–${v.hi} · ${esc(pl.slice(0, 3).join(', '))}${pl.length > 3 ? ` +${pl.length - 3} more` : ''}</option>`; }).join('')}</select></label>` : ''}
-      ${mv ? `<label title="Any level from ${mv.lo} to ${mv.hi}">Level <input class="dcin dcnum" type="number" min="${mv.lo}" max="${mv.hi}" data-dmlv value="${DC.mlv}"></label>` : ''}`
+      ${mvs.length ? `<label>Level <input class="dcin dcnum" type="number" min="${mlo}" max="${mhi}" data-dmlv value="${DC.mlv}"></label>` : ''}`
       : `<label>Enemy <input class="dcin" list="dl-foe" data-dfoe value="${esc(DC.foe)}" placeholder="Type or pick…"></label>
       ${qs.length ? `<label>Quest <select data-dq>${qOpts}</select></label><label>Level <select data-dlvl>${lvOpts}</select></label>` : ''}`}
       ${slayN ? `<label title="Slayer weapons deal 10% more to their family (game code: 0x5aa4fc). Which family each enemy belongs to is not mapped yet."><input type="checkbox" data-dslay${DC.slayer ? ' checked' : ''}> Enemy is a ${esc(slayN)} (Slayer +10%)</label>` : ''}</div>
@@ -531,15 +536,8 @@ function dcRender() {
   q('[data-dfoe]', i => i.onchange = () => { if (D.calc?.foes?.[i.value.trim()]) { DC.foe = i.value.trim(); DC.q = ''; DC.lv = 0; } re(); });
   q('[data-dq]', s => s.onchange = () => { DC.q = s.value; DC.lv = 0; re(); });
   q('[data-dtm]', b => b.onclick = () => { DC.tmode = b.dataset.dtm; re(); });
-  q('[data-dmon]', i => i.onchange = () => { if (D.calc?.mons?.[i.value.trim()]) { DC.mfoe = i.value.trim(); DC.msk = ''; DC.mlv = 0; } re(); });
-  q('[data-dmsk]', s => s.onchange = () => { DC.msk = s.value; re(); });
-  q('[data-dmlv]', i => i.onchange = () => {
-    DC.mlv = Math.trunc(+i.value) || 0;
-    // a level the chosen stats table does not cover: the first table of the monster that does
-    const vs = dcMonVars(DC.mfoe), cur = vs.find(v => v.sk === DC.msk) || vs[0];
-    if (cur && !(DC.mlv >= cur.lo && DC.mlv <= cur.hi)) { const o = vs.find(v => DC.mlv >= v.lo && DC.mlv <= v.hi); if (o) DC.msk = o.sk; }
-    re();
-  });
+  q('[data-dmon]', i => i.onchange = () => { if (D.calc?.mons?.[i.value.trim()]) { DC.mfoe = i.value.trim(); DC.mlv = 0; } re(); });
+  q('[data-dmlv]', i => i.onchange = () => { DC.mlv = Math.trunc(+i.value) || 0; re(); });
   q('[data-dlvl]', s => s.onchange = () => { DC.lv = +s.value; re(); });
   q('[data-dslay]', s => s.onchange = () => { DC.slayer = s.checked; re(); });
   q('[data-dsk]', s => s.onchange = () => { DC.sk = s.value; re(); });
