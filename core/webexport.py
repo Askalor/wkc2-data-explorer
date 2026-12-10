@@ -22,8 +22,12 @@ def export_web(data_json, fs, out, app_version, progress=lambda m: None):
     for f in os.listdir(os.path.join(out, 'maps')):   # pictures of an earlier export
         if f.endswith('.png'):
             os.remove(os.path.join(out, 'maps', f))
-    # items: every Georama part and every item a resident asks for (coins and others)
+    # items: every Georama part, every item a resident asks for (coins and others)
     need = {str(r.get('need')) for r in D.get('residents', []) if r.get('need')}
+    # ...and every item a gathering point can give (the parts' harvest lists, dgp[3]: [[item, weights], …])
+    for v in D['items'].values():
+        for it, _w in ((v.get('dgp') or [None, None, None, []])[3] or []):
+            need.add(str(it))
     items = {k: v for k, v in D['items'].items() if v.get('c') == 'Georama Parts' or k in need}
     icons = {v['ic']: D['item_icons'][v['ic']] for v in items.values() if v.get('ic') in D.get('item_icons', {})}
     out_d = {k: ([] if isinstance(v, list) else {} if isinstance(v, dict) else v) for k, v in D.items()}
