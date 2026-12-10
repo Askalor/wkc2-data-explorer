@@ -1,5 +1,5 @@
 'use strict';
-// The website (GitHub Pages): only the Town Calculator. It runs the app's own pages (copied from ui/ when the site is
+// The website (GitHub Pages): one tool per page (Town Calculator, Damage Calculator; WKC2_WEB_PAGE). It runs the app's own pages (copied from ui/ when the site is
 // built) and answers the app's requests from data/, exported from the game by the app (Town Calculator → Export
 // Website Data). Nothing is read from a game folder here.
 window.WKC2_WEB = true;

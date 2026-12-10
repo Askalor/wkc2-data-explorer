@@ -1776,7 +1776,7 @@ function route() {
   const [a, b, c, d] = (location.hash || '#/').slice(2).split('/');
   let html;
   try {
-    html = WEB ? P.gCalc()
+    html = WEB ? (window.WKC2_WEB_PAGE === 'damage' ? P.damage() : P.gCalc())
       : !a ? P.home()
       : a === 'items' ? (b === 'group' && c ? P.items(decodeURIComponent(c)) : b ? P.cat(b, c, d) : P.items())
       : a === 'item' ? P.item(b)

@@ -200,7 +200,7 @@ async function gcExport(b) {
   b.disabled = true; out.innerHTML = '<span class="spin"></span>Exporting…';
   const r = await API.export_web();
   b.disabled = false;
-  out.textContent = !r ? '' : r.error ? r.error : `Done: ${Math.round(r.size / 1024)} KB of data and ${r.maps} map pictures in ${r.folder} (data version ${r.dv}).`;
+  out.textContent = !r ? '' : r.error ? r.error : `Done: ${Math.round(r.size / 1024)} KB of data and ${r.maps} map pictures in ${r.folder} (data version ${r.dv})${r.damage ? `; Damage Calculator: ${Math.round(r.damage.size / 1024)} KB in ${r.damage.folder}` : ''}.`;
 }
 const resTxt = r => `<b>${rlink(r.i)}</b> <span class="sub">${esc(GJOB(r.job))}${r.map ? ' · ' + esc(mname(r.map)) + (r.sq ? ' ' + esc(rsq(r).join(' or ')) : '') + (r.mv ? ' (moves around)' : '') : ''}${r.lv > 1 ? ' · Lv. ' + r.lv : ''}</span>${r.need ? `<br><span class="sub">Needs ${hov(ilink(r.need), needTip(r.need))} to move in</span>` : ''}<br>${skillTxt(r.sk)}`;
 // a name with more on hover: html of the name, html of the box

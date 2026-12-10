@@ -58,3 +58,28 @@ def export_web(data_json, fs, out, app_version, progress=lambda m: None):
         json.dump(out_d, f, ensure_ascii=False, separators=(',', ':'))
     return dict(folder=out, size=os.path.getsize(os.path.join(out, 'data.json')), maps=sum(len(v) for v in mm.values()),
                 dv=out_d['web']['dv'])
+
+
+# what the Damage Calculator page reads from the data (ui/damage.js and the parts of ui/app.js it uses)
+DAMAGE_KEEP = ('calc', 'enhance', 'formulas', 'skills', 'maps', 'icons')
+
+
+def export_damage(data_json, out, app_version):
+    """the Damage Calculator's data for the website: <out>/data.json (equipment, enhancement, enemies, skills)"""
+    D = json.loads(data_json)
+    os.makedirs(out, exist_ok=True)
+    eq = (D.get('calc') or {}).get('eq') or {}
+    items = {k: v for k, v in D['items'].items() if k in eq}
+    icons = {v['ic']: D['item_icons'][v['ic']] for v in items.values() if v.get('ic') in D.get('item_icons', {})}
+    out_d = {k: ([] if isinstance(v, list) else {} if isinstance(v, dict) else v) for k, v in D.items()}
+    out_d.update({k: D[k] for k in DAMAGE_KEEP if k in D})
+    # quests: only the name and kind (the enemy picker lists the quests where a monster is met)
+    out_d.update(items=items, item_icons=icons,
+                 quests={k: dict(t=q.get('t'), k=q.get('k')) for k, q in D.get('quests', {}).items()})
+    g = D.get('game') or {}
+    out_d['game'] = dict(id=g.get('id'), ver=g.get('ver'), packages=[])
+    out_d['web'] = dict(app=app_version, dv=hashlib.sha1(json.dumps(
+        {k: out_d.get(k) for k in DAMAGE_KEEP + ('items',)}, sort_keys=True).encode()).hexdigest()[:8])
+    with open(os.path.join(out, 'data.json'), 'w', encoding='utf-8') as f:
+        json.dump(out_d, f, ensure_ascii=False, separators=(',', ':'))
+    return dict(folder=out, size=os.path.getsize(os.path.join(out, 'data.json')), dv=out_d['web']['dv'])

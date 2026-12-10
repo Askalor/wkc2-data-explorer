@@ -446,9 +446,9 @@ P.damage = () => {
   crumbs([['Tools', '#/'], ['Damage Calculator', '#/tools/damage']]);
   if (!DC) dcLoad();
   setTimeout(dcRender);
-  return page(`<h1>Damage Calculator</h1><p class="lead">Pick your equipment (or read it from a screenshot), give your level or stats and choose an enemy (by quest, or by monster and any level): the
+  return page(`<h1>Damage Calculator${WEB ? ' <span class="pill">Beta</span>' : ''}</h1><p class="lead">Pick your equipment${WEB ? '' : ' (or read it from a screenshot)'}, give your level or stats and choose an enemy (by quest, or by monster and any level): the
     calculator shows your hit and critical chance and the damage of one weapon skill or spell, with your ATK, MAG and hit buffs. Every rule is read from
-    the game code (see <a href="#/tools/formulas">Game Formulas</a>).</p><div id="dcalc"></div>`);
+    the game code${WEB ? '' : ' (see <a href="#/tools/formulas">Game Formulas</a>)'}.</p><div id="dcalc"></div>`);
 };
 
 function dcRender() {
@@ -544,7 +544,7 @@ function dcRender() {
 
   el.innerHTML = lists + foeOpts + `
     ${sec('Equipment', '', 'var(--violet)')}
-    ${ocrHtml(c)}
+    ${WEB ? '' : ocrHtml(c)}
     <div class="dcslots">${DC_SLOTS.map(slotRow).join('')}</div>
     <p class="note">A shield goes only with a Sword, Cleaver, Shortsword or Spear: with a shield on, the weapon list shows only those, and other
       weapons leave the shield slot closed (the game's rule as players see it; the check was not found in the game code). A shield only changes your stats here, not the damage.

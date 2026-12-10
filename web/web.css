@@ -1,4 +1,4 @@
-/* the website: only the Town Calculator, no app menu or game-folder controls */
+/* the website: one tool per page, no app menu or game-folder controls */
 .web aside, .web .top, .web #pal{display:none!important}
 .web #app{grid-template-columns:1fr!important}
 .web .webfoot{padding:24px 40px 32px;color:var(--mute);font-size:12px;text-align:center}

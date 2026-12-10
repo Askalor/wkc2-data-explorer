@@ -121,7 +121,7 @@ class Api:
 
     # ---------- website export (web/data, used by the GitHub Pages site) ----------
     def export_web(self):
-        """writes the Town Calculator's data and map pictures for the website. Run from the source folder: into
+        """writes the Town Calculator's data and map pictures, and the Damage Calculator's data, for the website. Run from the source folder: into
         <app folder>/web/data (then commit and push it); from the .exe: into a folder you choose"""
         if not (self._fs and self._data):
             return dict(error='Load the game first.')
@@ -133,8 +133,11 @@ class Api:
         else:
             out = os.path.join(HERE, 'web', 'data')
         try:
-            from core.webexport import export_web
-            return export_web(self._data, self._fs, out, __version__)
+            from core.webexport import export_web, export_damage
+            r = export_web(self._data, self._fs, out, __version__)
+            # the Damage Calculator's data next to it (<folder>/damage-data)
+            r['damage'] = export_damage(self._data, os.path.join(os.path.dirname(out), 'damage-data'), __version__)
+            return r
         except Exception as e:
             traceback.print_exc()
             return dict(error=str(e))
