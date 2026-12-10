@@ -244,7 +244,7 @@ function dcBuffHtml(c) {
     <div class="gcopt dcpas">${keys.map(row).join('<br>')}${dcTwinSkill() ? `<br><label><input type="checkbox" data-dtwin${DC.twin ? ' checked' : ''}> ${esc(dcTwinSkill().n)} <span class="sub">(${esc(dcTwinSkill().bf.find(b => b.j === '二刀流').a)}; ${esc(D.skills.classes.find(x => x.id === dcTwinSkill().c)?.n || '')} skill)</span></label>` : ''}</div>
     <p class="note">Only the buffs that change ATK, MAG, hit or critical. Game code: <code>0x565ce8</code> (which buffs stack),
       <code>0x59f620</code> / <code>0x59f4bc</code> (ATK), <code>0x59ef08</code> / <code>0x59ed8c</code> (MAG), <code>0x59ea94</code> / <code>0x59e9d0</code> (hit),
-      <code>0x59e760</code> (critical), <code>0x58fa98</code> → <code>0x5a2048</code> (Twin Blades: + the whole part of 30% of each physical hit, normal or critical, added like Slayer). See <a href="#/skills/buffs">Buffs</a>.</p>`;
+      <code>0x59e760</code> (critical), <code>0x58fa98</code> → <code>0x5a2048</code> (Twin Blades: + the whole part of 30% of each physical hit, normal or critical, added like Slayer).${WEB ? '' : ' See <a href="#/skills/buffs">Buffs</a>.'}</p>`;
 }
 // debuffs on the target (core.gamedata status_text, d = 1). The target's callback 0x59f2f4 lowers its defence B80
 // (DEF + VIT; monsters have DEF 0) by 0x59f06c and its magic defence M40 (MAG DEF + SPR) by 0x59eb1c: each amount =
@@ -295,7 +295,7 @@ function dcDebuffHtml() {
       each % is taken from the value without debuffs, then the flat value is subtracted. Each point of element defence taken off adds 1% (m) to hits of that element.</p>
     <div class="gcopt dcpas">${keys.map(row).join('<br>')}</div>
     <p class="note">Game code: <code>0x59f2f4</code> (the target's statuses), <code>0x59f06c</code> (DEF), <code>0x59eb1c</code> (MAG DEF), <code>0x5a0a08</code> → <code>0x5a0508</code> … (element defence),
-      <code>0x5abb74</code> / <code>0x5aaea8</code> (m). Not included: Holy Light's Undead debuff (the Undead damage cut is not in the calculator). See <a href="#/skills/debuffs">Debuffs</a>.</p>`;
+      <code>0x5abb74</code> / <code>0x5aaea8</code> (m). Not included: Holy Light's Undead debuff (the Undead damage cut is not in the calculator).${WEB ? '' : ' See <a href="#/skills/debuffs">Debuffs</a>.'}</p>`;
 }
 const dcStage = () => Math.min(100, Math.max(1, 100 - Math.floor(+DC.hpl || 0)));
 // passive skills of D.skills that work with this weapon type and change physical damage or critical
@@ -499,7 +499,7 @@ function dcRender() {
         ? `<span class="sub">Not with ${esc(D.items[DC.slots.w.id]?.t || 'this weapon')}: only a Sword, Cleaver, Shortsword or Spear takes a shield.</span>`
         : `<input class="dcin" list="dl-${k}" data-dsl="${k}" value="${esc(sl.id ? iname(sl.id) : '')}" placeholder="Type or pick…">`}
       ${sl.id ? `<a href="javascript:void 0" data-dclr="${k}" title="Remove">✕</a>` : ''}${extra}
-      ${sum ? `<div class="dcsum sub">${esc(sum)}${sl.id ? ` · <a href="#/item/${sl.id}">Item Page</a>` : ''}</div>` : ''}</div>`;
+      ${sum ? `<div class="dcsum sub">${esc(sum)}${sl.id && !WEB ? ` · <a href="#/item/${sl.id}">Item Page</a>` : ''}</div>` : ''}</div>`;
   };
   const lists = DC_SLOTS.map(([k]) => `<datalist id="dl-${k}">${dcChoices(k).map(([n, id]) => {
     const e = EQ(id); const t = e.s === 'w' ? (D.items[id]?.t || '') + ' · ATK ' + e.a[0] : e.d ? 'DEF ' + e.d[0] : '';
