@@ -293,7 +293,7 @@ function dcMult(sk) {
 const dcTimes = (n, k) => Math.min(9999, Math.trunc(f32(n * k)));
 function dcMultTxt(sk) {
   const [a, b] = dcMult(sk), r = x => +x.toFixed(2);
-  if (sk.dm.h > 1) return `${sk.dm.h} hits, each × ${a === b ? r(a) : r(a) + ' to ' + r(b)} when all land (× 1 if only one lands)`;
+  if (sk.dm.h > 1) return `${sk.dm.h} hits: with L of them landing (2 or more), each landed hit × 1 + (k − 1) × (L − 1) ÷ ${sk.dm.h - 1}, k = ${a === b ? r(a) : r(a) + ' to ' + r(b)} (so × k when all land, × 1 if only one lands)`;
   return a === b ? `× ${r(a)}` : `× ${r(a)} to ${r(b)} (random)`;
 }
 
@@ -323,11 +323,17 @@ function dcHit(c, foe, part, sk, atkB) {
   const r = {m, kind, elem, base, k: [k0, k1], n: dcTimes(slay(n), k1), lo: dcTimes(slay(n >= 3 ? n - 1 : n), k0),
     nc: dcTimes(slay(nc), k1), loc: dcTimes(slay(nc >= 3 ? nc - 1 : nc), k0), h};
   // several hits on the same part, all landing, no criticals: the sum the game shows; one landed: that hit × 1
-  if (h > 1) { r.tlo = h * r.lo; r.tn = h * r.n; r.one = [slay(n >= 3 ? n - 1 : n), slay(n)];
-    // critical (runtime effect 13, 0x58a63c → 0x562f48) is rolled for each hit on its own; a critical hit is × 1.5
-    // and then gets the same all-landed multiplier (state 2 counts as landed, 0x5c3b38; × k on result +12 by
-    // 0x5c3cb0, capped at 9,999 by 0x5ab2f8). So a mix is the sum of each hit's own value
-    r.tloc = h * r.loc; r.tnc = h * r.nc; r.onec = [slay(nc >= 3 ? nc - 1 : nc), slay(nc)]; }
+  if (h > 1) {
+    // L hits landed (state ≠ 1, 0x5c3b38): with L ≥ 2 every landed hit is × 1 + (k − 1) × (L − 1) ÷ (hits − 1)
+    // (single floats: fsubs, fmuls, fdivs, fadds at 0x593ac4…0x593b0c), with L = 1 × 1; whole part, at most 9,999
+    // (0x5c3cb0, 0x5ab2f8). The game shows the sum of the landed hits.
+    // Critical (runtime effect 13, 0x58a63c → 0x562f48) is rolled for each hit on its own; a critical hit is × 1.5
+    // and counts as landed, so a mix is the sum of each hit's own value
+    const fL = (k, L) => L < 2 ? 1 : f32(f32(f32(f32(k - 1) * (L - 1)) / (h - 1)) + 1);
+    const tot = x => Array.from({length: h}, (_, i) => h - i).map(L => [L,
+      L * dcTimes(slay(x >= 3 ? x - 1 : x), fL(k0, L)), L * dcTimes(slay(x), fL(k1, L))]);
+    r.byL = tot(n); r.byLc = tot(nc);
+  }
   return r;
 }
 
@@ -560,6 +566,8 @@ function dcSkillSel(sks, sk) {
   return `<div class="gcopt"><label>Skill <select data-dsk>${grp('Weapon Skills', sks.filter(x => !x.dm.mg))}${grp('Elemental Magic', sks.filter(x => x.dm.mg && x.c === 7))}${grp('Divine Magic', sks.filter(x => x.dm.mg && x.c === 8))}</select></label></div>`;
 }
 // ---- result: one physical skill ----
+// skills of several hits: the total for each number of hits that land (all … 1)
+const byLHtml = (rows, w) => rows.map(([L, a, b], i) => `<div${i ? ' class="sub"' : ''}>${L} ${w}${L > 1 && w === 'hit' ? 's' : ''}: ${a === b ? fmtN(b) : fmtN(a) + '–' + fmtN(b)}</div>`).join('');
 function dcPhysHtml(c, foe, pick, sk, sks) {
   const num = dcNum;
   const pct = x => num(x * 100, 2) + '%';
@@ -584,8 +592,8 @@ function dcPhysHtml(c, foe, pick, sk, sks) {
     const pn = D.calc?.pn?.[pick.sk]?.[i];
     return `<tr><td>${pn ? esc(pn) : i === 0 ? 'Whole Body' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No resistances')}</div></td>
       <td class="num">${num(h.m * 100, 0)}%</td>
-      <td class="num">${h.h > 1 ? `<div>All ${h.h} hits: ${fmtN(h.tlo)}–${fmtN(h.tn)}</div><div class="sub">Only 1 lands: ${h.one[0] === h.one[1] ? fmtN(h.one[1]) : fmtN(h.one[0]) + '–' + fmtN(h.one[1])}</div>` : h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}</td>
-      <td class="num sub">${h.h > 1 ? `<div>All ${h.h} critical: ${fmtN(h.tloc)}–${fmtN(h.tnc)}</div><div>Only 1 lands: ${h.onec[0] === h.onec[1] ? fmtN(h.onec[1]) : fmtN(h.onec[0]) + '–' + fmtN(h.onec[1])}</div>` : h.loc === h.nc ? fmtN(h.nc) : fmtN(h.loc) + '–' + fmtN(h.nc)}</td></tr>`;
+      <td class="num">${h.h > 1 ? byLHtml(h.byL, 'hit') : h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}</td>
+      <td class="num sub">${h.h > 1 ? byLHtml(h.byLc, 'critical') : h.loc === h.nc ? fmtN(h.nc) : fmtN(h.loc) + '–' + fmtN(h.nc)}</td></tr>`;
   }).join('');
   return head + `<h3>Damage per Hit</h3>
     <p class="sub">One hit of ${esc(sk.n)}, outside a combo, with the buffs above and no other statuses. Each hit lands on one body part; its values change the damage.
