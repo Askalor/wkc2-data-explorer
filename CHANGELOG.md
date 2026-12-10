@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Damage Calculator: Debuffs on the Target — pick the skill for DEF Down (Mollify, Armor Shatter…), MAG DEF Down (Spirit Ward/Breaker) and each element's Defence Down (Conflagration, Inundation…); the target's defence, magic defence and m include them, as the game does.
 - Skills → Debuffs: every skill that lowers a target's values (Mollify, Fatigue, Arm Breaker, Slow, Smoke Shot, Achilles' Shot, the element-breaking spells, Holy Light, Knightly Majesty, Spirit Dance…), one table per status, with what it does and how long it lasts.
 - Skills → Buffs: Incorruptus skills and Artifacts — Artifact weapon skills (with the weapons that give them), Artifact Sub Skills (Trump Card, Fleet Feet, Iron Wall, Final Stand, Guardian…) and Party Boosts (Champion's Grace, the Seekers, Bulwarks and Barriers…); a From column (skill wheel or Artifact) and a Time column. Every effect is now read from the game code: action speed (Haste, Initiative), near-death bonuses, guard chance, element attack and defence, damage cuts, attack cancels, barriers, regeneration, healing bonuses and ailment tips — no more “likely” values.
 

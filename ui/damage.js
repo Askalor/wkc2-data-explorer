@@ -21,7 +21,7 @@ function dcLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
   DC = Object.assign({slots: {}, base: {STR: 100, VIT: 100, INT: 100, SPR: 100, AGI: 100, DEX: 100}, mode: 'level', plv: 80, sup: {},
-    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', mlv: 0, slayer: false, undead: false, pas: {}, hpl: 100, buf: {}, twin: false}, s || {});
+    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', mlv: 0, slayer: false, undead: false, pas: {}, hpl: 100, buf: {}, dbf: {}, twin: false}, s || {});
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
   // an older save may hold a shield with a weapon that cannot take one
   if (DC.slots.w.id && DC.slots.sh.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) DC.slots.sh = {id: '', lv: 0, el: '', elv: 0, broken: false};
@@ -246,6 +246,57 @@ function dcBuffHtml(c) {
       <code>0x59f620</code> / <code>0x59f4bc</code> (ATK), <code>0x59ef08</code> / <code>0x59ed8c</code> (MAG), <code>0x59ea94</code> / <code>0x59e9d0</code> (hit),
       <code>0x59e760</code> (critical), <code>0x58fa98</code> → <code>0x5a2048</code> (Twin Blades: + the whole part of 30% of each physical hit, normal or critical, added like Slayer). See <a href="#/skills/buffs">Buffs</a>.</p>`;
 }
+// debuffs on the target (core.gamedata status_text, d = 1). The target's callback 0x59f2f4 lowers its defence B80
+// (DEF + VIT; monsters have DEF 0) by 0x59f06c and its magic defence M40 (MAG DEF + SPR) by 0x59eb1c: each amount =
+// whole part of (the value before any status × value 1 ÷ 100) + value 2. Element defence (target block +272 Fire,
+// +276 Water, +280 Wind, +284 Earth) − whole part of (|value| × value 2 % + value 1) (0x5a0508 …, the callback
+// 0x5a0a08); monsters have 0 there, so − value 1. The damage formulas subtract it (D[elem]): + 0.01 per point to m.
+const DC_DEBUFF = {
+  '物理防御力DOWN': {k: 'def', l: 'Target DEF'},
+  '魔法防御力DOWN': {k: 'mdef', l: 'Target MAG DEF'},
+  '炎属性耐性DOWN': {k: 'el', e: 'Fire', l: 'Target Fire Defence'},
+  '水属性耐性DOWN': {k: 'el', e: 'Water', l: 'Target Water Defence'},
+  '風属性耐性DOWN': {k: 'el', e: 'Wind', l: 'Target Wind Defence'},
+  '土属性耐性DOWN': {k: 'el', e: 'Earth', l: 'Target Earth Defence'},
+};
+function dcDebuffSkills() {
+  const g = {};
+  const add = (r, b, key) => {
+    if (b.d !== 1 || !DC_DEBUFF[b.j] || r.n === 'reserve') return;
+    const l = g[b.j] = g[b.j] || [];
+    if (!l.some(x => x.n === r.n.replace(/^\+/, '')) && !l.some(x => x.n === r.n)) l.push({n: r.n, key, b});
+  };
+  for (const r of D.skills?.list || []) for (const b of r.bf || []) add(r, b, r.c + '|' + r.o);
+  for (const r of D.skills?.knight || []) for (const b of r.bf || []) add(r, b, 'k|' + r.i);
+  for (const l of Object.values(g)) l.sort((x, y) => y.b.v[0] - x.b.v[0] || y.b.v[1] - x.b.v[1]);
+  return g;
+}
+function dcDebuffOn() {
+  const g = dcDebuffSkills(), out = [];
+  for (const [j, key] of Object.entries(DC.dbf || {})) {
+    const x = (g[j] || []).find(y => y.key === key);
+    if (x) out.push({j, n: x.n, b: x.b, d: DC_DEBUFF[j]});
+  }
+  return out;
+}
+function dcDefDown(val, kind) {
+  const v0 = Math.trunc(val);
+  return dcDebuffOn().reduce((t, x) => x.d.k === kind ? t + Math.trunc(f32(v0 * f32(x.b.v[0] / 100))) + (x.b.v[1] || 0) : t, 0);
+}
+const dcElemDown = e => !e ? 0 : dcDebuffOn().reduce((t, x) => x.d.k === 'el' && x.d.e === e
+  ? t + Math.trunc(f32(f32(0 * f32(x.b.v[1] / 100)) + x.b.v[0])) : t, 0);
+function dcDebuffHtml() {
+  const g = dcDebuffSkills();
+  const row = j => `<label>${esc(DC_DEBUFF[j].l)} <span class="sub">(${esc(j)})</span>
+    <select data-ddbf="${esc(j)}"><option value="">None</option>${(g[j] || []).map(x => `<option value="${esc(x.key)}"${DC.dbf[j] === x.key ? ' selected' : ''}>${esc(x.n)} — ${esc(x.b.a)}</option>`).join('')}</select></label>`;
+  const keys = Object.keys(DC_DEBUFF).filter(j => g[j]);
+  return `${sec('Debuffs on the Target', '', 'var(--violet)')}
+    <p class="sub">One skill per status, as in the game; different statuses add up. DEF is the target's DEF + VIT (monsters have DEF 0), MAG DEF its MAG DEF + SPR;
+      each % is taken from the value without debuffs, then the flat value is subtracted. Each point of element defence taken off adds 1% (m) to hits of that element.</p>
+    <div class="gcopt dcpas">${keys.map(row).join('<br>')}</div>
+    <p class="note">Game code: <code>0x59f2f4</code> (the target's statuses), <code>0x59f06c</code> (DEF), <code>0x59eb1c</code> (MAG DEF), <code>0x5a0a08</code> → <code>0x5a0508</code> … (element defence),
+      <code>0x5abb74</code> / <code>0x5aaea8</code> (m). Not included: Holy Light's Undead debuff (the Undead damage cut is not in the calculator). See <a href="#/skills/debuffs">Debuffs</a>.</p>`;
+}
 const dcStage = () => Math.min(100, Math.max(1, 100 - Math.floor(+DC.hpl || 0)));
 // passive skills of D.skills that work with this weapon type and change physical damage or critical
 function dcPassives(wt) {
@@ -306,9 +357,9 @@ function dcHit(c, foe, part, sk, atkB) {
   if (!elem) { let best = 0; for (const n of ['Fire', 'Water', 'Wind', 'Earth']) if (c.A[n] > best) { best = c.A[n]; elem = n; } }
   const atkV = (c.A[kind] || 0) + v[DC_V.indexOf(kind)] + (elem ? (c.A[elem] || 0) + v[DC_V.indexOf(elem)] : 0);
   const res = (part[kind] || 0) + (elem ? part[elem] || 0 : 0);
-  let m = f32(0.01 * (atkV - res));                // enemies have no defence values (0x3a932c sets them to 0)
+  let m = f32(0.01 * (atkV - res + dcElemDown(elem)));   // enemies have no defence values (0x3a932c sets them to 0); element debuffs lower them
   m = Math.max(-0.5, Math.min(1, m));
-  const base = f32(atkB - f32(0.5 * foe.VIT));     // attack − 0.5 × (DEF + VIT); enemy DEF = 0
+  const base = f32(atkB - f32(0.5 * (foe.B80 ?? foe.VIT)));   // attack − 0.5 × (DEF + VIT); enemy DEF = 0; minus DEF debuffs
   const d = Math.min(9999, f32(base * f32(1 + m)));
   const cr = f32(d * 1.5);                         // critical: after the 9,999 cap
   // 0x567e1c: below 0 → 0, truncated; spread for physical hits: n or n − 1 when n ≥ 3 (0x5630f8 with x = 0);
@@ -348,9 +399,9 @@ function dcMagic(c, foe, part, sk) {
   const v = sk.dm.v, ei = v.slice(4).findIndex(x => x > 0), elem = DC_V[4 + (ei < 0 ? 0 : ei)];
   const atkV = (c.A.Magic || 0) + v[3] + (c.A[elem] || 0) + v[DC_V.indexOf(elem)];
   const res = (part.Magic || 0) + (part[elem] || 0);
-  let m = f32(f32(atkV - res) * G.k);
+  let m = f32(f32(atkV - res + dcElemDown(elem)) * G.k);
   m = Math.max(G.mlo, Math.min(G.mhi, m));
-  const p = sk.dm.p, M36 = c.magB, M40 = foe.SPR;
+  const p = sk.dm.p, M36 = c.magB, M40 = foe.M40 ?? foe.SPR;
   const holy = sk.i === 0xfdd256c2 || sk.i === 0x64db0778;
   let base;
   if (holy && !DC.undead) base = p;
@@ -419,7 +470,8 @@ function dcRender() {
   const byMon = DC.tmode === 'm';
   const qpick = pick;
   if (byMon) pick = mv ? {sk: mv.sk} : null;
-  const foe = pick ? dcFoe(pick.sk, byMon ? +DC.mlv : +DC.lv) : null;
+  const foe0 = pick ? dcFoe(pick.sk, byMon ? +DC.mlv : +DC.lv) : null;
+  const foe = foe0 ? {...foe0, B80: foe0.VIT - dcDefDown(foe0.VIT, 'def'), M40: foe0.SPR - dcDefDown(foe0.SPR, 'mdef')} : null;
   const num = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en-US');
   const pct = x => num(x * 100, 2) + '%';
 
@@ -508,6 +560,7 @@ function dcRender() {
       Levels go to ${D.calc.lv.n}: the table has no gains above that.` : 'Passive skills that raise a stat (STR Up…) are already in the Status screen: use those numbers with the last option.'}</p>
     ${dcPassHtml(c)}
     ${dcBuffHtml(c)}
+    ${dcDebuffHtml()}
     ${sec('Target', '', 'var(--violet)')}
     <div class="gseg dctm"><button data-dtm="q"${byMon ? '' : ' class="on"'}>By Quest</button><button data-dtm="m"${byMon ? ' class="on"' : ''}>By Monster</button></div>
     <div class="gcopt">${byMon ? `<label>Enemy <input class="dcin" list="dl-mon" data-dmon value="${esc(DC.mfoe)}" placeholder="Type or pick…"></label>
@@ -556,6 +609,7 @@ function dcRender() {
   q('[data-dpas]', s => s.onchange = () => { DC.pas[s.dataset.dpas] = s.checked; re(); });
   q('[data-dtwin]', s => s.onchange = () => { DC.twin = s.checked; re(); });
   q('[data-dbuf]', s => s.onchange = () => { if (s.value) DC.buf[s.dataset.dbuf] = s.value; else delete DC.buf[s.dataset.dbuf]; re(); });
+  q('[data-ddbf]', s => s.onchange = () => { DC.dbf = DC.dbf || {}; if (s.value) DC.dbf[s.dataset.ddbf] = s.value; else delete DC.dbf[s.dataset.ddbf]; re(); });
   q('[data-dhpl]', s => s.onchange = () => { DC.hpl = Math.max(0, Math.min(100, +s.value || 0)); re(); });
 }
 const dcNum = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en-US');
@@ -602,8 +656,8 @@ function dcPhysHtml(c, foe, pick, sk, sks) {
     Kind: <b>${e0.kind}</b>${e0.elem ? ` · Element: <b>${e0.elem}</b>${sk.dm.v[DC_V.indexOf(e0.elem)] ? '' : ' (your weapon\'s, because the skill has none)'}` : ''}.</p>
     <div class="tbl dctbl"><table><thead><tr><th>Body Part</th><th title="m: kept between −50% and +100%">Bonus (m)</th><th>Normal</th><th>Critical</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="fbox"><div>ATK of this skill = stored ATK ${fmtN(c.atk)} + ${esc(ws)} = ${num(A.b)}${c.pAtk ? ` + ${fmtN(c.pAtk)} (Prowess)` : ''}${A.fsAdd ? ` + ${fmtN(A.fsAdd)} (Final Stand)` : ''}${A.bAdd ? ` ${A.bAdd > 0 ? '+' : '−'} ${fmtN(Math.abs(A.bAdd))} (Buffs)` : ''} = ${num(A.atk)}</div>
-      <div>Base = ${num(A.atk)} − 0.5 × VIT ${foe.VIT} = ${num(e0.base)}</div>
-      <div>m = 0.01 × (your ${e0.kind} + the skill's ${e0.kind}${e0.elem ? ` + your ${e0.elem} + the skill's ${e0.elem}` : ''} − the part's values for both), kept between −0.5 and +1</div>
+      <div>Base = ${num(A.atk)} − 0.5 × ${foe.B80 !== foe.VIT ? `(VIT ${foe.VIT} − ${foe.VIT - foe.B80} Debuffs)` : `VIT ${foe.VIT}`} = ${num(e0.base)}</div>
+      <div>m = 0.01 × (your ${e0.kind} + the skill's ${e0.kind}${e0.elem ? ` + your ${e0.elem} + the skill's ${e0.elem}` : ''} − the part's values for both${dcElemDown(e0.elem) ? ` + ${dcElemDown(e0.elem)} (${e0.elem} Defence Debuff)` : ''}), kept between −0.5 and +1</div>
       <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div>${dcTwin() ? `
       <div>Then + the whole part of ${dcTwin()}% of it (Twin Blades)${DC.slayer ? ' and + 10% (Slayer)' : ''}</div>` : ''}
       <div>Then the skill's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div>${(sk.dm.h || 1) > 1 ? `
@@ -628,14 +682,14 @@ function dcMagicHtml(c, foe, pick, sk, sks) {
   const holyBox = e0.holy ? `<div class="gcopt"><label title="Holy Light uses the full formula only on targets of type 9 (Undead, the same family number as Slayer weapons); on any other target it deals its power × (1 + m). Game code: 0x58f3e8 / 0x5ab9f8"><input type="checkbox" data-dund${DC.undead ? ' checked' : ''}> Enemy is Undead</label></div>` : '';
   const formula = e0.holy && !DC.undead
     ? `<div>Holy Light on a target that is not Undead: Damage = Power ${sk.dm.p} × (1 + m) = ${num(e0.base * (1 + e0.m))} (your MAG does not count)</div>`
-    : `<div>Base = (MAG ${fmtN(c.magB)} − enemy SPR ${foe.SPR}) × ${G.f} + Power ${sk.dm.p}, kept between ${G.lo} × Power and ${fmtN(G.hi)} × Power = ${num(e0.base)}</div>
+    : `<div>Base = (MAG ${fmtN(c.magB)} − enemy SPR ${foe.SPR}${foe.M40 !== foe.SPR ? ` + ${foe.SPR - foe.M40} (Debuffs)` : ''}) × ${G.f} + Power ${sk.dm.p}, kept between ${G.lo} × Power and ${fmtN(G.hi)} × Power = ${num(e0.base)}</div>
       <div>Damage = Base × (1 + m), at most 9,999</div>`;
   return dcSkillSel(sks, sk) + `<p class="sub">${esc(sk.n)}: ${esc(vtxt)} · Power ${sk.dm.p} · MP ${sk.mp}</p>
     <div class="gcstats dctiles">
     <div class="gcs"><span>MAG (Status Screen)</span><b>${fmtN(c.menuMag)}</b></div>
     ${c.magB !== c.menuMag ? `<div class="gcs"><span>MAG With Buffs</span><b>${fmtN(c.magB)}</b></div>` : ''}
     <div class="gcs"><span>Power of This Spell</span><b>${sk.dm.p}</b></div>
-    <div class="gcs"><span>Enemy SPR</span><b>${foe.SPR}</b></div>
+    <div class="gcs"><span>Enemy SPR</span><b>${foe.SPR}${foe.M40 !== foe.SPR ? ` → ${foe.M40}` : ''}</b></div>
     <div class="gcs"><span>Multiplier</span><b>${esc(dcMultTxt(sk).replace(' (random)', ''))}</b></div>
     <div class="gcs"><span>Element</span><b>${e0.elem}</b></div></div>${holyBox}
     <h3>Damage per Hit</h3>
@@ -643,7 +697,7 @@ function dcMagicHtml(c, foe, pick, sk, sks) {
       (game code: runtime effects 12, 19 and 20 are queued, not 13 or 14 — <code>0x58da64</code>); effect 19 (<code>0x58a508</code>) rolls the same hit chance as weapons. The body part's element value changes the damage.</p>
     <div class="tbl dctbl"><table><thead><tr><th>Body Part</th><th title="m: kept between ${G.mlo * 100}% and +${G.mhi * 100}%">Bonus (m)</th><th>Damage</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="fbox"><div>MAG = MAG ATK ${fmtN(c.mag)} (weapon and accessories) + INT ${c.st.INT} = ${fmtN(c.menuMag)}${c.magB !== c.menuMag ? ` · With Buffs ${fmtN(c.magB)}` : ''}</div>${formula}
-      <div>m = ${G.k} × (your Magic + the spell's Magic + your ${e0.elem} + the spell's ${e0.elem} − the part's values for both), kept between ${G.mlo} and +${G.mhi}</div>
+      <div>m = ${G.k} × (your Magic + the spell's Magic + your ${e0.elem} + the spell's ${e0.elem} − the part's values for both${dcElemDown(e0.elem) ? ` + ${dcElemDown(e0.elem)} (${e0.elem} Defence Debuff)` : ''}), kept between ${G.mlo} and +${G.mhi}</div>
       <div>Then up to ${G.sp * 100}% less, at random (whole part of a random number below Damage × ${G.sp})</div>
       <div>Then the spell's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div></div>`;
 }
