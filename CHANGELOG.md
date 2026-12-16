@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tools → 3D Print: pick an enemy, a motion and a frame (arrow buttons or ← → keys, Space to play), choose the parts and save
   STL (shape), 3MF (one colour per triangle, for multi-colour printers) or OBJ with textures, at the height you want.
 - 3D Print: Smooth Shape rounds off the flat faces of the game's low-poly models, and Detail cuts every triangle into
-  smaller ones (up to 8×8) so 3MF colours follow the texture closely. The model's own corners stay in place.
+  smaller ones (up to 8×8) so 3MF colours follow the texture closely. The model's own corners stay in place, and the new
+  points on an edge are shared by both triangles on it (no cracks, no flipped faces added).
 - Tools → Model Export: save an enemy as glTF (.glb, meshes, textures, skeleton and every motion; opens in Blender,
   Unity, Unreal…) or as OBJ with its textures. Enemy pages have 3D Print and Export Model buttons under the model.
 - 3D viewer: parts with back-references in their index data (Karkinos Gigas' leg patterns and parts of 54 enemies) are drawn right: no more sheets between the legs.

@@ -157,10 +157,6 @@ def _frame(P, height_mm, up_y=True):
     return out
 
 
-def _weld_key(x, y, z):
-    return (round(x, 5), round(y, 5), round(z, 5))
-
-
 def refine(model, posed, keep, level=1, smooth=False):
     """(positions, triangles, uv at each triangle's middle, mesh of each triangle) for printing.
     level n cuts every triangle into n×n smaller ones (more room for texture colours); smooth puts the new points on
@@ -170,6 +166,13 @@ def refine(model, posed, keep, level=1, smooth=False):
     they are; only the new points move."""
     P0, T0, UV0, TM0 = _tris(model, posed, keep)
     level = max(1, int(level or 1))
+    # points closer than a millionth of the model's size are the same point (models range from ~0.003 to 100s of units)
+    ext = max((max(P0[k::3]) - min(P0[k::3]) for k in range(3)), default=1.0) if P0 else 1.0
+    q = (ext or 1.0) * 1e-6
+
+    def _weld_key(x, y, z):
+        return (round(x / q), round(y / q), round(z / q))
+
     # weld corners by position
     wid, wpos, key2w = [], [], {}
     for v in range(len(P0) // 3):
@@ -193,48 +196,72 @@ def refine(model, posed, keep, level=1, smooth=False):
             ln = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
             if ln:
                 n[0], n[1], n[2] = n[0] / ln, n[1] / ln, n[2] / ln
-    out_p, key2o = [], {}
+    out_p, ids = [], {}
 
-    def vid(p):
-        k = _weld_key(*p)
-        o = key2o.get(k)
+    def vid(key, make):
+        o = ids.get(key)
         if o is None:
-            o = key2o[k] = len(out_p) // 3
-            out_p.extend(p)
+            o = ids[key] = len(out_p) // 3
+            out_p.extend(make())
         return o
 
+    def bez(x, y):
+        """control point next to welded corner x on the edge x→y (PN triangle)"""
+        px, py, nx = wpos[x], wpos[y], nrm[x]
+        w = sum((py[i] - px[i]) * nx[i] for i in range(3))
+        return [(2 * px[i] + py[i] - w * nx[i]) / 3 for i in range(3)]
+
+    def edge_point(x, y, k):
+        """point k of level on the edge between welded corners x and y: always built from the lower corner number,
+        so both triangles on that edge get the very same point"""
+        if x > y:
+            x, y, k = y, x, level - k
+        t = k / level
+
+        def make():
+            px, py = wpos[x], wpos[y]
+            if not (smooth and any(nrm[x]) and any(nrm[y])):
+                return [px[i] + (py[i] - px[i]) * t for i in range(3)]
+            bx, by, s = bez(x, y), bez(y, x), 1 - t
+            return [px[i] * s ** 3 + 3 * bx[i] * s * s * t + 3 * by[i] * s * t * t + py[i] * t ** 3 for i in range(3)]
+        return vid(('e', x, y, k), make)
+
     T, TUV, TM = [], [], []
-    for (a, b, c), mi in zip(T0, TM0):
-        p1, p2, p3 = wpos[wid[a]], wpos[wid[b]], wpos[wid[c]]
+    for ti, ((a, b, c), mi) in enumerate(zip(T0, TM0)):
+        A, B, C = wid[a], wid[b], wid[c]
+        if A == B or B == C or A == C:
+            continue
+        p1, p2, p3 = wpos[A], wpos[B], wpos[C]
         uv = [(UV0[2 * a], UV0[2 * a + 1]), (UV0[2 * b], UV0[2 * b + 1]), (UV0[2 * c], UV0[2 * c + 1])]
-        n1, n2, n3 = nrm[wid[a]], nrm[wid[b]], nrm[wid[c]]
-        curved = smooth and level > 1 and all(any(n) for n in (n1, n2, n3))
+        curved = smooth and level > 1 and all(any(nrm[x]) for x in (A, B, C))
         if curved:
-            def ep(pi, pj, ni):
-                w = sum((pj[i] - pi[i]) * ni[i] for i in range(3))
-                return [(2 * pi[i] + pj[i] - w * ni[i]) / 3 for i in range(3)]
-            b210, b120 = ep(p1, p2, n1), ep(p2, p1, n2)
-            b021, b012 = ep(p2, p3, n2), ep(p3, p2, n3)
-            b102, b201 = ep(p3, p1, n3), ep(p1, p3, n1)
+            b210, b120, b021, b012, b102, b201 = bez(A, B), bez(B, A), bez(B, C), bez(C, B), bez(C, A), bez(A, C)
             E = [(b210[i] + b120[i] + b021[i] + b012[i] + b102[i] + b201[i]) / 6 for i in range(3)]
             V = [(p1[i] + p2[i] + p3[i]) / 3 for i in range(3)]
             b111 = [E[i] + (E[i] - V[i]) / 2 for i in range(3)]
 
         def at(i, j):
+            if i == 0 and j == 0:
+                return vid(('c', A), lambda: p1)
+            if i == level:
+                return vid(('c', B), lambda: p2)
+            if j == level:
+                return vid(('c', C), lambda: p3)
+            if j == 0:
+                return edge_point(A, B, i)
+            if i == 0:
+                return edge_point(A, C, j)
+            if i + j == level:
+                return edge_point(B, C, j)
             u, v = i / level, j / level          # weights of corner 2 and corner 3
             w = 1.0 - u - v                      # weight of corner 1
-            if i == 0 and j == 0:
-                return vid(p1)
-            if i == level:
-                return vid(p2)
-            if j == level:
-                return vid(p3)
             if not curved:
-                return vid([w * p1[k] + u * p2[k] + v * p3[k] for k in range(3)])
-            return vid([p1[k] * w ** 3 + p2[k] * u ** 3 + p3[k] * v ** 3
-                        + 3 * (b210[k] * w * w * u + b120[k] * w * u * u + b201[k] * w * w * v
-                               + b021[k] * u * u * v + b102[k] * w * v * v + b012[k] * u * v * v)
-                        + 6 * b111[k] * w * u * v for k in range(3)])
+                return vid(('i', ti, i, j), lambda: [w * p1[k] + u * p2[k] + v * p3[k] for k in range(3)])
+            return vid(('i', ti, i, j), lambda: [
+                p1[k] * w ** 3 + p2[k] * u ** 3 + p3[k] * v ** 3
+                + 3 * (b210[k] * w * w * u + b120[k] * w * u * u + b201[k] * w * w * v
+                       + b021[k] * u * u * v + b102[k] * w * v * v + b012[k] * u * v * v)
+                + 6 * b111[k] * w * u * v for k in range(3)])
 
         grid = {}
         for i in range(level + 1):
@@ -242,8 +269,6 @@ def refine(model, posed, keep, level=1, smooth=False):
                 grid[i, j] = at(i, j)
 
         def add(q1, q2, q3):
-            if grid[q1] == grid[q2] or grid[q2] == grid[q3] or grid[q1] == grid[q3]:
-                return
             T.append((grid[q1], grid[q2], grid[q3]))
             u = (q1[0] + q2[0] + q3[0]) / (3.0 * level)
             v = (q1[1] + q2[1] + q3[1]) / (3.0 * level)
