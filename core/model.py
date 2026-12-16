@@ -59,6 +59,12 @@ def triangles(blk, ntris):
     codes = _bits(blk[8 + flen:], 2, ntris)
     flags = _bits(blk[8:8 + flen], 1, sum(3 if k == 3 else 1 for k in codes))
     exps = _bits(blk[8 + flen + (ntris * 2 + 7) // 8:], width, nexp) if width else [0] * nexp
+    # explicit indexes are 8 interleaved running sums (the game's SPU job adds them 8 lanes at a time, Edge index job
+    # LS 0x7ea8): index k = index k−8 (0 for the first 8) + value − bias (header +2)
+    bias = struct.unpack('>H', blk[2:4])[0]
+    xs = []
+    for k, v in enumerate(exps):
+        xs.append((xs[k - 8] if k >= 8 else 0) + v - bias)
     state = {'n': 0, 'r': 0, 'e': 0}
 
     def ref():
@@ -66,7 +72,7 @@ def triangles(blk, ntris):
         state['r'] += 1
         if f:
             state['e'] += 1
-            return exps[state['e'] - 1]
+            return xs[state['e'] - 1]
         state['n'] += 1
         return state['n'] - 1
 
