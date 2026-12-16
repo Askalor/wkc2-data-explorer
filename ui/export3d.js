@@ -3,10 +3,10 @@
 let X3 = null;                                     // {view, model, motions, path}
 // "?" marks: hover (or click) to read what an option does
 const X3HELP = {
- "enemy": "The enemy to save.",
+ "enemy": "The enemy to export. Type part of its name, or open the list with the arrow.",
  "look": "Some enemies have more than one model. Pick one.",
  "motion": "Pick an animation, then the frame you like (buttons, slider or ← →). Bind Pose is the model standing still.",
- "parts": "The pieces of the model. Untick one to leave it out. The number is its triangle count.",
+ "parts": "The pieces of the model. Untick one to leave it out. The number is its triangle (polygon) count.",
  "see": "Glow, fire or transparent pieces. Too thin to print, so they start unticked.",
  "stl": "Shape only, one colour. Opens in any printer program.",
  "3mf": "Shape with colours, for printers with several filaments.",
@@ -14,7 +14,7 @@ const X3HELP = {
  "height": "Final height in mm (10 mm = 1 cm). Width keeps the same proportion.",
  "colours": "Most colours in the 3MF file. Use the number of filaments you have.",
  "smooth": "Rounds off the flat faces.",
- "detail": "Cuts each triangle into smaller ones: rounder shape and sharper colours, bigger file. 3×3 or 4×4 is enough for most enemies.",
+ "detail": "Cuts each triangle (polygon) into smaller ones: rounder shape and sharper colours, bigger file. 3×3 or 4×4 is enough for most enemies.",
  "glb": "For Blender, Unity and other 3D programs: model, textures, skeleton and motions.",
  "objx": "Model in the current pose with textures. No skeleton or motions.",
  "anims": "Also save every motion. Untick for a smaller file."
@@ -49,7 +49,7 @@ P.export3d = (mode, ei, mi) => {
   const look = e ? Math.min(+mi || 0, e.mdl.length - 1) : 0;
   const tabs = `<div class="xptabs"><a class="${print ? 'on' : ''}" href="#/tools/print${cur !== null ? '/' + cur + '/' + look : ''}">3D Print</a>` +
     `<a class="${print ? '' : 'on'}" href="#/tools/export${cur !== null ? '/' + cur + '/' + look : ''}">Model Export</a></div>`;
-  const pick = `<select id="xpen"><option value="">Choose an Enemy…</option>${list.map(x => `<option value="${x.k}"${x.k === cur ? ' selected' : ''}>${esc(x.n)}</option>`).join('')}</select> ${hq('enemy')}` +
+  const pick = `<span class="xpcombo"><input id="xpen" type="text" autocomplete="off" spellcheck="false" placeholder="Type or Pick an Enemy…" value="${e ? esc(e.n) : ''}"><button id="xpenb" type="button" tabindex="-1" title="Show the List">▾</button><span id="xpenl" class="xpenl"></span></span> ${hq('enemy')}` +
     (e && e.mdl.length > 1 ? ` <select id="xplook">${e.mdl.map((p, k) => `<option value="${k}"${k === look ? ' selected' : ''}>${esc(p.split('/').pop().replace('.hpk', ''))}</option>`).join('')}</select> ${hq('look')}` : '');
   const intro = print
     ? '<p class="sub">Pose the enemy with any frame of its motions and save it for a 3D printer. STL is the shape only (one colour, to paint by hand); 3MF keeps one colour per triangle for multi-colour printers; Smooth Shape and Detail cut the game\'s triangles into smaller ones, rounding the flat faces and following the texture colours more closely; OBJ keeps the textures, for full-colour print services. Flat parts the game draws with see-through textures (fire, feathers, glowing patterns) are left out by default: they are too thin to print.</p>'
@@ -78,9 +78,40 @@ P.export3d = (mode, ei, mi) => {
   return page(`<h1>${title}</h1>${tabs}${intro}<p>${pick}</p>${body}`);
 };
 
+// enemy box: type to filter, or open the whole list with the arrow; Enter or a click opens the enemy
+function x3combo(mode, ei) {
+  const inp = document.getElementById('xpen'), btn = document.getElementById('xpenb'), box = document.getElementById('xpenl');
+  if (!inp) return;
+  const all = D.enemies.map((e, k) => ({k, n: e.n})).filter(x => D.enemies[x.k].mdl?.length).sort((a, b) => a.n.localeCompare(b.n));
+  const cur = ei !== undefined && ei !== null && ei !== '' ? D.enemies[+ei]?.n || '' : '';
+  let shown = [], at = -1;
+  const fold = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const draw = q => {
+    const f = fold(q || '');
+    shown = f ? all.filter(x => fold(x.n).includes(f)) : all;
+    at = shown.length ? 0 : -1;
+    box.innerHTML = shown.length ? shown.map((x, i) => `<span data-i="${i}"${i === at ? ' class="on"' : ''}>${esc(x.n)}</span>`).join('')
+      : '<span class="sub">No enemy with that name.</span>';
+    box.style.display = 'block';
+  };
+  const mark = () => box.querySelectorAll('[data-i]').forEach(d => { d.classList.toggle('on', +d.dataset.i === at); if (+d.dataset.i === at) d.scrollIntoView({block: 'nearest'}); });
+  const close = () => { box.style.display = 'none'; };
+  const go = i => { const x = shown[i]; if (!x) return; close(); inp.value = x.n; location.hash = `#/tools/${mode}/${x.k}`; };
+  inp.onfocus = () => { inp.select(); draw(''); };
+  inp.oninput = () => draw(inp.value);
+  inp.onkeydown = ev => {
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); if (box.style.display !== 'block') draw(inp.value); else if (at < shown.length - 1) { at++; mark(); } }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (at > 0) { at--; mark(); } }
+    else if (ev.key === 'Enter') { ev.preventDefault(); go(at); }
+    else if (ev.key === 'Escape') { close(); inp.value = cur; inp.blur(); }
+  };
+  inp.onblur = () => setTimeout(() => { close(); inp.value = cur; }, 150);
+  btn.onmousedown = ev => { ev.preventDefault(); if (box.style.display === 'block') close(); else { inp.focus(); draw(''); } };
+  box.onmousedown = ev => { ev.preventDefault(); const d = ev.target.closest('[data-i]'); if (d) go(+d.dataset.i); };
+}
+
 async function x3init(mode, ei, path, look) {
-  const sel = document.getElementById('xpen');
-  if (sel) sel.onchange = () => { location.hash = `#/tools/${mode}/${sel.value}`; };
+  x3combo(mode, ei);
   const lk = document.getElementById('xplook');
   if (lk) lk.onchange = () => { location.hash = `#/tools/${mode}/${ei}/${lk.value}`; };
   if (!path) return;

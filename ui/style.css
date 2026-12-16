@@ -524,4 +524,12 @@ a[data-pin]{cursor:help}
 .xptabs{display:flex;gap:6px;margin-bottom:12px}
 .xptabs a{padding:5px 12px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:inherit;font-size:13px}
 .xptabs a.on{border-color:#4b6bd6;background:rgba(60,90,200,.35)}
+#xpen{width:240px}
+.xpcombo{position:relative;display:inline-flex;align-items:center;vertical-align:middle}
+.xpcombo #xpen{padding-right:26px}
+#xpenb{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:inherit;cursor:pointer;font-size:12px;opacity:.75;padding:2px 4px}
+#xpenb:hover{opacity:1}
+.xpenl{display:none;position:absolute;left:0;top:calc(100% + 4px);z-index:50;width:100%;min-width:240px;max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#12151c;box-shadow:0 8px 20px rgba(0,0,0,.5);font-size:13px}
+.xpenl>span{display:block;padding:5px 10px;cursor:pointer}
+.xpenl>span.on,.xpenl>span[data-i]:hover{background:rgba(60,90,200,.35)}
 #xpen,#xplook{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:#12151c;color:inherit;min-width:240px}

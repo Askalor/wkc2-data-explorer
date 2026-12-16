@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   smaller ones (up to 8×8) so 3MF colours follow the texture closely. The model's own corners stay in place, and the new
   points on an edge are shared by both triangles on it (no cracks, no flipped faces added).
 - 3D Print and Model Export: a "?" next to every option explains what it does (hover or click it).
+- 3D Print and Model Export: type part of an enemy's name to find it, or open the whole list with the arrow.
 - Tools → Model Export: save an enemy as glTF (.glb, meshes, textures, skeleton and every motion; opens in Blender,
   Unity, Unreal…) or as OBJ with its textures. Enemy pages have 3D Print and Export Model buttons under the model.
 - 3D viewer: parts with back-references in their index data (Karkinos Gigas' leg patterns and parts of 54 enemies) are drawn right: no more sheets between the legs.
