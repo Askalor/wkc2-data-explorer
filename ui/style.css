@@ -518,6 +518,9 @@ a[data-pin]{cursor:help}
 .xpparts label{display:flex;gap:6px;align-items:center}
 .xpparts .sub{margin-left:auto}
 .xpbtn.go{background:rgba(60,90,200,.35);border-color:#4b6bd6;width:100%;padding:8px}
+.hq{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;border:1px solid #4b6bd6;color:#9db0f0;font-size:10px;font-weight:700;cursor:help;vertical-align:middle;flex:none;user-select:none}
+.hq:hover,.hq:focus{background:#4b6bd6;color:#fff;outline:none}
+#hqtip{position:fixed;z-index:9999;display:none;max-width:300px;padding:8px 10px;border-radius:8px;border:1px solid #4b6bd6;background:#12151c;color:#e6e9f0;font-size:12.5px;line-height:1.45;box-shadow:0 6px 18px rgba(0,0,0,.5);pointer-events:none}
 .xptabs{display:flex;gap:6px;margin-bottom:12px}
 .xptabs a{padding:5px 12px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:inherit;font-size:13px}
 .xptabs a.on{border-color:#4b6bd6;background:rgba(60,90,200,.35)}
