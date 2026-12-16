@@ -1,7 +1,7 @@
 'use strict';
 // Small WebGL viewer for item models (no libraries): drag to turn, right-drag (or Shift+drag) to move,
 // wheel to zoom at the pointer, double-click to reset. Returns {draw, set, ready, snapshot, dispose}.
-// model = {meshes: [{p: [x,y,z…], uv: [u,v…], i: [a,b,c…], tex: name}], textures: {name: url}}
+// model = {meshes: [{p: [x,y,z…], uv: [u,v…], i: [a,b,c…], tex: name}], textures: {name: url}, tanim: {name: {w, h, layers}}}
 function viewModel(canvas, model) {
   const gl = canvas.getContext('webgl', {antialias: true, preserveDrawingBuffer: true});
   if (!gl) { canvas.replaceWith(Object.assign(document.createElement('p'), {className: 'sub', textContent: 'This view needs WebGL.'})); return; }
@@ -9,19 +9,12 @@ function viewModel(canvas, model) {
   const prog = gl.createProgram();
   gl.attachShader(prog, sh(gl.VERTEX_SHADER, `attribute vec3 p; attribute vec3 n; attribute vec2 t; attribute vec2 t2; uniform mat4 m; uniform mat3 r;
     varying vec3 vn; varying vec2 vt; varying vec2 vt2; void main() { gl_Position = m * vec4(p, 1.0); vn = r * n; vt = t; vt2 = t2; }`));
-  // approximations of the game's shaders: colour × light, sphere-map reflection (…ammap) scaled by …am,
-  // glow mask (…gl); glowing parts: a scrolling colour (…txsc_01) under a pattern (…txsc_al01), unlit
+  // approximations of the game's shaders: colour × light, sphere-map reflection (…ammap) scaled by …am, glow mask (…gl)
   gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 vn; varying vec2 vt; varying vec2 vt2;
-    uniform sampler2D tx; uniform sampler2D am; uniform sampler2D env; uniform sampler2D glm; uniform sampler2D ov;
-    uniform float ht; uniform float hAm; uniform float hEnv; uniform float hGl; uniform float glow; uniform float hOv; uniform float time;
+    uniform sampler2D tx; uniform sampler2D am; uniform sampler2D env; uniform sampler2D glm;
+    uniform float ht; uniform float hAm; uniform float hEnv; uniform float hGl;
     void main() {
       vec3 N = normalize(vn); if (!gl_FrontFacing) N = -N;
-      if (glow > 0.5) {
-        vec3 c = texture2D(tx, vt + vec2(0.0, -time * 0.12)).rgb;
-        if (hOv > 0.5) { vec4 o = texture2D(ov, vt2); c = mix(c, o.rgb, o.a); }
-        float f = pow(1.0 - abs(N.z), 2.0);
-        gl_FragColor = vec4(c * (1.05 + 0.7 * f) + vec3(0.08) * f, 1.0); return;
-      }
       vec4 c = ht > 0.5 ? texture2D(tx, vt) : vec4(0.75, 0.75, 0.78, 1.0); if (c.a < 0.3) discard;
       vec3 l = normalize(vec3(0.4, 0.6, 0.7)); float d = max(dot(N, l), 0.0) * 0.8 + abs(dot(N, l)) * 0.2;
       vec3 col = c.rgb * (0.55 + 0.7 * d);
@@ -31,8 +24,8 @@ function viewModel(canvas, model) {
     }`));
   gl.linkProgram(prog); gl.useProgram(prog);
   const loc = {p: gl.getAttribLocation(prog, 'p'), n: gl.getAttribLocation(prog, 'n'), t: gl.getAttribLocation(prog, 't'), t2: gl.getAttribLocation(prog, 't2')};
-  ['m', 'r', 'ht', 'hAm', 'hEnv', 'hGl', 'glow', 'hOv', 'time', 'tx', 'am', 'env', 'glm', 'ov'].forEach(u => { loc[u] = gl.getUniformLocation(prog, u); });
-  gl.uniform1i(loc.tx, 0); gl.uniform1i(loc.am, 1); gl.uniform1i(loc.env, 2); gl.uniform1i(loc.glm, 3); gl.uniform1i(loc.ov, 4);
+  ['m', 'r', 'ht', 'hAm', 'hEnv', 'hGl', 'tx', 'am', 'env', 'glm'].forEach(u => { loc[u] = gl.getUniformLocation(prog, u); });
+  gl.uniform1i(loc.tx, 0); gl.uniform1i(loc.am, 1); gl.uniform1i(loc.env, 2); gl.uniform1i(loc.glm, 3);
   // bounds, centre and size
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   model.meshes.forEach(m => { for (let k = 0; k < m.p.length; k += 3) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], m.p[k + c]); mx[c] = Math.max(mx[c], m.p[k + c]); } });
@@ -56,6 +49,89 @@ function viewModel(canvas, model) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT); draw(); };
     img.src = url; texs[name] = t;
   });
+  // textures the game draws every frame from its texture animations (FORMATS "Texture animation"): each layer copies
+  // a rectangle of its source texture into a rectangle of the destination, mode 1 scrolling it (u += su, v -= sv per
+  // game frame, wrapped), with the layer's blend (1 alpha, 2 add, 3 reverse subtract, 4 replace; alpha: ONE, ZERO),
+  // colour (x/128) and alpha test; the set's animations are drawn in their order
+  const tanim = Object.entries(model.tanim || {}).map(([name, d]) => {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.w, d.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR));
+    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT));
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    texs[name] = t;
+    return {t, fb, w: d.w, h: d.h, anims: d.anims.map(ls => ({idx: 0, time: 0, layers: ls.map(l => ({...l, pos: [0, 0]}))}))};
+  });
+  let lprog = null, lloc = {}, quad = null;
+  if (tanim.length) {
+    lprog = gl.createProgram();
+    gl.attachShader(lprog, sh(gl.VERTEX_SHADER, `attribute vec2 q; uniform vec4 dr; varying vec2 lq;
+      void main() { lq = q; vec2 p = dr.xy + q * dr.zw; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`));
+    gl.attachShader(lprog, sh(gl.FRAGMENT_SHADER, `precision mediump float; varying vec2 lq; uniform sampler2D src;
+      uniform vec4 sr; uniform vec2 off; uniform float scroll; uniform vec4 col; uniform int afn; uniform float aref;
+      void main() {
+        vec2 f = scroll > 0.5 ? fract(lq - off) : lq;
+        vec4 c = texture2D(src, sr.xy + f * sr.zw) * col;
+        float a = c.a;
+        bool pass = afn < 0 || afn == 1 ? true : afn == 0 || afn == 5 ? a >= aref : afn == 2 ? a < aref : afn == 3 ? a <= aref :
+          afn == 4 ? a == aref : afn == 6 ? a > aref : a != aref;
+        if (!pass) discard;
+        gl_FragColor = c;
+      }`));
+    gl.linkProgram(lprog);
+    ['q', 'dr', 'src', 'sr', 'off', 'scroll', 'col', 'afn', 'aref'].forEach(u => { lloc[u] = u === 'q' ? gl.getAttribLocation(lprog, u) : gl.getUniformLocation(lprog, u); });
+    quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  }
+  const blendOf = {1: [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA], 2: [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE],
+    3: [gl.FUNC_REVERSE_SUBTRACT, gl.SRC_ALPHA, gl.ONE], 4: [gl.FUNC_ADD, gl.ONE, gl.ZERO]};
+  function drawAnims() {
+    if (!tanim.length) return;
+    gl.useProgram(lprog); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(lloc.q); gl.vertexAttribPointer(lloc.q, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.uniform1i(lloc.src, 0);
+    for (const a of tanim) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, a.w, a.h);
+      for (const an of a.anims) for (let k = an.idx; k < an.layers.length; k++) {
+        const l = an.layers[k];
+        if (l.mode === 0 || l.mode === 1) drawLayer(l);           // only modes 0 and 1 draw (0xafc258)
+        if (l.wait > 0 || l.wait < 0) break;                     // a layer with a WAIT ends this frame's drawing
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.disableVertexAttribArray(lloc.q); gl.useProgram(prog);
+  }
+  function drawLayer(l) {
+      {
+        const b = blendOf[l.blend] || blendOf[1];
+        gl.blendEquationSeparate(b[0], gl.FUNC_ADD); gl.blendFuncSeparate(b[1], b[2], gl.ONE, gl.ZERO);
+        gl.bindTexture(gl.TEXTURE_2D, texs[l.src] || null);
+        gl.uniform4fv(lloc.dr, l.dr); gl.uniform4fv(lloc.sr, l.sr); gl.uniform2fv(lloc.off, l.pos);
+        gl.uniform1f(lloc.scroll, l.mode === 1 ? 1 : 0); gl.uniform4fv(lloc.col, l.col.map(x => x / 128));
+        gl.uniform1i(lloc.afn, l.afn); gl.uniform1f(lloc.aref, l.aref / 255);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+  }
+  // one game frame of the texture animations (0xb231d8): scroll positions move and wrap into 0…1
+  // and the current layer: layers with WAIT 0 run in the same frame; WAIT n holds n frames, then the next layer
+  // (after the last, the first again); a negative WAIT holds for good
+  function stepAnims(frames) {
+    for (const a of tanim) for (const an of a.anims) {
+      an.time += frames;
+      for (let k = an.idx; k < an.layers.length; k++) {
+        const l = an.layers[k];
+        if (l.mode === 1 || l.mode === 2) {
+          l.pos[0] = ((l.pos[0] + l.sc[0] * frames) % 1 + 1) % 1;
+          l.pos[1] = ((l.pos[1] - l.sc[1] * frames) % 1 + 1) % 1;
+        }
+        if (l.wait === 0) continue;
+        if (l.wait < 0) { an.time = 0; break; }
+        if (an.time >= l.wait) { an.time -= l.wait; an.idx = k + 1 < an.layers.length ? k + 1 : 0; }
+        break;
+      }
+    }
+  }
   const parts = model.meshes.map(m => {
     // flat-ish normals: per vertex, summed from its triangles
     const n = new Float32Array(m.p.length);
@@ -70,13 +146,14 @@ function viewModel(canvas, model) {
     const uv = m.uv.length ? new Float32Array(m.uv) : new Float32Array(m.p.length / 3 * 2);
     const uv2 = m.uv2?.length ? new Float32Array(m.uv2) : uv;
     return {p: buf(new Float32Array(m.p)), n: buf(n), t: buf(uv), t2: buf(uv2), ib, count: m.i.length, tex: texs[m.tex],
-      am: texs[m.am], env: texs[m.env], gl: texs[m.gl], ov: texs[m.over], glow: m.glow ? 1 : 0};
+      am: texs[m.am], env: texs[m.env], gl: texs[m.gl]};
   });
   // view: turn around the vertical axis, tilt, zoom
   const home = {yaw: 0.6, pitch: 0.25, zoom: 1, px: 0, py: 0, roll: 0};
   let view = {...home};
   const mul = (a, b) => { const o = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; };
   function draw() {
+    drawAnims();
     const w = canvas.clientWidth, h = canvas.clientHeight, dpr = window.devicePixelRatio || 1;
     if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -96,13 +173,12 @@ function viewModel(canvas, model) {
     const P = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, view.px, view.py, 0, 1];
     const M = mul(P, mul(S, mul(Z, mul(R, T))));
     gl.uniformMatrix4fv(loc.m, false, new Float32Array(M));
-    gl.uniform1f(loc.time, (performance.now() - t0) / 1000);
     gl.uniformMatrix3fv(loc.r, false, new Float32Array([R[0], R[1], R[2], R[4], R[5], R[6], R[8], R[9], R[10]]));
     for (const pt of parts) {
       const at = (l, b, n) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); };
       at(loc.p, pt.p, 3); at(loc.n, pt.n, 3); if (loc.t >= 0) at(loc.t, pt.t, 2); if (loc.t2 >= 0) at(loc.t2, pt.t2, 2);
-      gl.uniform1f(loc.ht, pt.tex ? 1 : 0); gl.uniform1f(loc.glow, pt.glow);
-      [['tex', 0, null], ['am', 1, 'hAm'], ['env', 2, 'hEnv'], ['gl', 3, 'hGl'], ['ov', 4, 'hOv']].forEach(([k, unit, flag]) => {
+      gl.uniform1f(loc.ht, pt.tex ? 1 : 0);
+      [['tex', 0, null], ['am', 1, 'hAm'], ['env', 2, 'hEnv'], ['gl', 3, 'hGl']].forEach(([k, unit, flag]) => {
         gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, pt[k] || null);
         if (flag) gl.uniform1f(loc[flag], pt[k] ? 1 : 0);
       });
@@ -130,10 +206,13 @@ function viewModel(canvas, model) {
     view.px = cx - (cx - view.px) * f; view.py = cy - (cy - view.py) * f; view.zoom = z; draw();
   }, {passive: false});
   canvas.addEventListener('dblclick', () => { view = {...home}; draw(); });
-  // glowing parts move: redraw every frame while the viewer is on the page
-  const t0 = performance.now();
-  if (parts.some(pt => pt.glow)) {
-    const tick = () => { if (!document.body.contains(canvas)) return; draw(); requestAnimationFrame(tick); };
+  // animated textures: redraw while the viewer is on the page, advancing the game's frames (30 per second)
+  if (tanim.length) {
+    let last = performance.now();
+    const tick = now => {
+      if (!document.body.contains(canvas)) return;
+      stepAnims((now - last) * 30 / 1000); last = now; draw(); requestAnimationFrame(tick);
+    };
     requestAnimationFrame(tick);
   }
   draw();

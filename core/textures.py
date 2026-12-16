@@ -128,12 +128,52 @@ def decode(tex, igg, palette=None):
     return bytes(out)
 
 
+def parse_anime(img):
+    """the texture animations of a .p3img ("Anime Texture"): [{name, play, layers: [layer]}] — Confirmed (game code,
+    see FORMATS "Texture animation"). Header +0x34 = section offset from the base, +0x38 its size (loader 0xb5f510).
+    Section: +0x08 u16 entry size, +0x0a u16 entry count, +0x0c entry offset. Entry: +0x00 u8 plays on its own
+    (copied into the instance, 0xb605b0), +0x02 u16 layer count, +0x04 layer offset, +0x08 name offset.
+    Layer (0x38 bytes, as the text command handlers fill it, 0xb21040–0xb22ba8, copied at 0xc769f0):
+      +0x00 s16 WAIT frames (-1 forever), +0x02 mode (0 copy, 1 copy with scroll; drawn at 0xafc258),
+      +0x03 sampler choice (0xafc0d8), +0x04 blend (0xafc104: 1 alpha, 2 add, 3 reverse subtract, 4 replace),
+      +0x05 alpha test function (-1 off), +0x06 alpha test reference, +0x08 RGBA colour (0x80 = 1.0, x 1/128 at
+      0xafc1bc), +0x0c u16 source and u16 destination texture (index in the texture table), +0x10 source rectangle
+      (x, y, w, h), +0x20 destination rectangle (x, y, w, h) — both 0..1 of the texture (0xafbb74) —, +0x30/+0x34
+      scroll speed u, v per frame (0xb231d8: u += su, v -= sv, kept in 0..1)."""
+    base = struct.unpack('>I', img[0x10:0x14])[0]
+    off, size = struct.unpack('>II', img[0x34:0x3c])
+    names = list(parse_header(img))
+    if not off or not size:
+        return []
+    sec = base + off
+    esz, n, eoff = struct.unpack('>HHI', img[sec + 8:sec + 16])
+    out = []
+    for i in range(n):
+        e = base + eoff + i * esz
+        play, nl, loff, noff = img[e], struct.unpack('>H', img[e + 2:e + 4])[0], *struct.unpack('>II', img[e + 4:e + 12])
+        nm = img[base + noff:img.index(b'\0', base + noff)].decode('ascii', 'replace')
+        layers = []
+        for k in range(nl):
+            o = base + loff + k * 0x38
+            wait, mode, samp, blend, afn, aref, _ = struct.unpack('>hbBbbBB', img[o:o + 8])
+            src, dst = struct.unpack('>HH', img[o + 12:o + 16])
+            f = struct.unpack('>10f', img[o + 16:o + 56])
+            layers.append(dict(wait=wait, mode=mode, samp=samp, blend=blend, afn=afn, aref=aref,
+                               col=list(img[o + 8:o + 12]), src=names[src] if src < len(names) else None,
+                               dst=names[dst] if dst < len(names) else None,
+                               sr=[round(x, 6) for x in f[0:4]], dr=[round(x, 6) for x in f[4:8]],
+                               sc=[round(x, 6) for x in f[8:10]]))
+        out.append(dict(name=nm, play=play, layers=layers))
+    return out
+
+
 class TextureSet:
     """A .p3img/.p3igg pair. Indexed textures use the '<name>_plt' texture as palette."""
 
     def __init__(self, img, igg):
         self.textures = parse_header(img)
         self.igg = igg
+        self.anims = parse_anime(img)
 
     def rgba(self, name):
         t = self.textures[name]

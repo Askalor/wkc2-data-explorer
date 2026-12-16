@@ -549,7 +549,45 @@ Each weapon and shield names its model package in item row `1214` (e.g. True Kin
 - Index block: u16 explicit-index count, u16 ?, u16 flag length L, u8 explicit-index bit width, u8 ?; then L bytes of 1-bit flags (one per vertex reference: 0 = the next new vertex, 1 = an explicit index), then one 2-bit code per triangle, then the explicit indexes. Codes with the previous triangle (a, b, c): 3 = three new references, 0 = (c, b, new), 1 = (a, c, new), 2 = (b, a, new).
 - Texture coordinates: the mesh entry's RSX stream description (+0x30): u16 attribute count, u16 stride, u32 data offset in `.p3mmg`; the first attribute is u, v as half floats (no flip needed).
 - Materials (`.p3msh`, offsets relative to 0xf0): `0x34` [offset, count, size] of the material records (0x24 bytes: `+0x0a` u16 texture slot count, `+0x18` u16 pairs of slot numbers), `0x3c` offset of the material hash list (one u32 per material; a mesh entry's `+0x10` is its material hash), `0x68` [offset, count, size] of the texture slots (u32 offset of each slot's texture name). The first slot is the colour texture.
-- Shaders are named per material (`.p3msh` `0x48`: [offset, count, size] of [hash, shader name offset], e.g. `chara_env`, `chara_env_sp`, `chara_basic`, `chara_nolight`). Texture slots by name ending — Likely: `…am` how much the surface reflects, `…ammap` the reflection (a sphere map), `…gl` a glow mask. A colour texture that is an empty placeholder (`…_20dm`, format 0, no data) marks a glowing part: `…txsc_01` (a colour gradient) scrolls over it and `…txsc_al01` (a pattern with alpha) is drawn on top with the second texture coordinates. The viewer draws these as an approximation (scroll speed and blending guessed).
+- Shaders are named per material (`.p3msh` `0x48`: [offset, count, size] of [hash, shader name offset], e.g. `chara_env`, `chara_env_sp`, `chara_basic`, `chara_nolight`). Texture slots by name ending — Likely: `…am` how much the surface reflects, `…ammap` the reflection (a sphere map), `…gl` a glow mask. A colour texture that is empty in the file is drawn by the set's texture animations (see "Texture animation"). Shader programs: `data/shader/mgfx_pack.pac`, `mgfx_pack2.pac` (`PACK`: u32 count, then name\0 + u32 offset per entry; each entry an `MGFX` file with techniques such as `fs_chara_basic03`, `vs_chara_basic_middle` and RSX microcode), plus unoptimized copies in `data/shader/_not_opt/` — not decoded.
+
+### Texture animation ("Anime Texture") — Confirmed (game code, 2026-12-16; checked on 81 enemy models)
+
+Some enemy parts (glowing plates, flames, eyes) use a colour texture that is empty in the file (format 0, no data,
+names like `…_txsc_dm01`, `…_dmy_01`): the game draws it every frame from other textures of the same set. Reader:
+`core.textures.parse_anime`; viewer: `ui/model3d.js` (render-to-texture with the same blends).
+- `.p3img` header `+0x34` = offset (from the base) of the animation section, `+0x38` its size (0 = none); loader
+  `0xb5f510` (at `0xb60d00`). Section: `+0x08` u16 entry size (0x10), `+0x0a` u16 entry count, `+0x0c` entry offset,
+  `+0x10` offset of the name hashes (crc32; lookup `0xb60d9c`). Entry: `+0x00` u8 plays on its own (copied into the
+  instance by `0xb605b0`; 1 in 146 of 147 seen), `+0x02` u16 layer count, `+0x04` layer offset, `+0x08` name offset.
+- Layer (0x38 bytes; the same fields the text form fills, see below; copied at `0xc769f0`):
+  `+0x00` s16 WAIT, `+0x02` mode, `+0x03` sampler choice, `+0x04` blend, `+0x05` alpha-test function, `+0x06` its
+  reference, `+0x08` RGBA colour, `+0x0c` u16 source and u16 destination texture (index in the texture table),
+  `+0x10` source rectangle, `+0x20` destination rectangle (x, y, width, height, 0…1 of the texture), `+0x30`/`+0x34`
+  scroll speed u, v.
+- Text form (chunk `#texanime`, parser `0xb2156c`, command table at TOC+704): `TEX_ANIME`, `TEX_ANIME_DATA` (mode),
+  `SRC_TEX name x y w h`, `DEST_TEX name x y [w h] [sampler]`, `SCROLL su sv` (mode 1 only), `CLUT_COPY`, `COLOR r g b
+  a`, `ALPHA_BLEND n`, `ALPHA_TEST func ref`, `WAIT n` (second value ≠ 0: -1), `TEX_ANIME_DATA_END`, `TEX_ANIME_END`
+  (handlers `0xb21040`–`0xb22ba8`, defaults `0xb21fac`: blend 4, colour 0x80, alpha test -1).
+- Drawing (`0xafbf00`–`0xafc4a0`), into the destination texture, the set's animations in their order:
+  - Blend (`+0x04`): 1 = SRC_ALPHA, ONE_MINUS_SRC_ALPHA; 2 = SRC_ALPHA, ONE (add); 3 = the same with reverse
+    subtract; 4 = ONE, ZERO (replace). Alpha always ONE, ZERO (the layer's alpha replaces the texture's).
+  - Alpha test (`+0x05`, jump table `0xafc164`): -1 off; 0 ≥, 1 always, 2 <, 3 ≤, 4 =, 5 ≥, 6 >, 7 ≠ the reference `+0x06`/255.
+  - Colour: each byte × 1/128 (`0xafc1bc`), multiplied with the texture.
+  - Mode 0 = copy the source rectangle to the destination rectangle (`0xafbb74`); mode 1 = the same, scrolled and
+    wrapped (`0xafb894`: the picture moves by position × size); other modes draw nothing.
+  - `+0x03` = 0 / not 0 picks one of two sampler settings (`0xafc0d8`, values not followed).
+- Each game frame (`0xb231d8`, step 1.0 from `0xb234d0`): an animation keeps its current layer and a timer. Starting
+  at the current layer, layers in mode 1 or 2 move their scroll position (u += su, v −= sv, wrapped into 0…1); WAIT 0
+  goes on to the next layer in the same frame; WAIT n: once the timer reaches n frames, the next layer becomes current
+  (after the last, the first); a negative WAIT holds. The drawing starts at the current layer and stops after the
+  first layer with a WAIT (so WAIT layers make flip-book animations, e.g. `e030_02_02_anime`).
+- Karkinos Gigas (`e110`): `Anime` (zero-size destination: draws nothing), `Anime1` (mode 1, replace, `txsc_01` scrolled
+  1/256 per frame in v), `Anime2` (add `txsc_al01`, black with a pattern in its alpha): the colour is the flowing
+  orange, the alpha the pattern.
+- Who plays them: characters and enemies through `0x948d20` (`CTexAnimeInst`); maps through `0x2ba940` (set "main").
+- Open: the game's frame rate for the step (the viewer uses 30 frames a second), and how each material's shader
+  uses the texture (alpha) — the shaders are RSX programs in `data/shader/mgfx_pack*.pac` (see below), not decoded.
 
 ### Enemy models — Likely (drawn correctly for 14 enemies of different kinds)
 

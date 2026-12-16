@@ -124,7 +124,7 @@ def joints(msk):
 
 def load(pack):
     """hpk contents of a weapon model -> {'meshes': [{'p': [x,y,z…], 'uv': [u,v…], 'i': [a,b,c…], 'tex': name}],
-    'textures': {name: png bytes}}"""
+    'textures': {name: png bytes}, 'tanim': {texture drawn every frame: {w, h, anims: [[layer]…]}}}"""
     get = lambda ext: next((d for n, d in pack.items() if n.endswith(ext)), None)
     mms, mmg, msh = get('.p3mms'), get('.p3mmg'), get('.p3msh')
     img, igg = get('.p3img'), get('.p3igg')
@@ -194,39 +194,36 @@ def load(pack):
             uv, uv2 = uv + uv, uv2 + uv2
         slots = mats.get(u32(mms, e + 0x10)) or []
         meshes.append(dict(p=pos, uv=uv, uv2=uv2, i=[x for t in tris for x in t], tex=slots[0] if slots else None, slots=slots))
-    textures = {}
+    textures, tanim = {}, {}
     if img and igg:
         ts = TextureSet(img, igg)
         usable = lambda n: n in ts.textures and ts.textures[n].size > 0 and ts.textures[n].kind != 0
-
-        # a material whose colour slot is an empty placeholder ("…_20dm", format 0, no data) draws a scrolling
-        # texture instead ("…_20txsc_01", with "…_20txsc_al01" as its alpha) — Likely
-        def colour(name):
-            if not name or usable(name):
-                return name
-            base = name[:-2] if name.endswith('dm') else name
-            alt = sorted(n for n in ts.textures if n.startswith(base) and 'txsc' in n and '_al' not in n and usable(n))
-            alt = alt or sorted(n for n in ts.textures if 'txsc' in n and '_al' not in n and usable(n))
-            return alt[0] if alt else None
-
+        # a texture that is drawn every frame by the set's texture animations ("Anime Texture"; its own data is
+        # empty): the animations that play on their own and draw into it, in their order (core.textures.parse_anime)
+        # (each animation keeps its own current layer and timer: a frame draws from the current layer up to the first
+        # one with a WAIT, and WAIT frames later moves on; 0xb231d8 / 0xafbf70)
+        for a in ts.anims:
+            dst = a['layers'][0]['dst'] if a['layers'] else None
+            if not a['play'] or dst not in ts.textures:
+                continue
+            t = ts.textures[dst]
+            tanim.setdefault(dst, dict(w=t.width, h=t.height, anims=[]))['anims'].append(
+                [ly for ly in a['layers'] if ly['src'] in ts.textures])
         # extra maps of the game's shaders (by texture name ending; the look is an approximation — Likely):
-        #   …am = how much the surface reflects, …ammap = the reflection (sphere map), …gl = glow mask;
-        #   a placeholder colour (…dm) = glowing part: …txsc_01 scrolls over it, …txsc_al01 is drawn on top
+        #   …am = how much the surface reflects, …ammap = the reflection (sphere map), …gl = glow mask
         for m in meshes:
-            first = m['tex']
-            m['tex'] = colour(first)
             pick = lambda end: next((n for n in m['slots'] if n.endswith(end) and usable(n)), None)
             m['am'], m['env'], m['gl'] = pick('am'), pick('ammap'), pick('gl')
-            if first and not usable(first):
-                m['glow'] = 1
-                over = sorted(n for n in ts.textures if 'txsc_al' in n and usable(n))
-                m['over'] = over[0] if over else None
+            if m['tex'] and not usable(m['tex']) and m['tex'] not in tanim:
+                m['tex'] = None
             del m['slots']
-        for name in {x for m in meshes for x in (m['tex'], m.get('am'), m.get('env'), m.get('gl'), m.get('over')) if x}:
-            if name in ts.textures:
+        used = {x for m in meshes for x in (m['tex'], m.get('am'), m.get('env'), m.get('gl')) if x}
+        used |= {ly['src'] for d in tanim.values() for a in d['anims'] for ly in a}
+        for name in used:
+            if name in ts.textures and usable(name):
                 try:
                     w, h, rgba = ts.rgba(name)
                     textures[name] = png(w, h, rgba)
                 except Exception:
                     pass
-    return dict(meshes=meshes, textures=textures)
+    return dict(meshes=meshes, textures=textures, tanim=tanim)

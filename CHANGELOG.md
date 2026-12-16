@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- 3D viewer: animated textures as the game draws them (scrolling, flip-book frames, blends, alpha), read from each model's texture set. Fixes parts that looked wrong, such as the Karkinos Gigas plates.
 - Website: the Damage Calculator (Beta) has its own page (…/damage-calculator/), listed on the start page. Its data is exported with the Town Calculator's (Town Calculator → Export Website Data → web/damage-data); the screenshot reader stays in the Windows app.
 - Damage Calculator: Debuffs on the Target — pick the skill for DEF Down (Mollify, Armor Shatter…), MAG DEF Down (Spirit Ward/Breaker) and each element's Defence Down (Conflagration, Inundation…); the target's defence, magic defence and m include them, as the game does.
 - Skills → Debuffs: every skill that lowers a target's values (Mollify, Fatigue, Arm Breaker, Slow, Smoke Shot, Achilles' Shot, the element-breaking spells, Holy Light, Knightly Majesty, Spirit Dance…), one table per status, with what it does and how long it lasts.
