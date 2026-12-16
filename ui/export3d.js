@@ -3,21 +3,21 @@
 let X3 = null;                                     // {view, model, motions, path}
 // "?" marks: hover (or click) to read what an option does
 const X3HELP = {
- "enemy": "The enemy to save. Only enemies that have a 3D model of their own are listed.",
- "look": "Some enemies have more than one model (colour variants, armour, story versions). Pick the one you want.",
- "motion": "The animation used to pose the model. Bind Pose is the model standing still, as it is stored in the game. Pick a motion, then pick the frame you like with the buttons, the slider or the \u2190 \u2192 keys (Space plays and pauses).",
- "parts": "The pieces the model is made of. Untick a piece to leave it out of the file: it disappears from the viewer at once, so you can see what each one is. All and None tick or untick everything. The number on the right is how many triangles (polygons) the piece has: a big number means a big or detailed piece.",
- "see": "See-Through marks pieces the game draws with transparent or glowing textures: fire, glow, auras, thin feathers. They are flat sheets with no thickness, so a printer cannot make them; they start unticked. Tick one to see what it is.",
- "stl": "The shape only, in one colour. The most common 3D printing file: every printer program and print shop opens it. Good if you print in one colour and paint by hand.",
- "3mf": "The shape with colours, for printers that use several filaments at once. Each colour in the file can be given its own filament in the printer program.",
- "obj": "The shape with the game's full textures (ZIP with OBJ, MTL and PNG). For full-colour print services that print the whole picture, not a few filament colours.",
- "height": "How tall the model comes out, in millimetres (10 mm = 1 cm). Width and depth follow in the same proportion, so the model never gets stretched. It is measured from the lowest to the highest point of the chosen pose. Used by STL and 3MF.",
- "colours": "Only for 3MF: the most colours the file may have. Use the number of filaments the printer can load. Fewer colours are simpler to print; more get closer to the game.",
- "smooth": "Rounds off the flat faces of the game's low-poly model, so curves come out curved. The model's own corners stay where they are, so horns and claws keep their tips. Works together with Detail. STL and 3MF.",
- "detail": "Cuts every game triangle into smaller ones: a rounder shape with Smooth Shape, and 3MF colours that follow the texture closely. More detail means a bigger file: aim for 100,000 to 500,000 triangles in total (a big enemy needs less, a small one can take more). STL and 3MF.",
- "glb": "For 3D programs (Blender, Maya, Unity, Unreal\u2026): the meshes, the textures, the skeleton and the motions, in one file.",
- "objx": "The shape in the current pose with its textures (ZIP with OBJ, MTL and PNG). Opens almost anywhere, but has no skeleton or motions.",
- "anims": "Saves every motion of the enemy in the glTF file. Untick it for a smaller file with the skeleton only."
+ "enemy": "The enemy to save.",
+ "look": "Some enemies have more than one model. Pick one.",
+ "motion": "Pick an animation, then the frame you like (buttons, slider or ← →). Bind Pose is the model standing still.",
+ "parts": "The pieces of the model. Untick one to leave it out. The number is its triangle count.",
+ "see": "Glow, fire or transparent pieces. Too thin to print, so they start unticked.",
+ "stl": "Shape only, one colour. Opens in any printer program.",
+ "3mf": "Shape with colours, for printers with several filaments.",
+ "obj": "Shape with the full game textures, for full-colour print services.",
+ "height": "Final height in mm (10 mm = 1 cm). Width keeps the same proportion.",
+ "colours": "Most colours in the 3MF file. Use the number of filaments you have.",
+ "smooth": "Rounds off the flat faces.",
+ "detail": "Cuts each triangle into smaller ones: rounder shape and sharper colours, bigger file. 3×3 or 4×4 is enough for most enemies.",
+ "glb": "For Blender, Unity and other 3D programs: model, textures, skeleton and motions.",
+ "objx": "Model in the current pose with textures. No skeleton or motions.",
+ "anims": "Also save every motion. Untick for a smaller file."
 };
 const hq = k => `<span class="hq" data-hq="${k}" tabindex="0">?</span>`;
 function x3help() {
