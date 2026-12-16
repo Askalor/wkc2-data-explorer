@@ -220,7 +220,8 @@ class Api:
 
     def export_model(self, path, opts):
         """save a model for 3D printing or 3D programs (core.export). opts: kind 'stl' | '3mf' | 'obj' | 'glb',
-        keep [mesh numbers], motion (index, -1 = bind pose), frame, height (mm, print), colours (3MF), anims (GLB:
+        keep [mesh numbers], motion (index, -1 = bind pose), frame, height (mm, print), colours (3MF),
+        detail (1-8: each triangle cut into detail² for STL/3MF), smooth (round the shape, STL/3MF), anims (GLB:
         every motion). Asks where to save; returns the file name or None."""
         import webview
         from core import export, textures as tx
@@ -238,8 +239,9 @@ class Api:
         pngs = {k: base64.b64decode(v.split(',', 1)[1]) for k, v in m['textures'].items()}
         kind = opts.get('kind', 'glb')
         posed = export.pose(m, chans, frame) if kind != 'glb' else None
+        lv, sm = max(1, min(8, int(opts.get('detail') or 1))), bool(opts.get('smooth'))
         if kind == 'stl':
-            data, ext = export.stl(m, posed, keep, float(opts.get('height') or 150)), 'stl'
+            data, ext = export.stl(m, posed, keep, float(opts.get('height') or 150), lv, sm), 'stl'
         elif kind == '3mf':
             pack = self._fs.hpk(path)
             img = next((d for n, d in pack.items() if n.endswith('.p3img')), None)
@@ -255,7 +257,7 @@ class Api:
                     except Exception:
                         pass
             data, ext = export.three_mf(m, posed, keep, ctex, float(opts.get('height') or 150),
-                                        int(opts.get('colours') or 16)), '3mf'
+                                        int(opts.get('colours') or 16), lv, sm), '3mf'
         elif kind == 'obj':
             data, ext = export.obj_zip(m, posed, keep, pngs, name), 'zip'
         else:

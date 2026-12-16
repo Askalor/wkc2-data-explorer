@@ -1,6 +1,7 @@
 """Exports of a model (core.model) for 3D printing and for 3D programs.
 
   pose()       positions/normals of every mesh at one frame of a motion (the same rules as the viewer)
+  refine()     finer triangles for printing, optionally rounded (curved patches from the normals)
   stl()        binary STL (shape only, millimetres)
   three_mf()   3MF with one colour per triangle (the colour texture at the triangle's middle)
   obj_zip()    ZIP with OBJ + MTL + PNG textures
@@ -156,8 +157,110 @@ def _frame(P, height_mm, up_y=True):
     return out
 
 
-def stl(model, posed, keep, height_mm=150.0):
-    P, T, _uv, _tm = _tris(model, posed, keep)
+def _weld_key(x, y, z):
+    return (round(x, 5), round(y, 5), round(z, 5))
+
+
+def refine(model, posed, keep, level=1, smooth=False):
+    """(positions, triangles, uv at each triangle's middle, mesh of each triangle) for printing.
+    level n cuts every triangle into n×n smaller ones (more room for texture colours); smooth puts the new points on
+    a curved patch (PN triangle: cubic from the corner positions and normals) so the flat faces round off. Points
+    at the same place are welded, and the normals used for the curve are averaged over every triangle that meets
+    there, so neighbouring patches share their edges (no cracks). The corners of the game's triangles stay where
+    they are; only the new points move."""
+    P0, T0, UV0, TM0 = _tris(model, posed, keep)
+    level = max(1, int(level or 1))
+    # weld corners by position
+    wid, wpos, key2w = [], [], {}
+    for v in range(len(P0) // 3):
+        k = _weld_key(*P0[3 * v:3 * v + 3])
+        w = key2w.get(k)
+        if w is None:
+            w = key2w[k] = len(wpos)
+            wpos.append(P0[3 * v:3 * v + 3])
+        wid.append(w)
+    nrm = [[0.0, 0.0, 0.0] for _ in wpos]
+    if smooth:
+        for a, b, c in T0:
+            A, B, C = wpos[wid[a]], wpos[wid[b]], wpos[wid[c]]
+            u = [B[i] - A[i] for i in range(3)]
+            v = [C[i] - A[i] for i in range(3)]
+            fn = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]  # area-weighted
+            for w in (wid[a], wid[b], wid[c]):
+                for i in range(3):
+                    nrm[w][i] += fn[i]
+        for n in nrm:
+            ln = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+            if ln:
+                n[0], n[1], n[2] = n[0] / ln, n[1] / ln, n[2] / ln
+    out_p, key2o = [], {}
+
+    def vid(p):
+        k = _weld_key(*p)
+        o = key2o.get(k)
+        if o is None:
+            o = key2o[k] = len(out_p) // 3
+            out_p.extend(p)
+        return o
+
+    T, TUV, TM = [], [], []
+    for (a, b, c), mi in zip(T0, TM0):
+        p1, p2, p3 = wpos[wid[a]], wpos[wid[b]], wpos[wid[c]]
+        uv = [(UV0[2 * a], UV0[2 * a + 1]), (UV0[2 * b], UV0[2 * b + 1]), (UV0[2 * c], UV0[2 * c + 1])]
+        n1, n2, n3 = nrm[wid[a]], nrm[wid[b]], nrm[wid[c]]
+        curved = smooth and level > 1 and all(any(n) for n in (n1, n2, n3))
+        if curved:
+            def ep(pi, pj, ni):
+                w = sum((pj[i] - pi[i]) * ni[i] for i in range(3))
+                return [(2 * pi[i] + pj[i] - w * ni[i]) / 3 for i in range(3)]
+            b210, b120 = ep(p1, p2, n1), ep(p2, p1, n2)
+            b021, b012 = ep(p2, p3, n2), ep(p3, p2, n3)
+            b102, b201 = ep(p3, p1, n3), ep(p1, p3, n1)
+            E = [(b210[i] + b120[i] + b021[i] + b012[i] + b102[i] + b201[i]) / 6 for i in range(3)]
+            V = [(p1[i] + p2[i] + p3[i]) / 3 for i in range(3)]
+            b111 = [E[i] + (E[i] - V[i]) / 2 for i in range(3)]
+
+        def at(i, j):
+            u, v = i / level, j / level          # weights of corner 2 and corner 3
+            w = 1.0 - u - v                      # weight of corner 1
+            if i == 0 and j == 0:
+                return vid(p1)
+            if i == level:
+                return vid(p2)
+            if j == level:
+                return vid(p3)
+            if not curved:
+                return vid([w * p1[k] + u * p2[k] + v * p3[k] for k in range(3)])
+            return vid([p1[k] * w ** 3 + p2[k] * u ** 3 + p3[k] * v ** 3
+                        + 3 * (b210[k] * w * w * u + b120[k] * w * u * u + b201[k] * w * w * v
+                               + b021[k] * u * u * v + b102[k] * w * v * v + b012[k] * u * v * v)
+                        + 6 * b111[k] * w * u * v for k in range(3)])
+
+        grid = {}
+        for i in range(level + 1):
+            for j in range(level + 1 - i):
+                grid[i, j] = at(i, j)
+
+        def add(q1, q2, q3):
+            if grid[q1] == grid[q2] or grid[q2] == grid[q3] or grid[q1] == grid[q3]:
+                return
+            T.append((grid[q1], grid[q2], grid[q3]))
+            u = (q1[0] + q2[0] + q3[0]) / (3.0 * level)
+            v = (q1[1] + q2[1] + q3[1]) / (3.0 * level)
+            w = 1.0 - u - v
+            TUV.append((w * uv[0][0] + u * uv[1][0] + v * uv[2][0], w * uv[0][1] + u * uv[1][1] + v * uv[2][1]))
+            TM.append(mi)
+
+        for i in range(level):
+            for j in range(level - i):
+                add((i, j), (i + 1, j), (i, j + 1))
+                if i + j < level - 1:
+                    add((i + 1, j), (i + 1, j + 1), (i, j + 1))
+    return out_p, T, TUV, TM
+
+
+def stl(model, posed, keep, height_mm=150.0, level=1, smooth=False):
+    P, T, _uv, _tm = refine(model, posed, keep, level, smooth)
     P = _frame(P, height_mm)
     buf = io.BytesIO()
     buf.write(b'WKC2 Data Explorer'.ljust(80, b' '))
@@ -180,17 +283,15 @@ def _texel(tex, u, v):
     return rgba[o], rgba[o + 1], rgba[o + 2]
 
 
-def three_mf(model, posed, keep, colour_tex, height_mm=150.0, colours=16):
+def three_mf(model, posed, keep, colour_tex, height_mm=150.0, colours=16, level=1, smooth=False):
     """3MF (core spec): one object, a colour per triangle from the colour texture at its middle, reduced to at most
-    `colours` colours (base materials) so multi-colour printers can map them to filaments"""
-    P, T, UV, TM = _tris(model, posed, keep)
+    `colours` colours (base materials) so multi-colour printers can map them to filaments. level / smooth: refine()"""
+    P, T, TUV, TM = refine(model, posed, keep, level, smooth)
     P = _frame(P, height_mm)
     cols = []
-    for (a, b, c), mi in zip(T, TM):
+    for (u, v), mi in zip(TUV, TM):
         tex = colour_tex.get(mi)
         if tex:
-            u = (UV[2 * a] + UV[2 * b] + UV[2 * c]) / 3
-            v = (UV[2 * a + 1] + UV[2 * b + 1] + UV[2 * c + 1]) / 3
             cols.append(_texel(tex, u, v))
         else:
             cols.append((160, 160, 160))

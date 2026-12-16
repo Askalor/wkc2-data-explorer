@@ -15,7 +15,7 @@ P.export3d = (mode, ei, mi) => {
   const pick = `<select id="xpen"><option value="">Choose an Enemy…</option>${list.map(x => `<option value="${x.k}"${x.k === cur ? ' selected' : ''}>${esc(x.n)}</option>`).join('')}</select>` +
     (e && e.mdl.length > 1 ? ` <select id="xplook">${e.mdl.map((p, k) => `<option value="${k}"${k === look ? ' selected' : ''}>${esc(p.split('/').pop().replace('.hpk', ''))}</option>`).join('')}</select>` : '');
   const intro = print
-    ? '<p class="sub">Pose the enemy with any frame of its motions and save it for a 3D printer. STL is the shape only (one colour, to paint by hand); 3MF keeps one colour per triangle for multi-colour printers; OBJ keeps the textures, for full-colour print services. Flat parts the game draws with see-through textures (fire, feathers, glowing patterns) are left out by default: they are too thin to print.</p>'
+    ? '<p class="sub">Pose the enemy with any frame of its motions and save it for a 3D printer. STL is the shape only (one colour, to paint by hand); 3MF keeps one colour per triangle for multi-colour printers; Smooth Shape and Detail cut the game\'s triangles into smaller ones, rounding the flat faces and following the texture colours more closely; OBJ keeps the textures, for full-colour print services. Flat parts the game draws with see-through textures (fire, feathers, glowing patterns) are left out by default: they are too thin to print.</p>'
     : '<p class="sub">Save the model for Blender, Maya, 3ds Max, ZBrush, Substance Painter, Unity or Unreal. glTF (.glb) keeps the meshes, the textures, the skeleton and every motion of the enemy; OBJ (.zip) is the shape in the current pose with its textures. Textures are saved as PNG with the game\'s names (…nm = normal map, …sp / …am = shine, …gl = glow mask).</p>';
   const opts = print
     ? `<div class="box"><b>File</b><div class="xpside" style="gap:6px;margin-top:6px">
@@ -23,7 +23,9 @@ P.export3d = (mode, ei, mi) => {
         <label><input type="radio" name="xpk" value="3mf"> 3MF · With Colours</label>
         <label><input type="radio" name="xpk" value="obj"> OBJ · With Textures (ZIP)</label>
         <label>Height <input type="number" id="xph" value="150" min="10" max="2000" step="5"> mm</label>
-        <label>Colours (3MF) <input type="number" id="xpc" value="8" min="1" max="64"></label></div></div>`
+        <label>Colours (3MF) <input type="number" id="xpc" value="8" min="1" max="64"></label>
+        <label title="Rounds off the flat faces (STL and 3MF)"><input type="checkbox" id="xpsm" checked> Smooth Shape</label>
+        <label title="Each triangle is cut into smaller ones: rounder shape and finer colours, bigger file (STL and 3MF)">Detail <select id="xpd">${[1, 2, 3, 4, 6, 8].map(n => `<option value="${n}"${n === 4 ? ' selected' : ''}>${n === 1 ? 'Game Triangles' : n + '×' + n + ' Per Triangle'}</option>`).join('')}</select></label></div></div>`
     : `<div class="box"><b>File</b><div class="xpside" style="gap:6px;margin-top:6px">
         <label><input type="radio" name="xpk" value="glb" checked> glTF Binary (.glb) · Skeleton and Motions</label>
         <label><input type="radio" name="xpk" value="obj"> OBJ · Current Pose (ZIP)</label>
@@ -106,7 +108,7 @@ async function x3init(mode, ei, path, look) {
     const keep = parts();
     if (!keep.length) { msg.textContent = 'Tick at least one part.'; return; }
     const o = {kind, keep, motion: +mo.value, frame: Math.round(v.state().f)};
-    if (mode === 'print') { o.height = +document.getElementById('xph').value || 150; o.colours = +document.getElementById('xpc').value || 8; }
+    if (mode === 'print') { o.height = +document.getElementById('xph').value || 150; o.colours = +document.getElementById('xpc').value || 8; o.smooth = document.getElementById('xpsm').checked; o.detail = +document.getElementById('xpd').value || 1; }
     else o.anims = document.getElementById('xpanim').checked;
     msg.textContent = 'Building the file…';
     try {
