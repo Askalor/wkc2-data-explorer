@@ -624,6 +624,9 @@ the app does not assemble them yet. The other 199 packages hold their own model;
   local (scale inherited like the rest: the same pose came out with and without it), vertex = Σ weight × world ×
   inverse bind × bind position. Between keys the viewer interpolates (linear; rotations spherical) — how the game
   interpolates and at what frame rate it plays (the viewer uses 30 frames a second) was not read.
+- A mesh that hangs from one joint (not skinned) is stored where the joint's rest pose (parents × local) puts it and
+  moves by world × inverse rest world: in some packages the inverse bind matrices are not the inverse of the rest pose
+  (e933 Goliath: 34 of 108 joints, the shield joints by 43 units), and using them threw the shield away from the hand.
 - Mirrored meshes (`+0x04` = 1, x ≥ 0 halves on `l_…` joints): the other half uses the joint of the other side
   (`l_…` ↔ `r_…`, joints on the middle line keep theirs); checked by posing e110 (both arms follow their own joints).
 

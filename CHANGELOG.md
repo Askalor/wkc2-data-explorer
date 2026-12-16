@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- 3D viewer: parts that hang from one joint (Goliath's shield) stay on their joint when a motion plays.
 - 3D viewer: enemy models are now drawn with the game's own geometry rules — a wrong triangle order (a quarter of the
   triangles were inside out, which left holes once the game's back-face culling was on) is fixed, and the normals and
   tangents now come from the model files instead of being guessed.

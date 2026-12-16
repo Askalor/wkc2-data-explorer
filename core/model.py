@@ -376,7 +376,7 @@ def load(pack, shader=None):
             tan = _normals(pos, tris, uv)[1]            # no tangent in the file (9-byte vertices)
         meshes.append(dict(p=pos, uv=uv, uv2=uv2, i=[x for t in tris for x in t], tex=slots[0] if slots else None, slots=slots,
                            n=nrm, tg=tan, extra={a: v for a, v in attrs.items() if a not in (8, 9)}, ncs=ncs,
-                           mat=list(mdefs).index(mh) if mh in mdefs else -1, sj=sj, sw=sw))
+                           mat=list(mdefs).index(mh) if mh in mdefs else -1, sj=sj, sw=sw, rigid=not mms[e + 5]))
     textures, tanim = {}, {}
     if img and igg:
         ts = TextureSet(img, igg)

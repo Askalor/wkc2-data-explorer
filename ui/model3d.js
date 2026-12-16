@@ -312,7 +312,7 @@ function viewModel(canvas, model) {
         t3: m.extra && m.extra[10] ? buf(new Float32Array(m.extra[10])) : null};
     }
     part.bind = m.sj?.length ? {p: new Float32Array(m.p), n: new Float32Array(n), tg: m.tg?.length ? new Float32Array(m.tg) : null,
-      sj: m.sj, sw: m.sw} : null;
+      sj: m.sj, sw: m.sw, rigid: !!m.rigid} : null;
     return part;
   });
   // ---------- skeleton and motions (core.model.skeleton, core.anim; FORMATS "Enemy motions") ----------
@@ -346,17 +346,30 @@ function viewModel(canvas, model) {
     l = Math.sqrt(l) || 1;
     for (let c = 0; c < 4; c++) out[at + c] /= l;
   }
+  let rest = null;
+  function inv34(m) {                             // inverse of a 3×4 affine matrix (rows)
+    const [a, b, c, tx, d, e, f, ty, g, h, i, tz] = m;
+    const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C || 1;
+    const r = [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d].map(x => x / det);
+    return [r[0], r[1], r[2], -(r[0] * tx + r[1] * ty + r[2] * tz), r[3], r[4], r[5], -(r[3] * tx + r[4] * ty + r[5] * tz),
+      r[6], r[7], r[8], -(r[6] * tx + r[7] * ty + r[8] * tz)];
+  }
   function applyPose(f) {
     const J = skel.names.length, loc = skel.local.map(l => l.slice());
     for (const ch of mot.data.channels) {
       if (ch.joint >= J || ch.file !== mot.m.file) continue;
       sample(ch, f, loc[ch.joint], ch.kind === 'r' ? 0 : ch.kind === 't' ? 4 : 7);
     }
-    const W = [], S = [];
+    // skinned vertices: world × inverse bind; a mesh hanging from one joint is stored where the joint's rest pose
+    // (parents × local) puts it, so it moves by world × inverse rest world (some enemies' inverse bind matrices are
+    // not the inverse of the rest pose, e.g. e933's shield joints)
+    const W = [], S = [], RS = [];
+    rest ||= (() => { const R = []; for (let j = 0; j < J; j++) { const l = qm(skel.local[j]), p = skel.parents[j]; R.push(p >= 0 && p < j ? mm(R[p], l) : l); } return R.map(inv34); })();
     for (let j = 0; j < J; j++) {
       const l = qm(loc[j]), p = skel.parents[j];
       W.push(p >= 0 && p < j ? mm(W[p], l) : l);
       S.push(mm(W[j], skel.inverse[j]));
+      RS.push(mm(W[j], rest[j]));
     }
     for (const pt of parts) {
       const B = pt.bind;
@@ -372,7 +385,7 @@ function viewModel(canvas, model) {
         for (let q = 0; q < 4; q++) {
           const w = B.sw[4 * v + q];
           if (!w) continue;
-          const s = S[B.sj[4 * v + q]];
+          const s = (B.rigid ? RS : S)[B.sj[4 * v + q]];
           px += w * (s[0] * x + s[1] * y + s[2] * z + s[3]); py += w * (s[4] * x + s[5] * y + s[6] * z + s[7]); pz += w * (s[8] * x + s[9] * y + s[10] * z + s[11]);
           qx += w * (s[0] * nx + s[1] * ny + s[2] * nz); qy += w * (s[4] * nx + s[5] * ny + s[6] * nz); qz += w * (s[8] * nx + s[9] * ny + s[10] * nz);
           if (T) { tx += w * (s[0] * gx + s[1] * gy + s[2] * gz); ty += w * (s[4] * gx + s[5] * gy + s[6] * gz); tz += w * (s[8] * gx + s[9] * gy + s[10] * gz); }
