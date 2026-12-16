@@ -371,6 +371,7 @@ td.thc{width:52px;padding:3px 6px}
 .m3dsw{position:absolute;left:8px;bottom:8px;display:flex;gap:4px;align-items:center;z-index:2;cursor:default}
 .m3dsw a{text-decoration:none;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:rgba(10,12,18,.7);color:var(--mut,#9aa3b2);cursor:pointer}
 .m3dsw a.on{color:#fff;border-color:#4b6bd6;background:rgba(60,90,200,.35)}
+.m3dmo{position:absolute;right:8px;bottom:8px;z-index:2;max-width:55%;font-size:12px;padding:2px 6px;border-radius:6px;border:1px solid var(--line);background:rgba(10,12,18,.8);color:var(--fg,#e6e9ef)}
 .m3dsw .pill{margin-left:2px}
 .tyi{display:inline-flex;align-items:center;white-space:nowrap}
 .restbl{display:inline-block;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:6px 0 14px}

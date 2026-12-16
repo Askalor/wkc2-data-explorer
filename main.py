@@ -7,6 +7,7 @@ Run:  python main.py          (requires: pip install pywebview cryptography)
 """
 import base64
 import json
+import struct
 import os
 import re
 import sys
@@ -21,6 +22,8 @@ from core.cfg import cfg_parse, show          # noqa: E402
 from core.gamedata import build                # noqa: E402
 from core.map_images import map_image, quest_image  # noqa: E402
 from core import model as model3d             # noqa: E402
+from core import rsx                            # noqa: E402
+from core import anim                           # noqa: E402
 from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
@@ -164,7 +167,9 @@ class Api:
             cache = {}
         if path not in cache:
             try:
-                m = model3d.load(self._fs.hpk(path)) if self._fs.exists(path) else None
+                m = model3d.load(self._fs.hpk(path), shader=self._shaders().program) if self._fs.exists(path) else None
+                if m is not None:
+                    m['light'] = self._chara_light()
             except Exception:
                 traceback.print_exc()
                 m = None
@@ -173,6 +178,58 @@ class Api:
                 m['textures'] = {k: 'data:image/png;base64,' + base64.b64encode(v).decode() for k, v in m['textures'].items()}
             cache[path] = m
         return cache[path]
+
+    def motions(self, path):
+        """motions of a model (the packs its .cfg names with LINK_MOTION, in that order, see core.anim):
+        {motions: [{name, file, start, end, loop, blend, events}], channels: [{file, joint, kind, keys, values}]} with
+        keys (u16 frames) and values (f32) as base64; a motion uses the channels of its own file. None when there
+        are none."""
+        m = self.model(path)
+        if not m or not m.get('skeleton') or not self._fs:
+            return None
+        path = '/' + path.strip('/')
+        cache = self.__dict__.setdefault('_motions', {})
+        if path not in cache:
+            out = dict(motions=[], channels=[])
+            cfg = next((d for n, d in self._fs.hpk(path).items() if n.endswith('.cfg')), b'')
+            links = re.findall(r'^\s*LINK_MOTION\s+"([^"]+)"', cfg.decode('cp932', 'replace'), re.M)
+            for f in ['/' + x.strip('/') for x in links]:
+                if not self._fs.exists(f):
+                    continue
+                try:
+                    a = anim.load(self._fs.hpk(f))
+                except Exception:
+                    traceback.print_exc()
+                    a = None
+                if not a:
+                    continue
+                anim.bind(a, m['skeleton'])
+                name = f.rsplit('/', 1)[-1][:-len('.hpk')]
+                for mo in a['motions']:
+                    out['motions'].append(dict(mo, file=name))
+                for c in a['channels']:
+                    out['channels'].append(dict(
+                        joint=c['joint'], kind=c['kind'], file=name,
+                        keys=base64.b64encode(struct.pack('<%dH' % len(c['keys']), *c['keys'])).decode(),
+                        values=base64.b64encode(struct.pack('<%df' % (len(c['values']) * len(c['values'][0])),
+                                                            *[x for v in c['values'] for x in v])).decode()))
+            cache[path] = out if out['motions'] else None
+        return cache[path]
+
+    def _shaders(self):
+        """the game's shader packs (core.rsx), read once"""
+        if self.__dict__.get('_shader_lib') is None:
+            self._shader_lib = rsx.Library(self._fs.read)
+        return self._shader_lib
+
+    def _chara_light(self):
+        """the game's default character light (data/character/chara_light.vsc, SCENE_CHARACTER): {keyword: numbers}"""
+        if '_chara_light_v' not in self.__dict__:
+            try:
+                self._chara_light_v = rsx.chara_light(self._fs.read('/data/character/chara_light.vsc'))
+            except Exception:
+                self._chara_light_v = {}
+        return self._chara_light_v
 
     def thumbs(self, paths):
         """saved model pictures for item lists: {model path: PNG data URL} for those already made"""

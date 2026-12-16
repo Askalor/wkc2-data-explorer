@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- 3D viewer: enemy models are now drawn with the game's own geometry rules — a wrong triangle order (a quarter of the
+  triangles were inside out, which left holes once the game's back-face culling was on) is fixed, and the normals and
+  tangents now come from the model files instead of being guessed.
+- 3D viewer: enemies can play the game's motions (Motion list under the model): skeleton, skin weights and every
+  motion of the monster's motion packs, as the game stores them.
+- 3D viewer: animated textures read the texture they draw into when a layer asks for it, start from the
+  destination's own picture, and use the game's filter setting (linear or nearest).
 
 ### Added
 - 3D viewer: animated textures as the game draws them (scrolling, flip-book frames, blends, alpha), read from each model's texture set. Fixes parts that looked wrong, such as the Karkinos Gigas plates.

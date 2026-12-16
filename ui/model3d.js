@@ -61,9 +61,16 @@ function viewModel(canvas, model) {
     const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // a destination with a picture of its own in the file starts from it (e.g. e931_10)
+    const init = texs[name] || null;
     texs[name] = t;
-    return {t, fb, w: d.w, h: d.h, anims: d.anims.map(ls => ({idx: 0, time: 0, layers: ls.map(l => ({...l, pos: [0, 0]}))}))};
+    const copy = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, copy);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.w, d.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT));
+    return {name, t, fb, copy, init, fresh: !!init, w: d.w, h: d.h,
+      anims: d.anims.map(ls => ({idx: 0, time: 0, layers: ls.map(l => ({...l, pos: [0, 0]}))}))};
   });
+  Promise.all(loads).then(() => { tanim.forEach(a => { a.ready = true; }); draw(); });
   let lprog = null, lloc = {}, quad = null;
   if (tanim.length) {
     lprog = gl.createProgram();
@@ -94,19 +101,32 @@ function viewModel(canvas, model) {
     gl.activeTexture(gl.TEXTURE0); gl.uniform1i(lloc.src, 0);
     for (const a of tanim) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, a.w, a.h);
+      if (a.fresh && a.init && a.ready) {                         // its own picture, once
+        drawLayer({mode: 0, blend: 4, afn: -1, aref: 0, samp: 0, col: [128, 128, 128, 128], sr: [0, 0, 1, 1], dr: [0, 0, 1, 1], pos: [0, 0]}, a.init);
+        a.fresh = false;
+      }
       for (const an of a.anims) for (let k = an.idx; k < an.layers.length; k++) {
         const l = an.layers[k];
-        if (l.mode === 0 || l.mode === 1) drawLayer(l);           // only modes 0 and 1 draw (0xafc258)
+        if (l.mode === 0 || l.mode === 1) {                       // only modes 0 and 1 draw (0xafc258)
+          let src = texs[l.src] || null;
+          if (l.src === a.name) {                                 // reads the texture it draws into: its current picture
+            gl.bindTexture(gl.TEXTURE_2D, a.copy); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, a.w, a.h); src = a.copy;
+          }
+          drawLayer(l, src);
+        }
         if (l.wait > 0 || l.wait < 0) break;                     // a layer with a WAIT ends this frame's drawing
       }
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.disableVertexAttribArray(lloc.q); gl.useProgram(prog);
   }
-  function drawLayer(l) {
+  function drawLayer(l, src) {
       {
         const b = blendOf[l.blend] || blendOf[1];
         gl.blendEquationSeparate(b[0], gl.FUNC_ADD); gl.blendFuncSeparate(b[1], b[2], gl.ONE, gl.ZERO);
-        gl.bindTexture(gl.TEXTURE_2D, texs[l.src] || null);
+        gl.bindTexture(gl.TEXTURE_2D, src);
+        // sampler (+0x03, 0xafc0d8 -> filter register 0x1a14 at 0xb7f97c): 0 = linear, else nearest
+        const f = l.samp ? gl.NEAREST : gl.LINEAR;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
         gl.uniform4fv(lloc.dr, l.dr); gl.uniform4fv(lloc.sr, l.sr); gl.uniform2fv(lloc.off, l.pos);
         gl.uniform1f(lloc.scroll, l.mode === 1 ? 1 : 0); gl.uniform4fv(lloc.col, l.col.map(x => x / 128));
         gl.uniform1i(lloc.afn, l.afn); gl.uniform1f(lloc.aref, l.aref / 255);
@@ -132,10 +152,147 @@ function viewModel(canvas, model) {
       }
     }
   }
+  // ---------- the game's shaders (core.rsx translates the RSX programs; FORMATS "Shaders") ----------
+  const gprogs = {};
+  const px = c => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(c)); return t; };
+  // unit 4 is the shadow texture: the fragment programs read 4 taps around the projected point and turn their sum s
+  // into a shadow amount clamp((s² − 0.3) / 0.7) that blends the light towards CHARA_SHADOW; nothing casts a shadow
+  // here, so every tap is 0 (no shadow)
+  const black = px([0, 0, 0, 0]);
+  // the material's alpha test (GCM function 0x200 + n: 0 never, 1 less, 2 equal, 3 less or equal, 4 greater,
+  // 5 not equal, 6 greater or equal, 7 always) — WebGL has no alpha test, so the fragment program does it
+  const ATEST = 'uniform int u_afn; uniform float u_aref;\nbool u_pass(float a) { return u_afn == 7 ? true : u_afn == 0 ? false : ' +
+    'u_afn == 1 ? a < u_aref : u_afn == 2 ? a == u_aref : u_afn == 3 ? a <= u_aref : u_afn == 4 ? a > u_aref : ' +
+    'u_afn == 5 ? a != u_aref : a >= u_aref; }\n';
+  function gameProgram(name) {
+    if (name in gprogs) return gprogs[name];
+    const P = (model.programs || {})[name];
+    let out = null;
+    if (P) {
+      const fs = P.fs.replace('void main() {', ATEST + 'void main() {').replace(/gl_FragColor = (\w+);/, 'if (!u_pass($1.a)) discard; gl_FragColor = $1;');
+      const pr = gl.createProgram(), vs = sh(gl.VERTEX_SHADER, P.vs), f = sh(gl.FRAGMENT_SHADER, fs);
+      gl.attachShader(pr, vs); gl.attachShader(pr, f);
+      // attribute numbers as the RSX has them (0 position, 1 blend weights, 2 normal, 3 colour, 7 blend indices,
+      // 8… texture coordinates, 14 tangent)
+      P.attributes.forEach(a => gl.bindAttribLocation(pr, a, 'v' + a));
+      gl.linkProgram(pr);
+      if (gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+        const u = {};
+        const n = gl.getProgramParameter(pr, gl.ACTIVE_UNIFORMS);
+        for (let k = 0; k < n; k++) { const i = gl.getActiveUniform(pr, k); u[i.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(pr, i.name.replace(/\[0\]$/, '') + (i.size > 1 ? '[0]' : '')); }
+        out = {pr, P, u};
+      } else console.warn('shader', name, gl.getProgramInfoLog(pr), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(f));
+    }
+    return (gprogs[name] = out);
+  }
+  const GL_FACT = [gl.ZERO, gl.ONE, gl.SRC_COLOR, gl.ONE_MINUS_SRC_COLOR, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.DST_ALPHA,
+    gl.ONE_MINUS_DST_ALPHA, gl.DST_COLOR, gl.ONE_MINUS_DST_COLOR, gl.SRC_ALPHA_SATURATE];
+  const GL_EQ = [gl.FUNC_ADD, gl.FUNC_ADD, gl.FUNC_ADD, gl.FUNC_SUBTRACT, gl.FUNC_REVERSE_SUBTRACT];   // min/max need an extension
+  const isBlended = pt => { const st = pt.game && pt.game.mat.state; return st ? +(st.eq[3] !== 0 || !st.depth_write) : 0; };
+  // the scene's constants. From the game's character light file (data/character/chara_light.vsc, SCENE_CHARACTER
+  // keywords → registers, table 0x142dddc) when the app could read it; the camera vectors as the game sets them
+  // (0x823d10: vertex 250/251/213/63 = fragment 36/37/38/39 = camera position, back, up, right); the rest is the
+  // viewer's own choice: no fog, no point lights, nothing casts a shadow, sun for the shadow term = the light
+  const lightOf = (k, d) => { const v = (model.light || {})[k]; return v ? [0, 1, 2, 3].map(i => v[i] ?? (i === 3 ? 1 : 0)) : d; };
+  function sceneConstants(R, M) {
+    const right = [R[0], R[4], R[8], 0], up = [R[1], R[5], R[9], 0], back = [R[2], R[6], R[10], 0];
+    const dist = deep * 3, eye = [ctr[0] + back[0] * dist, ctr[1] + back[1] * dist, ctr[2] + back[2] * dist, 1];
+    const ld = lightOf('CHARA_LIGHT_DIR', [0.35, 0.7, 0.62, 0]);
+    const L = {
+      CHARA_LIGHT: lightOf('CHARA_LIGHT', [1, 1, 1, 1]), CHARA_LIGHT_DIR: ld,
+      CHARA_LT_HEMI_SKY_COL: lightOf('CHARA_LT_HEMI_SKY_COL', [0.45, 0.45, 0.5, 1]),
+      CHARA_LT_HEMI_GRD_COL: lightOf('CHARA_LT_HEMI_GRD_COL', [0.3, 0.28, 0.25, 1]),
+      CHARA_AMBIENT: lightOf('CHARA_AMBIENT', [1, 1, 1, 1]), CHARA_SHADOW: lightOf('CHARA_SHADOW', [0.7, 0.7, 0.75, 0.7]),
+      CHARA_SHADOW_SKIN: lightOf('CHARA_SHADOW_SKIN', [0.7, 0.7, 0.75, 0.7]),
+      CHARA_SHADOW_FADE_RATE: lightOf('CHARA_SHADOW_FADE_RATE', [0, -0.3, 0, 0]),
+      CHARA_BACK_LIGHT: lightOf('CHARA_BACK_LIGHT', [0, 0, 0, 1]), CHARA_BACK_LIGHT_SKIN: lightOf('CHARA_BACK_LIGHT_SKIN', [0, 0, 0, 1]),
+      CHARA_REF_LIGHT: lightOf('CHARA_REF_LIGHT', [1, 1, 1, 1]), AMBIENT_CHARA_SKIN: lightOf('AMBIENT_CHARA_SKIN', [1, 1, 1, 1]),
+      CHARA_MULTI_PARAM_1: lightOf('CHARA_MULTI_PARAM_1', [0, 0, 0, 0]),
+      CHARA_RAIN_RATE_1: lightOf('CHARA_RAIN_RATE_1', [0, 0, 0, 0]), CHARA_RAIN_RATE_2: lightOf('CHARA_RAIN_RATE_2', [0, 0, 0, 0])};
+    const KEYS = {CHARA_LIGHT: [247, 11], CHARA_LIGHT_DIR: [219, 20], CHARA_LT_HEMI_SKY_COL: [33, 87], CHARA_LT_HEMI_GRD_COL: [34, 88],
+      CHARA_AMBIENT: [249, 90], CHARA_SHADOW: [null, 42], CHARA_SHADOW_SKIN: [null, 95], CHARA_SHADOW_FADE_RATE: [81, 21],
+      CHARA_BACK_LIGHT: [222, 91], CHARA_BACK_LIGHT_SKIN: [196, 94], CHARA_REF_LIGHT: [223, 92], AMBIENT_CHARA_SKIN: [215, 93],
+      CHARA_MULTI_PARAM_1: [220, 12], CHARA_RAIN_RATE_1: [102, null], CHARA_RAIN_RATE_2: [103, null]};
+    const vc = {}, fc = {};
+    Object.entries(KEYS).forEach(([k, [v, f]]) => { if (v != null) vc[v] = L[k]; if (f != null) fc[f] = L[k]; });
+    vc[250] = fc[36] = eye; vc[251] = fc[37] = back; vc[213] = fc[38] = up; vc[63] = fc[39] = right;
+    vc[224] = [1, 1, 1, 1];                       // object colour (1 = as made)
+    vc[69] = [1e5, 0, 0, 0];                      // shadow distance (no shadow map here)
+    vc[75] = fc[43] = ld;                         // direction of the light for the shadow term
+    fc[13] = [0, 0, 0, 0.5];
+    const rows = m => [0, 1, 2, 3].map(i => [m[i], m[4 + i], m[8 + i], m[12 + i]]);
+    const I = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    return {vc, fc, proj: rows(M), I};
+  }
+  // material parameters by name (MT_DIFFUSE … are MT_PARAM0 … 3; table 0x1432a30)
+  const MT = {MT_DIFFUSE: 0, MT_AMBIENT: 1, MT_SPECULAR: 2, MT_FOG_FLAG: 3};
+  function drawGame(pt, env, M) {
+    const {g, mat} = pt.game, P = g.P, u = g.u;
+    gl.useProgram(g.pr);
+    const set = (name, v) => { if (u[name] && v) gl.uniform4fv(u[name], new Float32Array(v)); };
+    const regs = {};
+    Object.entries(env.vc).forEach(([r, v]) => { regs[r] = v; });
+    Object.entries(P.literal).forEach(([r, v]) => { regs[r] = v; });
+    const par = k => mat.params[String(k)] || [0, 0, 0, 0];
+    Object.entries(P.named).forEach(([name, rs]) => {
+      if (name === 'LOCAL_PROJ') rs.forEach((r, i) => { regs[r] = env.proj[i]; });
+      else if (name === 'LOCAL_WORLD') rs.forEach((r, i) => { regs[r] = env.I[i]; });
+      else if (name === 'LOCAL_VIEW') rs.forEach((r, i) => { regs[r] = env.I[i]; });
+      else {
+        const k = name in MT ? MT[name] : /^MT_PARAM(\d+)$/.test(name) ? +RegExp.$1 : null;
+        if (k != null) rs.forEach((r, i) => { regs[r] = par(k + i); });
+      }
+      if (name === 'MT_FOG_FLAG') rs.forEach(r => { regs[r] = [0, 0, 0, 0]; });   // the viewer shows no fog
+    });
+    if (!P.named.LOCAL_PROJ) {                   // vertex-blend programs: 12…15 to the screen, 16…19 the world,
+      env.proj.forEach((row, i) => { regs[12 + i] = row; });   // material parameters from register 40
+      env.I.forEach((row, i) => { regs[16 + i] = row; });
+      for (let k = 0; k < 12; k++) if (P.constants.includes(40 + k)) regs[40 + k] = k === 3 ? [0, 0, 0, 0] : par(k);
+    }
+    P.constants.forEach(r => set('c' + r, regs[r] || [0, 0, 0, 0]));
+    if (u.cA) {                                   // bone palette (3 rows a bone): every bone where it was made
+      const a = new Float32Array(256 * 4);
+      for (let b = 0; b < 60; b++) for (let i = 0; i < 3; i++) a.set(env.I[i], (68 + 3 * b + i) * 4);
+      gl.uniform4fv(u.cA, a);
+    }
+    Object.entries(P.funiforms).forEach(([c, name]) => set(name, env.fc[+c.slice(1)] || [0, 0, 0, 0]));
+    // textures: unit n = the material's n-th texture; unit 4 the shadow map (empty here)
+    P.textures.forEach(t => {
+      gl.activeTexture(gl.TEXTURE0 + t);
+      const nm = t === 4 ? null : mat.textures[t];
+      gl.bindTexture(gl.TEXTURE_2D, nm ? texs[nm] || black : black);
+      if (u['s' + t]) gl.uniform1i(u['s' + t], t);
+    });
+    gl.activeTexture(gl.TEXTURE0);
+    const st = mat.state || {cull: false, depth_test: true, depth_write: true, afunc: 7, aref: 0, eq: [0, 0, 4, 5, 0, 0]};
+    gl.uniform1i(u.u_afn, st.afunc); gl.uniform1f(u.u_aref, st.aref / 255);
+    if (st.depth_test) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(!!st.depth_write);
+    if (st.cull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
+    // blending is on in the character pass (0x824c94: id 4 = 1); the factors are the material's blend mode
+    gl.enable(gl.BLEND);
+    gl.blendEquationSeparate(GL_EQ[st.eq[0]] ?? gl.FUNC_ADD, GL_EQ[st.eq[1]] ?? gl.FUNC_ADD);
+    gl.blendFuncSeparate(GL_FACT[st.eq[2]], GL_FACT[st.eq[3]], GL_FACT[st.eq[4]], GL_FACT[st.eq[5]]);
+    for (let a = 0; a < 16; a++) gl.disableVertexAttribArray(a);
+    const at = (l, b, n) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); };
+    P.attributes.forEach(a => {
+      if (a === 0) at(0, pt.p, 3);
+      else if (a === 2) at(2, pt.game.gn, 3);
+      else if (a === 8) at(8, pt.t, 2);
+      else if (a === 9) at(9, pt.t2, 2);
+      else if (a === 10 && pt.game.t3) at(10, pt.game.t3, 2);
+      else if (a === 14 && pt.game.tg) at(14, pt.game.tg, 4);
+      else if (a === 1) gl.vertexAttrib4f(1, 1, 0, 0, 0);          // one bone, full weight
+      else gl.vertexAttrib4f(a, a === 3 ? 1 : 0, a === 3 ? 1 : 0, a === 3 ? 1 : 0, a === 3 ? 1 : 0);   // colour white
+    });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.ib);
+    gl.drawElements(gl.TRIANGLES, pt.count, gl.UNSIGNED_SHORT, 0);
+  }
   const parts = model.meshes.map(m => {
-    // flat-ish normals: per vertex, summed from its triangles
-    const n = new Float32Array(m.p.length);
-    for (let k = 0; k < m.i.length; k += 3) {
+    // the vertex normals of the file (core.model); summed from the triangles only when a mesh has none
+    const n = new Float32Array(m.n?.length === m.p.length ? m.n : m.p.length);
+    if (m.n?.length !== m.p.length) for (let k = 0; k < m.i.length; k += 3) {
       const [a, b, c] = [m.i[k] * 3, m.i[k + 1] * 3, m.i[k + 2] * 3];
       const u = [0, 1, 2].map(q => m.p[b + q] - m.p[a + q]), v = [0, 1, 2].map(q => m.p[c + q] - m.p[a + q]);
       const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -145,9 +302,120 @@ function viewModel(canvas, model) {
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(m.i), gl.STATIC_DRAW);
     const uv = m.uv.length ? new Float32Array(m.uv) : new Float32Array(m.p.length / 3 * 2);
     const uv2 = m.uv2?.length ? new Float32Array(m.uv2) : uv;
-    return {p: buf(new Float32Array(m.p)), n: buf(n), t: buf(uv), t2: buf(uv2), ib, count: m.i.length, tex: texs[m.tex],
+    const part = {p: buf(new Float32Array(m.p)), n: buf(n), t: buf(uv), t2: buf(uv2), ib, count: m.i.length, tex: texs[m.tex],
       am: texs[m.am], env: texs[m.env], gl: texs[m.gl]};
+    // the game's own shader for the mesh's material (core.rsx), when it has one
+    const mat = (model.materials || [])[m.mat];
+    const g = mat && mat.shader && gameProgram(mat.shader);
+    if (g) {
+      part.game = {g, mat, gn: m.n?.length ? buf(new Float32Array(m.n)) : part.n, tg: m.tg?.length ? buf(new Float32Array(m.tg)) : null,
+        t3: m.extra && m.extra[10] ? buf(new Float32Array(m.extra[10])) : null};
+    }
+    part.bind = m.sj?.length ? {p: new Float32Array(m.p), n: new Float32Array(n), tg: m.tg?.length ? new Float32Array(m.tg) : null,
+      sj: m.sj, sw: m.sw} : null;
+    return part;
   });
+  // ---------- skeleton and motions (core.model.skeleton, core.anim; FORMATS "Enemy motions") ----------
+  // pose: local = translation × rotation × scale per joint (a joint without a channel keeps its bind value), world =
+  // parent world × local; a vertex = Σ weight × world × inverse bind × its bind position (normals and tangents
+  // turn the same way)
+  const skel = model.skeleton;
+  let mot = null;                                 // {data, m (motion), f (frame)}
+  const b64 = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
+  function qm(l) {                                // [qx qy qz qw tx ty tz sx sy sz] -> 3×4 rows
+    const [x, y, z, w, tx, ty, tz, sx, sy, sz] = l;
+    return [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), tx, 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), ty,
+      2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), tz].map((v, i) => (i % 4 === 3 ? v : v * [sx, sy, sz][i % 4]));
+  }
+  const mm = (a, b) => { const o = new Array(12); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++)
+    o[4 * r + c] = a[4 * r] * b[c] + a[4 * r + 1] * b[4 + c] + a[4 * r + 2] * b[8 + c] + (c === 3 ? a[4 * r + 3] : 0); return o; };
+  function sample(ch, f, out, at) {               // value of a channel at frame f (linear; rotations spherical)
+    const k = ch.k, n = k.length, d = ch.kind === 'r' ? 4 : 3;
+    let i = 0, j = n - 1;
+    if (f <= k[0]) j = 0; else if (f >= k[n - 1]) i = n - 1; else { while (j - i > 1) { const h = (i + j) >> 1; if (k[h] <= f) i = h; else j = h; } }
+    const a = ch.v.subarray(i * d, i * d + d);
+    if (i === j || i === n - 1 || j === 0) { const v = j === 0 ? ch.v.subarray(0, d) : a; for (let c = 0; c < d; c++) out[at + c] = v[c]; return; }
+    const b = ch.v.subarray(j * d, j * d + d), t = (f - k[i]) / (k[j] - k[i]);
+    if (d === 3) { for (let c = 0; c < 3; c++) out[at + c] = a[c] + (b[c] - a[c]) * t; return; }
+    let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], sg = 1;
+    if (dot < 0) { dot = -dot; sg = -1; }
+    let wa = 1 - t, wb = t * sg;
+    if (dot < 0.9995) { const th = Math.acos(dot), sn = Math.sin(th); wa = Math.sin((1 - t) * th) / sn; wb = Math.sin(t * th) / sn * sg; }
+    let l = 0;
+    for (let c = 0; c < 4; c++) { out[at + c] = a[c] * wa + b[c] * wb; l += out[at + c] * out[at + c]; }
+    l = Math.sqrt(l) || 1;
+    for (let c = 0; c < 4; c++) out[at + c] /= l;
+  }
+  function applyPose(f) {
+    const J = skel.names.length, loc = skel.local.map(l => l.slice());
+    for (const ch of mot.data.channels) {
+      if (ch.joint >= J || ch.file !== mot.m.file) continue;
+      sample(ch, f, loc[ch.joint], ch.kind === 'r' ? 0 : ch.kind === 't' ? 4 : 7);
+    }
+    const W = [], S = [];
+    for (let j = 0; j < J; j++) {
+      const l = qm(loc[j]), p = skel.parents[j];
+      W.push(p >= 0 && p < j ? mm(W[p], l) : l);
+      S.push(mm(W[j], skel.inverse[j]));
+    }
+    for (const pt of parts) {
+      const B = pt.bind;
+      if (!B) continue;
+      const nv = B.p.length / 3;
+      pt.cp ||= new Float32Array(B.p.length); pt.cn ||= new Float32Array(B.p.length);
+      if (B.tg) pt.ct ||= new Float32Array(B.tg.length);
+      const P = pt.cp, N = pt.cn, T = pt.ct;
+      for (let v = 0; v < nv; v++) {
+        const x = B.p[3 * v], y = B.p[3 * v + 1], z = B.p[3 * v + 2], nx = B.n[3 * v], ny = B.n[3 * v + 1], nz = B.n[3 * v + 2];
+        let px = 0, py = 0, pz = 0, qx = 0, qy = 0, qz = 0, tx = 0, ty = 0, tz = 0;
+        const gx = T ? B.tg[4 * v] : 0, gy = T ? B.tg[4 * v + 1] : 0, gz = T ? B.tg[4 * v + 2] : 0;
+        for (let q = 0; q < 4; q++) {
+          const w = B.sw[4 * v + q];
+          if (!w) continue;
+          const s = S[B.sj[4 * v + q]];
+          px += w * (s[0] * x + s[1] * y + s[2] * z + s[3]); py += w * (s[4] * x + s[5] * y + s[6] * z + s[7]); pz += w * (s[8] * x + s[9] * y + s[10] * z + s[11]);
+          qx += w * (s[0] * nx + s[1] * ny + s[2] * nz); qy += w * (s[4] * nx + s[5] * ny + s[6] * nz); qz += w * (s[8] * nx + s[9] * ny + s[10] * nz);
+          if (T) { tx += w * (s[0] * gx + s[1] * gy + s[2] * gz); ty += w * (s[4] * gx + s[5] * gy + s[6] * gz); tz += w * (s[8] * gx + s[9] * gy + s[10] * gz); }
+        }
+        P[3 * v] = px; P[3 * v + 1] = py; P[3 * v + 2] = pz;
+        const ln = Math.hypot(qx, qy, qz) || 1; N[3 * v] = qx / ln; N[3 * v + 1] = qy / ln; N[3 * v + 2] = qz / ln;
+        if (T) { const lt = Math.hypot(tx, ty, tz) || 1; T[4 * v] = tx / lt; T[4 * v + 1] = ty / lt; T[4 * v + 2] = tz / lt; T[4 * v + 3] = B.tg[4 * v + 3]; }
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, P);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pt.n); gl.bufferSubData(gl.ARRAY_BUFFER, 0, N);
+      if (pt.game) {
+        if (pt.game.gn !== pt.n) { gl.bindBuffer(gl.ARRAY_BUFFER, pt.game.gn); gl.bufferSubData(gl.ARRAY_BUFFER, 0, N); }
+        if (T && pt.game.tg) { gl.bindBuffer(gl.ARRAY_BUFFER, pt.game.tg); gl.bufferSubData(gl.ARRAY_BUFFER, 0, T); }
+      }
+    }
+  }
+  // motions of the model: data = {channels: [{joint, kind, keys (base64 u16), values (base64 f32)}], motions: [{start, end, loop}]}
+  function motion(data, k) {
+    if (!skel || !data) return;
+    if (!data.channels[0]?.k) data.channels.forEach(c => { c.k = b64(c.keys, Uint16Array); c.v = b64(c.values, Float32Array); });
+    if (k == null || k < 0) {                     // back to the bind pose
+      mot = null;
+      parts.forEach(pt => { if (!pt.bind) return; gl.bindBuffer(gl.ARRAY_BUFFER, pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pt.bind.p);
+        gl.bindBuffer(gl.ARRAY_BUFFER, pt.n); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pt.bind.n);
+        if (pt.game && pt.game.gn !== pt.n) { gl.bindBuffer(gl.ARRAY_BUFFER, pt.game.gn); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pt.bind.n); }
+        if (pt.game?.tg && pt.bind.tg) { gl.bindBuffer(gl.ARRAY_BUFFER, pt.game.tg); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pt.bind.tg); } });
+      draw();
+      return;
+    }
+    const m = data.motions[k];
+    mot = {data, m, f: m.start};
+    applyPose(mot.f); draw();
+    run();
+  }
+  function stepMotion(frames) {                   // the viewer plays the motion over and over
+    if (!mot) return;
+    const {m} = mot;
+    mot.f += frames;
+    if (mot.f > m.end) mot.f = m.end > m.start ? m.start + (mot.f - m.start) % (m.end - m.start) : m.end;
+    applyPose(mot.f);
+  }
+  // blended materials after the others (their pass writes no depth or adds light)
+  const order = parts.map((p, k) => k).sort((a, b) => (isBlended(parts[a]) - isBlended(parts[b])) || a - b);
   // view: turn around the vertical axis, tilt, zoom
   const home = {yaw: 0.6, pitch: 0.25, zoom: 1, px: 0, py: 0, roll: 0};
   let view = {...home};
@@ -172,9 +440,14 @@ function viewModel(canvas, model) {
     const Z = [cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     const P = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, view.px, view.py, 0, 1];
     const M = mul(P, mul(S, mul(Z, mul(R, T))));
-    gl.uniformMatrix4fv(loc.m, false, new Float32Array(M));
-    gl.uniformMatrix3fv(loc.r, false, new Float32Array([R[0], R[1], R[2], R[4], R[5], R[6], R[8], R[9], R[10]]));
-    for (const pt of parts) {
+    const env = sceneConstants(R, M);
+    for (const k of order) {
+      const pt = parts[k];
+      if (pt.game) { drawGame(pt, env, M); continue; }
+      gl.useProgram(prog); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+      for (let a = 0; a < 16; a++) gl.disableVertexAttribArray(a);
+      gl.uniformMatrix4fv(loc.m, false, new Float32Array(M));
+      gl.uniformMatrix3fv(loc.r, false, new Float32Array([R[0], R[1], R[2], R[4], R[5], R[6], R[8], R[9], R[10]]));
       const at = (l, b, n) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); };
       at(loc.p, pt.p, 3); at(loc.n, pt.n, 3); if (loc.t >= 0) at(loc.t, pt.t, 2); if (loc.t2 >= 0) at(loc.t2, pt.t2, 2);
       gl.uniform1f(loc.ht, pt.tex ? 1 : 0);
@@ -186,6 +459,7 @@ function viewModel(canvas, model) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.ib);
       gl.drawElements(gl.TRIANGLES, pt.count, gl.UNSIGNED_SHORT, 0);
     }
+    gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
   }
   let drag = null;
   canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -206,15 +480,20 @@ function viewModel(canvas, model) {
     view.px = cx - (cx - view.px) * f; view.py = cy - (cy - view.py) * f; view.zoom = z; draw();
   }, {passive: false});
   canvas.addEventListener('dblclick', () => { view = {...home}; draw(); });
-  // animated textures: redraw while the viewer is on the page, advancing the game's frames (30 per second)
-  if (tanim.length) {
+  // animated textures and motions: redraw while the viewer is on the page, advancing the game's frames (30 per second)
+  let running = false;
+  function run() {
+    if (running) return;
+    running = true;
     let last = performance.now();
     const tick = now => {
-      if (!document.body.contains(canvas)) return;
-      stepAnims((now - last) * 30 / 1000); last = now; draw(); requestAnimationFrame(tick);
+      if (!document.body.contains(canvas) || (!tanim.length && !mot)) { running = false; return; }
+      const fr = Math.min((now - last) * 30 / 1000, 5); last = now;
+      stepAnims(fr); stepMotion(fr); draw(); requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }
+  if (tanim.length) run();
   draw();
   // picture of the model with all its textures, upright and from the front (PNG data URL)
   const snapshot = (v = {rot: front, zoom: 1.05, px: 0, py: 0}) => {
@@ -226,5 +505,5 @@ function viewModel(canvas, model) {
   };
   // free the WebGL context (browsers keep only a few at a time)
   const dispose = () => { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); };
-  return {draw, set: v => { Object.assign(view, v); draw(); }, ready: Promise.all(loads), snapshot, dispose};
+  return {draw, set: v => { Object.assign(view, v); draw(); }, ready: Promise.all(loads), snapshot, dispose, motion, skinned: !!skel};
 }

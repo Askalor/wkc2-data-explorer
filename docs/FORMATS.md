@@ -542,14 +542,15 @@ The map shown with R2 is built from tiles, as the game does (`core/minimap.py`).
 Each weapon and shield names its model package in item row `1214` (e.g. True King's Axe `ws08_308` → `data/character/weapon/ws08/ws08_256/ws08_256.hpk`; several items share one; 467 packages for 664 items) holding a text `.cfg` (`SCALE`, `PACK_MODEL` list, `PACK_TEXTURE`), the textures (`.p3img`/`.p3igg`, already readable), the skeleton (`.p3msk`), materials (`.p3msh`), the per-vertex RSX stream (`.p3mmg`: texture coordinates as half floats) and the geometry (`.p3mms`). The geometry is Sony Edge style (SPU-compressed):
 
 - `.p3mms` header (0x90 bytes, big endian, u32 words): [12] `.p3mmg` size, [13] file size, [14] strings size, [15] mesh entry size (0x50), [16] mesh count. Strings start at 0x90; mesh entries follow them. Every offset below is relative to 0x90.
-- Mesh entry (0x50 bytes): +0x00 u32 segment count (1–9; big enemy parts are split in several), +0x04 = 1 when the game mirrors the mesh to the other side, +0x05 joint count (non-zero for a skinned mesh (several joints; +0x18/+0x1c/+0x20 its joint tables, +0x20 = joint name hashes), +0x0c name hash of the joint the mesh hangs from, +0x10 material hash, +0x14 offset of the first segment's mesh config (one 0x80-byte config per segment, back to back), +0x30 offset of the first segment's RSX stream description (0x20 bytes per segment) (attribute count, stride, data offset and size in `.p3mmg`).
+- Mesh entry (0x50 bytes): +0x00 u32 segment count (1–9; big enemy parts are split in several), +0x04 = 1 when the game mirrors the mesh to the other side, +0x05 joint count (non-zero for a skinned mesh; +0x20 = offset of the mesh's joint list, one u32 joint name hash each — its matrix list, in this order; +0x18 the same joints as [u16 skeleton index, u16]), +0x0c name hash of the joint the mesh hangs from, +0x10 material hash, +0x14 offset of the first segment's mesh config (one 0x80-byte config per segment, back to back), +0x30 offset of the first segment's RSX stream description (0x20 bytes per segment) (attribute count, stride, data offset and size in `.p3mmg`).
 - Skeleton (`.p3msk`, offsets relative to 0xb0): `+0x32` u16 joint count, `+0x38` six u32 offsets: joint flags, parents (s16, −1 = root), name hashes, name offsets (names like `output_ws01_254`, `output_trcw1/2` = the two sword-trail points, `c_bow1`, `c_arrow1`), local transforms (12 floats: quaternion x y z w, translation x y z w, scale x y z w) and inverse bind matrices (3×4). A mesh that is not skinned is stored in the space of its joint: draw it with that joint's world matrix (parents × local). Confirmed on the bows: the arrow (`ws05_254_20`, under `c_arrow1`) only sits on the string with it. Skinned meshes are already in the bind pose. Unknown: the bows' skinned limbs do not line up with their joints (the arrow ends up at the top of the bow).
-- Mesh config (0x80 bytes): +0x00 16-byte SPU config (`+8` u16 vertex count, `+10` u16 index count), `+0x10` index block offset, `+0x14` u16 its size, `+0x18` vertex block offset, `+0x20` u16 its size (padded to 16 bytes; the vertex count is rounded up to a multiple of 8, so the size is what tells the real count), `+0x78` offset of the position description.
-- Position description (32 bytes): 4 × i32 offsets, 4 × i32 integer bits. A vertex is x, y, z as u16, then 3 bytes per further attribute (Likely the packed normal, then the tangent): the first byte of the mesh config is the attribute count (2 → 9-byte vertices, weapons; 3 → 12-byte vertices, most armor). Position = raw / 2^(16 − integer bits) + offset / 2^12 — Confirmed on enemy models (big enemies use 5–9 integer bits, and every part then lands on its joints); weapons and armor always use 4 bits, where this is the same as (raw + offset) / 2^12.
-- Index block: u16 explicit-index count, u16 ?, u16 flag length L, u8 explicit-index bit width, u8 ?; then L bytes of 1-bit flags (one per vertex reference: 0 = the next new vertex, 1 = an explicit index), then one 2-bit code per triangle, then the explicit indexes. Codes with the previous triangle (a, b, c): 3 = three new references, 0 = (c, b, new), 1 = (a, c, new), 2 = (b, a, new).
+- Mesh config (0x80 bytes): +0x00 16-byte SPU config (`+8` u16 vertex count, `+10` u16 index count), `+0x10` index block offset, `+0x14` u16 its size, `+0x18` vertex block offset, `+0x20` u16 its size (padded to 16 bytes; the vertex count is rounded up to a multiple of 8, so the size is what tells the real count), `+0x2c` two u16 byte starts and `+0x30` two u16 byte sizes of two runs of the mesh's matrix list (48 bytes a matrix): the segment's matrices are the first run, then the second; `+0x34` u32 skin size, `+0x3c` u32 skin offset, `+0x78` offset of the position description.
+- Skin (per segment): 8 bytes a vertex, 4 × [u8 weight, u8 matrix] (the weights add up to 255; the matrix is a place in the segment's matrices above). Checked by posing e010 and e110 with their motions: every part follows its joints only with this order of the runs (start, start, size, size).
+- Position description (32 bytes): 4 × i32 offsets, 4 × i32 integer bits. A vertex is x, y, z as u16, then 3 bytes per further attribute: the normal, then (12-byte vertices) the tangent; the first byte of the mesh config is the attribute count (2 → 9-byte vertices, normal only; 3 → 12-byte vertices). Unit vector in 3 bytes (24 bits from the top): 10 + 10 bits = the two smaller components in x, y, z order (v / 1023 × 2 − 1, × 1/√2), 2 bits = which component was left out (0 x, 1 y, 2 z), 1 bit = w (tangent handedness, 1 = +1; always 1 in normals), 1 bit = sign of the left-out component (1 = positive), which is √(1 − a² − b²). Found from the data (not read in the SPU program, which is not among the EBOOT's SPU images): on every triangle of e010 and e110 the decoded normals face the way the triangle turns (99.6 %), the tangents follow +u of the texture (98.7 %) and are perpendicular to the normals; w = +1 when the bitangent cross(n, t) points to −v (88 %). The exact rounding constant (1023 vs 1024) is not known (a difference below 0.1 %). Position = raw / 2^(16 − integer bits) + offset / 2^12 — Confirmed on enemy models (big enemies use 5–9 integer bits, and every part then lands on its joints); weapons and armor always use 4 bits, where this is the same as (raw + offset) / 2^12.
+- Index block: u16 explicit-index count, u16 ?, u16 flag length L, u8 explicit-index bit width, u8 ?; then L bytes of 1-bit flags (one per vertex reference: 0 = the next new vertex, 1 = an explicit index), then one 2-bit code per triangle, then the explicit indexes. Codes with the previous triangle (a, b, c): 3 = three new references, 0 = (a, c, new), 1 = (c, b, new), 2 = (b, a, new) — each shares an edge of the previous triangle turned the other way, so both face the same side. Corrected 2026-12-16 (0 and 1 were swapped, which turned a quarter of the triangles inside out and broke the surfaces): with this order every inner edge of e010/e110 is shared by exactly two triangles in opposite directions, and the triangles turn counter-clockwise towards the vertex normals. Strips are joined by repeating a vertex (zero-area triangles).
 - Texture coordinates: the mesh entry's RSX stream description (+0x30): u16 attribute count, u16 stride, u32 data offset in `.p3mmg`; the first attribute is u, v as half floats (no flip needed).
 - Materials (`.p3msh`, offsets relative to 0xf0): `0x34` [offset, count, size] of the material records (0x24 bytes: `+0x0a` u16 texture slot count, `+0x18` u16 pairs of slot numbers), `0x3c` offset of the material hash list (one u32 per material; a mesh entry's `+0x10` is its material hash), `0x68` [offset, count, size] of the texture slots (u32 offset of each slot's texture name). The first slot is the colour texture.
-- Shaders are named per material (`.p3msh` `0x48`: [offset, count, size] of [hash, shader name offset], e.g. `chara_env`, `chara_env_sp`, `chara_basic`, `chara_nolight`). Texture slots by name ending — Likely: `…am` how much the surface reflects, `…ammap` the reflection (a sphere map), `…gl` a glow mask. A colour texture that is empty in the file is drawn by the set's texture animations (see "Texture animation"). Shader programs: `data/shader/mgfx_pack.pac`, `mgfx_pack2.pac` (`PACK`: u32 count, then name\0 + u32 offset per entry; each entry an `MGFX` file with techniques such as `fs_chara_basic03`, `vs_chara_basic_middle` and RSX microcode), plus unoptimized copies in `data/shader/_not_opt/` — not decoded.
+- Shaders are named per material (`.p3msh` `0x48`: [offset, count, size] of [hash, shader name offset], e.g. `chara_env`, `chara_env_sp`, `chara_basic`, `chara_nolight`). Texture slots by name ending — Likely: `…am` how much the surface reflects, `…ammap` the reflection (a sphere map), `…gl` a glow mask. A colour texture that is empty in the file is drawn by the set's texture animations (see "Texture animation"). Shader programs: `data/shader/mgfx_pack.pac`, `mgfx_pack2.pac` (`PACK`: u32 count, then name\0 + u32 offset per entry; each entry an `MGFX` file with techniques such as `fs_chara_basic03`, `vs_chara_basic_middle` and RSX microcode), plus unoptimized copies in `data/shader/_not_opt/`. Decoded: see "Shaders" below.
 
 ### Texture animation ("Anime Texture") — Confirmed (game code, 2026-12-16; checked on 81 enemy models)
 
@@ -576,7 +577,8 @@ names like `…_txsc_dm01`, `…_dmy_01`): the game draws it every frame from ot
   - Colour: each byte × 1/128 (`0xafc1bc`), multiplied with the texture.
   - Mode 0 = copy the source rectangle to the destination rectangle (`0xafbb74`); mode 1 = the same, scrolled and
     wrapped (`0xafb894`: the picture moves by position × size); other modes draw nothing.
-  - `+0x03` = 0 / not 0 picks one of two sampler settings (`0xafc0d8`, values not followed).
+  - `+0x03` = 0 / not 0 picks the sampler: `0xb535b8(ctx, 0, 0, 2, 2, 1)` or `(0, 0, 3, 1, 1)`, kept as engine texture states 11–14 (`0xb77518`) and written at `0xb7f96c` into the RSX filter register (state 12 → bits 16+, the minify filter; state 13 → bits 24+, the magnify filter): 0 = linear, else nearest.
+  - A layer whose source is its own destination (e135 `dummy01`, e320, e800–e802, e931) reads the texture as it is at that moment; a destination that has a picture of its own in the file starts from it (e931_10); a source rectangle of size 0 fills the destination with one texel.
 - Each game frame (`0xb231d8`, step 1.0 from `0xb234d0`): an animation keeps its current layer and a timer. Starting
   at the current layer, layers in mode 1 or 2 move their scroll position (u += su, v −= sv, wrapped into 0…1); WAIT 0
   goes on to the next layer in the same frame; WAIT n: once the timer reaches n frames, the next layer becomes current
@@ -586,14 +588,83 @@ names like `…_txsc_dm01`, `…_dmy_01`): the game draws it every frame from ot
   1/256 per frame in v), `Anime2` (add `txsc_al01`, black with a pattern in its alpha): the colour is the flowing
   orange, the alpha the pattern.
 - Who plays them: characters and enemies through `0x948d20` (`CTexAnimeInst`); maps through `0x2ba940` (set "main").
-- Open: the game's frame rate for the step (the viewer uses 30 frames a second), and how each material's shader
-  uses the texture (alpha) — the shaders are RSX programs in `data/shader/mgfx_pack*.pac` (see below), not decoded.
+- Open: the game's frame rate for the step (the viewer uses 30 frames a second).
 
-### Enemy models — Likely (drawn correctly for 14 enemies of different kinds)
+### Enemy models — Confirmed (geometry, normals, skin and motions checked on e010 and e110; 218 enemy packages load)
 
 - `chara_visual` (`gd_common`): per visual `320 [visual id, name key, name]`, `337 [model package]` (e.g. `data/character/enemy/e010/e010.hpk`), `330 [size class]`, `340 [?, a family]`. Enemy group rows `521` name the visual in their 2nd value. The enemy packages hold the same files as weapons (`.cfg` text with `SCALE`, `HEIGHT`, `LINK_MOTION`…, skeleton, geometry, textures); the meshes are skinned and stored in the bind pose.
 - Size class `330` — Confirmed as the game's split of small and large: 0 = small (Scorpions, Vespids, Kibbles, Skeletons), 1 = large (Trolls, Giants, Fenrir, Wyverns, Greavers, Dragons), 2 = the 10 biggest bosses (Ancient Dragon, Black Usurper, Brimflamme, Dragon Matriarch, Grand Gigas, Ideya Anima/Animus, Lamia Comitis, Pyredaemos, Pyredaemos Rex). The row handler `0x4399b8` keeps it at byte 16 of the 104-byte visual record; the only reader found (`0x3d53e0`, used at `0x4c67f4`) treats 1 and 2 the same and picks a different mode (4 instead of 5) for them. Re-checked 2026-12-04: the routine that calls it (`0x4c5e00`) is the game's `PreDrawMiniMap` step (named in the step table at `0x135bc2c`: name, opd `0x13a5578`); the mode goes into the marker object made by `0x5d0284` (`+4`). So the size class only changes how the enemy is marked on the minimap: mode 5 for small enemies, 4 for large ones (class 1 or 2) — Confirmed in the game code; what the two markers look like was not checked. The game has no name for it: the app shows Small, Large and "Large · Giant".
 - A few enemy rows use another monster's visual (a Fire Giant row with the Scorpion's); the app keeps the models whose number matches the enemy's own base (`base_e0012` → `e012`).
+
+### Enemy motions (`<e>_mot.hpk`, `.p3ask`) — Confirmed (decoded; e010, e110 posed and played correctly)
+
+A model package's `.cfg` names its motion packs with `LINK_MOTION "path";` lines (e010: `e010_mot.hpk`,
+`e010_btl_mot.hpk`; e240 uses `e110_mot.hpk`; human-type enemies such as e541 add the `editchara/mot/…` packs).
+A pack holds a text `<name>.cfg`, an effect list (`.mex`) and `<name>_mcl.p3ask` (every motion of the pack on one
+timeline). Reader: `core/anim.py`. Enemies whose package is only a `.cfg` with `LINK_MODEL
+"data/character/editchara/base/edit_rig.hpk"` plus `LOAD_STYLE_DATA`/`LOAD_EQUIP_DATA` presets (e531, e532, e535, e570,
+e571, e620–e625, e641–e650, e700–e704: 19 of the 218 enemy packages) are built from the player-character parts;
+the app does not assemble them yet. The other 199 packages hold their own model; all 199 load and draw (checked
+2026-12-16).
+- `.cfg`: `MOTION_FILE`, then per motion `MOT_INFO_START "name", blend, 1 | "LOOP", first frame, last frame;`,
+  `MOT_RACE_TYPE`, `MOT_DRIVE_TYPE`, `MOT_VISUAL_MODE`, `MOT_EVENT "FOOT" | "MOVE" | "SE" | "HIT" | …`, `MOT_INFO_END`
+  (e110: 101 motions on 3,537 frames). What the third value does in the game was not read.
+- `.p3ask` ('ask\0', header 0xa0; offsets from 0xa0): header `+0x24` joint count, `+0x40` three tables
+  [u16 count, u16, u32 offset, u32] = scale, rotation, translation channels. Data `+0x00` frame count, `+0x10` the
+  joints' name hashes (u32; the same hashes as `.p3msk`, so a channel finds its joint by name).
+- Channel (32 bytes): u16 joint (place in that hash list), u8 kind (5 = three values, 3 = rotation), u8 1, u32 key
+  count, u16 block count, u16 frame count, u32 block table, u32 values, u32 key frames. Key frames: u16 each,
+  rising. Block table: 8 bytes per block of up to 48 keys [u16 first frame, u16 keys, u16 first key, 0] (for seeking).
+- Values, kind 5: float3 minimum, 4 bytes, float3 range, 4 bytes, then u16 × 3 per key = min + u / 65535 × range.
+- Values, kind 3: 6 bytes per key (48 bits): bits 32–46, 17–31, 2–16 = the three smaller quaternion components
+  (x, y, z, w order, the largest left out), u / 32767 × 2 − 1 scaled by 1/√2; bits 0–1 = the left-out component
+  (√(1 − the others²)). Checked: consecutive keys inside a motion turn by < 1° in 99 % of cases, the first keys match
+  the bind pose of 97 % of the joints, and posing e010/e110 gives clean poses.
+- A joint without a channel keeps its bind value. Pose: local = translation × rotation × scale, world = parent ×
+  local (scale inherited like the rest: the same pose came out with and without it), vertex = Σ weight × world ×
+  inverse bind × bind position. Between keys the viewer interpolates (linear; rotations spherical) — how the game
+  interpolates and at what frame rate it plays (the viewer uses 30 frames a second) was not read.
+- Mirrored meshes (`+0x04` = 1, x ≥ 0 halves on `l_…` joints): the other half uses the joint of the other side
+  (`l_…` ↔ `r_…`, joints on the middle line keep theirs); checked by posing e110 (both arms follow their own joints).
+
+### Shaders (`data/shader/mgfx_pack*.pac`) — decoded; the scene values are partly the viewer's choice
+
+`core/rsx.py` reads the packs and translates the RSX programs to WebGL instruction by instruction.
+- `PACK`: u32 (low 16 bits = count), then `name\0` + u32 offset per entry; an entry is an MGFX file (`GBF\0MGFX`): chunks
+  [u16 type, u16 flags, u32 size] (flag 4: u32 header size follows; flag 0x40: a name follows). Programs (types 5/6,
+  binary in 7/8) are Sony `CgBinaryProgram`s (profile 0x1b5b vertex / 0x1b5c fragment): 48-byte parameters (type,
+  resource, variability, register, name, default, embedded-constant list, semantic, …). Names are stripped; the
+  semantic keeps `C<n>` (a constant register) or the engine's names (`LOCAL_PROJ` c256–259, `LOCAL_WORLD`
+  c260–263, `MT_DIFFUSE` c466, `MT_PARAM4` c465, `MT_PARAM5` c464, `MT_FOG_FLAG` c467). Techniques (type 0xb, e.g.
+  `main`, `main02`…, `shadow`, `alpha`, `depth`) hold passes (0xc) naming a vertex (0xd) and a fragment (0xe) program
+  and render states (0xf). A name a material gives that is missing from the packs is in `_not_opt` (e.g. `chara_basic-vb`).
+- Fragment microcode: 16 bytes per instruction, half-words swapped; an inline constant follows an instruction that
+  reads one; uniforms are embedded constants (their ucode offsets are listed per parameter). Vertex microcode:
+  4 × u32 per instruction (vector and scalar op, 3 sources, condition codes, address register).
+- Material (`.p3msh`, from 0xf0): record `+0x02` shader index, `+0x06` render state index, `+0x08` texture count,
+  `+0x0a` name, `+0x0c` parameter count, `+0x10` parameter pairs [u16 MT_PARAM number, u16 vector index] (0x74:
+  4-float vectors), `+0x18` texture pairs [u16 sampler, u16 texture name] — the n-th pair is texture unit n
+  (`0xf15f0`). Unit 4 is the shadow texture. Render state (16 bytes, read by the draw at `0xb430e8`): byte 0 bit 7
+  cull, bit 6 depth test, bit 5 depth write; `+1` alpha-test function (GCM 0x200 + n, 0xff = always), `+2` reference;
+  `+4` polygon offset; `+8` blend mode (table `0x141c8c0`, 18 modes), `+10` alpha write mode. In `-vb` programs the
+  material vectors start at c40 (c40 diffuse, c41 ambient, c42 specular, c43 fog flag, c44… MT_PARAM4…).
+- Scene constants: keywords of the scene file's `SCENE_CHARACTER` block go to registers through the table at
+  `0x142dddc` ([keyword, kind, vertex register, fragment register, offset]): CHARA_LIGHT c247/fc11, CHARA_LIGHT_DIR
+  c219/fc20, CHARA_LT_HEMI_SKY_COL c33/fc87, CHARA_LT_HEMI_GRD_COL c34/fc88, CHARA_AMBIENT c249/fc90, CHARA_SHADOW
+  fc42, CHARA_SHADOW_SKIN fc95, CHARA_SHADOW_FADE_RATE c81/fc21, CHARA_BACK_LIGHT c222/fc91, CHARA_BACK_LIGHT_SKIN
+  c196/fc94, CHARA_REF_LIGHT c223/fc92, AMBIENT_CHARA_SKIN c215/fc93, CHARA_MULTI_PARAM_1 c220/fc12, CHARA_RAIN_RATE_1/2
+  c102/c103. Camera (`0x823d10`): vertex 250/251/213/63 = fragment 36/37/38/39 = position, back, up, right.
+- How the programs use them (read in the translated programs): the fog colour is mixed in by the vertex colour 1
+  (alpha = fog amount × the material's fog flag); the shadow texture is read 4 times around the projected point and the
+  sum s gives clamp((s² − 0.3) / 0.7), which blends the light towards CHARA_SHADOW (0 = no shadow); c76/c78 are
+  points the vertex's distance is measured from and c77/c79 colours added for them, clamped by distance (vertex
+  output TEX8, added to the light); the colour is scaled by 1 − c216.y × (1 − CHARA_RAIN_RATE_1.x).
+- The viewer (no map around the monster): light values from `data/character/chara_light.vsc`, no fog (fog flag 0),
+  nothing casts a shadow (shadow texture 0), c76–c79 = 0, c102/c103/c208/c216 = 0. The technique names are the table at
+  `0x13f472c` (`main`, `main02`, `main03`, `main04`, `shadow`, `depth`, `alpha`; game TOC −20780…); `main` is set at
+  `0x905e44`, `main03`/`main04` under conditions at `0x906144`/`0x90625c` that were not followed — the viewer uses
+  `main` (in `chara_*` the high-quality programs `…03_high`). Not read: what c208, c216.y, fc13 and fc56 hold in a map, and the values of material parameters a
+  material does not list (the viewer uses 0).
 
 ### Armor models — Likely (drawn correctly for the armor in the test copy)
 

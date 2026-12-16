@@ -549,6 +549,17 @@ function attachModel(list, note = '') {
       if (!m || !m.meshes?.length) { if (icon) box.remove(); return; }
       box.querySelector('span.sub')?.remove();
       const v = cur = viewModel(cv, m);
+      box.querySelector('select.m3dmo')?.remove();
+      // a skinned model (enemies) can play the game's motions (its *_mot.hpk files)
+      if (v?.skinned && API.motions) API.motions(path).then(md => {
+        if (!md?.motions?.length || cur !== v || !document.body.contains(box)) return;
+        const sel = Object.assign(document.createElement('select'), {className: 'm3dmo', title: 'Motion'});
+        sel.innerHTML = '<option value="-1">Bind Pose</option>' + md.motions.map((mo, k) =>
+          `<option value="${k}">${esc(mo.name)} · ${mo.end - mo.start + 1} Frames</option>`).join('');
+        sel.addEventListener('pointerdown', e => e.stopPropagation());
+        sel.addEventListener('change', () => v.motion(md, +sel.value));
+        box.appendChild(sel);
+      }).catch(() => {});
       // the page's icon becomes a picture of the model (only on this page)
       if (v && icon) v.ready.then(() => setTimeout(() => {
         const ic = document.querySelector('.hero > .ic');
