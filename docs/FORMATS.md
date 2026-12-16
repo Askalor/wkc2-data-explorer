@@ -609,11 +609,15 @@ the app does not assemble them yet. The other 199 packages hold their own model;
 - `.cfg`: `MOTION_FILE`, then per motion `MOT_INFO_START "name", blend, 1 | "LOOP", first frame, last frame;`,
   `MOT_RACE_TYPE`, `MOT_DRIVE_TYPE`, `MOT_VISUAL_MODE`, `MOT_EVENT "FOOT" | "MOVE" | "SE" | "HIT" | …`, `MOT_INFO_END`
   (e110: 101 motions on 3,537 frames). What the third value does in the game was not read.
+- Second layout (e070, e080–e083, e142, e922…: 15 packages): one `.p3ask` per motion; the `.cfg` puts
+  `MOTION_FILE "x.p3ask";` before each `MOT_INFO_START "name", blend, mode;` (no frame range: the motion is that
+  file's whole timeline). Checked: every enemy with a model and a LINK_MOTION (195 of 199) now has its motions; e200_ev,
+  e300, e301 and e802 name no motion pack.
 - `.p3ask` ('ask\0', header 0xa0; offsets from 0xa0): header `+0x24` joint count, `+0x40` three tables
-  [u16 count, u16, u32 offset, u32] = scale, rotation, translation channels. Data `+0x00` frame count, `+0x10` the
+  [u16 count, u16, u32 offset, u32] = scale, rotation, translation channels. Data `+0x00` u16 first frame, u16 last frame, `+0x10` the
   joints' name hashes (u32; the same hashes as `.p3msk`, so a channel finds its joint by name).
-- Channel (32 bytes): u16 joint (place in that hash list), u8 kind (5 = three values, 3 = rotation), u8 1, u32 key
-  count, u16 block count, u16 frame count, u32 block table, u32 values, u32 key frames. Key frames: u16 each,
+- Channel (32 bytes): u16 joint (place in that hash list), u8 kind (5 = three values, 3 = rotation), u8 1, u16 first
+  frame, u16 key count, u16 block count, u16 frame count, u32 block table, u32 values, u32 key frames. Key frames: u16 each,
   rising. Block table: 8 bytes per block of up to 48 keys [u16 first frame, u16 keys, u16 first key, 0] (for seeking).
 - Values, kind 5: float3 minimum, 4 bytes, float3 range, 4 bytes, then u16 × 3 per key = min + u / 65535 × range.
 - Values, kind 3: 6 bytes per key (48 bits): bits 32–46, 17–31, 2–16 = the three smaller quaternion components

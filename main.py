@@ -206,13 +206,14 @@ class Api:
                 anim.bind(a, m['skeleton'])
                 name = f.rsplit('/', 1)[-1][:-len('.hpk')]
                 for mo in a['motions']:
-                    out['motions'].append(dict(mo, file=name))
-                for c in a['channels']:
-                    out['channels'].append(dict(
-                        joint=c['joint'], kind=c['kind'], file=name,
-                        keys=base64.b64encode(struct.pack('<%dH' % len(c['keys']), *c['keys'])).decode(),
-                        values=base64.b64encode(struct.pack('<%df' % (len(c['values']) * len(c['values'][0])),
-                                                            *[x for v in c['values'] for x in v])).decode()))
+                    out['motions'].append(dict(mo, file=name + ':' + mo['clip']))
+                for clip, ca in a['clips'].items():
+                    for c in ca['channels']:
+                        out['channels'].append(dict(
+                            joint=c['joint'], kind=c['kind'], file=name + ':' + clip,
+                            keys=base64.b64encode(struct.pack('<%dH' % len(c['keys']), *c['keys'])).decode(),
+                            values=base64.b64encode(struct.pack('<%df' % (len(c['values']) * len(c['values'][0])),
+                                                                *[x for v in c['values'] for x in v])).decode()))
             cache[path] = out if out['motions'] else None
         return cache[path]
 

@@ -6,9 +6,9 @@ The pack holds `<e>_mot.cfg` (the motion list: name, blend time, loop, first and
 .p3ask: 'ask\\0', header 0xa0 bytes; offsets below are from 0xa0.
   +0x24 u32 joint count; +0x40 three channel tables [u16 count, u16 0, u32 offset, u32 0]: scale, rotation,
   translation.
-  data +0 u32 frame count of the whole timeline, +0x10 the joints' name hashes (u32 each, the hashes of the
+  data +0 u16 first frame, u16 last frame of the timeline, +0x10 the joints' name hashes (u32 each, the hashes of the
   skeleton's joint names in .p3msk).
-  channel record (32 bytes): u16 joint (place in that hash list), u8 kind (5 = 3 values, 3 = rotation), u8 1, u32 key count,
+  channel record (32 bytes): u16 joint (place in that hash list), u8 kind (5 = 3 values, 3 = rotation), u8 1, u16 first frame, u16 key count,
     u16 block count, u16 frame count, u32 block table, u32 values, u32 key frames.
   key frames: u16 per key (the frame of each key, rising). Block table: 8 bytes per block of up to 48 keys
     [u16 first frame, u16 keys, u16 first key, u16 0] (for seeking).
@@ -32,7 +32,7 @@ def ask(a):
     if a[:3] != b'ask':
         return None
     B = 0xa0
-    nfr = struct.unpack('>I', a[B:B + 4])[0]
+    first, nfr = struct.unpack('>HH', a[B:B + 4])
     nj = struct.unpack('>I', a[0x24:0x28])[0]
     hashes = list(struct.unpack('>%dI' % nj, a[B + 0x10:B + 0x10 + 4 * nj]))
     chans = []
@@ -41,7 +41,7 @@ def ask(a):
         off = struct.unpack('>I', a[0x44 + 12 * si:0x48 + 12 * si])[0]
         for i in range(n):
             o = B + off + 32 * i
-            j, t1, _t2, cnt, _nb, _nf, _blk, vo, ko = struct.unpack('>HBBIHHIII', a[o:o + 24])
+            j, t1, _t2, _f0, cnt, _nb, _nf, _blk, vo, ko = struct.unpack('>HBBHHHHIII', a[o:o + 24])
             keys = list(struct.unpack('>%dH' % cnt, a[B + ko:B + ko + 2 * cnt]))
             vals = []
             if t1 == 3:
@@ -58,7 +58,7 @@ def ask(a):
                     u = struct.unpack('>3H', a[B + vo + 32 + 6 * k:B + vo + 38 + 6 * k])
                     vals.append([round(mn[c] + u[c] / 65535.0 * rg[c], 5) for c in range(3)])
             chans.append(dict(joint=hashes[j] if j < nj else None, kind=kind if t1 != 3 else 'r', keys=keys, values=vals))
-    return dict(frames=nfr, channels=chans)
+    return dict(first=first, frames=nfr, channels=chans)
 
 
 def motions(cfg):
@@ -67,14 +67,19 @@ def motions(cfg):
         text = cfg.decode('cp932')
     except Exception:
         text = cfg.decode('latin1')
-    out, cur = [], None
+    out, cur, mfile = [], None, None
     for line in text.splitlines():
         line = line.split('//')[0].strip()
-        m = re.match(r'MOT_INFO_START\s+"([^"]*)"\s*,\s*([-\d.]+)\s*,\s*("?\w+"?)\s*,\s*(\d+)\s*,\s*(\d+)', line)
+        f = re.match(r'MOTION_FILE\s+"([^"]+)"', line)
+        if f:
+            mfile = f.group(1)
+            continue
+        m = re.match(r'MOT_INFO_START\s+"([^"]*)"\s*,\s*([-\d.]+)\s*,\s*("?\w+"?)\s*(?:,\s*(\d+)\s*,\s*(\d+))?', line)
         if m:
             # third value: 1 or "LOOP" in every file read (its use in the game was not read)
-            cur = dict(name=m.group(1), blend=float(m.group(2)), mode=m.group(3).strip('"'), start=int(m.group(4)),
-                       end=int(m.group(5)), events=[])
+            # without a frame range the motion is the whole of the MOTION_FILE named before it
+            cur = dict(name=m.group(1), blend=float(m.group(2)), mode=m.group(3).strip('"'), clip=mfile,
+                       start=int(m.group(4)) if m.group(4) else 0, end=int(m.group(5)) if m.group(5) else None, events=[])
             out.append(cur)
             continue
         m = re.match(r'MOT_EVENT\s+"([^"]*)"\s*,\s*(.*?);?$', line)
@@ -90,17 +95,28 @@ def bind(motion, skeleton):
     """turns the channels' joint name hashes into joint indices of the skeleton (core.model.skeleton); channels of
     joints the skeleton lacks are dropped"""
     idx = {h: i for i, h in enumerate(skeleton['hashes'])}
-    motion['channels'] = [dict(c, joint=idx[c['joint']]) for c in motion['channels'] if c['joint'] in idx]
+    for clip in motion['clips'].values():
+        clip['channels'] = [dict(c, joint=idx[c['joint']]) for c in clip['channels'] if c['joint'] in idx]
     return motion
 
 
 def load(pack):
-    """contents of a _mot.hpk -> dict(frames, channels, motions) or None"""
-    a = next((d for n, d in pack.items() if n.endswith('.p3ask')), None)
+    """contents of a _mot.hpk -> dict(clips: {.p3ask name: ask()}, motions: [{…, clip}]) or None. Two layouts:
+    one .p3ask with every motion on one timeline (MOT_INFO_START with first and last frame), or one .p3ask per motion
+    (MOTION_FILE "x.p3ask"; before each MOT_INFO_START, which then has no frame range)."""
+    clips = {n.rsplit('/', 1)[-1]: d for n, d in pack.items() if n.endswith('.p3ask')}
     c = next((d for n, d in pack.items() if n.endswith('.cfg')), None)
-    if not a:
+    if not clips:
         return None
-    out = ask(a)
-    if out is not None:
-        out['motions'] = motions(c) if c else []
+    out = dict(clips={}, motions=[])
+    for mo in (motions(c) if c else []):
+        name = mo['clip'] if mo['clip'] in clips else next(iter(clips))
+        if name not in out['clips']:
+            out['clips'][name] = ask(clips[name])
+        if out['clips'][name] is None:
+            continue
+        mo['clip'] = name
+        if mo['end'] is None:
+            mo['start'], mo['end'] = out['clips'][name]['first'], out['clips'][name]['frames']
+        out['motions'].append(mo)
     return out
