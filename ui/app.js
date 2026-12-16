@@ -276,7 +276,7 @@ const NAV = [
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
@@ -333,6 +333,8 @@ P.home = () => {
   ${sec('Tools', '', 'var(--violet)')}<div class="cards">
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama Stats Planner')}
     ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
+    ${card('#/tools/print', icon('tool'), '3D Print', 'An Enemy in Any Pose, for 3D Printers')}
+    ${card('#/tools/export', icon('file'), 'Model Export', 'Enemy Models for Blender and Other 3D Programs')}
     ${card('#/tools/formulas', icon('table'), 'Game Formulas', 'Damage and Other Rules')}
     ${card('#/tools/files', icon('file'), 'Loaded Files', count(D.game.packages.length, 'package', 'packages'))}
     ${card('#/tools/inspector', icon('table'), 'Table Inspector', 'Raw Game Tables')}
@@ -897,7 +899,7 @@ P.enemy = i => {
   let h;
   if (mdl.length) {
     // the model takes the place of the icon; name and HP beside it, weaknesses in a third column
-    h = `<div class="hero ehero"><div class="m3d" id="m3d" title="Drag to turn · Right-drag or Shift+drag to move · Scroll to zoom · Double-click to reset"><span class="sub">Loading 3D model…</span></div><div class="hmain">${meta}${hp}</div>${res ? `<div class="eres">${res}</div>` : ''}</div>`;
+    h = `<div class="hero ehero"><div class="m3dcol"><div class="m3d" id="m3d" title="Drag to turn · Right-drag or Shift+drag to move · Scroll to zoom · Double-click to reset"><span class="sub">Loading 3D model…</span></div><div class="m3dbtn"><a href="#/tools/print/${i}">${icon('tool')} 3D Print</a><a href="#/tools/export/${i}">${icon('file')} Export Model</a></div></div><div class="hmain">${meta}${hp}</div>${res ? `<div class="eres">${res}</div>` : ''}</div>`;
     // several models (other looks of the same enemy): buttons named by the model package
     attachModel(mdl.map(p => [p.split('/').pop().replace('.hpk', ''), p]));
   } else h = `<div class="hero"><div class="ic">${icon('skull')}</div><div class="hmain">${meta}</div></div>` + hp + res;
@@ -1805,6 +1807,7 @@ function route() {
       : a === 'georama' ? P.georama(b)
       : a === 'tools' && b === 'georama' ? P.gCalc()
       : a === 'tools' && b === 'damage' ? P.damage()
+      : a === 'tools' && (b === 'print' || b === 'export') ? P.export3d(b, c, d)
       : a === 'skills' && b === 'buffs' ? P.buffs()
       : a === 'skills' && b === 'debuffs' ? P.debuffs()
       : a === 'skills' ? P.skills(+b || 1)

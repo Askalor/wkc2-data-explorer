@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Tools → 3D Print: pick an enemy, a motion and a frame (arrow buttons or ← → keys, Space to play), choose the parts and save
+  STL (shape), 3MF (one colour per triangle, for multi-colour printers) or OBJ with textures, at the height you want.
+- Tools → Model Export: save an enemy as glTF (.glb, meshes, textures, skeleton and every motion; opens in Blender,
+  Unity, Unreal…) or as OBJ with its textures. Enemy pages have 3D Print and Export Model buttons under the model.
 - 3D viewer: parts with back-references in their index data (Karkinos Gigas' leg patterns and parts of 54 enemies) are drawn right: no more sheets between the legs.
 - 3D viewer: enemies whose motion packs keep one file per motion (Belladonna, e070, e080–e083…) now have their motions.
 - 3D viewer: parts that hang from one joint (Goliath's shield) stay on their joint when a motion plays.

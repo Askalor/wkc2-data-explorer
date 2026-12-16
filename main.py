@@ -208,6 +208,7 @@ class Api:
                 for mo in a['motions']:
                     out['motions'].append(dict(mo, file=name + ':' + mo['clip']))
                 for clip, ca in a['clips'].items():
+                    self.__dict__.setdefault('_motion_raw', {}).setdefault(path, {})[name + ':' + clip] = ca['channels']
                     for c in ca['channels']:
                         out['channels'].append(dict(
                             joint=c['joint'], kind=c['kind'], file=name + ':' + clip,
@@ -216,6 +217,61 @@ class Api:
                                                                 *[x for v in c['values'] for x in v])).decode()))
             cache[path] = out if out['motions'] else None
         return cache[path]
+
+    def export_model(self, path, opts):
+        """save a model for 3D printing or 3D programs (core.export). opts: kind 'stl' | '3mf' | 'obj' | 'glb',
+        keep [mesh numbers], motion (index, -1 = bind pose), frame, height (mm, print), colours (3MF), anims (GLB:
+        every motion). Asks where to save; returns the file name or None."""
+        import webview
+        from core import export, textures as tx
+        m = self.model(path)
+        if not m:
+            return None
+        path = '/' + path.strip('/')
+        md = self.motions(path) if m.get('skeleton') else None
+        raw = self.__dict__.get('_motion_raw', {}).get(path, {})
+        keep = set(int(k) for k in (opts.get('keep') or range(len(m['meshes']))))
+        mo = md['motions'][int(opts['motion'])] if md and int(opts.get('motion', -1)) >= 0 else None
+        chans = raw.get(mo['file']) if mo else None
+        frame = float(opts.get('frame') or (mo['start'] if mo else 0))
+        name = path.rsplit('/', 1)[-1][:-4] + (('_' + str(int(frame))) if mo else '')
+        pngs = {k: base64.b64decode(v.split(',', 1)[1]) for k, v in m['textures'].items()}
+        kind = opts.get('kind', 'glb')
+        posed = export.pose(m, chans, frame) if kind != 'glb' else None
+        if kind == 'stl':
+            data, ext = export.stl(m, posed, keep, float(opts.get('height') or 150)), 'stl'
+        elif kind == '3mf':
+            pack = self._fs.hpk(path)
+            img = next((d for n, d in pack.items() if n.endswith('.p3img')), None)
+            igg = next((d for n, d in pack.items() if n.endswith('.p3igg')), None)
+            ts = tx.TextureSet(img, igg) if img and igg else None
+            ctex = {}
+            for mi, me in enumerate(m['meshes']):
+                mat = m['materials'][me['mat']] if 0 <= me.get('mat', -1) < len(m['materials']) else None
+                t = mat['textures'][0] if mat and mat['textures'] else None
+                if ts and t and t in ts.textures:
+                    try:
+                        ctex[mi] = ts.rgba(t)
+                    except Exception:
+                        pass
+            data, ext = export.three_mf(m, posed, keep, ctex, float(opts.get('height') or 150),
+                                        int(opts.get('colours') or 16)), '3mf'
+        elif kind == 'obj':
+            data, ext = export.obj_zip(m, posed, keep, pngs, name), 'zip'
+        else:
+            mots = []
+            if md and opts.get('anims'):
+                mots = [(x['name'], raw.get(x['file']) or [], x['start'], x['end']) for x in md['motions']]
+            data, ext = export.glb(m, keep, pngs, mots, name), 'glb'
+        labels = {'stl': 'STL files (*.stl)', '3mf': '3MF files (*.3mf)', 'zip': 'ZIP files (*.zip)', 'glb': 'glTF files (*.glb)'}
+        r = self._window.create_file_dialog(webview.SAVE_DIALOG, directory=os.path.expanduser('~'),
+                                            save_filename=name + '.' + ext, file_types=(labels[ext],))
+        out = r if isinstance(r, str) else (r[0] if r else None)
+        if not out:
+            return None
+        with open(out, 'wb') as fh:
+            fh.write(data)
+        return out
 
     def _shaders(self):
         """the game's shader packs (core.rsx), read once"""

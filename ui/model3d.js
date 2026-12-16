@@ -420,13 +420,26 @@ function viewModel(canvas, model) {
     applyPose(mot.f); draw();
     run();
   }
+  let playing = true, onFrame = null;
+  const hidden = new Set();
   function stepMotion(frames) {                   // the viewer plays the motion over and over
-    if (!mot) return;
+    if (!mot || !playing) return;
     const {m} = mot;
     mot.f += frames;
     if (mot.f > m.end) mot.f = m.end > m.start ? m.start + (mot.f - m.start) % (m.end - m.start) : m.end;
     applyPose(mot.f);
+    if (onFrame) onFrame(mot.f);
   }
+  // controls for the export tools: frame, play / pause, meshes shown
+  function frame(f) {
+    if (!mot) return;
+    const {m} = mot;
+    mot.f = Math.max(m.start, Math.min(m.end, f));
+    applyPose(mot.f); draw();
+    if (onFrame) onFrame(mot.f);
+  }
+  function play(on) { playing = !!on; if (playing) run(); }
+  function show(list) { hidden.clear(); parts.forEach((p, k) => { if (!list.includes(k)) hidden.add(k); }); draw(); }
   // blended materials after the others (their pass writes no depth or adds light)
   const order = parts.map((p, k) => k).sort((a, b) => (isBlended(parts[a]) - isBlended(parts[b])) || a - b);
   // view: turn around the vertical axis, tilt, zoom
@@ -456,6 +469,7 @@ function viewModel(canvas, model) {
     const env = sceneConstants(R, M);
     for (const k of order) {
       const pt = parts[k];
+      if (hidden.has(k)) continue;
       if (pt.game) { drawGame(pt, env, M); continue; }
       gl.useProgram(prog); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
       for (let a = 0; a < 16; a++) gl.disableVertexAttribArray(a);
@@ -500,7 +514,7 @@ function viewModel(canvas, model) {
     running = true;
     let last = performance.now();
     const tick = now => {
-      if (!document.body.contains(canvas) || (!tanim.length && !mot)) { running = false; return; }
+      if (!document.body.contains(canvas) || (!tanim.length && !(mot && playing))) { running = false; return; }
       const fr = Math.min((now - last) * 30 / 1000, 5); last = now;
       stepAnims(fr); stepMotion(fr); draw(); requestAnimationFrame(tick);
     };
@@ -518,5 +532,6 @@ function viewModel(canvas, model) {
   };
   // free the WebGL context (browsers keep only a few at a time)
   const dispose = () => { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); };
-  return {draw, set: v => { Object.assign(view, v); draw(); }, ready: Promise.all(loads), snapshot, dispose, motion, skinned: !!skel};
+  return {draw, set: v => { Object.assign(view, v); draw(); }, ready: Promise.all(loads), snapshot, dispose, motion, skinned: !!skel,
+    frame, play, show, onFrame: f => { onFrame = f; }, state: () => ({f: mot ? mot.f : 0, playing, m: mot ? mot.m : null})};
 }

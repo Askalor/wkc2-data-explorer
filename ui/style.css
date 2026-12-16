@@ -500,3 +500,25 @@ a[data-pin]{cursor:help}
 .ggrp{font-weight:600;color:var(--text)}
 .gcrun{flex:1;display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line2);border-radius:8px}.gcrun>span:nth-child(2){flex:1}.gcrun .spin{margin:0}.gcrun .btn{margin:0}
 .dctm{max-width:280px;margin-bottom:10px}
+
+.m3dcol{display:flex;flex-direction:column;gap:8px;flex:none}
+.m3dbtn{display:flex;gap:6px}
+.m3dbtn a{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:inherit;text-decoration:none}
+.m3dbtn a:hover{border-color:#4b6bd6}.m3dbtn svg{width:14px;height:14px}
+.xp{display:grid;grid-template-columns:minmax(380px,1fr) 340px;gap:18px;align-items:start}
+.xp .m3d{width:100%;height:480px}
+.xpbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.xpbar button,.xpbtn{font:inherit;font-size:13px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:inherit;cursor:pointer}
+.xpbar button:hover,.xpbtn:hover{border-color:#4b6bd6}
+.xpbar input[type=range]{flex:1;min-width:140px}
+.xpbar select,.xpside select,.xpside input[type=number]{font:inherit;font-size:13px;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:#12151c;color:inherit}
+.xpside{display:flex;flex-direction:column;gap:12px}
+.xpside .box{padding:10px 12px}
+.xpparts{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:3px;font-size:13px}
+.xpparts label{display:flex;gap:6px;align-items:center}
+.xpparts .sub{margin-left:auto}
+.xpbtn.go{background:rgba(60,90,200,.35);border-color:#4b6bd6;width:100%;padding:8px}
+.xptabs{display:flex;gap:6px;margin-bottom:12px}
+.xptabs a{padding:5px 12px;border-radius:999px;border:1px solid var(--line);text-decoration:none;color:inherit;font-size:13px}
+.xptabs a.on{border-color:#4b6bd6;background:rgba(60,90,200,.35)}
+#xpen,#xplook{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:#12151c;color:inherit;min-width:240px}
