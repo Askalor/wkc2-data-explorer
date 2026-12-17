@@ -1310,6 +1310,45 @@ def build(fs, progress=lambda m: None):
     # g01 (Guild HomeTown, the Georama) has tables of its own for what residents bring back, monster parts
     # included; they are not gathering points out in the world
     gather = [g for g in gather if g['it'] and g['map'] != 'g01']
+    # Field gathering points stay in a quest unless the quest's sp table lists the same point: the field sp (data
+    # type 1401) and the quest sp (1411) are both kept (sp manager +64 / +80) and the field point setup (0x321a08)
+    # hides a field point only when its crc is among the quest's points (0x4a1ccc → binary search 0x49f2e8) —
+    # Confirmed in code; that the field sp file is loaded during a quest was not read in the loader, but matches
+    # qs1008 in game (its own sp lists only gates, yet it has gathering). So each quest also gets a copy (f=1) of
+    # the field tables its remaining field points use.
+    fsp, fexch = {}, {}
+    for m, (s_, e) in game_tables(re.compile(r'^map_(?P<m>[a-z0-9]+)_sp(?P<x>_exchange)?\.cfg\.bin$')):
+        if m.group('x'):
+            cur = None
+            for x in e:
+                if x['id'] == 620 and x['params']:
+                    cur = fexch.setdefault(m.group('m'), {}).setdefault(x['params'][0], [])
+                elif x['id'] == 640 and cur is not None and len(x['params']) > 1:
+                    cur.append(x['params'][0])
+            continue
+        pts, cur = fsp.setdefault(m.group('m'), {}), None
+        for x in e:
+            if x['id'] == 110 and x['params']:
+                cur = x['params'][0]
+            elif x['id'] == 112 and cur is not None and len(x['params']) > 1 and x['params'][0] == 1:
+                pts[cur] = x['params'][1]
+    qsp = {}
+    for m, (s_, e) in game_tables(re.compile(r'^quest_(?P<q>q[a-z]+\d+)_(?P<m>[a-z0-9]+)_(?:sp|ene_gen|setting)\.cfg\.bin$')):
+        pts = qsp.setdefault((m.group('q'), m.group('m')), set())
+        pts.update(x['params'][0] for x in e if x['id'] == 110 and x['params'] and m.string.endswith('_sp.cfg.bin'))
+    ftab = {(g['map'], g['id']): g for g in gather if not g['q']}
+    have = {(g['map'], g['id'], g['q']) for g in gather if g['q']}
+    for (q, mp), qpts in sorted(qsp.items()):
+        lots = set()
+        for pt, lot in fsp.get(mp, {}).items():
+            if pt not in qpts:
+                lots.add(lot)
+                lots.update(fexch.get(mp, {}).get(pt, []))
+        for lot in sorted(lots):
+            g = ftab.get((mp, lot))
+            if g and (mp, lot, q) not in have:
+                gather.append(dict(g, q=q, f=1, it=[list(x) for x in g['it']]))
+                have.add((mp, lot, q))
 
     # ---------------- quest-specific items ----------------
     # Generic quest item slots (e.g. itm32_000004, named "Heal Potion" in item_text) are renamed per quest:

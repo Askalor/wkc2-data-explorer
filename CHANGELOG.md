@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Quests: field gathering points now show in quests (map and Gathering tab), as in the game — a field point stays
+  unless the quest has its own point there. Fixes quests such as Only Game in Town showing no gathering.
 - Enemy spawn points: "Can spawn here" is no longer marked likely — how the game picks the group, member and point was
   read in the code (any member of the spot's groups can appear at any of its points).
 - Scroll bars are thin and rounded in the app's colours instead of the Windows ones.

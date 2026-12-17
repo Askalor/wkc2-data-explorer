@@ -48,6 +48,11 @@ def _sp(t):
     return lot
 
 
+def _sp_all(t):
+    """sp table -> set of every point crc it lists (110 [point crc, …]), gathering or not"""
+    return {r['params'][0] for r in (cfg_parse(t)[1] if t else []) if r['id'] == 110 and r['params']}
+
+
 def _exchange(t):
     """sp_exchange -> {point crc: [[table, condition text], …]}: 620 [point crc, n] then n × 640 [table, script]
     — the point uses that table instead of its own while the condition holds (field maps: from a story chapter)"""
@@ -75,7 +80,10 @@ def layout_points(fs, code, quest=None):
     """positions of everything placed on a map (map_layout_<map>): list of dict(group, name, crc, x, y, z, lot, icon)
     lot: for gathering points, the item table they use; icon: map screen icon number or -1.
     With a quest: the quest's own layout (map_layout_<q>_<map>) plus the map's gathering points that the quest's
-    sp table uses (with the quest's item tables), as the quest version of the map has them."""
+    sp table uses (with the quest's item tables), plus the field's own gathering points (field=1, field tables)
+    that the quest's sp table does not list. Game code: the field sp (data type 1401) and the quest sp (1411) are
+    both kept (sp manager +64 / +80); field point setup 0x321a08 hides a field point only when 0x4a1ccc finds its
+    crc among the quest's points (binary search 0x49f2e8)."""
     h = _hpk_of(fs, '/data/rc/pack/game/map/', r'gd_game_map_%s_\d+_[0-9a-f]+\.hpk$' % re.escape(code))
     t = h.get('map_layout_%s.cfg.bin' % code)
     if not t:
@@ -85,8 +93,14 @@ def layout_points(fs, code, quest=None):
         return _points(s, rows, _sp(h.get('map_%s_sp.cfg.bin' % code)), _icons(h.get('map_%s_minimap.cfg.bin' % code)),
                        _exchange(h.get('map_%s_sp_exchange.cfg.bin' % code)))
     qh = _hpk_of(fs, '/data/rc/pack/game/quest/', r'gd_game_quest_%s_\d+_[0-9a-f]+\.hpk$' % re.escape(quest))
-    lot = _sp(qh.get('quest_%s_%s_sp.cfg.bin' % (quest, code)))
+    qsp = qh.get('quest_%s_%s_sp.cfg.bin' % (quest, code))
+    lot, qall = _sp(qsp), _sp_all(qsp)
     out = [p for p in _points(s, rows, lot, {}) if p['crc'] in lot]
+    mlot = _sp(h.get('map_%s_sp.cfg.bin' % code))
+    for p in _points(s, rows, mlot, {}, _exchange(h.get('map_%s_sp_exchange.cfg.bin' % code))):
+        if p['crc'] in mlot and p['crc'] not in qall:
+            p['field'] = 1
+            out.append(p)
     qt = qh.get('map_layout_%s_%s.cfg.bin' % (quest, code))
     if qt:
         qs, qrows = cfg_parse(qt)
@@ -161,7 +175,7 @@ def minimap(fs, code, quest=None, images=True):
     """-> list of dict(name, png, W, H, x0, y0, cell, points) for the map's layers; [] if the map has no picture.
     x0, y0: where the cropped picture starts in the layer's full grid (px); cell: grid square size in px.
     points: [group, name, px %, py %, gathering table or 0, map icon number or -1, grid square,
-    [[table used instead, condition], …], crc of the point's name], each on the layer
+    [[table used instead, condition], …], crc of the point's name, 1 for a field point shown in a quest], each on the layer
     where it lands on a drawn tile"""
     built = pictures(fs, code)
     if not built:
@@ -200,7 +214,7 @@ def minimap(fs, code, quest=None, images=True):
             cell = GRID_PX
             sq = square(int((px + b['x0']) // cell), int((py + b['y0']) // cell))
             res[k].append([pt['group'], pt['name'], round(px / b['W'] * 100, 2), round(py / b['H'] * 100, 2),
-                           pt['lot'], pt['icon'], sq, pt.get('alt', []), pt.get('crc', 0)])
+                           pt['lot'], pt['icon'], sq, pt.get('alt', []), pt.get('crc', 0), pt.get('field', 0)])
     out = []
     for k, b in enumerate(built):
         if images and b['png'] is None:
