@@ -49,7 +49,7 @@ function wlRows(v) {
     const lvSel = w.maxlv ? `<label>Upgrade <select data-wl="${i}" data-k="lv">${Array.from({length: w.maxlv + 1}, (_, l) => `<option value="${l}"${l === w.lv ? ' selected' : ''}>+${l}</option>`).join('')}</select></label>
       <label>Path <select data-wl="${i}" data-k="path">${WL_PATHS.map(([k, l]) => `<option value="${k}"${k === w.path ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : '';
     const craft = w.canCraft && !w.eq ? `<label title="Count the materials to craft it instead of the item itself"><input type="checkbox" data-wl="${i}" data-k="craft"${w.craft ? ' checked' : ''}> Craft</label>` : '';
-    return `<div class="wlrow"><div class="wln"><button class="wltog${WL.open.has(String(i)) ? ' on' : ''}" data-wltog="${i}" title="Show what it needs">${icon('chev', 'currentColor')}</button>${ilink(w.id)}${w.lv ? plus(w.lv) : ''}</div>
+    return `<div class="wlrow" data-dg="wishes" data-dk="${i}"><div class="wln"><button class="wltog${WL.open.has(String(i)) ? ' on' : ''}" data-wltog="${i}" title="Show what it needs">${icon('chev', 'currentColor')}</button>${ilink(w.id)}${w.lv ? plus(w.lv) : ''}</div>
       <div class="wlc"><label>${w.eq || w.craft ? 'Copies' : 'Goal'} <input type="number" min="1" max="999" value="${w.n}" data-wl="${i}" data-k="n"></label>${lvSel}${craft}</div>
       <div class="wlr" id="wlr${i}"></div><button class="hb" data-wldel="${i}" title="Remove">✕</button>
       <div class="wltree" id="wlt${i}"${WL.open.has(String(i)) ? '' : ' hidden'}></div></div>`;
@@ -69,10 +69,10 @@ function wlReady(v) {
 const WL_SRC = {own: f => `You Have It${f ? ` (+${f})` : ''}`, enhance: f => `Upgrade Yours From +${f}`, craft: () => 'Craft', buy: () => 'Not Craftable: Buy or Find, Then Upgrade'};
 const WL_SUM = {own: 'Already Owned', enhance: 'to Upgrade From Yours', craft: 'to Craft', buy: 'to Buy or Find, Then Upgrade'};
 function wlTree(t, path) {
-  const mats = t.mats.map(m => `<div class="wtm${m.have < m.need ? ' short' : ' got'}">${ilink(m.id)}<span class="q"><b>${fmtN(Math.min(m.have, m.need))}</b> / ${fmtN(m.need)}</span></div>`).join('');
+  const mats = t.mats.map(m => `<div class="wtm${m.have < m.need ? ' short' : ' got'}" data-dg="${esc(t.key)}#m" data-dk="${esc(m.id)}">${ilink(m.id)}<span class="q"><b>${fmtN(Math.min(m.have, m.need))}</b> / ${fmtN(m.need)}</span></div>`).join('');
   const kids = t.kids.map((k, j) => {
-    const p = path + '/' + j, more = k.mats.length || k.kids.length, open = WL.open.has(p);
-    return `<div class="wtk"><div class="wth">${more ? `<button class="wltog${open ? ' on' : ''}" data-wltog="${p}" title="Show what it needs">${icon('chev', 'currentColor')}</button>` : '<span class="wltsp"></span>'}${
+    const p = path + '/' + k.ck, more = k.mats.length || k.kids.length, open = WL.open.has(p);
+    return `<div class="wtk" data-dg="${esc(t.key)}#k" data-dk="${esc(k.ck)}"><div class="wth">${more ? `<button class="wltog${open ? ' on' : ''}" data-wltog="${p}" title="Show what it needs">${icon('chev', 'currentColor')}</button>` : '<span class="wltsp"></span>'}${
       k.count > 1 ? `<span class="sub">${k.count} ×</span> ` : ''}${ilink(k.id)}${k.lv ? plus(k.lv) : ''}<span class="pill${k.src === 'own' ? ' ok' : ''}">${esc(WL_SRC[k.src]?.(k.frm) || '')}</span></div>${
       more && open ? `<div class="wtb">${wlTree(k, p)}</div>` : ''}</div>`;
   }).join('');
@@ -93,7 +93,7 @@ function wlMats(v) {
   const rows = v.mats.filter(m => !WL.hide || m.miss);
   if (!v.mats.length) return '';
   return `<table><thead><tr><th>Material</th><th class="n">Have</th><th class="n">Need</th><th class="n">Missing</th></tr></thead><tbody>${rows.map(m =>
-    `<tr class="${m.miss ? '' : 'done'}"><td>${ilink(m.id)}${m.lv ? plus(m.lv) : ''}${m.buy ? ' <span class="sub">(Not Craftable: Buy or Find)</span>' : ''}</td><td class="n">${fmtN(m.have)}</td><td class="n">${fmtN(m.need)}</td><td class="n">${m.miss ? `<b class="miss">${fmtN(m.miss)}</b>` : '✓'}</td></tr>`).join('')}</tbody></table>`;
+    `<tr class="${m.miss ? '' : 'done'}" data-dg="total" data-dk="${esc(m.ck)}"><td>${ilink(m.id)}${m.lv ? plus(m.lv) : ''}${m.buy ? ' <span class="sub">(Not Craftable: Buy or Find)</span>' : ''}</td><td class="n">${fmtN(m.have)}</td><td class="n">${fmtN(m.need)}</td><td class="n">${m.miss ? `<b class="miss">${fmtN(m.miss)}</b>` : '✓'}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function wlStatus(v) {
@@ -103,6 +103,7 @@ function wlStatus(v) {
 
 function wlTick() {
   if (!location.hash.startsWith('#/wishlist')) { clearInterval(WL.timer); WL.timer = null; return; }
+  if (DRAG.on) return;
   API.wishlist_view().then(v => {
     WL.last = v;
     if ($('#wlstat')) $('#wlstat').innerHTML = wlStatus(v);
@@ -182,4 +183,51 @@ document.addEventListener('click', ev => {
       .then(() => { b.textContent = 'Added to Wishlist ✓'; });
   }
   if (!ev.target.closest('.wladd') && $('#wlres')) $('#wlres').hidden = true;
+});
+
+// ---------- drag to reorder: wishlist items, each list inside a tree, and the materials list ----------
+// Rows carry data-dg (their list) and data-dk (their key); a row moves only among rows of its own list.
+const DRAG = {on: false};
+function dragRows(onDrop) {
+  document.addEventListener('dragstart', e => { if (e.target.closest?.('[data-dg]')) e.preventDefault(); });
+  document.addEventListener('mousedown', ev => {
+    const el = ev.target.closest('[data-dg]');
+    if (!el || ev.button || ev.target.closest('input,select,button,textarea,label')) return;
+    const g = el.dataset.dg, y0 = ev.clientY;
+    let moved = false;
+    const move = e => {
+      if (!moved && Math.abs(e.clientY - y0) < 6) return;
+      if (!moved) { moved = DRAG.on = true; el.classList.add('dragging'); document.body.classList.add('dragging'); }
+      e.preventDefault();
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(`[data-dg="${CSS.escape(g)}"]`);
+      if (over && over !== el && over.parentElement === el.parentElement) {
+        const r = over.getBoundingClientRect();
+        over.parentElement.insertBefore(el, e.clientY > r.top + r.height / 2 ? over.nextSibling : over);
+      }
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+      if (!moved) return;
+      el.classList.remove('dragging'); document.body.classList.remove('dragging');
+      // a drag is not a click: keep the link under the mouse from opening
+      document.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); }, {capture: true, once: true});
+      setTimeout(() => { DRAG.on = false; });
+      onDrop(g, [...document.querySelectorAll(`[data-dg="${CSS.escape(g)}"]`)].map(x => x.dataset.dk));
+    };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  });
+}
+dragRows((g, keys) => {
+  if (!location.hash.startsWith('#/wishlist')) return;
+  if (g === 'wishes') {
+    const old = keys.map(Number), map = new Map(old.map((o, n) => [String(o), String(n)]));
+    WL.list = old.map(o => WL.list[o]);
+    WL.open = new Set([...WL.open].map(k => { const [a, ...r] = k.split('/'); return [map.get(a) ?? a, ...r].join('/'); }));
+    $('#wlrows').dataset.sig = '';
+    wlSave();
+  } else {
+    API.set_order(g, keys).then(() => wlTick());
+  }
 });

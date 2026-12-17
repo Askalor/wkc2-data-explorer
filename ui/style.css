@@ -588,3 +588,8 @@ tr.done td{color:var(--mute)}
 .wtm.got .q b{color:var(--green)}
 .wlhead input[type=range]{width:110px;accent-color:var(--accent)}
 .wlhead b#wlopv{color:var(--text);font-weight:600;width:34px}
+[data-dg]{cursor:grab}
+.wlrow[data-dg]{user-select:none}
+.wtm[data-dg],.wtk[data-dg],tr[data-dg]{user-select:none}
+.dragging{opacity:.55;outline:1px dashed var(--accent);outline-offset:2px}
+body.dragging,body.dragging *{cursor:grabbing!important}

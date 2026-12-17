@@ -159,7 +159,17 @@ def _owned(live_items):
     return counts, pool
 
 
-def view(data, wishes, live):
+def _ordered(lst, keys, keyfn):
+    """the player's own order (keys, from dragging) first, the rest after in their usual order"""
+    if not keys:
+        return lst
+    pos = {k: i for i, k in enumerate(keys)}
+    return sorted(lst, key=lambda x: pos.get(keyfn(x), len(pos)))
+
+
+def view(data, wishes, live, order=None):
+    """order: the player's own order of each list, {list key: [item keys]} (see the 'key' of each tree)"""
+    order = order or {}
     items = data.get('items', {})
     icons = data.get('item_icons', {})
     counts0, pool0 = _owned(live.get('items') if live.get('state') == 'ok' else [])
@@ -219,18 +229,25 @@ def view(data, wishes, live):
         iid = str(w['id'])
         if not total.equip(iid) and not (total.made.get(iid) and w.get('craft')):
             total.add(iid, max(1, int(w.get('n') or 1)))
-    def out(t):
-        t['mats'] = sorted(({'id': i, 'name': name(i), 'icon': icon(i), 'need': q, 'have': counts0.get(i, 0)}
-                            for i, q in t['mats'].items()), key=lambda m: m['name'])
+    def out(t, key):
+        t['key'] = key
+        t['mats'] = _ordered(sorted(({'id': i, 'name': name(i), 'icon': icon(i), 'need': q, 'have': counts0.get(i, 0)}
+                                     for i, q in t['mats'].items()), key=lambda m: m['name']),
+                             order.get(key + '#m'), lambda m: m['id'])
         for k in t['kids']:
-            k.update(name=name(k['id']), icon=icon(k['id']))
-            out(k)
+            k.update(name=name(k['id']), icon=icon(k['id']), ck='%s@%s@%s' % (k['id'], k['lv'], k.get('src')))
+            out(k, key + '/' + k['ck'])
+        t['kids'] = _ordered(t['kids'], order.get(key + '#k'), lambda k: k['ck'])
         return t
     for r in rows:
-        out(r['tree'])
+        out(r['tree'], 'w:%s+%s' % (r['id'], r['lv']))
     mats = [dict(id=m, name=name(m), icon=icon(m), need=q, have=counts0.get(m, 0)) for m, q in total.mats.items()]
     mats += [dict(id=i, name=name(i), icon=icon(i), lv=lv, need=q, have=0, buy=True) for (i, lv), q in total.buy.items()]
     for m in mats:
         m['miss'] = max(0, m['need'] - m['have'])
+    for m in mats:
+        m['ck'] = '%s@%s' % (m['id'], m['lv']) if m.get('buy') else m['id']
     mats.sort(key=lambda m: (m['miss'] == 0, m['name']))
+    pos = {k: i for i, k in enumerate(order.get('total') or [])}
+    mats.sort(key=lambda m: (m['miss'] == 0, pos.get(m['ck'], len(pos))))      # missing first, each in the player's order
     return dict(state=live.get('state'), wishes=rows, mats=mats, warn=sorted(total.warn))

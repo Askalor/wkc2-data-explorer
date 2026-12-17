@@ -213,12 +213,21 @@ class Api:
         save_conf(self._conf)
         return self._conf['wishlist']
 
+    def set_order(self, key, keys):
+        """the player's own order of one list (dragged in the Wishlist page or the overlay)"""
+        o = self._conf.setdefault('wl_order', {})
+        o[str(key)] = [str(k) for k in keys][:400]
+        if len(o) > 500:                       # forget the oldest lists
+            for k in list(o)[:len(o) - 500]:
+                del o[k]
+        save_conf(self._conf)
+
     def wishlist_view(self):
         """the wishlist with what is owned now (read from the game when Live is on) and the materials still missing"""
         live = self.live_inventory() if self._conf.get('live', True) else dict(state='off')
         if not self._dd:
             return dict(state=live.get('state'), wishes=[], mats=[], loaded=False)
-        v = wishlist.view(self._dd, self._conf.get('wishlist', []), live)
+        v = wishlist.view(self._dd, self._conf.get('wishlist', []), live, self._conf.get('wl_order', {}))
         v['loaded'] = True
         v['small'] = self._conf.get('overlay_small', False)
         return v

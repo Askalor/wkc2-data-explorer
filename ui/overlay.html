@@ -33,6 +33,7 @@ body{border:1px solid var(--line);border-radius:8px}
 .ok{color:var(--green);font-weight:700}
 .done .nm{color:var(--mute)}
 .empty{color:var(--mute);font-size:12px;padding:8px 11px 10px}
+.dragging{opacity:.6;outline:1px dashed #3d7cf5;outline-offset:-1px}
 #tip{position:fixed;z-index:9;max-width:240px;background:#1d2330;border:1px solid #2d3546;border-radius:6px;padding:3px 8px;font-size:12px;color:var(--text);pointer-events:none;box-shadow:0 4px 14px #0009}
 .tog{cursor:pointer}.tog:hover{background:#1a202c}
 .cv{width:14px;height:14px;flex:none;color:var(--dim);transform:rotate(-90deg);transition:transform .12s}
@@ -86,11 +87,12 @@ const SRC = {own: 'You have it', enhance: 'Upgrade yours', craft: 'Craft it', bu
 const CV = on => `<svg class="cv${on ? ' on' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>`;
 const pad = d => `style="padding-left:${11 + d * 14}px"`;
 function tree(t, path, d) {
-  return t.mats.map(m => `<div class="row" ${pad(d)}><span class="cvs"></span>${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span><span class="q${m.have < m.need ? ' miss' : ' got'}"><b>${n(Math.min(m.have, m.need))}</b> / ${n(m.need)}</span></div>`).join('') +
-    t.kids.map((k, j) => {
-      const p = path + '/' + j, more = k.mats.length || k.kids.length, open = OPEN.has(p);
-      return `<div class="row${more ? ' tog' : ''}" ${more ? `data-p="${p}"` : ''} ${pad(d)}>${more ? CV(open) : '<span class="cvs"></span>'}${img(k.icon)}<span class="nm"><span class="t" data-tip="${esc(k.name)}">${k.count > 1 ? k.count + ' × ' : ''}${esc(k.name)}</span>${k.lv ? `<span class="up">+${k.lv}</span>` : ''}</span><span class="q${k.src === 'own' ? ' got' : ' miss'}" data-tip="${SRC[k.src] || ''}"><b>${k.src === 'own' ? n(k.count) : 0}</b> / ${n(k.count)}</span></div>` +
-        (more && open ? tree(k, p, d + 1) : '');
+  // each row (and a piece of equipment with its own list) is a block that can be dragged within its list
+  return t.mats.map(m => `<div class="row" data-dg="${esc(t.key)}#m" data-dk="${esc(m.id)}" ${pad(d)}><span class="cvs"></span>${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span><span class="q${m.have < m.need ? ' miss' : ' got'}"><b>${n(Math.min(m.have, m.need))}</b> / ${n(m.need)}</span></div>`).join('') +
+    t.kids.map(k => {
+      const p = path + '/' + k.ck, more = k.mats.length || k.kids.length, open = OPEN.has(p);
+      return `<div class="grp" data-dg="${esc(t.key)}#k" data-dk="${esc(k.ck)}"><div class="row${more ? ' tog' : ''}" ${more ? `data-p="${esc(p)}"` : ''} ${pad(d)}>${more ? CV(open) : '<span class="cvs"></span>'}${img(k.icon)}<span class="nm"><span class="t" data-tip="${esc(k.name)}">${k.count > 1 ? k.count + ' × ' : ''}${esc(k.name)}</span>${k.lv ? `<span class="up">+${k.lv}</span>` : ''}</span><span class="q${k.src === 'own' ? ' got' : ' miss'}" data-tip="${SRC[k.src] || ''}"><b>${k.src === 'own' ? n(k.count) : 0}</b> / ${n(k.count)}</span></div>` +
+        (more && open ? tree(k, p, d + 1) : '') + '</div>';
     }).join('');
 }
 
@@ -113,15 +115,16 @@ function render(v) {
   $('#list').innerHTML = !v.loaded ? '<div class="empty">Open the game folder in WKC2 Data Explorer.</div>'
     : !v.wishes.length ? '<div class="empty">Your wishlist is empty. Add items in WKC2 Data Explorer → Wishlist.</div>'
     : (!SHOW.wish ? '' : `<div class="sec">Wishlist</div>` + v.wishes.map((w, i) => { const open = OPEN.has(String(i));
-        return `<div class="row tog${w.ready >= w.n ? ' done' : ''}" data-p="${i}">${CV(open)}${img(w.icon)}<span class="nm"><span class="t" data-tip="${esc(w.name)}">${esc(w.name)}</span>${w.lv ? `<span class="up">+${w.lv}</span>` : ''}</span>` +
+        return `<div class="grp" data-dg="wishes" data-dk="${i}"><div class="row tog${w.ready >= w.n ? ' done' : ''}" data-p="${i}">${CV(open)}${img(w.icon)}<span class="nm"><span class="t" data-tip="${esc(w.name)}">${esc(w.name)}</span>${w.lv ? `<span class="up">+${w.lv}</span>` : ''}</span>` +
         `<span class="q">${w.ready >= w.n ? '<span class="ok">✓</span> ' : ''}<b>${n(Math.min(w.ready, w.n))}</b> / ${n(w.n)}</span></div>` +
-        (open ? (w.owned?.length ? `<div class="row" ${pad(1)}><span class="cvs"></span><span class="nm sub" style="color:var(--mute)">You already have ${w.owned.length} (not counted)</span></div>` : '') + tree(w.tree, String(i), 1) : ''); }).join('')) +
-      (SHOW.miss && miss.length ? `<div class="sec">Missing (All Together)</div>` + miss.map(m => `<div class="row">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span>${m.lv ? `<span class="up">+${m.lv}</span>` : ''}</span><span class="q miss"><b>${n(m.have)}</b> / ${n(m.need)}</span></div>`).join('') : '') +
-      (SHOW.done && have.length ? `<div class="sec">Complete</div>` + have.map(m => `<div class="row done">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span><span class="q"><span class="ok">✓</span> ${n(m.need)}</span></div>`).join('') : '');
+        (open ? (w.owned?.length ? `<div class="row" ${pad(1)}><span class="cvs"></span><span class="nm sub" style="color:var(--mute)">You already have ${w.owned.length} (not counted)</span></div>` : '') + tree(w.tree, String(i), 1) : '') + '</div>'; }).join('')) +
+      (SHOW.miss && miss.length ? `<div class="sec">Missing (All Together)</div>` + miss.map(m => `<div class="row" data-dg="total" data-dk="${esc(m.ck)}">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span>${m.lv ? `<span class="up">+${m.lv}</span>` : ''}</span><span class="q miss"><b>${n(m.have)}</b> / ${n(m.need)}</span></div>`).join('') : '') +
+      (SHOW.done && have.length ? `<div class="sec">Complete</div>` + have.map(m => `<div class="row done" data-dg="total" data-dk="${esc(m.ck)}">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span><span class="q"><span class="ok">✓</span> ${n(m.need)}</span></div>`).join('') : '');
   $('#list').scrollTop = y;
 }
 
 $('#list').addEventListener('click', ev => {
+  if (DRAGGED) { DRAGGED = false; return; }
   const r = ev.target.closest('[data-p]');
   if (!r) return;
   const p = r.dataset.p;
@@ -129,7 +132,45 @@ $('#list').addEventListener('click', ev => {
   render();
 });
 
-function tick() { API.wishlist_view().then(render).catch(e => console.error(e)); }
+function tick() { if (!DRAGON) API.wishlist_view().then(render).catch(e => console.error(e)); }
+
+// drag a row up or down to change its place in its own list (saved for the app too)
+let DRAGON = false, DRAGGED = false;
+$('#list').addEventListener('mousedown', ev => {
+  const el = ev.target.closest('[data-dg]');
+  if (!el || ev.button) return;
+  const g = el.dataset.dg, y0 = ev.clientY;
+  let moved = false;
+  const move = e => {
+    if (!moved && Math.abs(e.clientY - y0) < 6) return;
+    if (!moved) { moved = DRAGON = true; el.classList.add('dragging'); $('#tip').hidden = true; }
+    e.preventDefault();
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(`[data-dg="${CSS.escape(g)}"]`);
+    if (over && over !== el && over.parentElement === el.parentElement) {
+      const r = over.getBoundingClientRect();
+      over.parentElement.insertBefore(el, e.clientY > r.top + r.height / 2 ? over.nextSibling : over);
+    }
+    const L = $('#list'), r = L.getBoundingClientRect();          // scroll while dragging near the edges
+    if (e.clientY < r.top + 20) L.scrollTop -= 8; else if (e.clientY > r.bottom - 20) L.scrollTop += 8;
+  };
+  const up = () => {
+    document.removeEventListener('mousemove', move);
+    document.removeEventListener('mouseup', up);
+    if (!moved) return;
+    el.classList.remove('dragging');
+    DRAGGED = true; setTimeout(() => { DRAGGED = false; }, 50);
+    const keys = [...document.querySelectorAll(`[data-dg="${CSS.escape(g)}"]`)].map(x => x.dataset.dk);
+    const done = () => { DRAGON = false; lastSig = ''; tick(); };
+    if (g === 'wishes') {
+      const old = keys.map(Number), map = new Map(old.map((o, i) => [String(o), String(i)]));
+      const o2 = new Set([...OPEN].map(k => { const [a, ...r] = k.split('/'); return [map.get(a) ?? a, ...r].join('/'); }));
+      OPEN.clear(); o2.forEach(k => OPEN.add(k));
+      API.get_wishlist().then(l => API.set_wishlist(old.map(o => l[o]))).then(done, done);
+    } else API.set_order(g, keys).then(done, done);
+  };
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+});
 
 $('#min').onclick = () => { small = !small; document.body.classList.toggle('small', small); $('#min').innerHTML = CHEV(!small); API.overlay_small(small); };
 $('#close').onclick = () => API.overlay_off();
