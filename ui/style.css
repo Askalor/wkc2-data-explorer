@@ -679,3 +679,12 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 [data-wlitem].on{border-color:var(--gold);color:var(--gold)}
 [data-wlitem].on svg{fill:currentColor}
 .mvbar .mvhint{margin:0 6px 0 0}
+
+/* Scroll bars: thin and rounded, in the app's colours (Chromium / WebView2) */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#2a3344;border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:#3a4660;background-clip:padding-box;border:2px solid transparent}
+::-webkit-scrollbar-thumb:active{background:var(--accent);background-clip:padding-box;border:2px solid transparent}
+::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none;width:0;height:0}

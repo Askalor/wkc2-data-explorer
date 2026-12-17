@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Scroll bars are thin and rounded in the app's colours instead of the Windows ones.
 - Quest Enemies tab: boss spawn points also list their boss (quest boss generator tables).
 - Map viewer: a click outside the map picture closes it. Gathering list lines show only the kind and its squares.
 - Item pages: the wishlist button shows "In Wishlist" when the item is already there, and a second click takes it out.
