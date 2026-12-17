@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Overlay: hovering a wishlist item shows a ✕ after its count to take it out of the wishlist.
 - Overlay: new setting Show When — Game Runs (default: shown while the game's window can be seen on a screen, even
   when another window or screen is active; hidden when other windows cover it) or RPCS3 Active (as before).
 - Overlay: a corner grip changes its size (kept for next time); it grows away from the screen corner it is kept to.
