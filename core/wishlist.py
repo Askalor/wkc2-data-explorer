@@ -81,13 +81,19 @@ class _Plan:
                 if gi < len(t) and t[gi]:
                     self.add(str(t[gi]), s[5])
 
-    def one(self, iid, lv, path='base', depth=0, new=False):
+    def one(self, iid, lv, path='base', depth=0, new=False, start=None):
         """one copy of equipment iid at +lv (or higher); adds a node to the tree.
-        new: a new copy (the item the player wants to make), owned copies are not used for it"""
+        new: a new copy (the item the player wants to make), owned copies are not used for it.
+        start: upgrade level of the player's own copy chosen as the starting point (already taken from the pool)"""
         parent = self.node
         node = self.node = dict(id=iid, lv=lv, mats={}, kids=[])
         parent['kids'].append(node)
         try:
+            if start is not None:
+                node['src'], node['frm'], node['base'] = ('own' if start >= lv else 'enhance'), start, 1
+                if start < lv:
+                    self.enhance(iid, start, lv, path)
+                return
             have = [] if new else self.pool.get(iid, [])
             ok = [x for x in have if x >= lv]
             if ok:
@@ -119,11 +125,13 @@ class _Plan:
         finally:
             self.node = parent
 
-    def wish(self, w, copies):
+    def wish(self, w, copies, use_base=True):
+        """use_base: the first copy starts from the player's chosen copy (w['_from'], its level), if any"""
         iid = str(w['id'])
         if self.equip(iid):
-            for _ in range(copies):
-                self.one(iid, int(w.get('lv') or 0), w.get('path') or 'base', new=True)
+            for k in range(copies):
+                start = w.get('_from') if use_base and k == 0 else None
+                self.one(iid, int(w.get('lv') or 0), w.get('path') or 'base', new=True, start=start)
         elif self.made.get(iid) and w.get('craft'):
             r = self.made[iid]
             times = -(-copies // max(1, r.get('qty') or 1))
@@ -154,6 +162,20 @@ def _merge(nodes):
     return res
 
 
+def pick_base(base, copies):
+    """the owned copy a wish starts from. base: what was chosen {lv, at, sn}; copies: the live entries of that item.
+    The game has no lasting id per copy: +8 is the item's number in its own list (each character's list starts its own
+    numbers), so the same place and number is the same copy while it stays there; otherwise the highest copy at or
+    above the chosen level (it may have been upgraded or moved), else the highest one."""
+    if not base or not copies:
+        return None
+    same = [c for c in copies if c.get('at') == base.get('at') and c.get('sn') == base.get('sn')]
+    if same:
+        return same[0]
+    up = [c for c in copies if c.get('up', 0) >= int(base.get('lv') or 0)]
+    return max(up or copies, key=lambda c: c.get('up', 0))
+
+
 def _owned(live_items):
     counts, pool = {}, {}
     for it in live_items or []:
@@ -177,7 +199,25 @@ def view(data, wishes, live, order=None):
     order = order or {}
     items = data.get('items', {})
     icons = data.get('item_icons', {})
-    counts0, pool0 = _owned(live.get('items') if live.get('state') == 'ok' else [])
+    live_items = live.get('items') if live.get('state') == 'ok' else []
+    counts0, pool0 = _owned(live_items)
+    # each wish that starts from an owned copy: find that copy now and keep it out of the pool (it is that wish's)
+    wishes = [dict(w) for w in wishes]
+    for w in wishes:
+        b = w.get('base')
+        if not b:
+            continue
+        iid = str(w['id'])
+        if live_items:
+            c = pick_base(b, [x for x in live_items if x['id'] == iid and x.get('eq')])
+            if c and c['up'] in pool0.get(iid, []):
+                pool0[iid].remove(c['up'])
+                w['_from'], w['_base'] = c['up'], dict(lv=c['up'], at=c.get('at'), sn=c.get('sn'), found=1)
+            else:
+                w['_base'] = dict(b, found=0)
+        else:
+            # not reading the game: the level it had when chosen
+            w['_from'], w['_base'] = int(b.get('lv') or 0), dict(b, found=0)
 
     def name(i):
         it = items.get(i, {})
@@ -198,9 +238,9 @@ def view(data, wishes, live, order=None):
         # copies this wish alone can finish with what is owned now
         ready = 0
         counts, pool = dict(counts0), {k: list(v) for k, v in pool0.items()}
-        for _ in range(n):
-            p = _Plan(data, counts, {k: list(v) for k, v in pool.items()})
-            p.wish(w, 1)
+        for k in range(n):
+            p = _Plan(data, counts, {k_: list(v) for k_, v in pool.items()})
+            p.wish(w, 1, use_base=k == 0)
             if p.buy or any(counts.get(m, 0) < q for m, q in p.mats.items()):
                 break
             for m, q in p.mats.items():
@@ -228,7 +268,11 @@ def view(data, wishes, live, order=None):
                          craft=bool(w.get('craft')), canCraft=iid in total.made, eq=eq,
                          maxlv=max([s[0] for s in steps] or [0]), ready=ready, tree=tree,
                          have=counts0.get(iid, 0) if not eq else len(pool0.get(iid, [])),
-                         owned=sorted(pool0.get(iid, []), reverse=True) if eq else []))
+                         owned=sorted(pool0.get(iid, []), reverse=True) if eq else [],
+                         base=w.get('_base'),
+                         # every owned copy, to choose the one to start from
+                         copies=sorted(({'lv': x['up'], 'at': x.get('at'), 'sn': x.get('sn')} for x in live_items
+                                        if x['id'] == iid and x.get('eq')), key=lambda c: -c['lv']) if eq else []))
     # loose materials (not crafted) are goals of their own: add them after the crafts
     for w in wishes:
         iid = str(w['id'])

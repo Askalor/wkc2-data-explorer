@@ -762,7 +762,11 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   counts at `+28`), `+144` Artifacts (kind 5, stride 16, 250 slots), `+180` zodiac quartz and gems (kind 3, stride 4,
   32 slots). `+216` is not a container. In object containers each slot is the object itself: vtable `+0`
   (equipment `0x135b3b8`: loader `0x3f2050`, enhancement `0x3f386c`; key item `0x135b580`; Artifact `0x135b198`),
-  then the save payload: `+4` id, `+8` serial. Equipment: `+12` u16 durability (9000 seen), `+14` u16 unknown (0 or 1),
+  then the save payload: `+4` id, `+8` serial. **Serial (2026-12-17):** not a lasting id of the copy. A new piece of
+  equipment gets `+8` = its slot index + 1 in the bag list (`0x3e84b4`…`0x3e84c4`: free slot from `0x3e5d50`, then
+  `stw slot+1, 8(obj)`); in the save each character's list has its own numbers from 2 (`21b0`/`23b0`/`24b0`/`21a0`…
+  records repeat the bag's numbers). So place + serial names one copy only while it stays in that list (the app's
+  Wishlist "Start From" keeps both and falls back to the highest copy at or above the chosen level). Equipment: `+12` u16 durability (9000 seen), `+14` u16 unknown (0 or 1),
   `+16` total upgrade level (+N; `0x3f386c` adds 1 per enhancement while below item record `+82`), `+17` normal
   levels, `+18` element kind, `+19` element levels. Read live: Short Sword `+16` = 1, as in the save. Key items: `+12`
   count. Bag equipment list classes (read live): `0x135b3b8` weapons (158), `0x135b2d0` armor and shields (280,

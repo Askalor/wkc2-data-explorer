@@ -57,17 +57,28 @@ let API = null, LIST = [], VIEW = null, QT = 0, SIG = '';
 // the same choices as the app's Wishlist page: copies (or goal for materials), upgrade level and path, craft
 function rows() {
   if (!VIEW) return;
-  const sig = JSON.stringify(LIST);
+  const sig = JSON.stringify([LIST, VIEW.wishes.map(w => w.copies)]);
   if (sig === SIG) { ready(); return; }
   SIG = sig;
   $('#list').innerHTML = !VIEW.wishes.length ? '<div class="empty">Nothing here yet: search above to add an item.</div>' : VIEW.wishes.map((w, i) => {
     const lv = w.maxlv ? `<label>Upgrade <select data-i="${i}" data-k="lv">${Array.from({length: w.maxlv + 1}, (_, l) => `<option value="${l}"${l === w.lv ? ' selected' : ''}>+${l}</option>`).join('')}</select></label>
       <label>Path <select data-i="${i}" data-k="path">${PATHS.map(([k, l]) => `<option value="${k}"${k === w.path ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : '';
+    const from = fromSel(w, i);
     const craft = w.canCraft && !w.eq ? `<label title="Count the materials to craft it instead of the item itself"><input type="checkbox" data-i="${i}" data-k="craft"${w.craft ? ' checked' : ''}> Craft</label>` : '';
     return `<div class="row">${img(w.icon)}<span class="nm" title="${esc(w.name)}">${esc(w.name)}${w.lv ? `<span class="up">+${w.lv}</span>` : ''}</span><span class="rd" id="rd${i}"></span><button class="x" data-del="${i}" title="Remove">✕</button>
-      <div class="opts"><label>${w.eq || w.craft ? 'Copies' : 'Goal'} <input type="number" min="1" max="999" value="${w.n}" data-i="${i}" data-k="n"></label>${lv}${craft}</div></div>`;
+      <div class="opts"><label>${w.eq || w.craft ? 'Copies' : 'Goal'} <input type="number" min="1" max="999" value="${w.n}" data-i="${i}" data-k="n"></label>${lv}${from}${craft}</div></div>`;
   }).join('');
   ready();
+}
+// start from one of your own copies (as on the app's Wishlist page)
+function fromSel(w, i) {
+  if (!w.eq || !w.maxlv) return '';
+  const cs = [...(w.copies || [])], b = w.base;
+  if (b && !cs.some(c => c.at === b.at && c.sn === b.sn)) cs.unshift({lv: b.lv, at: b.at, sn: b.sn, gone: !b.found});
+  if (!cs.length) return '';
+  const same = c => b && c.at === b.at && c.sn === b.sn;
+  return `<label title="Count the materials from one of your own copies instead of a new one">Start From <select data-i="${i}" data-k="base"><option value="">New Copy</option>` +
+    cs.map(c => `<option value="${esc(JSON.stringify({lv: c.lv, at: c.at, sn: c.sn}))}"${same(c) ? ' selected' : ''}>Your +${c.lv} (${esc(c.at || '?')})${c.gone ? ' — not found' : ''}</option>`).join('') + '</select></label>';
 }
 function ready() {
   (VIEW?.wishes || []).forEach((w, i) => {
@@ -106,7 +117,8 @@ document.addEventListener('change', e => {
   if (i == null) return;
   const w = LIST[+i], k = t.dataset.k;
   if (!w) return;
-  w[k] = k === 'craft' ? t.checked : k === 'path' ? t.value : Math.max(k === 'n' ? 1 : 0, Math.min(999, +t.value || 0));
+  if (k === 'base') { if (t.value) w.base = JSON.parse(t.value); else delete w.base; }
+  else w[k] = k === 'craft' ? t.checked : k === 'path' ? t.value : Math.max(k === 'n' ? 1 : 0, Math.min(999, +t.value || 0));
   save();
 });
 $('#list').addEventListener('click', e => {

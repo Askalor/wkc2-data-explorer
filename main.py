@@ -28,7 +28,7 @@ from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
 from core.live import (LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus,  # noqa: E402
-                       window_rect, move_window, monitor_of)
+                       window_rect, move_window, monitor_of, bring_front)
 from core import wishlist                      # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -207,9 +207,19 @@ class Api:
         return self._conf.get('wishlist', [])
 
     def set_wishlist(self, wishes):
-        self._conf['wishlist'] = [dict(id=str(w['id']), n=max(1, min(999, int(w.get('n') or 1))),
-                                       lv=max(0, min(30, int(w.get('lv') or 0))), path=str(w.get('path') or 'base'),
-                                       craft=bool(w.get('craft'))) for w in wishes][:100]
+        def base(b):
+            # the owned copy the wish starts from: its level, list and number in that list (see wishlist.pick_base)
+            if not isinstance(b, dict):
+                return None
+            return dict(lv=max(0, min(30, int(b.get('lv') or 0))), at=str(b.get('at') or ''), sn=int(b.get('sn') or 0))
+        out = []
+        for w in wishes:
+            d = dict(id=str(w['id']), n=max(1, min(999, int(w.get('n') or 1))), lv=max(0, min(30, int(w.get('lv') or 0))),
+                     path=str(w.get('path') or 'base'), craft=bool(w.get('craft')))
+            if base(w.get('base')):
+                d['base'] = base(w.get('base'))
+            out.append(d)
+        self._conf['wishlist'] = out[:100]
         save_conf(self._conf)
         return self._conf['wishlist']
 
@@ -227,7 +237,19 @@ class Api:
         live = self.live_inventory() if self._conf.get('live', True) else dict(state='off')
         if not self._dd:
             return dict(state=live.get('state'), wishes=[], mats=[], loaded=False)
-        v = wishlist.view(self._dd, self._conf.get('wishlist', []), live, self._conf.get('wl_order', {}))
+        wl = self._conf.get('wishlist', [])
+        v = wishlist.view(self._dd, wl, live, self._conf.get('wl_order', {}))
+        # the copy a wish starts from was found again (maybe upgraded or moved): remember where it is now
+        changed = False
+        for w, r in zip(wl, v['wishes']):
+            b = r.get('base')
+            if w.get('base') and b and b.get('found'):
+                now = dict(lv=b['lv'], at=b['at'], sn=b['sn'])
+                if now != w['base']:
+                    w['base'] = now
+                    changed = True
+        if changed:
+            save_conf(self._conf)
         v['loaded'] = True
         v['small'] = self._conf.get('overlay_small', False)
         return v
@@ -321,6 +343,17 @@ class Api:
         if eq or not any(w['id'] == iid for w in lst):
             lst = lst + [dict(id=iid, n=1, lv=0, path='base', craft=craft)]
         return self.set_wishlist(lst)
+
+    def open_item(self, iid):
+        """the overlay's open button: the app shows that item's page and comes to the front (on its own screen)"""
+        if not self._window:
+            return
+        self._window.evaluate_js('location.hash = %s' % json.dumps('#/item/' + str(iid)))
+        try:
+            self._window.restore()
+        except Exception:
+            pass
+        bring_front(self._window.title)
 
     def overlay_off(self):
         """the overlay's close button: turn it off (it can be turned on again in Live Inventory)"""

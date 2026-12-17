@@ -43,6 +43,20 @@ if (API) liveInit(); else window.addEventListener('pywebviewready', () => setTim
 // ---------- page ----------
 function wlSave() { return API.set_wishlist(WL.list).then(l => { WL.list = l; wlTick(); }); }
 
+// equipment: start from one of your own copies (its upgrade level) instead of a new one. The choice is kept by the
+// copy's list and number there (core/wishlist.pick_base), so it is found again after the game or the app restarts.
+function wlFromSel(w, attrs) {
+  if (!w.eq || !w.maxlv) return '';
+  const cs = [...(w.copies || [])];
+  const b = w.base;
+  if (b && !cs.some(c => c.at === b.at && c.sn === b.sn)) cs.unshift({lv: b.lv, at: b.at, sn: b.sn, gone: !b.found});
+  if (!cs.length) return '';
+  const same = c => b && c.at === b.at && c.sn === b.sn;
+  return `<label title="Count the materials from one of your own copies (its current upgrade level) instead of a new one">Start From <select ${attrs} data-k="base">` +
+    `<option value=""${b ? '' : ' selected'}>New Copy</option>` +
+    cs.map(c => `<option value="${esc(JSON.stringify({lv: c.lv, at: c.at, sn: c.sn}))}"${same(c) ? ' selected' : ''}>Your +${c.lv} (${esc(c.at || '?')})${c.gone ? ' — not found' : ''}</option>`).join('') + '</select></label>';
+}
+
 function wlRows(v) {
   if (!WL.list.length) return '<p class="sub">Nothing here yet. Search for an item above, or use “Add to Wishlist” on an item page.</p>';
   return `<div class="wlrows">${v.wishes.map((w, i) => {
@@ -50,7 +64,7 @@ function wlRows(v) {
       <label>Path <select data-wl="${i}" data-k="path">${WL_PATHS.map(([k, l]) => `<option value="${k}"${k === w.path ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : '';
     const craft = w.canCraft && !w.eq ? `<label title="Count the materials to craft it instead of the item itself"><input type="checkbox" data-wl="${i}" data-k="craft"${w.craft ? ' checked' : ''}> Craft</label>` : '';
     return `<div class="wlrow" data-dg="wishes" data-dk="${i}"><div class="wln"><button class="wltog${WL.open.has(String(i)) ? ' on' : ''}" data-wltog="${i}" title="Show what it needs">${icon('chev', 'currentColor')}</button>${ilink(w.id)}${w.lv ? plus(w.lv) : ''}</div>
-      <div class="wlc"><label>${w.eq || w.craft ? 'Copies' : 'Goal'} <input type="number" min="1" max="999" value="${w.n}" data-wl="${i}" data-k="n"></label>${lvSel}${craft}</div>
+      <div class="wlc"><label>${w.eq || w.craft ? 'Copies' : 'Goal'} <input type="number" min="1" max="999" value="${w.n}" data-wl="${i}" data-k="n"></label>${lvSel}${wlFromSel(w, `data-wl="${i}"`)}${craft}</div>
       <div class="wlr" id="wlr${i}"></div><button class="hb" data-wldel="${i}" title="Remove">✕</button>
       <div class="wltree" id="wlt${i}"${WL.open.has(String(i)) ? '' : ' hidden'}></div></div>`;
   }).join('')}</div>`;
@@ -83,9 +97,12 @@ function wlTrees(v) {
     const e = document.getElementById('wlt' + i);
     if (!e || e.hidden) return;
     const src = Object.entries(w.tree.src || {}).map(([k, n]) => `${n} ${WL_SUM[k] || k}`).join(' · ');
-    const own = w.owned?.length ? `<div class="wtown"><span class="pill ok">You Already Have ${w.owned.length}</span> <span class="sub">${
-      w.owned.map(l => `+${l}`).join(', ')} — not counted: the list below is for ${w.n > 1 ? 'new copies' : 'a new one'}.</span></div>` : '';
-    e.innerHTML = own + (src ? `<div class="wtsrc sub">${esc(src)}</div>` : '') + (wlTree(w.tree, String(i)) || '<div class="sub">Nothing more is needed.</div>');
+    const b = w.base;
+    const from = b ? `<div class="wtown"><span class="pill${b.found || !b.at ? ' ok' : ''}">Starting From Your +${b.lv}</span> <span class="sub">${esc(b.at || '')}${
+      b.found === 0 && WL.last?.state === 'ok' ? ' — not found in the game now: counted from +' + b.lv : ''}${w.n > 1 ? `; the other ${w.n - 1} ${w.n > 2 ? 'copies are' : 'copy is'} new` : ''}.</span></div>` : '';
+    const own = w.owned?.length ? `<div class="wtown"><span class="pill ok">You ${b ? 'Also ' : 'Already '}Have ${w.owned.length}</span> <span class="sub">${
+      w.owned.map(l => `+${l}`).join(', ')} — not counted${b ? '' : `: the list below is for ${w.n > 1 ? 'new copies' : 'a new one'}`}. Pick one in Start From to count from it.</span></div>` : '';
+    e.innerHTML = from + own + (src ? `<div class="wtsrc sub">${esc(src)}</div>` : '') + (wlTree(w.tree, String(i)) || '<div class="sub">Nothing more is needed.</div>');
   });
 }
 
@@ -107,9 +124,10 @@ function wlTick() {
   API.wishlist_view().then(v => {
     WL.last = v;
     if ($('#wlstat')) $('#wlstat').innerHTML = wlStatus(v);
-    if ($('#wlrows') && $('#wlrows').dataset.sig !== JSON.stringify(WL.list)) {
+    const sig = JSON.stringify([WL.list, v.wishes.map(w => w.copies)]);
+    if ($('#wlrows') && $('#wlrows').dataset.sig !== sig) {
       $('#wlrows').innerHTML = wlRows(v);
-      $('#wlrows').dataset.sig = JSON.stringify(WL.list);
+      $('#wlrows').dataset.sig = sig;
     }
     wlReady(v);
     wlTrees(v);
@@ -177,7 +195,8 @@ document.addEventListener('change', ev => {
   if (t.dataset.wl === undefined) return;
   const w = WL.list[+t.dataset.wl], k = t.dataset.k;
   if (!w) return;
-  w[k] = k === 'craft' ? t.checked : k === 'path' ? t.value : Math.max(k === 'n' ? 1 : 0, +t.value || 0);
+  if (k === 'base') { if (t.value) w.base = JSON.parse(t.value); else delete w.base; }
+  else w[k] = k === 'craft' ? t.checked : k === 'path' ? t.value : Math.max(k === 'n' ? 1 : 0, +t.value || 0);
   $('#wlrows').dataset.sig = '';
   wlSave();
 });

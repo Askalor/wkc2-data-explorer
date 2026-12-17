@@ -54,7 +54,10 @@ body:has(.set:not([hidden])) .list{display:none}
 .set .seg button:hover{color:var(--text)}
 .set .hint{color:var(--dim);margin-top:6px;line-height:1.35}
 .rm{width:16px;height:18px;flex:none;border:0;border-radius:4px;background:none;color:var(--mute);font-size:11px;line-height:1;cursor:pointer;padding:0;visibility:hidden;margin-right:-6px}
-.row:hover>.rm{visibility:visible}
+.row:hover>.rm,.row:hover>.op{visibility:visible}
+.op{width:18px;height:18px;flex:none;border:0;border-radius:4px;background:none;color:var(--mute);cursor:pointer;padding:2px;visibility:hidden;display:grid;place-items:center}
+.op svg{width:13px;height:13px}
+.op:hover{background:#1d2a40;color:#7aa7ff}
 .rm:hover{background:#2a1d22;color:#e5675a}
 /* corner grip to change the overlay's size: on the corner away from the screen corner it is kept to */
 #grip{position:fixed;width:16px;height:16px;z-index:8;opacity:.55}
@@ -108,13 +111,15 @@ let API = null, small = false, lastSig = '', LAST = null, SHOW = {wish: true, mi
 const OPEN = new Set();
 const SRC = {own: 'You have it', enhance: 'Upgrade yours', craft: 'Craft it', buy: 'Buy or find it, then upgrade'};
 const CV = on => `<svg class="cv${on ? ' on' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>`;
+// open the item's page in the app (shown on hover, between the name and the count)
+const op = id => `<button class="op" data-open="${esc(id)}" data-tip="Open in WKC2 Data Explorer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>`;
 const pad = d => `style="padding-left:${11 + d * 14}px"`;
 function tree(t, path, d) {
   // each row (and a piece of equipment with its own list) is a block that can be dragged within its list
-  return t.mats.map(m => `<div class="row" data-dg="${esc(t.key)}#m" data-dk="${esc(m.id)}" ${pad(d)}><span class="cvs"></span>${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span><span class="q${m.have < m.need ? ' miss' : ' got'}"><b>${n(Math.min(m.have, m.need))}</b> / ${n(m.need)}</span></div>`).join('') +
+  return t.mats.map(m => `<div class="row" data-dg="${esc(t.key)}#m" data-dk="${esc(m.id)}" ${pad(d)}><span class="cvs"></span>${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span>${op(m.id)}<span class="q${m.have < m.need ? ' miss' : ' got'}"><b>${n(Math.min(m.have, m.need))}</b> / ${n(m.need)}</span></div>`).join('') +
     t.kids.map(k => {
       const p = path + '/' + k.ck, more = k.mats.length || k.kids.length, open = OPEN.has(p);
-      return `<div class="grp" data-dg="${esc(t.key)}#k" data-dk="${esc(k.ck)}"><div class="row${more ? ' tog' : ''}" ${more ? `data-p="${esc(p)}"` : ''} ${pad(d)}>${more ? CV(open) : '<span class="cvs"></span>'}${img(k.icon)}<span class="nm"><span class="t" data-tip="${esc(k.name)}">${k.count > 1 ? k.count + ' × ' : ''}${esc(k.name)}</span>${k.lv ? `<span class="up">+${k.lv}</span>` : ''}</span><span class="q${k.src === 'own' ? ' got' : ' miss'}" data-tip="${SRC[k.src] || ''}"><b>${k.src === 'own' ? n(k.count) : 0}</b> / ${n(k.count)}</span></div>` +
+      return `<div class="grp" data-dg="${esc(t.key)}#k" data-dk="${esc(k.ck)}"><div class="row${more ? ' tog' : ''}" ${more ? `data-p="${esc(p)}"` : ''} ${pad(d)}>${more ? CV(open) : '<span class="cvs"></span>'}${img(k.icon)}<span class="nm"><span class="t" data-tip="${esc(k.name)}">${k.count > 1 ? k.count + ' × ' : ''}${esc(k.name)}</span>${k.lv ? `<span class="up">+${k.lv}</span>` : ''}</span>${op(k.id)}<span class="q${k.src === 'own' ? ' got' : ' miss'}" data-tip="${SRC[k.src] || ''}"><b>${k.src === 'own' ? n(k.count) : 0}</b> / ${n(k.count)}</span></div>` +
         (more && open ? tree(k, p, d + 1) : '') + '</div>';
     }).join('');
 }
@@ -138,16 +143,19 @@ function render(v) {
   $('#list').innerHTML = !v.loaded ? '<div class="empty">Open the game folder in WKC2 Data Explorer.</div>'
     : !v.wishes.length ? '<div class="empty">Your wishlist is empty. Add items in WKC2 Data Explorer → Wishlist.</div>'
     : (!SHOW.wish ? '' : `<div class="sec">Wishlist</div>` + v.wishes.map((w, i) => { const open = OPEN.has(String(i));
-        return `<div class="grp" data-dg="wishes" data-dk="${i}"><div class="row tog${w.ready >= w.n ? ' done' : ''}" data-p="${i}">${CV(open)}${img(w.icon)}<span class="nm"><span class="t" data-tip="${esc(w.name)}">${esc(w.name)}</span>${w.lv ? `<span class="up">+${w.lv}</span>` : ''}</span>` +
+        return `<div class="grp" data-dg="wishes" data-dk="${i}"><div class="row tog${w.ready >= w.n ? ' done' : ''}" data-p="${i}">${CV(open)}${img(w.icon)}<span class="nm"><span class="t" data-tip="${esc(w.name)}">${esc(w.name)}</span>${w.lv ? `<span class="up">+${w.lv}</span>` : ''}</span>${op(w.id)}` +
         `<span class="q">${w.ready >= w.n ? '<span class="ok">✓</span> ' : ''}<b>${n(Math.min(w.ready, w.n))}</b> / ${n(w.n)}</span><button class="rm" data-rm="${i}" data-tip="Remove from the wishlist">✕</button></div>` +
-        (open ? (w.owned?.length ? `<div class="row" ${pad(1)}><span class="cvs"></span><span class="nm sub" style="color:var(--mute)">You already have ${w.owned.length} (not counted)</span></div>` : '') + tree(w.tree, String(i), 1) : '') + '</div>'; }).join('')) +
-      (SHOW.miss && miss.length ? `<div class="sec">Missing (All Together)</div>` + miss.map(m => `<div class="row" data-dg="total" data-dk="${esc(m.ck)}">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span>${m.lv ? `<span class="up">+${m.lv}</span>` : ''}</span><span class="q miss"><b>${n(m.have)}</b> / ${n(m.need)}</span></div>`).join('') : '') +
-      (SHOW.done && have.length ? `<div class="sec">Complete</div>` + have.map(m => `<div class="row done" data-dg="total" data-dk="${esc(m.ck)}">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span><span class="q"><span class="ok">✓</span> ${n(m.need)}</span></div>`).join('') : '');
+        (open ? (w.base ? `<div class="row" ${pad(1)}><span class="cvs"></span><span class="nm sub" style="color:var(--mute)">From your +${w.base.lv} (${esc(w.base.at || '')})</span></div>` : '') +
+          (w.owned?.length ? `<div class="row" ${pad(1)}><span class="cvs"></span><span class="nm sub" style="color:var(--mute)">You ${w.base ? 'also' : 'already'} have ${w.owned.length} (not counted)</span></div>` : '') + tree(w.tree, String(i), 1) : '') + '</div>'; }).join('')) +
+      (SHOW.miss && miss.length ? `<div class="sec">Missing (All Together)</div>` + miss.map(m => `<div class="row" data-dg="total" data-dk="${esc(m.ck)}">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span>${m.lv ? `<span class="up">+${m.lv}</span>` : ''}</span>${op(m.id)}<span class="q miss"><b>${n(m.have)}</b> / ${n(m.need)}</span></div>`).join('') : '') +
+      (SHOW.done && have.length ? `<div class="sec">Complete</div>` + have.map(m => `<div class="row done" data-dg="total" data-dk="${esc(m.ck)}">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span>${op(m.id)}<span class="q"><span class="ok">✓</span> ${n(m.need)}</span></div>`).join('') : '');
   $('#list').scrollTop = y;
 }
 
 $('#list').addEventListener('click', ev => {
   if (DRAGGED) { DRAGGED = false; return; }
+  const ob = ev.target.closest('[data-open]');
+  if (ob) { API.open_item(ob.dataset.open); return; }
   const rm = ev.target.closest('[data-rm]');
   if (rm) {
     const i = +rm.dataset.rm;
@@ -173,7 +181,7 @@ function tick() {
 let DRAGON = false, DRAGGED = false;
 $('#list').addEventListener('mousedown', ev => {
   const el = ev.target.closest('[data-dg]');
-  if (!el || ev.button || ev.target.closest('[data-rm]')) return;
+  if (!el || ev.button || ev.target.closest('[data-rm], [data-open]')) return;
   const g = el.dataset.dg, y0 = ev.clientY;
   let moved = false;
   const move = e => {

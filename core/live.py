@@ -74,6 +74,7 @@ if sys.platform == 'win32':
     u32dll.GetWindow.argtypes = [wt.HWND, wt.UINT]
     u32dll.GetWindow.restype = wt.HWND
     u32dll.SetForegroundWindow.argtypes = [wt.HWND]
+    u32dll.ShowWindow.argtypes = [wt.HWND, ctypes.c_int]
     u32dll.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
     u32dll.MonitorFromWindow.argtypes = [wt.HWND, wt.DWORD]
     u32dll.MonitorFromWindow.restype = wt.HANDLE
@@ -182,6 +183,19 @@ def allow_focus(title, on):
     ex = u32dll.GetWindowLongW(hwnd, -20) & ~0x08000000
     u32dll.SetWindowLongW(hwnd, -20, ctypes.c_long(ex - (1 << 32) if ex >= 1 << 31 else ex).value)
     u32dll.SetForegroundWindow(hwnd)
+
+
+def bring_front(title):
+    """show the window named title (restored if minimized, on the screen where it was) in front of the others"""
+    if sys.platform != 'win32':
+        return False
+    hwnd = u32dll.FindWindowW(None, title)
+    if not hwnd:
+        return False
+    if u32dll.IsIconic(hwnd):
+        u32dll.ShowWindow(hwnd, 9)                                      # SW_RESTORE
+    u32dll.SetForegroundWindow(hwnd)
+    return True
 
 
 def set_opacity(title, percent):
@@ -446,7 +460,9 @@ class LiveReader:
                 continue
             n = struct.unpack('>I', s[12:16])[0] if cls == COUNTED_CLASS else 1
             up = s[16] if cls in EQUIP_CLASSES and stride >= 20 else 0
-            out.append(dict(id=str(iid), n=n, up=up, at=place,
+            # sn: +8, the number the game gives the item in its list (new equipment: its slot + 1, 0x3e84c4);
+            # with the place it tells one owned copy from another while it stays in that list
+            out.append(dict(id=str(iid), n=n, up=up, at=place, sn=struct.unpack('>I', s[8:12])[0],
                             eq=1 if cls in EQUIP_CLASSES or cls == ACCESSORY_CLASS else 0))
         return True
 
