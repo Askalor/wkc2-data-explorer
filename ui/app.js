@@ -2140,11 +2140,7 @@ function mmFocus(f) {
   if (!f || f.classList.contains('act')) return;
   f.parentElement.querySelectorAll('.mmap').forEach(x => x.classList.toggle('act', x === f));
 }
-// a list card lit up points on a small part only: show that part large
-const mmFocusHl = root => root.querySelectorAll('.mmaps.focus').forEach(m => {
-  if (m.querySelector('.mmap.act .mmpt.hl')) return;
-  mmFocus(m.querySelector('.mmpt.hl')?.closest('.mmap'));
-});
+// the large part changes only when the mouse goes over another part (never from the lists beside the map)
 
 // Gathering tab: a card and its points on the map light up together (hover either one)
 document.addEventListener('mouseover', ev => {
@@ -2157,7 +2153,6 @@ document.addEventListener('mouseover', ev => {
     if (!ids) return;
     eb.querySelectorAll('.mmpt[data-e]').forEach(p => { if (ids.some(i => p.dataset.e.includes(',' + i + ','))) p.classList.add('hl'); });
     if (pt) eb.querySelectorAll('.foe').forEach(c => { if (ids.includes(c.dataset.ei)) c.classList.add('hl'); });
-    else mmFocusHl(eb);
     return;
   }
   const box = ev.target.closest('.qgmap');
@@ -2169,7 +2164,6 @@ document.addEventListener('mouseover', ev => {
   if (!names) return;
   box.querySelectorAll('.mmpt').forEach(p => { if (names.has(p.dataset.n)) p.classList.add('hl'); });
   box.querySelectorAll('.gspot[data-pn]').forEach(c => { if (c.dataset.pn.split('|').some(n => names.has(n))) c.classList.add('hl'); });
-  if (card) mmFocusHl(box);
 });
 document.addEventListener('mouseout', ev => {
   const eb = ev.target.closest('.qemap');

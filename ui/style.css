@@ -296,6 +296,7 @@ details.fold[open] summary{margin-bottom:8px}
 .mmaps.focus .mmap:not(.act) .gn{display:none}
 .mmaps.focus .mmap:not(.act) .mmpt{width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-width:0}
 .mmaps.focus .mmap:not(.act) .mmpt.ic{width:8px;height:8px;margin:-4px 0 0 -4px}
+.mmaps.focus .mmap:not(.act) .mmpt.hl{width:9px;height:9px;margin:-4.5px 0 0 -4.5px;z-index:2}
 .mmaps.focus .mmap.act{flex:0 1 auto;min-width:0}
 .mmaps.focus .mmap.act img.mmbase{width:var(--bw)!important;height:auto}
 .mmap figcaption{font-size:12px;color:var(--mute);margin-top:6px;text-align:center}

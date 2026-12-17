@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Overlay: a + button opens a Wishlist window of its own (middle of the game's screen) to add items and set copies,
   upgrade level, path and craft without opening the app; Done or Esc closes it.
 - Maps with several parts: one part is shown large (Part 1 first) and the others small beside it; hovering a small part
-  makes it the large one, and a list card whose points are on a small part brings that part up. Click still zooms.
+  makes it the large one (the lists beside the map never change it; their points light up on the small parts too).
+  Click still zooms.
 - Map points: a point just past the drawn area of the part the game puts it on stays on that part; points no part
   claims go to the part with drawn ground nearest to them.
 - Quests: field gathering points now show in quests (map and Gathering tab), as in the game — a field point stays
