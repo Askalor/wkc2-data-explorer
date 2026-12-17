@@ -187,7 +187,9 @@ async function drawThumbs() {
       if (v) {
         await v.ready;
         const url = v.snapshot();
-        if (!blankPic(box.firstChild)) { THC[p] = url; API.save_thumb(p, url); }   // an empty picture is not kept
+        // an empty picture is not kept. Checked on the picture taken, not on the 3D canvas: once drawn, the
+        // browser clears that canvas, so it always looked empty (no list pictures were kept)
+        if (!(await blankUrl(url))) { THC[p] = url; API.save_thumb(p, url); }
         v.dispose();
       }
     } catch (e) { /* keep the class icon */ }
@@ -541,6 +543,7 @@ function blankPic(cv) {
     return true;
   } catch (e) { return false; }
 }
+const blankUrl = url => new Promise(res => { const im = new Image(); im.onload = () => res(blankPic(im)); im.onerror = () => res(true); im.src = url; });
 function attachModel(list, note = '') {
   setTimeout(() => {
     const box = document.getElementById('m3d');

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Item lists: model pictures show again (the empty-picture check looked at the 3D canvas after the browser had
+  cleared it, so every new picture was thrown away; it now checks the picture taken).
 - Wishlist (app, overlay's + window): equipment can start from one of your own copies (Start From: Your +9 (Item
   Storage)…): the materials are counted from its level. The copy is found again after restarting by its list and its
   number there, and followed when it moves (equipped, unequipped) while the app reads the game. If it moved while
