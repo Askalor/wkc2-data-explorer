@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Quest pages: Description, Clear Conditions and Grounds for Failure are now one card laid out like the game's quest
+  book (description on the left, conditions on the right, ruled lines).
 - Wishlist and overlay: drag an item up or down to change its place — wishlist items, the materials and pieces of
   equipment inside each tree (only within their own list), and the materials list. The order is saved and shared by
   the app and the overlay.

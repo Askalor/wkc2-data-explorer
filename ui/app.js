@@ -1294,9 +1294,11 @@ P.quest = q => {
     `${x.time ? `<span>Time Limit <b>${String(Math.floor(x.time / 60)).padStart(2, '0')}:${String(x.time % 60).padStart(2, '0')}:00</b></span>` : ''}` +
     `${x.party ? `<span>Maximum Party Size <b>${x.party}</b></span>` : ''}` +
     `${x.party ? `<span>${x.knights ? `Up to <b>${x.knights}</b> member${x.knights > 1 ? 's' : ''} may use Incorruptus` : 'Incorruptus not allowed'}</span>` : ''}</div>` + `</div></div>`;
-  if (x.d) h += `<h3>Description</h3><div class="box">${nl(x.d)}</div>`;
-  if (x.o) h += `<h3>Clear Conditions</h3><div class="box">${nl(x.o)}</div>`;
-  if (x.f) h += `<h3>Grounds for Failure</h3><div class="box">${nl(x.f)}</div>`;
+  // the quest's page as the game's quest book shows it: Description on the left, conditions on the right
+  const qsec = (label, text) => text ? `<div class="qbar">${label}:</div><div class="qtext">${nl(text)}</div>` : '';
+  if (x.d || x.o || x.f)
+    h += `<div class="qbook"><div class="qpage">${qsec('Description', x.d) || '<div class="qtext sub">—</div>'}</div>` +
+      `<div class="qpage">${qsec('Clear Conditions', x.o)}${qsec('Grounds for Failure', x.f)}</div></div>`;
   if (x.req) h += `<h3>Requirements</h3><div class="box">${nl(x.req)}</div>`;
   if (qi.enemies.length) {
     const by = {};
