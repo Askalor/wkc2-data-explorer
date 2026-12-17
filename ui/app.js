@@ -247,6 +247,8 @@ document.addEventListener('change', ev => {
 document.addEventListener('click', ev => {
   const s = ev.target.closest('[data-ts]');
   if (s) { const [id, i] = s.dataset.ts.split(':'); const st = TB[id].st; st.d = st.k === +i ? -st.d : 1; st.k = +i; $('#tb-' + id).innerHTML = tableBody(id); return; }
+  const go = ev.target.closest('[data-gopen]');
+  if (go && !ev.target.closest('a')) { go.closest('.gspot').classList.toggle('open'); return; }
   const qt = ev.target.closest('[data-qtab]');
   if (qt) { QTAB = qt.dataset.qtab;
     document.querySelectorAll('[data-qtab]').forEach(b => { b.classList.toggle('on', b === qt); b.setAttribute('aria-selected', b === qt); });
@@ -1096,11 +1098,13 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
     el.innerHTML = `<h3>${esc(title)}</h3>${legend}<div class="mmaps">${ls.map((l, k) => `<figure class="mmap"><div class="mmwrap"><img class="mmbase" src="${l.url}" alt="" title="Click to zoom">` + grid(l) +
       (l.points || []).map(p => { const g = p.key, ic = mmicon(g), pos = `left:${p[2]}%;top:${p[3]}%`;
         PTS.push(p);
-        const a = `class="mmpt${ic ? ' ic' : ''}${hidden(g) ? ' off' : ''}" data-g="${g}" data-n="${esc(p[1])}" data-pi="${PTS.length - 1}"`;
+        const sp = opts.spawns && D.spawns?.[q ? q + '|' + code : code]?.[String(p[8])];
+        const a = `class="mmpt${ic ? ' ic' : ''}${hidden(g) ? ' off' : ''}" data-g="${g}" data-n="${esc(p[1])}" data-pi="${PTS.length - 1}"${sp ? ` data-e=",${sp.map(x => x[0]).join(',')},"` : ''}`;
         return ic ? `<img ${a} src="${ic}" alt="" style="${pos}">` : `<i ${a} style="${pos};background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`; }).join('') +
       (l.pins || []).map(pn => `<i class="mmpin" style="left:${(pn.px - l.x0) / l.W * 100}%;top:${(pn.py - l.y0) / l.H * 100}%" title="${esc(pn.label || '')}"></i>`).join('') +
       `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
-    el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) f.classList.toggle('zoom'); }));
+    el._tip = i => tip(PTS[i]);
+    el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) mapView(f, el, title); }));
     // tooltip drawn by the page (a point's items with their chance, or what spawns there)
     el.addEventListener('mouseover', e => { const t = e.target.closest('.mmpt'); if (t) mmTip(tip(PTS[+t.dataset.pi]), t); });
     el.addEventListener('mouseout', e => { if (e.target.closest('.mmpt')) mmTip(null); });
@@ -1110,6 +1114,7 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
       else if (MMOFF.has(g)) { hide ? MMHIDE.delete('+' + g) : MMHIDE.add('+' + g); } else { hide ? MMHIDE.add(g) : MMHIDE.delete(g); }
       b.classList.toggle('off', hide);
       el.querySelectorAll(`.mmpt[data-g="${g}"]`).forEach(i => i.classList.toggle('off', hide));
+      el.closest('.qgmap')?.querySelectorAll(`.gspot[data-g="${g}"]`).forEach(c => { c.hidden = hide; });
     }));
     // every part at the same scale, the biggest one fitting in 560 px
     const imgs = [...el.querySelectorAll('.mmap img.mmbase')];
@@ -1118,6 +1123,46 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
     imgs.forEach(i => { i.style.width = Math.round(i.naturalWidth * k) + 'px'; });
   });
   return '';
+}
+// a map opened over the page: drag to move, wheel or +/- to zoom, Fit, Esc or ✕ to close. The points keep their
+// size on screen and their tooltips.
+function mapView(fig, src, title) {
+  document.getElementById('mapview')?.remove();
+  const m = document.createElement('div');
+  m.id = 'mapview';
+  m.innerHTML = `<div class="mvbar"><b>${esc(title)}</b><span class="sub">Drag to move · Wheel to zoom</span>` +
+    `<button data-mv="out" title="Zoom out">−</button><button data-mv="in" title="Zoom in">+</button><button data-mv="fit" title="Fit to screen">Fit</button>` +
+    `<button data-mv="close" title="Close (Esc)">✕</button></div><div class="mvstage"></div>`;
+  document.body.appendChild(m);
+  const stage = m.querySelector('.mvstage'), can = fig.querySelector('.mmwrap').cloneNode(true);
+  can.classList.add('mvcan');
+  const img = can.querySelector('img.mmbase');
+  img.style.width = img.naturalWidth + 'px';
+  stage.appendChild(can);
+  const W = img.naturalWidth, H = img.naturalHeight, v = {x: 0, y: 0, z: 1};
+  const put = () => { can.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.z})`; can.style.setProperty('--ps', Math.min(2.2, 1.35 / v.z)); };
+  const fit = () => { const r = stage.getBoundingClientRect(); v.z = Math.min(r.width / W, r.height / H) * .94; v.x = (r.width - W * v.z) / 2; v.y = (r.height - H * v.z) / 2; put(); };
+  const zoom = (f, cx, cy) => { const r = stage.getBoundingClientRect(); cx ??= r.width / 2; cy ??= r.height / 2;
+    const z = Math.max(.2, Math.min(8, v.z * f)); v.x = cx - (cx - v.x) * z / v.z; v.y = cy - (cy - v.y) * z / v.z; v.z = z; put(); };
+  fit();
+  const close = () => { m.remove(); mmTip(null); document.removeEventListener('keydown', key); };
+  const key = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', key);
+  m.querySelector('.mvbar').addEventListener('click', e => { const b = e.target.closest('[data-mv]'); if (!b) return;
+    ({out: () => zoom(1 / 1.3), in: () => zoom(1.3), fit, close})[b.dataset.mv](); });
+  stage.addEventListener('wheel', e => { e.preventDefault(); const r = stage.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, {passive: false});
+  stage.addEventListener('mousedown', e => {
+    if (e.button) return;
+    e.preventDefault();
+    const x0 = e.clientX - v.x, y0 = e.clientY - v.y;
+    stage.classList.add('drag'); mmTip(null);
+    const mv = ev => { v.x = ev.clientX - x0; v.y = ev.clientY - y0; put(); };
+    const up = () => { stage.classList.remove('drag'); document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+    document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+  });
+  stage.addEventListener('mouseover', e => { const t = e.target.closest('.mmpt'); if (t && !stage.classList.contains('drag')) mmTip(src._tip(+t.dataset.pi), t); });
+  stage.addEventListener('mouseout', e => { if (e.target.closest('.mmpt')) mmTip(null); });
+  addEventListener('resize', fit, {once: true});
 }
 // the map points' tooltip (HTML), placed next to the point and kept inside the window
 function mmTip(html, at) {
@@ -1167,7 +1212,7 @@ function loadSquares() { setTimeout(fillSquares); return ''; }
 // its grid squares and the chance of each item. Game code (0x346a14, Confirmed): one gathering gives one item,
 // picked with weight / total weight (always an item); tables in mode 1 give their items in turn. A point holds
 // random(min..max) items (sp_item 311): each item given takes 1 off (0x3453f0), and at 0 it gives nothing more. Tables no point uses (quest items, scripted spots) come last.
-function gatherSpots(map, q, elId, sub = '') {
+function gatherSpots(map, q, elId, sub = '', compact = false) {
   setTimeout(async () => {
     const el = document.getElementById(elId);
     if (!el) return;
@@ -1209,6 +1254,14 @@ function gatherSpots(map, q, elId, sub = '') {
       if (g.own && g.alt.length) body += `<div class="dsub">${esc(chap(g.alt[0][1], true))}</div>`;
       if (g.own) body += items(g.own);
       g.alt.forEach(([t, c]) => { body += `<div class="dsub">${esc(chap(c, false))}</div>` + items(t); });
+      if (compact) {
+        // one line: kind, how many points, the likeliest item; the full list opens on click
+        const top = t0.it.reduce((a, x) => x[1] > a[1] ? x : a, t0.it[0]), tot = t0.it.reduce((a, x) => a + x[1], 0);
+        return `<div class="tier gspot gc"${g.pn ? ` data-pn="${esc([...g.pn].join('|'))}"` : ''} data-g="G${spotType(t0)}"><div class="th" data-gopen>${typeOf(t0)}` +
+          `<span class="gcn">${sq ? `${sq.size} square${sq.size > 1 ? 's' : ''}` : 'No point'}</span>` +
+          `<span class="gct">${t0.seq ? '' : `${esc(iname(top[0]))} <b>${fmtB(100 * top[1] / (tot || 1))}%</b>`}</span>${icon('chev', 'currentColor')}</div>` +
+          `<div class="gcb"><div class="gsq">${sq ? pills(sq) : '<span class="sub">No point on the map</span>'}<span class="sub">${times(t0)}</span></div>${body}</div></div>`;
+      }
       return `<div class="tier gspot"${g.pn ? ` data-pn="${esc([...g.pn].join('|'))}"` : ''}><div class="th">${typeOf(t0)}<span>${times(t0)}</span></div>` +
         `<div class="gsq">${sq ? pills(sq) : '<span class="sub">No point on the map</span>'}</div>${body}</div>`;
     };
@@ -1359,15 +1412,17 @@ P.quest = q => {
   const mtitle = m => qmaps.length > 1 ? mname(m) : 'Map';
   let en = '';
   if (foes.length) {
-    en = `<div class="foes">${foes.map(r => { const e = D.enemies[r.ei];
-      return `<a class="foe${r.p.t === 'boss' ? ' boss' : ''}" href="#/enemy/${r.ei}"><span class="fn">${esc(e.n)}</span>` +
-        `<span class="fl">Lv. <b>${lv(r.lv)}</b></span>${r.p.t === 'quest' ? '' : tpill(r.p.t)}</a>`; }).join('')}</div>`;
+    // the map(s) first; pointing at an enemy lights up the points where it can spawn
+    en = '<div class="qemap">';
     qmaps.forEach(m => { en += `<div id="qem-${m}"></div>` + loadMinimap(m, q, 'qem-' + m, mtitle(m), null, {only: g => g === 'EnemySpawnPoint' || g === 'BossSpawnPoint', spawns: true}); });
+    en += `<h3>Enemies</h3><div class="foes">${foes.map(r => { const e = D.enemies[r.ei];
+      return `<a class="foe${r.p.t === 'boss' ? ' boss' : ''}" href="#/enemy/${r.ei}" data-ei="${r.ei}"><span class="fn">${esc(e.n)}</span>` +
+        `<span class="fl">Lv. <b>${lv(r.lv)}</b></span>${r.p.t === 'quest' ? '' : tpill(r.p.t)}</a>`; }).join('')}</div></div>`;
   }
   let ga = '';
   gmaps.forEach(m => {
     ga += `<div class="qgmap" data-map="${m}"><div id="qgm-${m}"></div><div id="qgs-${m}"><span class="sub">…</span></div></div>` +
-      loadMinimap(m, q, 'qgm-' + m, mtitle(m), null, {only: g => /^G\d+$/.test(g)}) + gatherSpots(m, q, 'qgs-' + m, '');
+      loadMinimap(m, q, 'qgm-' + m, mtitle(m), null, {only: g => /^G\d+$/.test(g)}) + gatherSpots(m, q, 'qgs-' + m, '', true);
   });
   h += `<div class="gtabs qtabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${QTAB === k}" class="${QTAB === k ? 'on' : ''}" data-qtab="${k}">${l}${n !== '' ? ` <span>${n}</span>` : ''}</button>`).join('')}</div>` +
     pane('rewards', questRewards(q, x.rw)) + (foes.length ? pane('enemies', en) : '') + (gmaps.length ? pane('gather', ga) : '');
@@ -2048,6 +2103,17 @@ document.addEventListener('mouseover', e => {
 
 // Gathering tab: a card and its points on the map light up together (hover either one)
 document.addEventListener('mouseover', ev => {
+  const eb = ev.target.closest('.qemap');
+  if (eb) {
+    const foe = ev.target.closest('.foe'), pt = ev.target.closest('.mmpt');
+    eb.querySelectorAll('.mmpt.hl, .foe.hl').forEach(x => x.classList.remove('hl'));
+    const ids = foe ? [foe.dataset.ei] : pt?.dataset.e ? pt.dataset.e.split(',').filter(Boolean) : null;
+    eb.querySelectorAll('.mmaps').forEach(m => m.classList.toggle('dimmed', !!ids));
+    if (!ids) return;
+    eb.querySelectorAll('.mmpt[data-e]').forEach(p => { if (ids.some(i => p.dataset.e.includes(',' + i + ','))) p.classList.add('hl'); });
+    if (pt) eb.querySelectorAll('.foe').forEach(c => { if (ids.includes(c.dataset.ei)) c.classList.add('hl'); });
+    return;
+  }
   const box = ev.target.closest('.qgmap');
   if (!box) return;
   const card = ev.target.closest('.gspot'), pt = ev.target.closest('.mmpt');
@@ -2059,6 +2125,11 @@ document.addEventListener('mouseover', ev => {
   box.querySelectorAll('.gspot[data-pn]').forEach(c => { if (c.dataset.pn.split('|').some(n => names.has(n))) c.classList.add('hl'); });
 });
 document.addEventListener('mouseout', ev => {
+  const eb = ev.target.closest('.qemap');
+  if (eb && !eb.contains(ev.relatedTarget)) {
+    eb.querySelectorAll('.mmpt.hl, .foe.hl').forEach(x => x.classList.remove('hl'));
+    eb.querySelectorAll('.mmaps').forEach(m => m.classList.remove('dimmed'));
+  }
   const box = ev.target.closest('.qgmap');
   if (box && !box.contains(ev.relatedTarget)) {
     box.querySelectorAll('.mmpt.hl, .gspot.hl').forEach(x => x.classList.remove('hl'));

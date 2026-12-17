@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Maps open in a viewer over the page when clicked: drag to move, mouse wheel or +/− to zoom, Fit, Esc or ✕ to close;
+  points keep their size and tooltips.
+- Quest Enemies tab: the map comes first; pointing at an enemy lights up the points where it can spawn.
+- Quest Gathering tab: the map stays in view while the list scrolls on its own; each kind of point is one line (squares
+  and its likeliest item) that opens with a click; the map's buttons (Flowers, Cotton…) also show or hide their cards.
 - Quest pages: tabs below the quest text — Rewards (shown first), Enemies and Gathering — instead of one long page.
   Rewards are tiles with the chance of each item; Enemies are cards (bosses first) with a map of the enemy spawn points,
   each listing what can spawn there (marked likely); Gathering has a map of the gathering points next to the cards.
