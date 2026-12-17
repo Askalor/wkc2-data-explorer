@@ -351,10 +351,8 @@ class Api:
         if not self._window:
             return
         self._window.evaluate_js('location.hash = %s' % json.dumps('#/item/' + str(iid)))
-        try:
-            self._window.restore()
-        except Exception:
-            pass
+        # only un-minimize (Windows' SW_RESTORE on a minimized window brings back its last state: maximized stays
+        # maximized, same place and size); pywebview's restore() would also un-maximize it
         bring_front(self._window.title)
 
     def _wl_follow(self, wl, items):

@@ -186,7 +186,8 @@ def allow_focus(title, on):
 
 
 def bring_front(title):
-    """show the window named title (restored if minimized, on the screen where it was) in front of the others"""
+    """show the window named title in front of the others: if minimized, back as it was (maximized or not, same
+    place and size); otherwise left as it is"""
     if sys.platform != 'win32':
         return False
     hwnd = u32dll.FindWindowW(None, title)

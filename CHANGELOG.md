@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   number there, and followed when it moves (equipped, unequipped) while the app reads the game. If it moved while
   the app was closed, the highest copy at or above its level is used and marked to check. The overlay shows
   "From your +N".
-- Overlay: hovering an item shows a button to open its page in the app (the app comes to the front on its own screen).
+- Overlay: hovering an item shows a button to open its page in the app (the app comes to the front as it was: same
+  screen, place and size, maximized or not).
 - Overlay: hovering a wishlist item shows a ✕ after its count to take it out of the wishlist.
 - Overlay: new setting Show When — Game Runs (default: shown while the game's window can be seen on a screen, even
   when another window or screen is active; hidden when other windows cover it) or RPCS3 Active (as before).
