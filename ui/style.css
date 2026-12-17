@@ -585,3 +585,4 @@ tr.done td{color:var(--mute)}
 .wtown{margin:0 0 6px 30px}
 .wltsp{width:24px;flex:none}
 .wtm{padding-left:30px}
+.wtm.got .q b{color:var(--green)}

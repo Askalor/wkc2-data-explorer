@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own materials, one level further in.
 - Wishlist and overlay: every piece in the tree opens and closes on its own (click its arrow), and the overlay's
   wishlist items open their tree too.
+- Wishlist and overlay: amounts you already have enough of are green, missing ones red. In the overlay the pieces of
+  equipment show have / need instead of a tag (the tag is in the tooltip).
 - Wishlist: the item you ask for is always a new copy. Copies you already own are shown ("You Already Have 1: +15")
   but not counted, so the materials for the new one stay listed. Items without a recipe are listed as bought or found
   at +0, with the materials to upgrade them.

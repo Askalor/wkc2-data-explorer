@@ -69,7 +69,7 @@ function wlReady(v) {
 const WL_SRC = {own: f => `You Have It${f ? ` (+${f})` : ''}`, enhance: f => `Upgrade Yours From +${f}`, craft: () => 'Craft', buy: () => 'Not Craftable: Buy or Find, Then Upgrade'};
 const WL_SUM = {own: 'Already Owned', enhance: 'to Upgrade From Yours', craft: 'to Craft', buy: 'to Buy or Find, Then Upgrade'};
 function wlTree(t, path) {
-  const mats = t.mats.map(m => `<div class="wtm${m.have < m.need ? ' short' : ''}">${ilink(m.id)}<span class="q"><b>${fmtN(Math.min(m.have, m.need))}</b> / ${fmtN(m.need)}</span></div>`).join('');
+  const mats = t.mats.map(m => `<div class="wtm${m.have < m.need ? ' short' : ' got'}">${ilink(m.id)}<span class="q"><b>${fmtN(Math.min(m.have, m.need))}</b> / ${fmtN(m.need)}</span></div>`).join('');
   const kids = t.kids.map((k, j) => {
     const p = path + '/' + j, more = k.mats.length || k.kids.length, open = WL.open.has(p);
     return `<div class="wtk"><div class="wth">${more ? `<button class="wltog${open ? ' on' : ''}" data-wltog="${p}" title="Show what it needs">${icon('chev', 'currentColor')}</button>` : '<span class="wltsp"></span>'}${

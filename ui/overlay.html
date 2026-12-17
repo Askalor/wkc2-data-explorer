@@ -27,6 +27,7 @@ body{border:1px solid var(--line);border-radius:8px}
 .q{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
 .q b{color:var(--text)}
 .q.miss b{color:var(--red)}
+.q.got b{color:var(--green)}
 .ok{color:var(--green);font-weight:700}
 .done .nm{color:var(--mute)}
 .empty{color:var(--mute);font-size:12px;padding:8px 11px 10px}
@@ -57,14 +58,14 @@ const img = i => i ? `<img src="${i}" alt="">` : '<span class="ph"></span>';
 let API = null, small = false, lastSig = '', LAST = null;
 
 const OPEN = new Set();
-const SRC = {own: 'Have It', enhance: 'Upgrade Yours', craft: 'Craft', buy: 'Buy or Find'};
+const SRC = {own: 'You have it', enhance: 'Upgrade yours', craft: 'Craft it', buy: 'Buy or find it, then upgrade'};
 const CV = on => `<svg class="cv${on ? ' on' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>`;
 const pad = d => `style="padding-left:${11 + d * 14}px"`;
 function tree(t, path, d) {
-  return t.mats.map(m => `<div class="row" ${pad(d)}><span class="cvs"></span>${img(m.icon)}<span class="nm">${esc(m.name)}</span><span class="q${m.have < m.need ? ' miss' : ''}"><b>${n(Math.min(m.have, m.need))}</b> / ${n(m.need)}</span></div>`).join('') +
+  return t.mats.map(m => `<div class="row" ${pad(d)}><span class="cvs"></span>${img(m.icon)}<span class="nm">${esc(m.name)}</span><span class="q${m.have < m.need ? ' miss' : ' got'}"><b>${n(Math.min(m.have, m.need))}</b> / ${n(m.need)}</span></div>`).join('') +
     t.kids.map((k, j) => {
       const p = path + '/' + j, more = k.mats.length || k.kids.length, open = OPEN.has(p);
-      return `<div class="row${more ? ' tog' : ''}" ${more ? `data-p="${p}"` : ''} ${pad(d)}>${more ? CV(open) : '<span class="cvs"></span>'}${img(k.icon)}<span class="nm">${k.count > 1 ? k.count + ' × ' : ''}${esc(k.name)}${k.lv ? `<span class="up">+${k.lv}</span>` : ''}</span><span class="tag${k.src === 'own' ? ' ok' : ''}">${SRC[k.src] || ''}</span></div>` +
+      return `<div class="row${more ? ' tog' : ''}" ${more ? `data-p="${p}"` : ''} ${pad(d)}>${more ? CV(open) : '<span class="cvs"></span>'}${img(k.icon)}<span class="nm">${k.count > 1 ? k.count + ' × ' : ''}${esc(k.name)}${k.lv ? `<span class="up">+${k.lv}</span>` : ''}</span><span class="q${k.src === 'own' ? ' got' : ' miss'}" title="${SRC[k.src] || ''}"><b>${k.src === 'own' ? n(k.count) : 0}</b> / ${n(k.count)}</span></div>` +
         (more && open ? tree(k, p, d + 1) : '');
     }).join('');
 }
