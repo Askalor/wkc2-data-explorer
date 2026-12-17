@@ -53,8 +53,6 @@ body:has(.set:not([hidden])) .list{display:none}
 .set .seg button.on{background:#1f3a66;border-color:#3d7cf5;color:var(--text)}
 .set .seg button:hover{color:var(--text)}
 .set .hint{color:var(--dim);margin-top:6px;line-height:1.35}
-.add{border-top:1px solid var(--line);height:calc(100% - 37px);display:flex;flex-direction:column}
-.add[hidden]{display:none}
 /* corner grip to change the overlay's size: on the corner away from the screen corner it is kept to */
 #grip{position:fixed;width:16px;height:16px;z-index:8;opacity:.55}
 #grip:hover{opacity:1}
@@ -77,7 +75,7 @@ body:has(.add:not([hidden])) .list,body:has(.add:not([hidden])) .set{display:non
 <body>
 <div class="head pywebview-drag-region">
   <span class="dot off" id="dot"></span><span class="title">WKC2</span><span class="stat" id="stat"></span>
-  <button class="hb" id="plus" data-tip="Add to Wishlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="hb" id="plus" data-tip="Wishlist: add items, copies and upgrades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg></button>
   <button class="hb" id="gear" data-tip="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   <button class="hb" id="min" data-tip="Minimize"></button>
   <button class="hb" id="close" data-tip="Turn off the overlay (turn it on again on the Wishlist page)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -89,10 +87,6 @@ body:has(.add:not([hidden])) .list,body:has(.add:not([hidden])) .set{display:non
   <div class="r"><span>Show When</span><div class="seg" id="mode"><button data-m="game" data-tip="While the game window can be seen on a screen, even when another window or screen is active">Game Runs</button><button data-m="active" data-tip="Only while the RPCS3 window is the active window">RPCS3 Active</button></div></div>
   <div class="r"><span>Corner</span><div class="seg" id="corner"><button data-c="tl" data-tip="Top left">↖</button><button data-c="tr" data-tip="Top right">↗</button><button data-c="bl" data-tip="Bottom left">↙</button><button data-c="br" data-tip="Bottom right">↘</button></div></div>
   <div class="hint">Ctrl + F10 hides or shows the overlay while you play. Drag the title bar to move it: it keeps that place on the screen the game is on.</div>
-</div>
-<div class="add" id="add" hidden>
-  <div class="bar"><input id="q" placeholder="Search an item to add…" autocomplete="off" spellcheck="false"><button class="done" id="adddone" data-tip="Close (Esc)">Done</button></div>
-  <div class="res" id="res"><div class="empty">Type part of a name: weapons, armor, Artifacts, Georama parts or materials.</div></div>
 </div>
 <div class="list" id="list"></div>
 <div id="grip" data-tip="Drag to change the size"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M15 6L6 15M15 10.5L10.5 15"/></svg></div>
@@ -203,7 +197,7 @@ $('#list').addEventListener('mousedown', ev => {
   document.addEventListener('mouseup', up);
 });
 
-$('#min').onclick = () => { if (!$('#add').hidden) addPanel(false); small = !small; document.body.classList.toggle('small', small); $('#min').innerHTML = CHEV(!small); API.overlay_small(small); };
+$('#min').onclick = () => { small = !small; document.body.classList.toggle('small', small); $('#min').innerHTML = CHEV(!small); API.overlay_small(small); };
 $('#close').onclick = () => API.overlay_off();
 // tooltips drawn inside the overlay: Windows tooltips would open under it (the overlay is kept on top)
 document.addEventListener('mousemove', ev => {
@@ -222,18 +216,9 @@ document.addEventListener('mousemove', ev => {
   tip.style.top = (ev.clientY + 18 + h > innerHeight ? Math.max(2, ev.clientY - h - 8) : ev.clientY + 18) + 'px';
 });
 document.addEventListener('mouseleave', () => { $('#tip').hidden = true; });
-$('#gear').onclick = () => { if (!$('#add').hidden) addPanel(false); $('#set').hidden = !$('#set').hidden; };
-// + : a bigger panel to search and add items to the wishlist without opening the app (the window takes the
-// keyboard while it is open)
-let QT = 0;
-function addPanel(on) {
-  $('#add').hidden = !on;
-  if (on) {
-    $('#set').hidden = true;
-    if (small) { small = false; document.body.classList.remove('small'); $('#min').innerHTML = CHEV(true); API.overlay_small(false); }
-  }
-  API.overlay_add_panel(on).then(() => { if (on) setTimeout(() => $('#q').focus(), 60); else { lastSig = ''; render(); } });
-}
+$('#gear').onclick = () => { $('#set').hidden = !$('#set').hidden; };
+// + : the wishlist window (add items, copies, upgrade level, path)
+$('#plus').onclick = () => API.wish_editor(true);
 // the grip sits on the corner that moves when the size changes: the overlay keeps its place from a screen corner
 // (rel: left/right, top/bottom), so it grows away from that corner
 let REL = ['r', 24, 't', 70];
@@ -265,25 +250,6 @@ $('#grip').addEventListener('mousedown', ev => {
   document.addEventListener('mousemove', move);
   document.addEventListener('mouseup', up);
 });
-function search() {
-  const q = $('#q').value, t = ++QT;
-  if (!q.trim()) { $('#res').innerHTML = '<div class="empty">Type part of a name: weapons, armor, Artifacts, Georama parts or materials.</div>'; return; }
-  API.overlay_search(q).then(l => {
-    if (t !== QT) return;
-    $('#res').innerHTML = l.length ? l.map(x => `<div class="it" data-add="${esc(x.id)}">${img(x.icon)}<span class="nm"><span class="t" data-tip="${esc(x.name)}">${esc(x.name)}</span></span>` +
-      (x.has ? '<span class="a">In Wishlist</span>' : `<span class="c">${esc(x.cat)}</span>`) + '</div>').join('')
-      : '<div class="empty">No item that can be crafted, enhanced or used as material.</div>';
-  });
-}
-$('#plus').onclick = () => addPanel($('#add').hidden);
-$('#adddone').onclick = () => addPanel(false);
-$('#q').addEventListener('input', search);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#add').hidden) addPanel(false); });
-$('#res').onclick = e => {
-  const r = e.target.closest('[data-add]');
-  if (!r) return;
-  API.overlay_add(r.dataset.add).then(() => { lastSig = ''; tick(); search(); });
-};
 $('#mode').onclick = e => { const b = e.target.closest('[data-m]'); if (b) API.set_overlay_pref('mode', b.dataset.m).then(prefs); };
 $('#op').oninput = e => { $('#opv').textContent = e.target.value + '%'; };
 $('#op').onchange = e => API.set_overlay_opacity(+e.target.value);

@@ -40,6 +40,7 @@ CONF = os.path.join(CONF_DIR, 'config.json')
 THUMB_VER = 3     # 3: pictures saved before could be empty (made again)
 OV_TITLE, OV_W, OV_H, OV_HEAD = 'WKC2 Overlay', 300, 320, 38    # overlay window: title, size, height of the title bar
 OV_MIN, OV_MAX = (240, 160), (900, 1000)                         # sizes the player can drag it to
+WE_TITLE, WE_W, WE_H = 'WKC2 Wishlist', 560, 600                  # the wishlist window opened by the overlay's +
 
 
 def _thumb_file(path):
@@ -231,12 +232,29 @@ class Api:
         v['small'] = self._conf.get('overlay_small', False)
         return v
 
-    def overlay_add_panel(self, on):
-        """the overlay's + button: the Add panel takes the list's place (same window size); while it is open the
-        overlay takes the keyboard and stays shown"""
+    def wish_editor(self, on):
+        """the overlay's +: a window of its own (middle of the game's monitor) to add items and set copies, upgrade
+        level, path and craft, as on the Wishlist page. The overlay stays shown while it is open."""
+        we = getattr(self, '_we', None)
+        if not we:
+            return
         self._ov_typing = bool(on)
-        if self._ov:
-            allow_focus(OV_TITLE, bool(on))
+        if not on:
+            we.hide()
+            return
+        try:
+            with self._live_lock:
+                view = self._live.game_seen(OV_TITLE)
+            work = view[1] if view else monitor_of(OV_TITLE)
+            we.show()
+            r = window_rect(WE_TITLE)
+            if work and r:
+                w, h = r[2] - r[0], r[3] - r[1]
+                move_window(WE_TITLE, (work[0] + work[2] - w) // 2, (work[1] + work[3] - h) // 2)
+            allow_focus(WE_TITLE, True)
+            we.evaluate_js('window.wlOpen && window.wlOpen()')
+        except Exception:
+            traceback.print_exc()
 
     def _ov_dims(self):
         w, h = self._conf.get('overlay_size') or (OV_W, OV_H)
@@ -307,6 +325,7 @@ class Api:
     def overlay_off(self):
         """the overlay's close button: turn it off (it can be turned on again in Live Inventory)"""
         self.set_overlay(False)
+        self.wish_editor(False)
         self._ov_typing = False
         if self._ov:
             self._ov.hide()
@@ -744,18 +763,28 @@ def _overlay(webview, api, main_window):
                                x=x, y=y, frameless=True, easy_drag=False, on_top=True, hidden=True, focus=False,
                                resizable=False, min_size=(OV_MIN[0], OV_HEAD), background_color='#11151d')
     api._ov = ov
+    # the wishlist window of the overlay's + (hidden until asked for)
+    api._we = webview.create_window(WE_TITLE, os.path.join(HERE, 'ui', 'wlpanel.html'), js_api=api, width=WE_W,
+                                    height=WE_H, frameless=True, easy_drag=False, on_top=True, hidden=True,
+                                    min_size=(420, 360), background_color='#11151d')
+
+    def we_closed():
+        api._we = None
+        api._ov_typing = False
+    api._we.events.closed += we_closed
 
     def moved(x, y):
         api._ov_pos = (x, y)
     ov.events.moved += moved
 
     def closed():
-        ov_ = api._ov
-        api._ov = None
-        try:
-            ov_.destroy()
-        except Exception:
-            pass
+        ov_, we_ = api._ov, getattr(api, '_we', None)
+        api._ov = api._we = None
+        for w_ in (ov_, we_):
+            try:
+                w_ and w_.destroy()
+            except Exception:
+                pass
     main_window.events.closed += closed
 
     def ov_closed():

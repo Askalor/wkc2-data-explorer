@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WKC2 Wishlist</title>
+<style>
+:root{--bg:#11151d;--card:#161b25;--line:#262e3e;--text:#e7e9ee;--mute:#8b93a5;--dim:#5f6779;--green:#3fbf7f;--gold:#e0b45c;--blue:#3d7cf5}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column;border:1px solid var(--line)}
+.head{display:flex;align-items:center;gap:10px;height:40px;padding:0 8px 0 14px;border-bottom:1px solid var(--line);cursor:move;flex:none}
+.head b{font-size:14px}
+.head .sub{flex:1}
+.sub{color:var(--mute);font-size:12px}
+.btn{background:#1a202c;border:1px solid var(--line);color:var(--text);border-radius:6px;font:inherit;padding:4px 12px;cursor:pointer}
+.btn:hover{border-color:#3a4458}
+.btn.pri{background:#1f3a66;border-color:var(--blue)}
+.find{position:relative;padding:10px 14px;flex:none}
+.find input{width:100%;background:#0b0e14;border:1px solid var(--line);border-radius:6px;color:var(--text);font:inherit;padding:7px 10px;outline:none}
+.find input:focus{border-color:var(--blue)}
+.res{position:absolute;left:14px;right:14px;top:46px;z-index:5;max-height:300px;overflow-y:auto;background:#1a202c;border:1px solid #2d3546;border-radius:6px;box-shadow:0 8px 24px #000a}
+.res[hidden]{display:none}
+.it{display:flex;align-items:center;gap:8px;padding:5px 10px;cursor:pointer}
+.it:hover{background:#232a38}
+.it img,.row img{width:24px;height:24px;flex:none}
+.it .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .c{color:var(--dim);font-size:11.5px;white-space:nowrap}
+.list{flex:1;overflow-y:auto;padding:0 14px 12px}
+.list::-webkit-scrollbar,.res::-webkit-scrollbar{width:7px}.list::-webkit-scrollbar-thumb,.res::-webkit-scrollbar-thumb{background:#2d3546;border-radius:4px}
+.row{display:grid;grid-template-columns:24px minmax(0,1fr) auto 26px;gap:6px 10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px}
+.row .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .nm .up{color:var(--gold);margin-left:3px}
+.row .rd{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+.row .rd.ok{color:var(--green)}
+.opts{grid-column:2 / 4;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;color:var(--mute);font-size:12px}
+.opts label{display:flex;align-items:center;gap:5px}
+.opts input[type=number],.opts select{background:#0b0e14;border:1px solid var(--line);border-radius:5px;color:var(--text);font:inherit;font-size:12.5px;padding:2px 5px}
+.opts input[type=number]{width:62px}
+.opts input[type=checkbox]{accent-color:var(--blue)}
+.x{width:24px;height:24px;border:0;border-radius:5px;background:none;color:var(--mute);cursor:pointer;font-size:14px}
+.x:hover{background:#2a1d22;color:#e5675a}
+.empty{color:var(--mute);padding:14px 2px}
+</style>
+</head>
+<body>
+<div class="head pywebview-drag-region"><b>Wishlist</b><span class="sub">Add items, copies and upgrade level</span><button class="btn pri" id="done" title="Close (Esc)">Done</button></div>
+<div class="find"><input id="q" placeholder="Search an item to add: weapon, armor, Artifact, Georama part or material…" autocomplete="off" spellcheck="false"><div class="res" id="res" hidden></div></div>
+<div class="list" id="list"></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const img = i => i ? `<img src="${i}" alt="">` : '<span style="width:24px"></span>';
+const PATHS = [['base', 'Normal'], ['Fire', 'Fire'], ['Water', 'Water'], ['Wind', 'Wind'], ['Earth', 'Earth']];
+let API = null, LIST = [], VIEW = null, QT = 0, SIG = '';
+
+// the same choices as the app's Wishlist page: copies (or goal for materials), upgrade level and path, craft
+function rows() {
+  if (!VIEW) return;
+  const sig = JSON.stringify(LIST);
+  if (sig === SIG) { ready(); return; }
+  SIG = sig;
+  $('#list').innerHTML = !VIEW.wishes.length ? '<div class="empty">Nothing here yet: search above to add an item.</div>' : VIEW.wishes.map((w, i) => {
+    const lv = w.maxlv ? `<label>Upgrade <select data-i="${i}" data-k="lv">${Array.from({length: w.maxlv + 1}, (_, l) => `<option value="${l}"${l === w.lv ? ' selected' : ''}>+${l}</option>`).join('')}</select></label>
+      <label>Path <select data-i="${i}" data-k="path">${PATHS.map(([k, l]) => `<option value="${k}"${k === w.path ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : '';
+    const craft = w.canCraft && !w.eq ? `<label title="Count the materials to craft it instead of the item itself"><input type="checkbox" data-i="${i}" data-k="craft"${w.craft ? ' checked' : ''}> Craft</label>` : '';
+    return `<div class="row">${img(w.icon)}<span class="nm" title="${esc(w.name)}">${esc(w.name)}${w.lv ? `<span class="up">+${w.lv}</span>` : ''}</span><span class="rd" id="rd${i}"></span><button class="x" data-del="${i}" title="Remove">✕</button>
+      <div class="opts"><label>${w.eq || w.craft ? 'Copies' : 'Goal'} <input type="number" min="1" max="999" value="${w.n}" data-i="${i}" data-k="n"></label>${lv}${craft}</div></div>`;
+  }).join('');
+  ready();
+}
+function ready() {
+  (VIEW?.wishes || []).forEach((w, i) => {
+    const e = document.getElementById('rd' + i);
+    if (e) { const ok = w.ready >= w.n; e.className = 'rd' + (ok ? ' ok' : ''); e.textContent = `${ok ? '✓ ' : ''}${Math.min(w.ready, w.n)} / ${w.n}`; }
+  });
+}
+function load() {
+  return Promise.all([API.get_wishlist(), API.wishlist_view()]).then(([l, v]) => { LIST = l; VIEW = v; rows(); });
+}
+function save() { return API.set_wishlist(LIST).then(l => { LIST = l; return API.wishlist_view(); }).then(v => { VIEW = v; rows(); }); }
+
+function search() {
+  const q = $('#q').value, t = ++QT;
+  if (!q.trim()) { $('#res').hidden = true; return; }
+  API.overlay_search(q).then(l => {
+    if (t !== QT) return;
+    $('#res').hidden = false;
+    $('#res').innerHTML = l.length ? l.map(x => `<div class="it" data-add="${esc(x.id)}">${img(x.icon)}<span class="t">${esc(x.name)}</span><span class="c">${x.has ? 'In Wishlist' : esc(x.cat)}</span></div>`).join('')
+      : '<div class="empty" style="padding:8px 10px">No item that can be crafted, enhanced or used as material.</div>';
+  });
+}
+$('#q').addEventListener('input', search);
+$('#q').addEventListener('focus', search);
+$('#res').addEventListener('mousedown', e => {
+  const r = e.target.closest('[data-add]');
+  if (!r) return;
+  e.preventDefault();
+  API.overlay_add(r.dataset.add).then(() => { $('#q').value = ''; $('#res').hidden = true; return load(); }).then(() => {
+    const L = $('#list'); L.scrollTop = L.scrollHeight;       // the new item is the last one
+  });
+});
+document.addEventListener('mousedown', e => { if (!e.target.closest('.find')) $('#res').hidden = true; });
+document.addEventListener('change', e => {
+  const t = e.target, i = t.dataset.i;
+  if (i == null) return;
+  const w = LIST[+i], k = t.dataset.k;
+  if (!w) return;
+  w[k] = k === 'craft' ? t.checked : k === 'path' ? t.value : Math.max(k === 'n' ? 1 : 0, Math.min(999, +t.value || 0));
+  save();
+});
+$('#list').addEventListener('click', e => {
+  const d = e.target.closest('[data-del]');
+  if (d) { LIST.splice(+d.dataset.del, 1); save(); }
+});
+$('#done').onclick = () => API.wish_editor(false);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('#res').hidden) { $('#res').hidden = true; return; }
+  API.wish_editor(false);
+});
+// opened again from the overlay: fresh list, cursor in the search box
+window.wlOpen = () => { SIG = ''; $('#q').value = ''; $('#res').hidden = true; load().then(() => $('#q').focus()); };
+function start() { API = window.pywebview.api; window.wlOpen(); setInterval(() => { if (document.hasFocus()) API.wishlist_view().then(v => { VIEW = v; ready(); }); }, 3000); }
+if (window.pywebview?.api) start(); else window.addEventListener('pywebviewready', start);
+</script>
+</body>
+</html>
