@@ -3,7 +3,7 @@
 // Wishlist: items you want (copies, upgrade level) and the materials still missing, counted from the running game
 // (Live). Plan: core/wishlist.py. Also the Live button of the top bar.
 // ======================================================================
-const WL = {list: [], ids: null, timer: null, hide: false, last: null};
+const WL = {list: [], ids: null, timer: null, hide: false, last: null, open: new Set()};
 const WL_PATHS = [['base', 'Normal'], ['Fire', 'Fire'], ['Water', 'Water'], ['Wind', 'Wind'], ['Earth', 'Earth']];
 const LIVE_TXT = {
   off: ['off', 'Live Is Off', 'Turn Live on (top bar) to count what you own from the running game.'],
@@ -49,9 +49,10 @@ function wlRows(v) {
     const lvSel = w.maxlv ? `<label>Upgrade <select data-wl="${i}" data-k="lv">${Array.from({length: w.maxlv + 1}, (_, l) => `<option value="${l}"${l === w.lv ? ' selected' : ''}>+${l}</option>`).join('')}</select></label>
       <label>Path <select data-wl="${i}" data-k="path">${WL_PATHS.map(([k, l]) => `<option value="${k}"${k === w.path ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : '';
     const craft = w.canCraft && !w.eq ? `<label title="Count the materials to craft it instead of the item itself"><input type="checkbox" data-wl="${i}" data-k="craft"${w.craft ? ' checked' : ''}> Craft</label>` : '';
-    return `<div class="wlrow"><div class="wln">${ilink(w.id)}${w.lv ? plus(w.lv) : ''}</div>
+    return `<div class="wlrow"><div class="wln"><button class="wltog${WL.open.has(i) ? ' on' : ''}" data-wltog="${i}" title="Show what it needs">${icon('chev', 'currentColor')}</button>${ilink(w.id)}${w.lv ? plus(w.lv) : ''}</div>
       <div class="wlc"><label>${w.eq || w.craft ? 'Copies' : 'Goal'} <input type="number" min="1" max="999" value="${w.n}" data-wl="${i}" data-k="n"></label>${lvSel}${craft}</div>
-      <div class="wlr" id="wlr${i}"></div><button class="hb" data-wldel="${i}" title="Remove">✕</button></div>`;
+      <div class="wlr" id="wlr${i}"></div><button class="hb" data-wldel="${i}" title="Remove">✕</button>
+      <div class="wltree" id="wlt${i}"${WL.open.has(i) ? '' : ' hidden'}></div></div>`;
   }).join('')}</div>`;
 }
 
@@ -61,6 +62,24 @@ function wlReady(v) {
     if (!e) return;
     const done = w.ready >= w.n;
     e.innerHTML = `<span class="pill ${done ? 'ok' : ''}" title="${w.eq || w.craft ? 'Copies you can finish now with what you own' : 'How many you own'}">${done ? 'Ready ' : ''}${fmtN(Math.min(w.ready, w.n))} / ${fmtN(w.n)}</span>`;
+  });
+}
+
+// the tree under a wish: its materials, then each piece of equipment it needs with that piece's own materials
+const WL_SRC = {own: f => `You Have It${f ? ` (+${f})` : ''}`, enhance: f => `Upgrade Yours From +${f}`, craft: () => 'Craft', buy: () => 'Not Craftable: Buy or Find'};
+const WL_SUM = {own: 'Already Owned', enhance: 'to Upgrade From Yours', craft: 'to Craft', buy: 'to Buy or Find'};
+function wlTree(t) {
+  const mats = t.mats.map(m => `<div class="wtm${m.have < m.need ? ' short' : ''}">${ilink(m.id)}<span class="q"><b>${fmtN(Math.min(m.have, m.need))}</b> / ${fmtN(m.need)}</span></div>`).join('');
+  const kids = t.kids.map(k => `<div class="wtk"><div class="wth">${k.count > 1 ? `<span class="sub">${k.count} ×</span> ` : ''}${ilink(k.id)}${k.lv ? plus(k.lv) : ''}<span class="pill${k.src === 'own' ? ' ok' : ''}">${esc(WL_SRC[k.src]?.(k.frm) || '')}</span></div>${
+    k.mats.length || k.kids.length ? `<div class="wtb">${wlTree(k)}</div>` : ''}</div>`).join('');
+  return mats + kids;
+}
+function wlTrees(v) {
+  v.wishes.forEach((w, i) => {
+    const e = document.getElementById('wlt' + i);
+    if (!e || e.hidden) return;
+    const src = Object.entries(w.tree.src || {}).map(([k, n]) => `${n} ${WL_SUM[k] || k}`).join(' · ');
+    e.innerHTML = (src ? `<div class="wtsrc sub">${esc(src)}</div>` : '') + (wlTree(w.tree) || '<div class="sub">Nothing more is needed.</div>');
   });
 }
 
@@ -86,6 +105,7 @@ function wlTick() {
       $('#wlrows').dataset.sig = JSON.stringify(WL.list);
     }
     wlReady(v);
+    wlTrees(v);
     if ($('#wlmats')) $('#wlmats').innerHTML = wlMats(v);
   }).catch(e => console.error(e));
 }
@@ -142,8 +162,11 @@ document.addEventListener('change', ev => {
 document.addEventListener('click', ev => {
   const a = ev.target.closest('[data-wladd]');
   if (a) { $('#wlq').value = ''; wlSearch(''); $('#wlrows').dataset.sig = ''; wlAdd(a.dataset.wladd); return; }
+  const tg = ev.target.closest('[data-wltog]');
+  if (tg) { const i = +tg.dataset.wltog; WL.open.has(i) ? WL.open.delete(i) : WL.open.add(i);
+    tg.classList.toggle('on', WL.open.has(i)); $('#wlt' + i).hidden = !WL.open.has(i); if (WL.last) wlTrees(WL.last); return; }
   const d = ev.target.closest('[data-wldel]');
-  if (d) { WL.list.splice(+d.dataset.wldel, 1); $('#wlrows').dataset.sig = ''; wlSave(); return; }
+  if (d) { WL.list.splice(+d.dataset.wldel, 1); WL.open.clear(); $('#wlrows').dataset.sig = ''; wlSave(); return; }
   const b = ev.target.closest('[data-wlitem]');
   if (b) {
     API.get_wishlist().then(l => { WL.list = l; return wlAdd(b.dataset.wlitem); })

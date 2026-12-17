@@ -48,12 +48,14 @@ class _Plan:
         self.mats = {}                  # id → quantity needed
         self.buy = {}                   # (id, level) → copies needed that can't be crafted
         self.warn = set()
+        self.node = dict(mats={}, kids=[])   # tree of the current wish: what each piece needs
 
     def equip(self, iid):
         return self.items.get(iid, {}).get('g') == 'Equipment' or iid in self.enh
 
     def add(self, iid, q):
         self.mats[iid] = self.mats.get(iid, 0) + q
+        self.node['mats'][iid] = self.node['mats'].get(iid, 0) + q
 
     def enhance(self, iid, frm, to, path):
         steps = {s[0]: s for s in self.enh.get(iid, [])}
@@ -72,29 +74,39 @@ class _Plan:
                     self.add(str(t[gi]), s[5])
 
     def one(self, iid, lv, path='base', depth=0):
-        """one copy of equipment iid at +lv (or higher)"""
-        have = self.pool.get(iid, [])
-        ok = [x for x in have if x >= lv]
-        if ok:
-            have.remove(min(ok))
-            return
-        if have:
-            c = max(have)
-            have.remove(c)
-            self.enhance(iid, c, lv, path)
-            return
-        r = self.made.get(iid)
-        if not r or depth > 8:
-            self.buy[(iid, lv)] = self.buy.get((iid, lv), 0) + 1
-            return
-        for m, q, up in r['mats']:
-            m = str(m)
-            if self.equip(m):
-                for _ in range(q):
-                    self.one(m, up, 'base', depth + 1)
-            else:
-                self.add(m, q)
-        self.enhance(iid, 0, lv, path)
+        """one copy of equipment iid at +lv (or higher); adds a node to the tree"""
+        parent = self.node
+        node = self.node = dict(id=iid, lv=lv, mats={}, kids=[])
+        parent['kids'].append(node)
+        try:
+            have = self.pool.get(iid, [])
+            ok = [x for x in have if x >= lv]
+            if ok:
+                node['src'], node['frm'] = 'own', min(ok)
+                have.remove(min(ok))
+                return
+            if have:
+                c = max(have)
+                have.remove(c)
+                node['src'], node['frm'] = 'enhance', c
+                self.enhance(iid, c, lv, path)
+                return
+            r = self.made.get(iid)
+            if not r or depth > 8:
+                node['src'] = 'buy'
+                self.buy[(iid, lv)] = self.buy.get((iid, lv), 0) + 1
+                return
+            node['src'] = 'craft'
+            for m, q, up in r['mats']:
+                m = str(m)
+                if self.equip(m):
+                    for _ in range(q):
+                        self.one(m, up, 'base', depth + 1)
+                else:
+                    self.add(m, q)
+            self.enhance(iid, 0, lv, path)
+        finally:
+            self.node = parent
 
     def wish(self, w, copies):
         iid = str(w['id'])
@@ -113,6 +125,22 @@ class _Plan:
                     self.add(m, q * times)
         else:
             self.add(iid, copies)
+
+
+def _merge(nodes):
+    """same piece, level and source → one node with a count"""
+    out = {}
+    for n in nodes:
+        k = (n['id'], n['lv'], n.get('src'), n.get('frm'))
+        m = out.setdefault(k, dict(id=n['id'], lv=n['lv'], src=n.get('src'), frm=n.get('frm'), count=0, mats={}, kids=[]))
+        m['count'] += 1
+        for i, q in n['mats'].items():
+            m['mats'][i] = m['mats'].get(i, 0) + q
+        m['kids'] += n['kids']
+    res = list(out.values())
+    for m in res:
+        m['kids'] = _merge(m['kids'])
+    return res
 
 
 def _owned(live_items):
@@ -158,16 +186,41 @@ def view(data, wishes, live):
                 counts[m] -= q
             pool = p.pool
             ready += 1
+        tp = _Plan(data, dict(counts0), {k: list(v) for k, v in pool0.items()})
+        tp.wish(w, n)
+        root = tp.node
+        if eq:
+            copies = _merge(root['kids'])
+            src = {}
+            for c in copies:
+                src[c['src']] = src.get(c['src'], 0) + c['count']
+            mats, kids = {}, []
+            for c in copies:
+                for i, q in c['mats'].items():
+                    mats[i] = mats.get(i, 0) + q
+                kids += c['kids']
+            tree = dict(src=src, mats=mats, kids=_merge(kids))
+        else:
+            tree = dict(src={}, mats=root['mats'], kids=_merge(root['kids']))
         steps = data.get('enhance', {}).get(iid) or []
         rows.append(dict(id=iid, name=name(iid), icon=icon(iid), n=n, lv=int(w.get('lv') or 0), path=w.get('path') or 'base',
                          craft=bool(w.get('craft')), canCraft=iid in total.made, eq=eq,
-                         maxlv=max([s[0] for s in steps] or [0]), ready=ready,
+                         maxlv=max([s[0] for s in steps] or [0]), ready=ready, tree=tree,
                          have=counts0.get(iid, 0) if not eq else sum(1 for x in pool0.get(iid, []) if x >= int(w.get('lv') or 0))))
     # loose materials (not crafted) are goals of their own: add them after the crafts
     for w in wishes:
         iid = str(w['id'])
         if not total.equip(iid) and not (total.made.get(iid) and w.get('craft')):
             total.add(iid, max(1, int(w.get('n') or 1)))
+    def out(t):
+        t['mats'] = sorted(({'id': i, 'name': name(i), 'icon': icon(i), 'need': q, 'have': counts0.get(i, 0)}
+                            for i, q in t['mats'].items()), key=lambda m: m['name'])
+        for k in t['kids']:
+            k.update(name=name(k['id']), icon=icon(k['id']))
+            out(k)
+        return t
+    for r in rows:
+        out(r['tree'])
     mats = [dict(id=m, name=name(m), icon=icon(m), need=q, have=counts0.get(m, 0)) for m, q in total.mats.items()]
     mats += [dict(id=i, name=name(i), icon=icon(i), lv=lv, need=q, have=0, buy=True) for (i, lv), q in total.buy.items()]
     for m in mats:
