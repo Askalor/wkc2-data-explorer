@@ -572,8 +572,8 @@ tr.done td{color:var(--mute)}
 .wltog:hover{background:var(--hover);color:var(--text)}
 .wltog svg{width:15px;height:15px;transform:rotate(-90deg);transition:transform .15s}
 .wltog.on svg{transform:none}
-.wltree{grid-column:1/-1;border-top:1px solid var(--line);padding:8px 0 4px 30px}
-.wtsrc{margin:0 0 6px}
+.wltree{grid-column:1/-1;border-top:1px solid var(--line);padding:8px 0 4px 0}
+.wtsrc{margin:0 0 6px 30px}
 .wtm{display:flex;align-items:center;gap:10px;padding:2px 0;max-width:560px}
 .wtm .il{flex:1}
 .wtm .q{color:var(--mute);font-variant-numeric:tabular-nums}
@@ -581,5 +581,7 @@ tr.done td{color:var(--mute)}
 .wtm.short .q b{color:var(--red)}
 .wtk{margin:6px 0 2px}
 .wth{display:flex;align-items:center;gap:8px}
-.wtb{border-left:1px solid var(--line2);margin:4px 0 0 9px;padding-left:18px}
-.wtown{margin:0 0 6px}
+.wtb{border-left:1px solid var(--line2);margin:4px 0 0 11px;padding-left:19px}
+.wtown{margin:0 0 6px 30px}
+.wltsp{width:24px;flex:none}
+.wtm{padding-left:30px}

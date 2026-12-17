@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wishlist: the arrow next to an item opens its tree — the materials it needs with have / need, then each piece of
   equipment its recipe asks for (already owned, to upgrade from yours, to craft, or to buy or find) with that piece's
   own materials, one level further in.
+- Wishlist and overlay: every piece in the tree opens and closes on its own (click its arrow), and the overlay's
+  wishlist items open their tree too.
 - Wishlist: the item you ask for is always a new copy. Copies you already own are shown ("You Already Have 1: +15")
   but not counted, so the materials for the new one stay listed. Items without a recipe are listed as bought or found
   at +0, with the materials to upgrade them.
