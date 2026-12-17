@@ -161,7 +161,7 @@ P.wishlist = () => {
     <div class="wladd"><input id="wlq" placeholder="Add an item: weapon, armor, Artifact, Georama part or material…" autocomplete="off"><div class="wlres" id="wlres" hidden></div></div>
     <div id="wlrows" data-sig=""></div>
     <div class="wlhead"><h2>Materials</h2><label><input type="checkbox" id="wlhide"${WL.hide ? ' checked' : ''}> Hide Complete</label>
-    <label title="A small window in the corner of the screen with the missing materials. It appears only while RPCS3 with the game is the active window."><input type="checkbox" id="wlov"> Show Overlay</label>
+    <label title="A small window in the corner of the screen with the missing materials. It appears while the game runs in RPCS3 (or only while RPCS3 is the active window: overlay settings). Its + button adds items without opening the app."><input type="checkbox" id="wlov"> Show Overlay</label>
     <label title="How solid the overlay is: lower lets you see the game through it">Overlay Opacity <input type="range" id="wlop" min="20" max="100" step="5"> <b id="wlopv"></b></label></div>
     <div class="tbl" id="wlmats"></div>
     <p class="note">Crafted equipment is counted as starting at +0, and equipment you own is upgraded from its current level (highest first).

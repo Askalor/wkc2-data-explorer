@@ -24,6 +24,11 @@ def _index(data):
     return made
 
 
+def made_by(data):
+    """ids of the items a recipe makes"""
+    return {str(r['out']) for r in data.get('recipes', [])}
+
+
 def searchable(data):
     """ids that make sense in a wishlist: things that can be crafted or enhanced, and materials"""
     items, out = data.get('items', {}), set()

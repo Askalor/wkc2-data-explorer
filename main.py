@@ -27,7 +27,7 @@ from core import anim                           # noqa: E402
 from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
-from core.live import LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window  # noqa: E402
+from core.live import LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus  # noqa: E402
 from core import wishlist                      # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -76,6 +76,7 @@ class Api:
         self._live_lock = threading.Lock()
         self._ov, self._ov_shown, self._ov_pos, self._ov_alpha = None, False, None, None
         self._ov_hotkey_hidden = False     # Ctrl + F10 hides the overlay until pressed again
+        self._ov_typing = False            # the overlay's Add panel is open: it takes the keyboard and stays shown
 
     # ---------- settings ----------
     def get_config(self):
@@ -147,13 +148,15 @@ class Api:
     def overlay_settings(self):
         return dict(on=self._conf.get('overlay', True), small=self._conf.get('overlay_small', False),
                     live=self._conf.get('live', True), opacity=self._conf.get('overlay_opacity', 100),
-                    font=self._conf.get('overlay_font', 13),
+                    font=self._conf.get('overlay_font', 13), mode=self._conf.get('overlay_mode', 'game'),
                     show=self._conf.get('overlay_show', dict(wish=True, miss=True, done=True)))
 
     def set_overlay_pref(self, key, value):
         """overlay settings: font (text size in px) or show (which sections: wish, miss, done)"""
         if key == 'font':
             self._conf['overlay_font'] = max(11, min(18, int(value)))
+        elif key == 'mode':
+            self._conf['overlay_mode'] = 'active' if value == 'active' else 'game'
         elif key == 'show':
             self._conf['overlay_show'] = {k: bool(value.get(k, True)) for k in ('wish', 'miss', 'done')}
         save_conf(self._conf)
@@ -232,9 +235,61 @@ class Api:
         v['small'] = self._conf.get('overlay_small', False)
         return v
 
+    def overlay_add_panel(self, on):
+        """the overlay's + button: open (bigger window that takes the keyboard) or close the Add panel"""
+        self._ov_typing = bool(on)
+        if not self._ov:
+            return
+        small = self._conf.get('overlay_small', False)
+        if on:
+            self._ov.resize(OV_W + 120, OV_H + 220)
+        else:
+            self._ov.resize(OV_W, OV_HEAD if small else OV_H)
+        allow_focus(OV_TITLE, bool(on))
+
+    def overlay_search(self, text):
+        """items to add from the overlay: name, icon and category of the wishlist items whose name has the text"""
+        if not self._dd:
+            return []
+        q = str(text or '').strip().lower()
+        if not q:
+            return []
+        items, icons = self._dd.get('items', {}), self._dd.get('item_icons', {})
+        have = {w['id'] for w in self._conf.get('wishlist', [])}
+        out = []
+        for i in self._wl_ids():
+            it = items.get(i, {})
+            n = it.get('n') or it.get('k') or ''
+            if q in n.lower():
+                out.append(dict(id=i, name=n, icon=icons.get(it.get('ic'), ''), cat=it.get('c') or it.get('g') or '',
+                                has=i in have))
+                if len(out) >= 40:
+                    break
+        return out
+
+    def _wl_ids(self):
+        if getattr(self, '_wl_cache', None) is None or self._wl_cache[0] is not self._dd:
+            self._wl_cache = (self._dd, wishlist.searchable(self._dd))
+        return self._wl_cache[1]
+
+    def overlay_add(self, iid):
+        """add one item to the wishlist from the overlay (same defaults as the Wishlist page: 1 copy, +0; crafted
+        when it is not equipment or a material and a recipe makes it)"""
+        iid = str(iid)
+        it = (self._dd or {}).get('items', {}).get(iid)
+        if not it:
+            return self.get_wishlist()
+        eq = it.get('g') == 'Equipment'
+        craft = not eq and it.get('g') != 'Materials' and iid in wishlist.made_by(self._dd)
+        lst = self._conf.get('wishlist', [])
+        if eq or not any(w['id'] == iid for w in lst):
+            lst = lst + [dict(id=iid, n=1, lv=0, path='base', craft=craft)]
+        return self.set_wishlist(lst)
+
     def overlay_off(self):
         """the overlay's close button: turn it off (it can be turned on again in Live Inventory)"""
         self.set_overlay(False)
+        self._ov_typing = False
         if self._ov:
             self._ov.hide()
             self._ov_shown = False
@@ -248,8 +303,12 @@ class Api:
         while self._ov is not None:
             try:
                 with self._live_lock:
-                    want = (self._conf.get('overlay', True) and self._conf.get('live', True)
-                            and not self._ov_hotkey_hidden and self._live.game_window(OV_TITLE))
+                    # mode 'game': while the game runs and RPCS3 is not minimized, whatever window is active
+                    # (two screens); 'active': only while RPCS3 (or the overlay) is the active window
+                    shown = self._live.game_running() if self._conf.get('overlay_mode', 'game') == 'game' \
+                        else self._live.game_window(OV_TITLE)
+                    want = self._ov_typing or (self._conf.get('overlay', True) and self._conf.get('live', True)
+                                               and not self._ov_hotkey_hidden and shown)
                 if want != self._ov_shown:
                     if want:
                         tool_window(OV_TITLE)      # before showing: no taskbar button, no flashing
@@ -257,7 +316,8 @@ class Api:
                     self._ov_shown = want
                     self._ov_alpha = None
                 if want:
-                    tool_window(OV_TITLE)
+                    if not self._ov_typing:
+                        tool_window(OV_TITLE)
                     keep_on_top(OV_TITLE)
                     a = self._conf.get('overlay_opacity', 100)
                     if a != self._ov_alpha and set_opacity(OV_TITLE, a):

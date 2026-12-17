@@ -67,6 +67,13 @@ if sys.platform == 'win32':
     u32dll.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT]
     u32dll.FlashWindowEx.argtypes = [ctypes.c_void_p]
     u32dll.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT]
+    _ENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+    u32dll.EnumWindows.argtypes = [_ENUMPROC, wt.LPARAM]
+    u32dll.IsWindowVisible.argtypes = [wt.HWND]
+    u32dll.IsIconic.argtypes = [wt.HWND]
+    u32dll.GetWindow.argtypes = [wt.HWND, wt.UINT]
+    u32dll.GetWindow.restype = wt.HWND
+    u32dll.SetForegroundWindow.argtypes = [wt.HWND]
 
 
 class _FLASHWINFO(ctypes.Structure):
@@ -99,6 +106,22 @@ def keep_on_top(title):
     if hwnd:
         # HWND_TOPMOST, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
         u32dll.SetWindowPos(hwnd, wt.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200)
+
+
+def allow_focus(title, on):
+    """on: the window can take the keyboard (WS_EX_NOACTIVATE removed) and is brought to the front, for typing in
+    it; off: back to a window that never takes the focus (tool_window)"""
+    if sys.platform != 'win32':
+        return
+    hwnd = u32dll.FindWindowW(None, title)
+    if not hwnd:
+        return
+    if not on:
+        tool_window(title)
+        return
+    ex = u32dll.GetWindowLongW(hwnd, -20) & ~0x08000000
+    u32dll.SetWindowLongW(hwnd, -20, ctypes.c_long(ex - (1 << 32) if ex >= 1 << 31 else ex).value)
+    u32dll.SetForegroundWindow(hwnd)
 
 
 def set_opacity(title, percent):
@@ -238,6 +261,33 @@ class LiveReader:
             u32dll.GetWindowTextW(hwnd, buf, 256)
             return buf.value == own_title
         return False
+
+    def shown(self):
+        """True when a window of the game's RPCS3 is on screen (visible, not minimized)"""
+        if sys.platform != 'win32' or not self.p:
+            return False
+        found = []
+
+        def cb(hwnd, _):
+            pid = wt.DWORD()
+            u32dll.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            # top-level windows of RPCS3 without an owner (its main window and the game window)
+            if pid.value == self.p.pid and u32dll.IsWindowVisible(hwnd) and not u32dll.IsIconic(hwnd) \
+                    and not u32dll.GetWindow(hwnd, 4):           # GW_OWNER
+                found.append(hwnd)
+                return False
+            return True
+        u32dll.EnumWindows(_ENUMPROC(cb), 0)
+        return bool(found)
+
+    def game_running(self):
+        """the game runs in RPCS3 and RPCS3 is not minimized; used to show the overlay whatever window is active"""
+        if sys.platform != 'win32':
+            return False
+        try:
+            return self._attach() == 'ok' and self.shown()
+        except OSError:
+            return False
 
     def game_window(self, own_title=None):
         """the game runs in RPCS3 and its window (or own_title) is the active one; used to show the overlay"""
