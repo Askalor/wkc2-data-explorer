@@ -33,6 +33,7 @@ body{border:1px solid var(--line);border-radius:8px}
 .ok{color:var(--green);font-weight:700}
 .done .nm{color:var(--mute)}
 .empty{color:var(--mute);font-size:12px;padding:8px 11px 10px}
+#tip{position:fixed;z-index:9;max-width:240px;background:#1d2330;border:1px solid #2d3546;border-radius:6px;padding:3px 8px;font-size:12px;color:var(--text);pointer-events:none;box-shadow:0 4px 14px #0009}
 .tog{cursor:pointer}.tog:hover{background:#1a202c}
 .cv{width:14px;height:14px;flex:none;color:var(--dim);transform:rotate(-90deg);transition:transform .12s}
 .cv.on{transform:none}.cvs{width:14px;flex:none}
@@ -49,12 +50,13 @@ body:has(.set:not([hidden])) .list{height:calc(100% - 37px - 39px)}
 <body>
 <div class="head pywebview-drag-region">
   <span class="dot off" id="dot"></span><span class="title">WKC2</span><span class="stat" id="stat"></span>
-  <button class="hb" id="gear" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-  <button class="hb" id="min" title="Minimize"></button>
-  <button class="hb" id="close" title="Turn off the overlay (turn it on again in Live Inventory)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <button class="hb" id="gear" data-tip="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <button class="hb" id="min" data-tip="Minimize"></button>
+  <button class="hb" id="close" data-tip="Turn off the overlay (turn it on again on the Wishlist page)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 <div class="set" id="set" hidden><label>Opacity <input type="range" id="op" min="20" max="100" step="5"> <b id="opv"></b></label></div>
 <div class="list" id="list"></div>
+<div id="tip" hidden></div>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -71,10 +73,10 @@ const SRC = {own: 'You have it', enhance: 'Upgrade yours', craft: 'Craft it', bu
 const CV = on => `<svg class="cv${on ? ' on' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>`;
 const pad = d => `style="padding-left:${11 + d * 14}px"`;
 function tree(t, path, d) {
-  return t.mats.map(m => `<div class="row" ${pad(d)}><span class="cvs"></span>${img(m.icon)}<span class="nm"><span class="t" title="${esc(m.name)}">${esc(m.name)}</span></span><span class="q${m.have < m.need ? ' miss' : ' got'}"><b>${n(Math.min(m.have, m.need))}</b> / ${n(m.need)}</span></div>`).join('') +
+  return t.mats.map(m => `<div class="row" ${pad(d)}><span class="cvs"></span>${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span><span class="q${m.have < m.need ? ' miss' : ' got'}"><b>${n(Math.min(m.have, m.need))}</b> / ${n(m.need)}</span></div>`).join('') +
     t.kids.map((k, j) => {
       const p = path + '/' + j, more = k.mats.length || k.kids.length, open = OPEN.has(p);
-      return `<div class="row${more ? ' tog' : ''}" ${more ? `data-p="${p}"` : ''} ${pad(d)}>${more ? CV(open) : '<span class="cvs"></span>'}${img(k.icon)}<span class="nm"><span class="t" title="${esc(k.name)}">${k.count > 1 ? k.count + ' × ' : ''}${esc(k.name)}</span>${k.lv ? `<span class="up">+${k.lv}</span>` : ''}</span><span class="q${k.src === 'own' ? ' got' : ' miss'}" title="${SRC[k.src] || ''}"><b>${k.src === 'own' ? n(k.count) : 0}</b> / ${n(k.count)}</span></div>` +
+      return `<div class="row${more ? ' tog' : ''}" ${more ? `data-p="${p}"` : ''} ${pad(d)}>${more ? CV(open) : '<span class="cvs"></span>'}${img(k.icon)}<span class="nm"><span class="t" data-tip="${esc(k.name)}">${k.count > 1 ? k.count + ' × ' : ''}${esc(k.name)}</span>${k.lv ? `<span class="up">+${k.lv}</span>` : ''}</span><span class="q${k.src === 'own' ? ' got' : ' miss'}" data-tip="${SRC[k.src] || ''}"><b>${k.src === 'own' ? n(k.count) : 0}</b> / ${n(k.count)}</span></div>` +
         (more && open ? tree(k, p, d + 1) : '');
     }).join('');
 }
@@ -85,7 +87,7 @@ function render(v) {
   small = v.small;
   document.body.classList.toggle('small', small);
   $('#min').innerHTML = CHEV(!small);
-  $('#min').title = small ? 'Show the list' : 'Minimize';
+  $('#min').dataset.tip = small ? 'Show the list' : 'Minimize';
   const done = v.wishes.filter(w => w.ready >= w.n).length;
   const [dot, text] = v.state === 'ok' ? ['', v.wishes.length ? `${done} / ${v.wishes.length} Ready` : 'Reading'] : MSG[v.state] || MSG.error;
   $('#dot').className = 'dot ' + dot;
@@ -98,11 +100,11 @@ function render(v) {
   $('#list').innerHTML = !v.loaded ? '<div class="empty">Open the game folder in WKC2 Data Explorer.</div>'
     : !v.wishes.length ? '<div class="empty">Your wishlist is empty. Add items in WKC2 Data Explorer → Wishlist.</div>'
     : `<div class="sec">Wishlist</div>` + v.wishes.map((w, i) => { const open = OPEN.has(String(i));
-        return `<div class="row tog${w.ready >= w.n ? ' done' : ''}" data-p="${i}">${CV(open)}${img(w.icon)}<span class="nm"><span class="t" title="${esc(w.name)}">${esc(w.name)}</span>${w.lv ? `<span class="up">+${w.lv}</span>` : ''}</span>` +
+        return `<div class="row tog${w.ready >= w.n ? ' done' : ''}" data-p="${i}">${CV(open)}${img(w.icon)}<span class="nm"><span class="t" data-tip="${esc(w.name)}">${esc(w.name)}</span>${w.lv ? `<span class="up">+${w.lv}</span>` : ''}</span>` +
         `<span class="q">${w.ready >= w.n ? '<span class="ok">✓</span> ' : ''}<b>${n(Math.min(w.ready, w.n))}</b> / ${n(w.n)}</span></div>` +
         (open ? (w.owned?.length ? `<div class="row" ${pad(1)}><span class="cvs"></span><span class="nm sub" style="color:var(--mute)">You already have ${w.owned.length} (not counted)</span></div>` : '') + tree(w.tree, String(i), 1) : ''); }).join('') +
-      (miss.length ? `<div class="sec">Missing (All Together)</div>` + miss.map(m => `<div class="row">${img(m.icon)}<span class="nm"><span class="t" title="${esc(m.name)}">${esc(m.name)}</span>${m.lv ? `<span class="up">+${m.lv}</span>` : ''}</span><span class="q miss"><b>${n(m.have)}</b> / ${n(m.need)}</span></div>`).join('') : '') +
-      (have.length ? `<div class="sec">Complete</div>` + have.map(m => `<div class="row done">${img(m.icon)}<span class="nm"><span class="t" title="${esc(m.name)}">${esc(m.name)}</span></span><span class="q"><span class="ok">✓</span> ${n(m.need)}</span></div>`).join('') : '');
+      (miss.length ? `<div class="sec">Missing (All Together)</div>` + miss.map(m => `<div class="row">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span>${m.lv ? `<span class="up">+${m.lv}</span>` : ''}</span><span class="q miss"><b>${n(m.have)}</b> / ${n(m.need)}</span></div>`).join('') : '') +
+      (have.length ? `<div class="sec">Complete</div>` + have.map(m => `<div class="row done">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span><span class="q"><span class="ok">✓</span> ${n(m.need)}</span></div>`).join('') : '');
   $('#list').scrollTop = y;
 }
 
@@ -118,6 +120,17 @@ function tick() { API.wishlist_view().then(render).catch(e => console.error(e));
 
 $('#min').onclick = () => { small = !small; document.body.classList.toggle('small', small); $('#min').innerHTML = CHEV(!small); API.overlay_small(small); };
 $('#close').onclick = () => API.overlay_off();
+// tooltips drawn inside the overlay: Windows tooltips would open under it (the overlay is kept on top)
+document.addEventListener('mousemove', ev => {
+  const t = ev.target.closest('[data-tip]'), tip = $('#tip');
+  if (!t || !t.dataset.tip) { tip.hidden = true; return; }
+  tip.textContent = t.dataset.tip;
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(4, Math.min(ev.clientX + 10, innerWidth - w - 4)) + 'px';
+  tip.style.top = (ev.clientY + 18 + h > innerHeight ? ev.clientY - h - 8 : ev.clientY + 18) + 'px';
+});
+document.addEventListener('mouseleave', () => { $('#tip').hidden = true; });
 $('#gear').onclick = () => { $('#set').hidden = !$('#set').hidden; };
 $('#op').oninput = e => { $('#opv').textContent = e.target.value + '%'; };
 $('#op').onchange = e => API.set_overlay_opacity(+e.target.value);
