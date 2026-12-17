@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Maps with several parts: one part is shown large (Part 1 first) and the others small beside it; hovering a small part
+  makes it the large one, and a list card whose points are on a small part brings that part up. Click still zooms.
+- Map points: a point just past the drawn area of the part the game puts it on stays on that part; points no part
+  claims go to the part with drawn ground nearest to them.
 - Quests: field gathering points now show in quests (map and Gathering tab), as in the game — a field point stays
   unless the quest has its own point there. Fixes quests such as Only Game in Town showing no gathering.
 - Enemy spawn points: "Can spawn here" is no longer marked likely — how the game picks the group, member and point was

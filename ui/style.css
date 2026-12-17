@@ -289,6 +289,15 @@ details.fold[open] summary{margin-bottom:8px}
 .mmap img.mmbase{display:block;max-width:100%;height:auto}
 .mmap.zoom{flex-basis:100%;max-height:80vh;overflow:auto;cursor:zoom-out}
 .mmap.zoom img.mmbase{max-width:none;width:auto!important}
+/* several parts: the active one large, the others small beside it (hover one to make it large) */
+.mmaps.focus{flex-wrap:nowrap}
+.mmaps.focus .mmap:not(.act){padding:6px;flex:none}
+.mmaps.focus .mmap:not(.act) img.mmbase{max-height:96px;max-width:150px;width:auto!important;height:auto}
+.mmaps.focus .mmap:not(.act) .gn{display:none}
+.mmaps.focus .mmap:not(.act) .mmpt{width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-width:0}
+.mmaps.focus .mmap:not(.act) .mmpt.ic{width:8px;height:8px;margin:-4px 0 0 -4px}
+.mmaps.focus .mmap.act{flex:0 1 auto;min-width:0}
+.mmaps.focus .mmap.act img.mmbase{width:var(--bw)!important;height:auto}
 .mmap figcaption{font-size:12px;color:var(--mute);margin-top:6px;text-align:center}
 .mmwrap{position:relative;display:inline-block}
 .mmpt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;border:1.5px solid #0b0d12;cursor:help}

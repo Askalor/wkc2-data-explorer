@@ -1119,6 +1119,14 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
       (l.pins || []).map(pn => `<i class="mmpin" style="left:${(pn.px - l.x0) / l.W * 100}%;top:${(pn.py - l.y0) / l.H * 100}%" title="${esc(pn.label || '')}"></i>`).join('') +
       `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
     el._tip = i => tip(PTS[i]);
+    // several parts: one shown large (Part 1 first, as the game's map screen opens), the others small beside it;
+    // hovering a small part makes it the large one
+    const figs = [...el.querySelectorAll('.mmap')];
+    if (figs.length > 1) {
+      el.querySelector('.mmaps').classList.add('focus');
+      figs[0].classList.add('act');
+      figs.forEach(f => f.addEventListener('mouseenter', () => mmFocus(f)));
+    }
     el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) mapView(f, el, title); }));
     // tooltip drawn by the page (a point's items with their chance, or what spawns there)
     el.addEventListener('mouseover', e => { const t = e.target.closest('.mmpt'); if (t) mmTip(tip(PTS[+t.dataset.pi]), t); });
@@ -1136,6 +1144,12 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
     await Promise.all(imgs.map(i => i.decode().catch(() => {})));
     const k = Math.min(1, 560 / Math.max(...imgs.map(i => Math.max(i.naturalWidth, i.naturalHeight))));
     imgs.forEach(i => { i.style.width = Math.round(i.naturalWidth * k) + 'px'; });
+    // focus mode: the large part fills up to 560 px (and 62% of the window height) at its own scale, so a small
+    // area grows when it is the one shown
+    if (imgs.length > 1) imgs.forEach(i => {
+      const w = i.naturalWidth, h = i.naturalHeight, f = Math.min(3, 560 / Math.max(w, h), .62 * innerHeight / h);
+      i.style.setProperty('--bw', Math.round(w * f) + 'px');
+    });
   });
   return '';
 }
@@ -2121,6 +2135,17 @@ document.addEventListener('mouseover', e => {
   requestAnimationFrame(() => { const b = tp.getBoundingClientRect(); if (b.bottom > innerHeight - 8) tp.style.top = Math.max(8, r.top - 6 - b.height) + 'px'; });
 });
 
+// make a map part the large one (parts shown in focus mode)
+function mmFocus(f) {
+  if (!f || f.classList.contains('act')) return;
+  f.parentElement.querySelectorAll('.mmap').forEach(x => x.classList.toggle('act', x === f));
+}
+// a list card lit up points on a small part only: show that part large
+const mmFocusHl = root => root.querySelectorAll('.mmaps.focus').forEach(m => {
+  if (m.querySelector('.mmap.act .mmpt.hl')) return;
+  mmFocus(m.querySelector('.mmpt.hl')?.closest('.mmap'));
+});
+
 // Gathering tab: a card and its points on the map light up together (hover either one)
 document.addEventListener('mouseover', ev => {
   const eb = ev.target.closest('.qemap');
@@ -2132,6 +2157,7 @@ document.addEventListener('mouseover', ev => {
     if (!ids) return;
     eb.querySelectorAll('.mmpt[data-e]').forEach(p => { if (ids.some(i => p.dataset.e.includes(',' + i + ','))) p.classList.add('hl'); });
     if (pt) eb.querySelectorAll('.foe').forEach(c => { if (ids.includes(c.dataset.ei)) c.classList.add('hl'); });
+    else mmFocusHl(eb);
     return;
   }
   const box = ev.target.closest('.qgmap');
@@ -2143,6 +2169,7 @@ document.addEventListener('mouseover', ev => {
   if (!names) return;
   box.querySelectorAll('.mmpt').forEach(p => { if (names.has(p.dataset.n)) p.classList.add('hl'); });
   box.querySelectorAll('.gspot[data-pn]').forEach(c => { if (c.dataset.pn.split('|').some(n => names.has(n))) c.classList.add('hl'); });
+  if (card) mmFocusHl(box);
 });
 document.addEventListener('mouseout', ev => {
   const eb = ev.target.closest('.qemap');
