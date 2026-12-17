@@ -1426,7 +1426,8 @@ function questRewards(q, rw) {
       `${many ? ' You get at most 32 different extra items: they are rolled in the game\'s list order, and once 32 different ones are won the rest are skipped.' : ''}</p>` +
       (hidden ? `<p class="sub">${hidden} more extra reward${hidden > 1 ? 's' : ''} only at other grades.</p>` : '') +
       rwGrid(rows.sort((a, b) => b.ch - a.ch).map(r => ({id: r.id, ch: r.ch, txt: pc(r.ch), tip: `Weight ${r.w.map(fmtN).join(' + ')} of 100,000`,
-        note: (r.cond ? esc(r.cond) : '') + (r.n > 1 ? `${r.cond ? ' · ' : ''}Listed ${r.n}×: up to ${r.n}, chance of at least one` : '')})));
+        note: (r.cond ? esc(r.cond) : '<span class="nocond">No Condition</span>') +
+          (r.n > 1 ? ` · In the list ${r.n}×: each one is rolled, so you can get up to ${r.n}. The % is the chance of at least one` : '')})));
   }
   return h;
 }

@@ -642,3 +642,4 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .rwbar{height:4px;background:var(--panel2);border-radius:3px;margin-top:6px;overflow:hidden}
 .rwbar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:3px}
 .rwc{font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rwnote .nocond{color:var(--dim)}
