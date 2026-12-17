@@ -186,9 +186,9 @@ async function drawThumbs() {
       const v = m?.meshes?.length ? viewModel(box.firstChild, m) : null;
       if (v) {
         await v.ready;
-        THC[p] = v.snapshot();
+        const url = v.snapshot();
+        if (!blankPic(box.firstChild)) { THC[p] = url; API.save_thumb(p, url); }   // an empty picture is not kept
         v.dispose();
-        API.save_thumb(p, THC[p]);
       }
     } catch (e) { /* keep the class icon */ }
     box.remove();
@@ -531,6 +531,16 @@ function recipeTable(id, list, hl) {
 }
 // the 3D model in a page's header (box #m3d): list = [[label, model path]…]; with several models, buttons switch
 // between them. The page's icon becomes a picture of the first model, also kept for the lists (THC).
+// true when a canvas has no drawn pixel (a model picture that came out empty)
+function blankPic(cv) {
+  try {
+    const c = document.createElement('canvas'); c.width = 48; c.height = 48;
+    const x = c.getContext('2d'); x.drawImage(cv, 0, 0, 48, 48);
+    const d = x.getImageData(0, 0, 48, 48).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 8) return false;
+    return true;
+  } catch (e) { return false; }
+}
 function attachModel(list, note = '') {
   setTimeout(() => {
     const box = document.getElementById('m3d');
@@ -574,9 +584,14 @@ function attachModel(list, note = '') {
       if (v && icon) v.ready.then(() => setTimeout(() => {
         const ic = document.querySelector('.hero > .ic');
         if (!ic || !document.body.contains(box)) return;
-        const url = v.snapshot();
-        ic.innerHTML = `<img class="m3dic" src="${url}" alt="">`;
-        if (!THC[path]) { THC[path] = url; API.save_thumb(path, url); }   // also the picture in lists
+        const url = v.snapshot(), im = new Image();
+        // a picture that came out empty is not used: the item keeps its own icon
+        im.onload = () => {
+          if (blankPic(im) || !document.body.contains(box)) return;
+          ic.innerHTML = `<img class="m3dic" src="${url}" alt="">`;
+          if (!THC[path]) { THC[path] = url; API.save_thumb(path, url); }   // also the picture in lists
+        };
+        im.src = url;
       }, 50));
     }
     show(list[0][1], true);

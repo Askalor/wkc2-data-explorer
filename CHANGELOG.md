@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Item pages: the wishlist button shows "In Wishlist" when the item is already there, and a second click takes it out.
+- Item pages and lists: a model picture that comes out empty is no longer used (the item keeps its own icon); saved
+  pictures are made again once.
 - Maps open in a viewer over the page when clicked: drag to move, mouse wheel or +/− to zoom, Fit, Esc or ✕ to close;
   points keep their size and tooltips.
 - Quest Enemies tab: the map comes first; pointing at an enemy lights up the points where it can spawn.

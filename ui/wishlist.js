@@ -117,6 +117,19 @@ function wlTick() {
   }).catch(e => console.error(e));
 }
 
+// the item page's button shows whether the item is in the wishlist
+function wlButton(b) {
+  const on = WL.list.some(w => w.id === b.dataset.wlitem);
+  b.classList.toggle('on', on);
+  b.innerHTML = `${icon('star', 'currentColor')} ${on ? 'In Wishlist' : 'Add to Wishlist'}`;
+  b.title = on ? 'Click to take it out of the wishlist' : 'Add this item to the wishlist';
+}
+function wlButtons() {
+  const bs = document.querySelectorAll('[data-wlitem]');
+  if (bs.length && API) API.get_wishlist().then(l => { WL.list = l; bs.forEach(wlButton); });
+}
+addEventListener('hashchange', () => setTimeout(wlButtons, 50));
+
 function wlAdd(id) {
   const it = I(id), eq = it?.g === 'Equipment';
   const craft = !eq && it?.g !== 'Materials' && !!X.madeBy?.[id];
@@ -179,8 +192,13 @@ document.addEventListener('click', ev => {
   if (d) { WL.list.splice(+d.dataset.wldel, 1); WL.open.clear(); $('#wlrows').dataset.sig = ''; wlSave(); return; }
   const b = ev.target.closest('[data-wlitem]');
   if (b) {
-    API.get_wishlist().then(l => { WL.list = l; return wlAdd(b.dataset.wlitem); })
-      .then(() => { b.textContent = 'Added to Wishlist ✓'; });
+    // the item page's button: adds the item, or takes it out again when it is already in the wishlist
+    const id = b.dataset.wlitem;
+    API.get_wishlist().then(l => {
+      WL.list = l;
+      if (l.some(w => w.id === id)) { WL.list = l.filter(w => w.id !== id); return API.set_wishlist(WL.list).then(x => { WL.list = x; }); }
+      return wlAdd(id);
+    }).then(() => wlButton(b));
   }
   if (!ev.target.closest('.wladd') && $('#wlres')) $('#wlres').hidden = true;
 });

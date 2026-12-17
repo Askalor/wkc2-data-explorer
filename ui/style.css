@@ -675,3 +675,5 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .mvcan img.mmbase{max-width:none;display:block}
 .mvcan .mmpt,.mvcan .gn{scale:var(--ps,1)}
 .mvcan .mmpt{cursor:help}
+[data-wlitem].on{border-color:var(--gold);color:var(--gold)}
+[data-wlitem].on svg{fill:currentColor}

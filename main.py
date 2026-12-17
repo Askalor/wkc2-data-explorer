@@ -36,7 +36,7 @@ OLD_CONF = os.path.join(_APPDATA, 'WKC2Wiki', 'config.json')  # settings saved b
 CONF = os.path.join(CONF_DIR, 'config.json')
 
 
-THUMB_VER = 2
+THUMB_VER = 3     # 3: pictures saved before could be empty (made again)
 OV_TITLE, OV_W, OV_H, OV_HEAD = 'WKC2 Overlay', 300, 320, 38    # overlay window: title, size, height of the title bar
 
 
