@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 - Wishlist (app, overlay's + window): equipment can start from one of your own copies (Start From: Your +9 (Item
   Storage)…): the materials are counted from its level. The copy is found again after restarting by its list and its
-  number there; if it moved or was upgraded, the highest copy at or above the chosen level is used. The overlay shows
+  number there, and followed when it moves (equipped, unequipped) while the app reads the game. If it moved while
+  the app was closed, the highest copy at or above its level is used and marked to check. The overlay shows
   "From your +N".
 - Overlay: hovering an item shows a button to open its page in the app (the app comes to the front on its own screen).
 - Overlay: hovering a wishlist item shows a ✕ after its count to take it out of the wishlist.

@@ -766,7 +766,9 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   equipment gets `+8` = its slot index + 1 in the bag list (`0x3e84b4`…`0x3e84c4`: free slot from `0x3e5d50`, then
   `stw slot+1, 8(obj)`); in the save each character's list has its own numbers from 2 (`21b0`/`23b0`/`24b0`/`21a0`…
   records repeat the bag's numbers). So place + serial names one copy only while it stays in that list (the app's
-  Wishlist "Start From" keeps both and falls back to the highest copy at or above the chosen level). Equipment: `+12` u16 durability (9000 seen), `+14` u16 unknown (0 or 1),
+  Wishlist "Start From" keeps both, follows the copy when it moves while the app reads the game, and otherwise falls
+  back to the highest copy at or above the chosen level, marked as a guess). Not read: whether sorting the bag moves
+  objects between slots. Equipment: `+12` u16 durability (9000 seen), `+14` u16 unknown (0 or 1),
   `+16` total upgrade level (+N; `0x3f386c` adds 1 per enhancement while below item record `+82`), `+17` normal
   levels, `+18` element kind, `+19` element levels. Read live: Short Sword `+16` = 1, as in the save. Key items: `+12`
   count. Bag equipment list classes (read live): `0x135b3b8` weapons (158), `0x135b2d0` armor and shields (280,

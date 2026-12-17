@@ -50,11 +50,12 @@ function wlFromSel(w, attrs) {
   const cs = [...(w.copies || [])];
   const b = w.base;
   if (b && !cs.some(c => c.at === b.at && c.sn === b.sn)) cs.unshift({lv: b.lv, at: b.at, sn: b.sn, gone: !b.found});
+  // a guess (the chosen copy moved while the app was closed) is shown as chosen, marked to check
   if (!cs.length) return '';
   const same = c => b && c.at === b.at && c.sn === b.sn;
   return `<label title="Count the materials from one of your own copies (its current upgrade level) instead of a new one">Start From <select ${attrs} data-k="base">` +
     `<option value=""${b ? '' : ' selected'}>New Copy</option>` +
-    cs.map(c => `<option value="${esc(JSON.stringify({lv: c.lv, at: c.at, sn: c.sn}))}"${same(c) ? ' selected' : ''}>Your +${c.lv} (${esc(c.at || '?')})${c.gone ? ' — not found' : ''}</option>`).join('') + '</select></label>';
+    cs.map(c => `<option value="${esc(JSON.stringify({lv: c.lv, at: c.at, sn: c.sn}))}"${same(c) ? ' selected' : ''}>Your +${c.lv} (${esc(c.at || '?')})${c.gone ? ' — not found' : same(c) && b.found === 2 ? ' — check' : ''}</option>`).join('') + '</select></label>';
 }
 
 function wlRows(v) {
@@ -98,8 +99,10 @@ function wlTrees(v) {
     if (!e || e.hidden) return;
     const src = Object.entries(w.tree.src || {}).map(([k, n]) => `${n} ${WL_SUM[k] || k}`).join(' · ');
     const b = w.base;
-    const from = b ? `<div class="wtown"><span class="pill${b.found || !b.at ? ' ok' : ''}">Starting From Your +${b.lv}</span> <span class="sub">${esc(b.at || '')}${
-      b.found === 0 && WL.last?.state === 'ok' ? ' — not found in the game now: counted from +' + b.lv : ''}${w.n > 1 ? `; the other ${w.n - 1} ${w.n > 2 ? 'copies are' : 'copy is'} new` : ''}.</span></div>` : '';
+    const from = b ? `<div class="wtown"><span class="pill${b.found === 1 || !b.at ? ' ok' : ''}">Starting From Your +${b.lv}</span> <span class="sub">${esc(b.at || '')}${
+      b.found === 0 && WL.last?.state === 'ok' ? ' — not found in the game now: counted from +' + b.lv : ''}${
+      b.found === 2 ? ` — your +${b.was.lv} (${esc(b.was.at)}) is not where it was (moved while the app was closed?): this is the highest copy at that level or above. If it is another one, change Start From` : ''}${
+      w.n > 1 ? `; the other ${w.n - 1} ${w.n > 2 ? 'copies are' : 'copy is'} new` : ''}.</span></div>` : '';
     const own = w.owned?.length ? `<div class="wtown"><span class="pill ok">You ${b ? 'Also ' : 'Already '}Have ${w.owned.length}</span> <span class="sub">${
       w.owned.map(l => `+${l}`).join(', ')} — not counted${b ? '' : `: the list below is for ${w.n > 1 ? 'new copies' : 'a new one'}`}. Pick one in Start From to count from it.</span></div>` : '';
     e.innerHTML = from + own + (src ? `<div class="wtsrc sub">${esc(src)}</div>` : '') + (wlTree(w.tree, String(i)) || '<div class="sub">Nothing more is needed.</div>');

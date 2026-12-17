@@ -238,12 +238,14 @@ class Api:
         if not self._dd:
             return dict(state=live.get('state'), wishes=[], mats=[], loaded=False)
         wl = self._conf.get('wishlist', [])
+        if live.get('state') == 'ok':
+            self._wl_follow(wl, live['items'])
         v = wishlist.view(self._dd, wl, live, self._conf.get('wl_order', {}))
         # the copy a wish starts from was found again (maybe upgraded or moved): remember where it is now
         changed = False
         for w, r in zip(wl, v['wishes']):
             b = r.get('base')
-            if w.get('base') and b and b.get('found'):
+            if w.get('base') and b and b.get('found') == 1:
                 now = dict(lv=b['lv'], at=b['at'], sn=b['sn'])
                 if now != w['base']:
                     w['base'] = now
@@ -354,6 +356,33 @@ class Api:
         except Exception:
             pass
         bring_front(self._window.title)
+
+    def _wl_follow(self, wl, items):
+        """Follow a chosen copy that moves while the app reads the game (equipped, unequipped: its list and number
+        change). For each wish, the copies of that item seen the last time the chosen one was in its place are kept;
+        when it is gone, a single new copy (not in that set) at its level or above is the same piece moved there.
+        With the app closed nothing can tell, and wishlist.view takes a guess and says so (found 2)."""
+        ref = self.__dict__.setdefault('_wl_ref', {})
+        changed = False
+        for k, w in enumerate(wl):
+            b = w.get('base')
+            if not b:
+                continue
+            key = (k, w['id'])
+            now = [x for x in items if x['id'] == w['id'] and x.get('eq')]
+            if any(x.get('at') == b['at'] and x.get('sn') == b['sn'] for x in now):
+                ref[key] = {(x.get('at'), x.get('sn')) for x in now}
+                continue
+            seen = ref.get(key)
+            if seen is None:
+                continue
+            new = [x for x in now if (x.get('at'), x.get('sn')) not in seen and x['up'] >= b['lv']]
+            if len(new) == 1:
+                w['base'] = dict(lv=new[0]['up'], at=new[0].get('at'), sn=new[0].get('sn'))
+                ref[key] = {(x.get('at'), x.get('sn')) for x in now}
+                changed = True
+        if changed:
+            save_conf(self._conf)
 
     def overlay_off(self):
         """the overlay's close button: turn it off (it can be turned on again in Live Inventory)"""

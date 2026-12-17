@@ -78,7 +78,8 @@ function fromSel(w, i) {
   if (!cs.length) return '';
   const same = c => b && c.at === b.at && c.sn === b.sn;
   return `<label title="Count the materials from one of your own copies instead of a new one">Start From <select data-i="${i}" data-k="base"><option value="">New Copy</option>` +
-    cs.map(c => `<option value="${esc(JSON.stringify({lv: c.lv, at: c.at, sn: c.sn}))}"${same(c) ? ' selected' : ''}>Your +${c.lv} (${esc(c.at || '?')})${c.gone ? ' — not found' : ''}</option>`).join('') + '</select></label>';
+    cs.map(c => `<option value="${esc(JSON.stringify({lv: c.lv, at: c.at, sn: c.sn}))}"${same(c) ? ' selected' : ''}>Your +${c.lv} (${esc(c.at || '?')})${c.gone ? ' — not found' : same(c) && b.found === 2 ? ' — check' : ''}</option>`).join('') + '</select></label>' +
+    (b && b.found === 2 ? `<span style="color:var(--gold)">Your +${b.was.lv} (${esc(b.was.at)}) is not where it was: using this one. Change it if it is another.</span>` : '');
 }
 function ready() {
   (VIEW?.wishes || []).forEach((w, i) => {

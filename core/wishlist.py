@@ -212,7 +212,10 @@ def view(data, wishes, live, order=None):
             c = pick_base(b, [x for x in live_items if x['id'] == iid and x.get('eq')])
             if c and c['up'] in pool0.get(iid, []):
                 pool0[iid].remove(c['up'])
-                w['_from'], w['_base'] = c['up'], dict(lv=c['up'], at=c.get('at'), sn=c.get('sn'), found=1)
+                # found 1: the same list and number; 2: not there any more, another copy taken (a guess to check)
+                exact = c.get('at') == b.get('at') and c.get('sn') == b.get('sn')
+                w['_from'], w['_base'] = c['up'], dict(lv=c['up'], at=c.get('at'), sn=c.get('sn'), found=1 if exact else 2,
+                                                       was=None if exact else dict(lv=b.get('lv'), at=b.get('at')))
             else:
                 w['_base'] = dict(b, found=0)
         else:
