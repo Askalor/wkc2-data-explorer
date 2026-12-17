@@ -36,6 +36,7 @@ CONF = os.path.join(CONF_DIR, 'config.json')
 
 
 THUMB_VER = 2
+OV_TITLE, OV_W, OV_HEAD = 'WKC2 Overlay', 290, 38    # overlay window: title, width, height of the title bar
 
 
 def _thumb_file(path):
@@ -71,6 +72,7 @@ class Api:
         self._conf = load_conf()
         self._live = LiveReader()
         self._live_lock = threading.Lock()
+        self._ov, self._ov_shown, self._ov_pos = None, False, None
 
     # ---------- settings ----------
     def get_config(self):
@@ -133,6 +135,70 @@ class Api:
             except Exception:
                 traceback.print_exc()
                 return dict(state='error')
+
+    # ---------- overlay: small always-on-top window, shown only while RPCS3 with the game is the active window ----------
+    def overlay_settings(self):
+        return dict(on=self._conf.get('overlay', True), pins=self._conf.get('pins', []),
+                    small=self._conf.get('overlay_small', False))
+
+    def set_overlay(self, on):
+        self._conf['overlay'] = bool(on)
+        save_conf(self._conf)
+        return self.overlay_settings()
+
+    def set_pins(self, pins):
+        self._conf['pins'] = [str(p) for p in pins][:40]
+        save_conf(self._conf)
+        return self._conf['pins']
+
+    def overlay_small(self, small, height=None):
+        """minimise (only the title bar) or show the list; height: the list's height in pixels"""
+        self._conf['overlay_small'] = bool(small)
+        save_conf(self._conf)
+        if self._ov:
+            self._ov.resize(OV_W, OV_HEAD if small else max(OV_HEAD, min(int(height or OV_HEAD), 520)))
+
+    def overlay_state(self):
+        r = self.live_inventory()
+        items = (self._data or {}).get('items', {})
+        icons = (self._data or {}).get('item_icons', {})
+        have = {}
+        for it in r.get('items', []):
+            h = have.setdefault(it['id'], [0, 0])
+            h[0] += it['n']
+            h[1] = max(h[1], it['up'])
+        out = []
+        for pid in self._conf.get('pins', []):
+            it = items.get(pid, {})
+            out.append(dict(id=pid, name=it.get('n') or it.get('k') or '#' + pid, icon=icons.get(it.get('ic'), ''),
+                            n=have.get(pid, [0, 0])[0], up=have.get(pid, [0, 0])[1]))
+        return dict(state=r.get('state'), pins=out, small=self._conf.get('overlay_small', False),
+                    loaded=self._data is not None)
+
+    def overlay_off(self):
+        """the overlay's close button: turn it off (it can be turned on again in Live Inventory)"""
+        self.set_overlay(False)
+        if self._ov:
+            self._ov.hide()
+            self._ov_shown = False
+
+    def _overlay_loop(self):
+        """every second: show the overlay while the game's RPCS3 window (or the overlay) is active, hide it otherwise"""
+        import time
+        while self._ov is not None:
+            try:
+                with self._live_lock:
+                    want = self._conf.get('overlay', True) and self._live.game_window(OV_TITLE)
+                if want != self._ov_shown:
+                    (self._ov.show if want else self._ov.hide)()
+                    self._ov_shown = want
+                pos = self._ov_pos
+                if pos and pos != self._conf.get('overlay_pos'):
+                    self._conf['overlay_pos'] = list(pos)
+                    save_conf(self._conf)
+            except Exception:
+                traceback.print_exc()
+            time.sleep(1)
 
     # ---------- website export (web/data, used by the GitHub Pages site) ----------
     def export_web(self):
@@ -475,7 +541,44 @@ def main():
                               width=1440, height=900, min_size=(1000, 640), background_color='#0b0d12',
                               maximized=True)   # opens filling the screen; restoring goes back to 1440 × 900
     api._window = w  # attributes starting with _ are not exposed to the interface
-    webview.start(debug='--debug' in sys.argv)
+    if os.name == 'nt':
+        _overlay(webview, api, w)
+    # the overlay loop starts once the windows exist
+    webview.start(api._overlay_loop if api._ov else None, debug='--debug' in sys.argv)
+
+
+def _overlay(webview, api, main_window):
+    """the overlay window: hidden until RPCS3 with the game is the active window (Api._overlay_loop)"""
+    h = OV_HEAD if api._conf.get('overlay_small') else 200
+    try:
+        sw, sh = webview.screens[0].width, webview.screens[0].height
+    except Exception:
+        sw, sh = 1920, 1080
+    x, y = sw - OV_W - 24, 90
+    pos = api._conf.get('overlay_pos')
+    if pos and 0 <= pos[0] < sw - 40 and 0 <= pos[1] < sh - 40:
+        x, y = pos
+    ov = webview.create_window(OV_TITLE, os.path.join(HERE, 'ui', 'overlay.html'), js_api=api, width=OV_W, height=h,
+                               x=x, y=y, frameless=True, easy_drag=False, on_top=True, hidden=True, focus=False,
+                               resizable=False, background_color='#11151d')
+    api._ov = ov
+
+    def moved(x, y):
+        api._ov_pos = (x, y)
+    ov.events.moved += moved
+
+    def closed():
+        ov_ = api._ov
+        api._ov = None
+        try:
+            ov_.destroy()
+        except Exception:
+            pass
+    main_window.events.closed += closed
+
+    def ov_closed():
+        api._ov = None
+    ov.events.closed += ov_closed
 
 
 if __name__ == '__main__':

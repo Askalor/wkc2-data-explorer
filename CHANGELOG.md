@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parts, gems and each character's own items and Artifacts, with the upgrade level (+N) of weapons and armor. Updates
   every 2 seconds and only reads (nothing in the game or the save is changed). Windows only.
 - The search box in the top bar is now centred.
+- Overlay: pin items in Live Inventory and a small window in the corner of the screen shows how many you have (and
+  the highest upgrade level for equipment). It stays on top of the game, appears only while RPCS3 running the game is
+  the active window, can be minimised to its title bar, dragged anywhere (the place is remembered) and turned off.
 - Tools → 3D Print: pick an enemy, a motion and a frame (arrow buttons or ← → keys, Space to play), choose the parts and save
   STL (shape), 3MF (one colour per triangle, for multi-colour printers) or OBJ with textures, at the height you want.
 - 3D Print: Smooth Shape rounds off the flat faces of the game's low-poly models, and Detail cuts every triangle into

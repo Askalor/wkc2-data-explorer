@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WKC2 Overlay</title>
+<style>
+:root{--bg:#11151d;--line:#262e3e;--text:#e7e9ee;--mute:#8b93a5;--dim:#5f6779;--green:#3fbf7f;--gold:#e0b45c;--red:#e5675a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+body{border:1px solid var(--line);border-radius:8px}
+.head{display:flex;align-items:center;gap:8px;height:36px;padding:0 6px 0 11px;cursor:move}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+.dot.warn{background:var(--gold)}.dot.off{background:var(--dim)}
+.title{font-weight:700;letter-spacing:.3px}
+.stat{flex:1;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb{width:24px;height:24px;border:0;border-radius:5px;background:none;color:var(--mute);cursor:pointer;display:grid;place-items:center;padding:0}
+.hb:hover{background:#1d2330;color:var(--text)}
+.hb svg{width:14px;height:14px}
+.list{border-top:1px solid var(--line);padding:4px 0}
+.row{display:flex;align-items:center;gap:8px;padding:3px 11px;min-height:28px}
+.row img{width:20px;height:20px;flex:none}
+.row .ph{width:20px;flex:none}
+.nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.up{color:var(--gold);font-weight:700;margin-left:3px}
+.q{font-weight:700;font-variant-numeric:tabular-nums}
+.q.zero{color:var(--red)}
+.empty{color:var(--mute);font-size:12px;padding:8px 11px 10px}
+.small .list{display:none}
+</style>
+</head>
+<body>
+<div class="head pywebview-drag-region">
+  <span class="dot off" id="dot"></span><span class="title">WKC2</span><span class="stat" id="stat"></span>
+  <button class="hb" id="min" title="Minimize"></button>
+  <button class="hb" id="close" title="Turn off the overlay (turn it on again in Live Inventory)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<div class="list" id="list"></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const MSG = {no_rpcs3: ['off', 'RPCS3 Not Running'], no_game: ['warn', 'Game Not Running'],
+  no_save: ['warn', 'Waiting for a Save'], unsupported: ['off', 'Windows Only'], error: ['warn', 'Reading Failed']};
+const CHEV = up => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
+let API = null, small = false, lastH = 0, lastSig = '';
+
+function fit() {
+  const h = small ? 0 : Math.ceil($('.head').offsetHeight + $('#list').offsetHeight + 2);
+  if (h !== lastH) { lastH = h; API.overlay_small(small, h); }
+}
+
+function render(s) {
+  small = s.small;
+  document.body.classList.toggle('small', small);
+  $('#min').innerHTML = CHEV(!small);
+  $('#min').title = small ? 'Show the list' : 'Minimize';
+  const [dot, text] = s.state === 'ok' ? ['', s.pins.length ? `${s.pins.length} Tracked` : 'Reading'] : MSG[s.state] || MSG.error;
+  $('#dot').className = 'dot ' + dot;
+  $('#stat').textContent = text;
+  const sig = JSON.stringify([s.state, s.pins, s.loaded]);
+  if (sig !== lastSig) {
+    lastSig = sig;
+    $('#list').innerHTML = !s.loaded ? '<div class="empty">Open the game folder in WKC2 Data Explorer to see item names.</div>'
+      : !s.pins.length ? '<div class="empty">Pin items in Live Inventory to follow them here.</div>'
+      : s.pins.map(p => `<div class="row">${p.icon ? `<img src="${p.icon}" alt="">` : '<span class="ph"></span>'}<span class="nm">${esc(p.name)}${p.up ? `<span class="up">+${p.up}</span>` : ''}</span><span class="q${p.n ? '' : ' zero'}">${s.state === 'ok' ? '×' + p.n : '–'}</span></div>`).join('');
+  }
+  fit();
+}
+
+function tick() { API.overlay_state().then(render).catch(e => console.error(e)); }
+
+$('#min').onclick = () => { small = !small; lastH = -1; document.body.classList.toggle('small', small);
+  API.overlay_small(small, small ? 0 : $('.head').offsetHeight + $('#list').offsetHeight + 2); tick(); };
+$('#close').onclick = () => API.overlay_off();
+window.addEventListener('pywebviewready', () => { API = window.pywebview.api; tick(); setInterval(tick, 2000); });
+</script>
+</body>
+</html>

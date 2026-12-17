@@ -147,13 +147,28 @@ class LiveReader:
             p.close()
         return 'no_game'
 
-    def foreground(self):
-        """True when the active window belongs to the RPCS3 that runs the game"""
+    def foreground(self, own_title=None):
+        """True when the active window belongs to the RPCS3 that runs the game (or is the window named own_title)"""
         if sys.platform != 'win32' or not self.p:
             return False
-        pid = wt.DWORD()
-        u32dll.GetWindowThreadProcessId(u32dll.GetForegroundWindow(), ctypes.byref(pid))
-        return pid.value == self.p.pid
+        pid, hwnd = wt.DWORD(), u32dll.GetForegroundWindow()
+        u32dll.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value == self.p.pid:
+            return True
+        if own_title and hwnd:
+            buf = ctypes.create_unicode_buffer(256)
+            u32dll.GetWindowTextW(hwnd, buf, 256)
+            return buf.value == own_title
+        return False
+
+    def game_window(self, own_title=None):
+        """the game runs in RPCS3 and its window (or own_title) is the active one; used to show the overlay"""
+        if sys.platform != 'win32':
+            return False
+        try:
+            return self._attach() == 'ok' and self.foreground(own_title)
+        except OSError:
+            return False
 
     def _list(self, addr, how, place, out):
         p = self.p
