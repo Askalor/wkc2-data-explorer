@@ -39,6 +39,7 @@ CONF = os.path.join(CONF_DIR, 'config.json')
 
 THUMB_VER = 3     # 3: pictures saved before could be empty (made again)
 OV_TITLE, OV_W, OV_H, OV_HEAD = 'WKC2 Overlay', 300, 320, 38    # overlay window: title, size, height of the title bar
+OV_MIN, OV_MAX = (240, 160), (900, 1000)                         # sizes the player can drag it to
 
 
 def _thumb_file(path):
@@ -151,6 +152,7 @@ class Api:
         return dict(on=self._conf.get('overlay', True), small=self._conf.get('overlay_small', False),
                     live=self._conf.get('live', True), opacity=self._conf.get('overlay_opacity', 100),
                     font=self._conf.get('overlay_font', 13), mode=self._conf.get('overlay_mode', 'game'),
+                    rel=self._conf.get('overlay_rel') or ['r', 24, 't', 70],
                     show=self._conf.get('overlay_show', dict(wish=True, miss=True, done=True)))
 
     def set_overlay_pref(self, key, value):
@@ -192,7 +194,8 @@ class Api:
         self._conf['overlay_small'] = bool(small)
         save_conf(self._conf)
         if self._ov:
-            self._ov.resize(OV_W, OV_HEAD if small else OV_H)
+            w, h = self._ov_dims()
+            self._ov.resize(w, OV_HEAD if small else h)
 
     # ---------- wishlist ----------
     def wishlist_items(self):
@@ -229,26 +232,38 @@ class Api:
         return v
 
     def overlay_add_panel(self, on):
-        """the overlay's + button: open (bigger window that takes the keyboard) or close the Add panel"""
+        """the overlay's + button: the Add panel takes the list's place (same window size); while it is open the
+        overlay takes the keyboard and stays shown"""
         self._ov_typing = bool(on)
+        if self._ov:
+            allow_focus(OV_TITLE, bool(on))
+
+    def _ov_dims(self):
+        w, h = self._conf.get('overlay_size') or (OV_W, OV_H)
+        return max(OV_MIN[0], min(OV_MAX[0], int(w))), max(OV_MIN[1], min(OV_MAX[1], int(h)))
+
+    def overlay_resize(self, w, h, save=False):
+        """the overlay's corner grip: new size of the page (window units). The corner the overlay is kept to stays
+        put (placed again at once), so it grows toward the middle of the screen."""
         if not self._ov:
             return
-        small = self._conf.get('overlay_small', False)
-        w, h = (OV_W + 120, OV_H + 220) if on else (OV_W, OV_HEAD if small else OV_H)
-        # the corner it is kept to stays put and the window grows toward the middle of the game's monitor
+        self._conf['overlay_size'] = [int(w), int(h)]
+        w, h = self._ov_dims()
+        self._conf['overlay_size'] = [w, h]
+        r = window_rect(OV_TITLE)
         try:
             with self._live_lock:
                 view = self._live.game_seen(OV_TITLE)
             work = view[1] if view else monitor_of(OV_TITLE)
-            r = window_rect(OV_TITLE)
-            if work and r:
-                # screen pixels can differ from the window's own size with Windows scaling: same ratio
-                ow, oh = (self._ov.width or w), (self._ov.height or h)
-                self._ov_place(work, (round((r[2] - r[0]) * w / ow), round((r[3] - r[1]) * h / oh)))
+            if work and r and self._ov.width and self._ov.height:
+                # screen pixels can differ from window units with Windows scaling: same ratio
+                self._ov_place(work, (round((r[2] - r[0]) * w / self._ov.width), round((r[3] - r[1]) * h / self._ov.height)))
         except Exception:
             traceback.print_exc()
         self._ov.resize(w, h)
-        allow_focus(OV_TITLE, bool(on))
+        if save:
+            save_conf(self._conf)
+        return [w, h]
 
     def overlay_search(self, text):
         """items to add from the overlay: name, icon and category of the wishlist items whose name has the text"""
@@ -715,18 +730,19 @@ def main():
 
 def _overlay(webview, api, main_window):
     """the overlay window: hidden until RPCS3 with the game is the active window (Api._overlay_loop)"""
-    h = OV_HEAD if api._conf.get('overlay_small') else OV_H
+    w, h = api._ov_dims()
+    h = OV_HEAD if api._conf.get('overlay_small') else h
     try:
         sw, sh = webview.screens[0].width, webview.screens[0].height
     except Exception:
         sw, sh = 1920, 1080
-    x, y = sw - OV_W - 24, 90
+    x, y = sw - w - 24, 90
     pos = api._conf.get('overlay_pos')
     if pos and 0 <= pos[0] < sw - 40 and 0 <= pos[1] < sh - 40:
         x, y = pos
-    ov = webview.create_window(OV_TITLE, os.path.join(HERE, 'ui', 'overlay.html'), js_api=api, width=OV_W, height=h,
+    ov = webview.create_window(OV_TITLE, os.path.join(HERE, 'ui', 'overlay.html'), js_api=api, width=w, height=h,
                                x=x, y=y, frameless=True, easy_drag=False, on_top=True, hidden=True, focus=False,
-                               resizable=False, min_size=(OV_W, OV_HEAD), background_color='#11151d')
+                               resizable=False, min_size=(OV_MIN[0], OV_HEAD), background_color='#11151d')
     api._ov = ov
 
     def moved(x, y):

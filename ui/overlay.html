@@ -55,6 +55,11 @@ body:has(.set:not([hidden])) .list{display:none}
 .set .hint{color:var(--dim);margin-top:6px;line-height:1.35}
 .add{border-top:1px solid var(--line);height:calc(100% - 37px);display:flex;flex-direction:column}
 .add[hidden]{display:none}
+/* corner grip to change the overlay's size: on the corner away from the screen corner it is kept to */
+#grip{position:fixed;width:16px;height:16px;z-index:8;opacity:.55}
+#grip:hover{opacity:1}
+#grip svg{width:16px;height:16px;color:var(--mute);display:block}
+.small #grip{display:none}
 body:has(.add:not([hidden])) .list,body:has(.add:not([hidden])) .set{display:none}
 .add .bar{display:flex;gap:6px;padding:8px 11px}
 .add input{flex:1;min-width:0;background:#0b0e14;border:1px solid var(--line);border-radius:6px;color:var(--text);font:inherit;padding:5px 9px;outline:none;user-select:text}
@@ -90,6 +95,7 @@ body:has(.add:not([hidden])) .list,body:has(.add:not([hidden])) .set{display:non
   <div class="res" id="res"><div class="empty">Type part of a name: weapons, armor, Artifacts, Georama parts or materials.</div></div>
 </div>
 <div class="list" id="list"></div>
+<div id="grip" data-tip="Drag to change the size"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M15 6L6 15M15 10.5L10.5 15"/></svg></div>
 <div id="tip" hidden></div>
 <script>
 'use strict';
@@ -152,7 +158,12 @@ $('#list').addEventListener('click', ev => {
   render();
 });
 
-function tick() { if (!DRAGON) API.wishlist_view().then(render).catch(e => console.error(e)); }
+function tick() {
+  if (DRAGON) return;
+  API.wishlist_view().then(render).catch(e => console.error(e));
+  // the place it is kept to changes when it is dragged: the grip follows
+  API.overlay_settings().then(o => { if (o.rel && o.rel.join() !== REL.join()) { REL = o.rel; placeGrip(); } }).catch(() => {});
+}
 
 // drag a row up or down to change its place in its own list (saved for the app too)
 let DRAGON = false, DRAGGED = false;
@@ -217,9 +228,43 @@ $('#gear').onclick = () => { if (!$('#add').hidden) addPanel(false); $('#set').h
 let QT = 0;
 function addPanel(on) {
   $('#add').hidden = !on;
-  if (on) { $('#set').hidden = true; if (small) { small = false; document.body.classList.remove('small'); } }
-  API.overlay_add_panel(on).then(() => { if (on) setTimeout(() => $('#q').focus(), 60); else render(); });
+  if (on) {
+    $('#set').hidden = true;
+    if (small) { small = false; document.body.classList.remove('small'); $('#min').innerHTML = CHEV(true); API.overlay_small(false); }
+  }
+  API.overlay_add_panel(on).then(() => { if (on) setTimeout(() => $('#q').focus(), 60); else { lastSig = ''; render(); } });
 }
+// the grip sits on the corner that moves when the size changes: the overlay keeps its place from a screen corner
+// (rel: left/right, top/bottom), so it grows away from that corner
+let REL = ['r', 24, 't', 70];
+function placeGrip() {
+  const g = $('#grip'), left = REL[0] === 'r', top = REL[2] === 'b';
+  g.style.left = left ? '1px' : ''; g.style.right = left ? '' : '1px';
+  g.style.top = top ? '1px' : ''; g.style.bottom = top ? '' : '1px';
+  // the drawing points at the corner; the cursor shows the diagonal
+  g.style.transform = `scale(${left ? -1 : 1},${top ? -1 : 1})`;
+  g.style.cursor = left === top ? 'nwse-resize' : 'nesw-resize';
+}
+$('#grip').addEventListener('mousedown', ev => {
+  if (ev.button) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const sx = ev.screenX, sy = ev.screenY, w0 = innerWidth, h0 = innerHeight, left = REL[0] === 'r', top = REL[2] === 'b';
+  let busy = false, want = null;
+  const send = fin => {
+    if (!want) return;
+    if (busy && !fin) return;
+    busy = true;
+    API.overlay_resize(want[0], want[1], !!fin).finally(() => { busy = false; });
+  };
+  const move = e => {
+    const dx = e.screenX - sx, dy = e.screenY - sy;
+    want = [Math.round(w0 + (left ? -dx : dx)), Math.round(h0 + (top ? -dy : dy))];
+    send(false);
+  };
+  const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); send(true); };
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+});
 function search() {
   const q = $('#q').value, t = ++QT;
   if (!q.trim()) { $('#res').innerHTML = '<div class="empty">Type part of a name: weapons, armor, Artifacts, Georama parts or materials.</div>'; return; }
@@ -246,6 +291,7 @@ function prefs(o) {
   $('#op').value = o.opacity; $('#opv').textContent = o.opacity + '%';
   FS = o.font; document.body.style.fontSize = FS + 'px'; $('#fsv').textContent = FS + 'px';
   SHOW = o.show;
+  if (o.rel) { REL = o.rel; placeGrip(); }
   document.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === (o.mode || 'game')));
   document.querySelectorAll('[data-sh]').forEach(b => b.classList.toggle('on', !!SHOW[b.dataset.sh]));
   lastSig = ''; render();
@@ -253,7 +299,7 @@ function prefs(o) {
 $('#fs').onclick = e => { const b = e.target.closest('[data-fs]'); if (b) API.set_overlay_pref('font', FS + +b.dataset.fs).then(prefs); };
 $('#show').onclick = e => { const b = e.target.closest('[data-sh]'); if (!b) return;
   const s = Object.assign({}, SHOW, {[b.dataset.sh]: !SHOW[b.dataset.sh]}); API.set_overlay_pref('show', s).then(prefs); };
-$('#corner').onclick = e => { const b = e.target.closest('[data-c]'); if (b) API.overlay_corner(b.dataset.c); };
+$('#corner').onclick = e => { const b = e.target.closest('[data-c]'); if (b) API.overlay_corner(b.dataset.c).then(() => API.overlay_settings()).then(prefs); };
 function start() { API = window.pywebview.api; API.overlay_settings().then(prefs); tick(); setInterval(tick, 2000); }
 if (window.pywebview?.api) start(); else window.addEventListener('pywebviewready', start);
 </script>
