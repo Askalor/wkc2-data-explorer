@@ -140,8 +140,14 @@ document.addEventListener('mousemove', ev => {
   tip.textContent = t.dataset.tip;
   tip.hidden = false;
   const w = tip.offsetWidth, h = tip.offsetHeight;
+  if (innerHeight < h * 2 + 30) {
+    // minimized (only the title bar): beside the cursor, inside the bar
+    tip.style.left = Math.max(4, ev.clientX - w - 14) + 'px';
+    tip.style.top = Math.max(2, (innerHeight - h) / 2) + 'px';
+    return;
+  }
   tip.style.left = Math.max(4, Math.min(ev.clientX + 10, innerWidth - w - 4)) + 'px';
-  tip.style.top = (ev.clientY + 18 + h > innerHeight ? ev.clientY - h - 8 : ev.clientY + 18) + 'px';
+  tip.style.top = (ev.clientY + 18 + h > innerHeight ? Math.max(2, ev.clientY - h - 8) : ev.clientY + 18) + 'px';
 });
 document.addEventListener('mouseleave', () => { $('#tip').hidden = true; });
 $('#gear').onclick = () => { $('#set').hidden = !$('#set').hidden; };
