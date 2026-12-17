@@ -202,7 +202,7 @@ async function drawThumbs() {
 // ======================================================================
 const TB = {};
 function table(id, cols, rows, opt = {}) {
-  TB[id] = {cols, rows, opt, st: {k: opt.sort ?? null, d: opt.dir ?? 1, q: '', f: '', lim: opt.limit || 300}};
+  TB[id] = {cols, rows, opt, st: (opt.keep && TB[id]?.st) || {k: opt.sort ?? null, d: opt.dir ?? 1, q: '', f: '', lim: opt.limit || 300}};
   rows.forEach(r => { r._s ??= cols.map(c => c.s ? c.s(r) : (c.v ? c.v(r) : '')).join(' ').toLowerCase(); });
   const st = TB[id].st;
   // filter as chips (icon + name + count) instead of a drop-down when the filter gives icons
@@ -276,7 +276,7 @@ const NAV = [
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Live Inventory', '#/tools/live'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
@@ -331,6 +331,7 @@ P.home = () => {
     ${card('#/georama', icon('house'), 'Georama', 'Residents, Houses, Job Parts, Stats')}
   </div>
   ${sec('Tools', '', 'var(--violet)')}<div class="cards">
+    ${card('#/tools/live', icon('box'), 'Live Inventory', 'Your Items, Read From RPCS3 While You Play')}
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama Stats Planner')}
     ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
     ${card('#/tools/print', icon('tool'), '3D Print', 'An Enemy in Any Pose, for 3D Printers')}
@@ -1805,6 +1806,7 @@ function route() {
       : a === 'recipe' ? P.recipe(+b)
       : a === 'resident' ? P.resident(+b)
       : a === 'georama' ? P.georama(b)
+      : a === 'tools' && b === 'live' ? P.live()
       : a === 'tools' && b === 'georama' ? P.gCalc()
       : a === 'tools' && b === 'damage' ? P.damage()
       : a === 'tools' && (b === 'print' || b === 'export') ? P.export3d(b, c, d)
@@ -1889,6 +1891,10 @@ $('#pal').addEventListener('click', ev => { const it = ev.target.closest('[data-
 $('#searchbtn').innerHTML = `${icon('search', 'currentColor')}<span>Search…</span><kbd>Ctrl + K</kbd>`;
 $('#searchbtn').onclick = palOpen;
 $('#openbtn').innerHTML = `${icon('folder', 'currentColor')} Open Game Folder`;
+if ($('#livebtn')) {
+  $('#livebtn').innerHTML = `<span class="dot off"></span> Live Inventory`;
+  $('#livebtn').onclick = () => { location.hash = '#/tools/live'; };
+}
 $('#openbtn').onclick = () => chooseFolder();
 
 // ======================================================================

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Tools → Live Inventory (also the Live Inventory button at the top): reads your items from RPCS3's memory while
+  White Knight Chronicles II (BLUS30784, v1.01) runs — Item Storage, Equipment Storage, Key Items, Artifacts, Georama
+  parts, gems and each character's own items and Artifacts, with the upgrade level (+N) of weapons and armor. Updates
+  every 2 seconds and only reads (nothing in the game or the save is changed). Windows only.
+- The search box in the top bar is now centred.
 - Tools → 3D Print: pick an enemy, a motion and a frame (arrow buttons or ← → keys, Space to play), choose the parts and save
   STL (shape), 3MF (one colour per triangle, for multi-colour printers) or OBJ with textures, at the height you want.
 - 3D Print: Smooth Shape rounds off the flat faces of the game's low-poly models, and Detail cuts every triangle into

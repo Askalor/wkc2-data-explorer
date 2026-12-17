@@ -689,3 +689,58 @@ Every game condition that checks for an item with `HasItem` / `HasItemAll`, plus
 - Guild concierges: `guild_concierge.cfg.bin 120` (condition param → `+4`, handler `0x45def4`); `0x6c00c0` runs it in the guild menu. Confirmed 2026-12-04.
 - Georama lands: `diorama_parameter 120` param 12 (condition → `+24`, handler `0x443c1c`); `0x4440d4` runs it for the current land (`0x3cd60c`), and `0x3cf84c` treats the town as usable only while it holds (and while placed parts ≤ owned, `0x3cf6e8`). Land names: `diorama_system_text_en 201 [key, 2, -1, name]` keyed by `120` param 1. Confirmed 2026-12-04.
 - Georama part packs: `item_commerce 1402 [part, count]` (see Online Items).
+
+## Save file (`SYS-DATA`, RPCS3 `savedata/BLUS30784_000NN/`) — read from the files (2026-12-16)
+Not encrypted (no `PARAM.PFD`). 6,815,744 bytes, mostly zeros. Stream of records: marker `fe ff ff fe`, `u16` tag,
+`u24` payload size, 1 byte, then the payload (records nest: a container's payload holds more records). The meaning of the
+tags below comes from their contents in one save (`_00002`), not from the game code.
+- Bag of materials and consumables: tag `1b80` (16,384 bytes) = 4,096 `u32` item ids (crc32 of the internal name;
+  1,068 used in this save), and the first tag `1d00` (4,096 bytes) right after it = one `u8` count per slot, same order
+  (the 1,068 non-zero counts match the 1,068 ids exactly; the highest count is 255). Counts confirmed in game by the user
+  (2026-12-16).
+- Equipment (weapons, armor, shields): tags `21c8` / `23c8`, 52-byte payload `[u32 id, u32 serial, u16 durability?, …]`;
+  accessories `24c8` (20 bytes `[id, serial, …]`); Artifacts `2ff4` (8 bytes `[id, serial]`); key items and quest tokens
+  `20f4` (12 bytes `[id, serial, count]`). Empty slots `1e10` / `1e00` (no payload).
+- After `0x35000`: more containers with the same kinds of records but other tags (`201e` consumables `[id, serial,
+  count]`, `24b0`/`24a0` accessories, `2f1e` Artifacts) — likely each character's own items (not checked).
+- Sorted list of 1,536 item ids at `0x70d6` (items owned at least once?) and Georama parts `[id, count]` near `0x531d44`.
+- **In memory (game code, 2026-12-16):** the script native `GetItemNum` (`0x37405c`) and the party add (`0x407838`)
+  both start from the global pointer at `0x14a5730` (TOC−5712 / TOC−4348): `S = [[[[0x14a5730] + 108] + 8] + 272]`
+  (also `[[..] + 8] + 76` = item master table, looked up by `0x46b080`). Materials (type 48) and consumables (type 32)
+  are counted in the container `[S + 8]` (`0x374354`); key items and quest tokens (16/17) in `[S + 8] + 72`
+  (`0x374378`). Count of one item (`0x3e6180`): for a table container (kind `+32` = 3, 8 or 9) `0x3e5e10` walks the
+  `+22` used slots in the order list `+24` (u16 indices), slot address = `+4` + index × `+12` (`0x3e5a74`, index below
+  `+10`), compares the slot's u32 with the item id, and the count is the byte `[+28] + index` (`0x3e6340`). Same shape
+  as the save sections `1b80` / `1d00`. Read live from RPCS3 (user's PC, 2026-12-16, `tools/memory_test/read_bag.py`): guest memory at host
+  `0x300000000`, chain `0x30440410 → 0x304d0430 → 0x304d05a0 → S 0x304d4ca0 → bag 0x3057bb70`, kind 3 (table),
+  capacity 4096, stride 4, 1,068 used; every count matched the save and the game. Other container kinds hold item
+  objects (vtable `+16` = id, count `+12` after `0xbc0f60`).
+- **Containers in the bag object (read live 2026-12-16, user's PC):** the bag object `[S + 8]` holds 36-byte
+  containers one after another: `+0` materials and consumables (kind 3, stride 4, 4096 slots), `+36` equipment
+  (kind 4, stride 60, 500 slots, 451 used = the save's `21c8` + `23c8` + `24c8` records, 450, plus one new),
+  `+72` key items and quest tokens (kind 6, stride 20, 384 slots), `+108` Georama parts (kind 9, stride 4, 640 slots,
+  counts at `+28`), `+144` Artifacts (kind 5, stride 16, 250 slots), `+180` zodiac quartz and gems (kind 3, stride 4,
+  32 slots). `+216` is not a container. In object containers each slot is the object itself: vtable `+0`
+  (equipment `0x135b3b8`: loader `0x3f2050`, enhancement `0x3f386c`; key item `0x135b580`; Artifact `0x135b198`),
+  then the save payload: `+4` id, `+8` serial. Equipment: `+12` u16 durability (9000 seen), `+14` u16 unknown (0 or 1),
+  `+16` total upgrade level (+N; `0x3f386c` adds 1 per enhancement while below item record `+82`), `+17` normal
+  levels, `+18` element kind, `+19` element levels. Read live: Short Sword `+16` = 1, as in the save. Key items: `+12`
+  count. Bag equipment list classes (read live): `0x135b3b8` weapons (158), `0x135b2d0` armor and shields (280,
+  same `+16` level byte), `0x135b1e8` accessories (13). `0x135b580` is also used for counted items inside
+  characters (consumables, count `+12`).
+- **Characters (2026-12-16):** manager `[[[[0x14a5730] + 108] + 8] + 268]`; objects of 4096 bytes from `[mgr + 8]`:
+  12 searched by `0x3a22cc`, then 20 more from `+49152` by `0x3a29b8`. Id: `+4` (or `+3364` when the class's
+  vtable `+1100` returns true; `0x38bb38`). Each character has two lists (constructor `0xc1ef28`, getter `0x38c2d8`:
+  0 → `+3884`, 1 → `+3920`), same 36-byte header as the bag (class `0x135b048`): `+3884` equipment and items
+  (kind 1, capacity 20, stride 60), `+3920` Artifacts (kind 2, capacity 10, stride 16). Read live and matched item
+  by item with the in-game Items menu (user's screenshots, 2026-12-16): object 0 = Leonard, 1 = Yulie, 2 = Eldore,
+  3 = Kara, 4 = Caesar, 12 = the avatar (Corazza); object 5 (Azulhawk set, Silver Sabretooth) is not in the menu
+  (who it is: not read). Artifact lists (`+3920`) hold items only for Leonard (Falcyos, Argent Shield…),
+  Yulie (Arslese), Caesar (Fiendslayer…) and the avatar (Ishtaris, Power Gem Ⅳ, Spina Ⅱ set); Eldore's and Kara's
+  are empty, as in game (user, 2026-12-16). Each list matched, item for item, the Ark's equipped Artifacts in
+  Combat Setup (White Knight = Leonard, Moon Maiden = Yulie, Dragon Knight = Caesar, the avatar's own Ark); the
+  unequipped ones are in the bag list `+144` (Artifacts menu). Equipped items ("E") stay in the character's
+  `+3884` list (user). Artifact slot: vtable, id, serial, u32 0. Items shown in game with a gold "U" or "G" after the name have `+16` = 10 in memory
+  (Yggdra's Arc U, Corona Blaster G, Monorian set, Mithril Cuirass…); what picks U or G is not read (both letters
+  occur with `+17` = 10). The "E" (equipped) mark is not an item field seen so far (not read). A list of pointers to
+  the avatar's equipment sits at `0x344b7ed0` (meaning not read).

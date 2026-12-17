@@ -27,6 +27,7 @@ from core import anim                           # noqa: E402
 from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
+from core.live import LiveReader               # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
 CONF_DIR = os.path.join(_APPDATA, 'WKC2DataExplorer')
@@ -68,6 +69,8 @@ class Api:
         self._data = None
         self._state = dict(busy=False, msg='', error=None, ready=False)
         self._conf = load_conf()
+        self._live = LiveReader()
+        self._live_lock = threading.Lock()
 
     # ---------- settings ----------
     def get_config(self):
@@ -121,6 +124,15 @@ class Api:
 
     def get_data(self):
         return self._data
+
+    # ---------- live inventory (reads RPCS3's memory, read only) ----------
+    def live_inventory(self):
+        with self._live_lock:
+            try:
+                return self._live.read()
+            except Exception:
+                traceback.print_exc()
+                return dict(state='error')
 
     # ---------- website export (web/data, used by the GitHub Pages site) ----------
     def export_web(self):

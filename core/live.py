@@ -1,0 +1,233 @@
+"""Live inventory: reads the player's items from RPCS3's memory while White Knight Chronicles II runs.
+
+Read only: the process is opened with query + read rights (never write), and no RPCS3 or save file is touched.
+Windows only. Game: BLUS30784 (US) v01.01 — the addresses below are from its EBOOT; other versions are refused.
+
+Map of the memory (docs/FORMATS.md → Save file → In memory):
+- S = [[[[0x14a5730] + 108] + 8] + 272] (GetItemNum 0x37405c, party add 0x407838); bag object = [S + 8].
+- The bag object holds 36-byte lists one after another (header: +4 slots, +10 capacity, +12 stride, +22 used,
+  +24 order list of u16 slot numbers, +28 count bytes for table lists, +32 kind):
+  +0 Item Storage (table), +36 Equipment Storage (objects), +72 Key Items (objects), +108 Georama parts (table),
+  +144 Artifacts (objects), +180 zodiac quartz and gems (table).
+- Characters: [[[[0x14a5730] + 108] + 8] + 268] → [+8] = 32 objects of 4096 bytes (0x3a22cc, 0x3a29b8);
+  each has its own lists at +3884 (items and equipment) and +3920 (equipped Artifacts) (0xc1ef28, 0x38c2d8).
+- Item objects: +0 class, +4 item id, +8 serial; equipment +16 = total upgrade level (+N, 0x3f386c);
+  counted items (class 0x135b580) +12 = count.
+"""
+import ctypes
+import struct
+import sys
+
+GUEST_CODE = 0x10200
+# start of the game code (EBOOT.elf offset 0x200) and of GetItemNum (0x37405c), US v01.01
+SIGNATURES = ((0x10200, bytes.fromhex('f821ff917c0802a6f8010080480003c96000000048000019e8410028e8010080')),
+              (0x37405c, bytes.fromhex('7d8000268122e9b0f821ff412f840000fae10078fb610098fb8100a0fba100a8')))
+ROOT = 0x14a5730
+EQUIP_CLASSES = {0x0135b3b8, 0x0135b2d0}          # weapons; armor and shields (upgrade level at +16)
+COUNTED_CLASS = 0x0135b580                        # key items, and consumables kept by characters (count at +12)
+BAG_LISTS = ((0, 'Item Storage', 'table'), (36, 'Equipment Storage', 'obj'), (72, 'Key Items', 'obj'),
+             (108, 'Georama Parts', 'table'), (144, 'Artifacts', 'obj'), (180, 'Gems', 'table'))
+# character objects matched item by item with the game's Items menu (user's save, 2026-12-16);
+# which id belongs to which name is not read from the code yet
+CHAR_NAMES = {0: 'Leonard', 1: 'Yulie', 2: 'Eldore', 3: 'Kara', 4: 'Caesar', 12: 'Avatar'}
+CHAR_LISTS = ((3884, ''), (3920, ' Artifacts'))
+
+if sys.platform == 'win32':
+    from ctypes import wintypes as wt
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    u32dll = ctypes.WinDLL('user32', use_last_error=True)
+
+    class _PE(ctypes.Structure):
+        _fields_ = [('dwSize', wt.DWORD), ('cntUsage', wt.DWORD), ('th32ProcessID', wt.DWORD),
+                    ('th32DefaultHeapID', ctypes.c_size_t), ('th32ModuleID', wt.DWORD), ('cntThreads', wt.DWORD),
+                    ('th32ParentProcessID', wt.DWORD), ('pcPriClassBase', ctypes.c_long), ('dwFlags', wt.DWORD),
+                    ('szExeFile', ctypes.c_wchar * 260)]
+
+    class _MBI(ctypes.Structure):
+        _fields_ = [('BaseAddress', ctypes.c_ulonglong), ('AllocationBase', ctypes.c_ulonglong),
+                    ('AllocationProtect', wt.DWORD), ('PartitionId', wt.WORD), ('RegionSize', ctypes.c_ulonglong),
+                    ('State', wt.DWORD), ('Protect', wt.DWORD), ('Type', wt.DWORD)]
+
+    k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+    k32.OpenProcess.restype = wt.HANDLE
+    k32.ReadProcessMemory.argtypes = [wt.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+                                      ctypes.POINTER(ctypes.c_size_t)]
+    k32.VirtualQueryEx.argtypes = [wt.HANDLE, ctypes.c_void_p, ctypes.POINTER(_MBI), ctypes.c_size_t]
+    k32.VirtualQueryEx.restype = ctypes.c_size_t
+    k32.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
+    u32dll.GetForegroundWindow.restype = wt.HWND
+    u32dll.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+
+
+def _rpcs3_pids():
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)
+    e, out = _PE(), []
+    e.dwSize = ctypes.sizeof(e)
+    ok = k32.Process32FirstW(snap, ctypes.byref(e))
+    while ok:
+        if e.szExeFile.lower() == 'rpcs3.exe':
+            out.append(e.th32ProcessID)
+        ok = k32.Process32NextW(snap, ctypes.byref(e))
+    k32.CloseHandle(snap)
+    return out
+
+
+class _Proc:
+    def __init__(self, pid):
+        self.pid = pid
+        self.h = k32.OpenProcess(0x0400 | 0x0010, False, pid)     # PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+        self.base = None
+
+    def alive(self):
+        code = wt.DWORD()
+        return bool(self.h) and k32.GetExitCodeProcess(self.h, ctypes.byref(code)) and code.value == 259
+
+    def close(self):
+        if self.h:
+            k32.CloseHandle(self.h)
+            self.h = None
+
+    def raw(self, addr, n):
+        buf, got = ctypes.create_string_buffer(n), ctypes.c_size_t()
+        if not k32.ReadProcessMemory(self.h, ctypes.c_void_p(addr), buf, n, ctypes.byref(got)) or got.value != n:
+            return None
+        return buf.raw
+
+    def read(self, guest, n):
+        return self.raw(self.base + guest, n)
+
+    def u32(self, guest):
+        b = self.read(guest, 4)
+        return None if b is None else struct.unpack('>I', b)[0]
+
+    def is_game(self, base):
+        return all(self.raw(base + a, len(s)) == s for a, s in SIGNATURES)
+
+    def find_base(self):
+        """host address of guest memory 0 (RPCS3 has used 0x300000000), checked by the game code signatures"""
+        for cand in (0x300000000, 0x100000000):
+            if self.raw(cand + GUEST_CODE, len(SIGNATURES[0][1])) == SIGNATURES[0][1]:
+                return cand
+        addr, m = 0, _MBI()
+        while k32.VirtualQueryEx(self.h, ctypes.c_void_p(addr), ctypes.byref(m), ctypes.sizeof(m)):
+            if m.State == 0x1000 and m.BaseAddress % 0x10000000 == 0 and m.RegionSize >= 0x20000:
+                for c in (m.BaseAddress, m.BaseAddress - 0x10000):
+                    if self.raw(c + GUEST_CODE, len(SIGNATURES[0][1])) == SIGNATURES[0][1]:
+                        return c
+            addr = m.BaseAddress + max(m.RegionSize, 0x1000)
+            if addr > 0x7fffffffffff:
+                break
+        return None
+
+
+class LiveReader:
+    """keeps the RPCS3 handle between reads; every call reads the memory again (nothing is cached)"""
+
+    def __init__(self):
+        self.p = None
+
+    def _attach(self):
+        if self.p and self.p.alive() and self.p.is_game(self.p.base):
+            return 'ok'
+        if self.p:
+            self.p.close()
+            self.p = None
+        pids = _rpcs3_pids()
+        if not pids:
+            return 'no_rpcs3'
+        for pid in pids:
+            p = _Proc(pid)
+            if not p.h:
+                continue
+            base = p.find_base()
+            if base is not None and p.is_game(base):
+                p.base = base
+                self.p = p
+                return 'ok'
+            p.close()
+        return 'no_game'
+
+    def foreground(self):
+        """True when the active window belongs to the RPCS3 that runs the game"""
+        if sys.platform != 'win32' or not self.p:
+            return False
+        pid = wt.DWORD()
+        u32dll.GetWindowThreadProcessId(u32dll.GetForegroundWindow(), ctypes.byref(pid))
+        return pid.value == self.p.pid
+
+    def _list(self, addr, how, place, out):
+        p = self.p
+        hdr = p.read(addr, 36)
+        if not hdr:
+            return False
+        base, = struct.unpack('>I', hdr[4:8])
+        cap, stride = struct.unpack('>HH', hdr[10:14])
+        used, = struct.unpack('>H', hdr[22:24])
+        order, counts = struct.unpack('>II', hdr[24:32])
+        if not base or not stride or used > cap or cap > 8192 or stride > 256:
+            return False
+        if not used:
+            return True
+        slots = p.read(base, cap * stride)
+        idx = p.read(order, used * 2) if order else None
+        cnt = p.read(counts, cap) if how == 'table' and counts else None
+        if slots is None or (order and idx is None):
+            return False
+        for j in range(used):
+            i = struct.unpack('>H', idx[2 * j:2 * j + 2])[0] if idx else j
+            if i >= cap:
+                continue
+            s = slots[i * stride:(i + 1) * stride]
+            if how == 'table':
+                iid = struct.unpack('>I', s[:4])[0]
+                n = cnt[i] if cnt else 1
+                if iid and n:
+                    out.append(dict(id=str(iid), n=n, up=0, at=place))
+                continue
+            cls, iid = struct.unpack('>II', s[:8])
+            if not iid:
+                continue
+            n = struct.unpack('>I', s[12:16])[0] if cls == COUNTED_CLASS else 1
+            up = s[16] if cls in EQUIP_CLASSES and stride >= 20 else 0
+            out.append(dict(id=str(iid), n=n, up=up, at=place))
+        return True
+
+    def read(self):
+        if sys.platform != 'win32':
+            return dict(state='unsupported')
+        try:
+            st = self._attach()
+        except OSError:
+            st = 'no_rpcs3'
+        if st != 'ok':
+            return dict(state=st)
+        p = self.p
+        try:
+            r1 = p.u32(ROOT)
+            r2 = r1 and p.u32(r1 + 108)
+            r3 = r2 and p.u32(r2 + 8)
+            S = r3 and p.u32(r3 + 272)
+            bag = S and p.u32(S + 8)
+            if not bag:
+                return dict(state='no_save')
+            hdr = p.read(bag, 36)
+            if not hdr or struct.unpack('>I', hdr[32:36])[0] != 3 or struct.unpack('>H', hdr[10:12])[0] != 4096:
+                return dict(state='no_save')
+            items, places = [], []
+            for off, name, how in BAG_LISTS:
+                if self._list(bag + off, how, name, items):
+                    places.append(name)
+            mgr = p.u32(r3 + 268)
+            chars = mgr and p.u32(mgr + 8)
+            if chars:
+                for k in range(32):
+                    for off, suffix in CHAR_LISTS:
+                        before = len(items)
+                        name = CHAR_NAMES.get(k, 'Character %d' % (k + 1)) + suffix
+                        if self._list(chars + k * 4096 + off, 'obj', name, items) and len(items) > before:
+                            places.append(name)
+            if not items:
+                return dict(state='no_save')
+            return dict(state='ok', items=items, places=places)
+        except (OSError, struct.error, TypeError):
+            return dict(state='no_save')
