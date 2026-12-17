@@ -27,7 +27,7 @@ from core import anim                           # noqa: E402
 from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
-from core.live import LiveReader               # noqa: E402
+from core.live import LiveReader, keep_on_top  # noqa: E402
 from core import wishlist                      # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -207,6 +207,8 @@ class Api:
                 if want != self._ov_shown:
                     (self._ov.show if want else self._ov.hide)()
                     self._ov_shown = want
+                if want:
+                    keep_on_top(OV_TITLE)
                 pos = self._ov_pos
                 if pos and pos != self._conf.get('overlay_pos'):
                     self._conf['overlay_pos'] = list(pos)

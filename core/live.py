@@ -58,6 +58,20 @@ if sys.platform == 'win32':
     k32.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
     u32dll.GetForegroundWindow.restype = wt.HWND
     u32dll.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+    u32dll.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
+    u32dll.FindWindowW.restype = wt.HWND
+    u32dll.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT]
+
+
+def keep_on_top(title):
+    """put the window named title above every other window again, without activating it (a fullscreen RPCS3
+    window can cover windows that were on top before it)"""
+    if sys.platform != 'win32':
+        return
+    hwnd = u32dll.FindWindowW(None, title)
+    if hwnd:
+        # HWND_TOPMOST, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
+        u32dll.SetWindowPos(hwnd, wt.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200)
 
 
 def _rpcs3_pids():
