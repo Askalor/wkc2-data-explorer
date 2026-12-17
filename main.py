@@ -27,7 +27,7 @@ from core import anim                           # noqa: E402
 from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
-from core.live import LiveReader, keep_on_top, set_opacity, hotkey_thread  # noqa: E402
+from core.live import LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window  # noqa: E402
 from core import wishlist                      # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -242,10 +242,13 @@ class Api:
                     want = (self._conf.get('overlay', True) and self._conf.get('live', True)
                             and not self._ov_hotkey_hidden and self._live.game_window(OV_TITLE))
                 if want != self._ov_shown:
+                    if want:
+                        tool_window(OV_TITLE)      # before showing: no taskbar button, no flashing
                     (self._ov.show if want else self._ov.hide)()
                     self._ov_shown = want
                     self._ov_alpha = None
                 if want:
+                    tool_window(OV_TITLE)
                     keep_on_top(OV_TITLE)
                     a = self._conf.get('overlay_opacity', 100)
                     if a != self._ov_alpha and set_opacity(OV_TITLE, a):

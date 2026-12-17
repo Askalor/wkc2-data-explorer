@@ -65,7 +65,29 @@ if sys.platform == 'win32':
     u32dll.SetLayeredWindowAttributes.argtypes = [wt.HWND, wt.DWORD, ctypes.c_ubyte, wt.DWORD]
     u32dll.RegisterHotKey.argtypes = [wt.HWND, ctypes.c_int, wt.UINT, wt.UINT]
     u32dll.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT]
+    u32dll.FlashWindowEx.argtypes = [ctypes.c_void_p]
     u32dll.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT]
+
+
+class _FLASHWINFO(ctypes.Structure):
+    _fields_ = [('cbSize', ctypes.c_uint), ('hwnd', ctypes.c_void_p), ('dwFlags', ctypes.c_uint),
+                ('uCount', ctypes.c_uint), ('dwTimeout', ctypes.c_uint)]
+
+
+def tool_window(title):
+    """no taskbar button and never activated (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, without WS_EX_APPWINDOW):
+    Windows flashes the taskbar button of a window that tries to come forward without the focus; this stops it"""
+    if sys.platform != 'win32':
+        return
+    hwnd = u32dll.FindWindowW(None, title)
+    if not hwnd:
+        return
+    ex = u32dll.GetWindowLongW(hwnd, -20)
+    want = (ex | 0x80 | 0x08000000) & ~0x40000
+    if want != ex:
+        u32dll.SetWindowLongW(hwnd, -20, ctypes.c_long(want - (1 << 32) if want >= 1 << 31 else want).value)
+    fi = _FLASHWINFO(ctypes.sizeof(_FLASHWINFO), hwnd, 0, 0, 0)       # FLASHW_STOP
+    u32dll.FlashWindowEx(ctypes.byref(fi))
 
 
 def keep_on_top(title):
@@ -88,9 +110,9 @@ def set_opacity(title, percent):
         return False
     ex = u32dll.GetWindowLongW(hwnd, -20)                               # GWL_EXSTYLE
     if percent >= 100:
-        u32dll.SetWindowLongW(hwnd, -20, ex & ~0x80000)                  # remove WS_EX_LAYERED
+        u32dll.SetWindowLongW(hwnd, -20, ctypes.c_long(ex & ~0x80000).value)  # remove WS_EX_LAYERED
     else:
-        u32dll.SetWindowLongW(hwnd, -20, ex | 0x80000)
+        u32dll.SetWindowLongW(hwnd, -20, ctypes.c_long(ex | 0x80000).value)
         u32dll.SetLayeredWindowAttributes(hwnd, 0, int(255 * max(20, percent) / 100), 0x2)   # LWA_ALPHA
     return True
 
