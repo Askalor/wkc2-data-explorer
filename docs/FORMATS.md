@@ -284,8 +284,25 @@ of an `EnemySpawnPoint` name of the map layout (79 of 79 in qs1050 f14) and ever
 table set's `ene_grp` (`510 [group crc, members]`, then the `521` members). Bosses: `quest_<q>_<map>_boss_gen` has the same
 entries (412 → the `…_boss_ene_grp` groups, 421 → `BossSpawnPoint` names such as `bg_G01_e01`), plus `401`/`402`/`403
 [?, 0, point crc, ?]` naming the other `BossSpawnPoint`s (`bg_G01_p01`…`p06`, read in qe2034: the party's places, not read
-in the code). Some members are in no entry (Crystal Shard in qe2034): they come from elsewhere (not read). Likely: a point spawns members of its
-entry's groups — how the game picks the group and point at spawn time was not followed (from `0x23d884` on).
+in the code). Some members are in no entry (Crystal Shard in qe2034): they come from elsewhere (not read). 
+**Confirmed (2026-12-17), how a spawn picks group, member and point** (all read in code):
+- Spawn slot creator `0x956848` (callers `0x957918`, `0x958554`, both pass group index −1): with no group given it walks the
+  entry's group list (`+48`, count `+54`, `0x957004`) and takes the **first group whose condition is true or empty** — the
+  condition is group record `+4`, stored by row `417` (`0x4520a4`), checked by `0xbc69d0`/`0xbc69e0`/`0xbc69f0`.
+- Member: group record `+8` (row `413` 1st value, `0x44e278`; `+9`/`+10` = its other values). `+8 = 1` → members in turn
+  (counter `+42`, `0x956cb4`); otherwise (`0x9570cc`) a list with each member repeated by its weight (member `+19` = `521`
+  value 5) and `rand(list size)` (`0x711e8`, uniform `0..n−1`). In both modes a member is skipped while its alive count
+  reaches its cap (member `+16` = `521` value 6; 0 = no cap). In the files: every `413` row has 1st value 0 (random), every
+  member weight is 1–5 (none 0).
+- Point: entry `+44` (row `415` 1st value, `0x44e3b4`; `+45`/`+46` = the other values). `0` → a random point among the
+  entry's points (`+58` count, 20-byte records at `+60`) not used by a live slot (`0x956b08`…`0x956c74`, `rand(free)`);
+  `1` → points in turn (counter `+40`, `0x9572b0`), skipping used ones. No free point → no spawn (`0x957278`). Every `415`
+  row in the files has 1st value 0.
+- The slot (80 bytes, `0x3d43b8`) keeps group crc `+12`, member `+60`, point `+62`; when its timer `+52` runs out,
+  `0x958078` finds the group index and calls `0x953f20`, which reads the point record (`0x9543f8`: floats `+0..+12`,
+  position and rotation, copied in by `0x450c90` from `0x489500`'s result for the point crc; `0x489500` itself not read) and spawns the member there.
+- So any member of any group of an entry can spawn at any point of that entry; with several groups, only the first group
+  whose condition holds at that moment.
 Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, TreasureBox, SearchPoint, Board, LogicStone, MiniMapMarker, MiniMapIcon, EnemySpawnPoint…), then `101 [name, crc(name), x, y, z, rotation]` (floats). `map_<map>_sp 110` row's 1st value is the crc of a `SearchPoint` name (36 of 37 found on f02) — Confirmed against the map picture.
 
 ### Gathering types (Georama stats) — Confirmed

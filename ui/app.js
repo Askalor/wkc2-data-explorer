@@ -1084,7 +1084,7 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
       const l = D.spawns?.[q ? q + '|' + code : code]?.[String(p[8])];
       if (!l) return '';
       return '<div class="mtl">' + l.map(([i, a, b]) => `<div><span>${esc(D.enemies[i].n)}</span><b>Lv. ${a === b ? a : a + '–' + b}</b></div>`).join('') + '</div>' +
-        `<div class="sub">Can spawn here ${PROV}</div>`;
+        `<div class="sub">Can spawn here</div>`;
     };
     // a point that switches tables: its own list until the story chapter, then the other one
     const chap = (c, pre) => { const m = /chapter (\d+)/i.exec(c); return m ? (pre ? `Chapter 1–${m[1] - 1}` : `Chapter ${m[1]}+`) : (pre ? 'Before: ' : 'When: ') + c; };
