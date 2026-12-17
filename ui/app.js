@@ -1146,7 +1146,7 @@ function mapView(fig, src, title) {
   const m = document.createElement('div');
   m.id = 'mapview';
   m.innerHTML = `<div class="mvbar"><b>${esc(title)}</b><span class="sub">Drag to move · Wheel to zoom</span>` +
-    `<button data-mv="out" title="Zoom out">−</button><button data-mv="in" title="Zoom in">+</button><button data-mv="fit" title="Fit to screen">Fit</button>` +
+    `<span class="sub mvhint">Click outside the map to close</span><button data-mv="out" title="Zoom out">−</button><button data-mv="in" title="Zoom in">+</button><button data-mv="fit" title="Fit to screen">Fit</button>` +
     `<button data-mv="close" title="Close (Esc)">✕</button></div><div class="mvstage"></div>`;
   document.body.appendChild(m);
   const stage = m.querySelector('.mvstage'), can = fig.querySelector('.mmwrap').cloneNode(true);
@@ -1169,10 +1169,16 @@ function mapView(fig, src, title) {
   stage.addEventListener('mousedown', e => {
     if (e.button) return;
     e.preventDefault();
-    const x0 = e.clientX - v.x, y0 = e.clientY - v.y;
+    const x0 = e.clientX - v.x, y0 = e.clientY - v.y, sx = e.clientX, sy = e.clientY;
+    let moved = false;
     stage.classList.add('drag'); mmTip(null);
-    const mv = ev => { v.x = ev.clientX - x0; v.y = ev.clientY - y0; put(); };
-    const up = () => { stage.classList.remove('drag'); document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+    const mv = ev => { if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved = true; v.x = ev.clientX - x0; v.y = ev.clientY - y0; put(); };
+    const up = ev => {
+      stage.classList.remove('drag'); document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
+      // a click (no drag) outside the map picture closes the viewer, like clicking the page behind it
+      const r = img.getBoundingClientRect();
+      if (!moved && (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom)) close();
+    };
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
   });
   stage.addEventListener('mouseover', e => { const t = e.target.closest('.mmpt'); if (t && !stage.classList.contains('drag')) mmTip(src._tip(+t.dataset.pi), t); });
@@ -1270,11 +1276,10 @@ function gatherSpots(map, q, elId, sub = '', compact = false) {
       if (g.own) body += items(g.own);
       g.alt.forEach(([t, c]) => { body += `<div class="dsub">${esc(chap(c, false))}</div>` + items(t); });
       if (compact) {
-        // one line: kind, how many points, the likeliest item; the full list opens on click
-        const top = t0.it.reduce((a, x) => x[1] > a[1] ? x : a, t0.it[0]), tot = t0.it.reduce((a, x) => a + x[1], 0);
+        // one line: kind and how many squares; the items with their chance open on click
         return `<div class="tier gspot gc"${g.pn ? ` data-pn="${esc([...g.pn].join('|'))}"` : ''} data-g="G${spotType(t0)}"><div class="th" data-gopen>${typeOf(t0)}` +
           `<span class="gcn">${sq ? `${sq.size} square${sq.size > 1 ? 's' : ''}` : 'No point'}</span>` +
-          `<span class="gct">${t0.seq ? '' : `${esc(iname(top[0]))} <b>${fmtB(100 * top[1] / (tot || 1))}%</b>`}</span>${icon('chev', 'currentColor')}</div>` +
+          `${icon('chev', 'currentColor')}</div>` +
           `<div class="gcb"><div class="gsq">${sq ? pills(sq) : '<span class="sub">No point on the map</span>'}<span class="sub">${times(t0)}</span></div>${body}</div></div>`;
       }
       return `<div class="tier gspot"${g.pn ? ` data-pn="${esc([...g.pn].join('|'))}"` : ''}><div class="th">${typeOf(t0)}<span>${times(t0)}</span></div>` +

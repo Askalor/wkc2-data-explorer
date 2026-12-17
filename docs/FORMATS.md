@@ -281,7 +281,10 @@ Enemy spawn points → enemies (2026-12-17): `ene_gen` tables (`map_<map>_ene_ge
 (+48, 16-byte records); `420 [count]` (`0x44f754`) makes a list of 20-byte records at +60 (count at +56) and each
 `421 [point crc]` (`0x44e130`) stores its value at +0 of the next record. Read in the files: every `421` value is the crc
 of an `EnemySpawnPoint` name of the map layout (79 of 79 in qs1050 f14) and every `412` value a group of the same
-table set's `ene_grp` (`510 [group crc, members]`, then the `521` members). Likely: a point spawns members of its
+table set's `ene_grp` (`510 [group crc, members]`, then the `521` members). Bosses: `quest_<q>_<map>_boss_gen` has the same
+entries (412 → the `…_boss_ene_grp` groups, 421 → `BossSpawnPoint` names such as `bg_G01_e01`), plus `401`/`402`/`403
+[?, 0, point crc, ?]` naming the other `BossSpawnPoint`s (`bg_G01_p01`…`p06`, read in qe2034: the party's places, not read
+in the code). Some members are in no entry (Crystal Shard in qe2034): they come from elsewhere (not read). Likely: a point spawns members of its
 entry's groups — how the game picks the group and point at spawn time was not followed (from `0x23d884` on).
 Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, TreasureBox, SearchPoint, Board, LogicStone, MiniMapMarker, MiniMapIcon, EnemySpawnPoint…), then `101 [name, crc(name), x, y, z, rotation]` (floats). `map_<map>_sp 110` row's 1st value is the crc of a `SearchPoint` name (36 of 37 found on f02) — Confirmed against the map picture.
 

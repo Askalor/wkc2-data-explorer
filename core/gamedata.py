@@ -210,7 +210,7 @@ def enemy_hp(lv, hp, level):
     return _hp_dec(_hp_enc(lo + int((hi - lo) / (lv[1] - lv[0]) * (level - lv[0]) + 0.5)))
 
 
-RX_GEN = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))_ene_gen\.cfg\.bin$')
+RX_GEN = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))(?:_ene_gen|(?P<b>_boss)_gen)\.cfg\.bin$')
 RX_GRP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+)(?P<b>_boss)?)_ene_grp\.cfg\.bin$')
 RX_SP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))_sp_item\.cfg\.bin$')
 RX_DROP = re.compile(r'^quest_(?P<q>q[a-z]+\d+)_[a-z0-9]+(?:_boss)?_ene_drop\.cfg\.bin$')
@@ -1253,7 +1253,8 @@ def build(fs, progress=lambda m: None):
     eidx = {g['n']: i for i, g in enumerate(enemies)}
     spawns = {}
     for m, (s_, e) in game_tables(RX_GEN):
-        scope = m.string[:-len('_ene_gen.cfg.bin')]
+        # quest_<q>_<map>_boss_gen names the boss groups (…_boss_ene_grp); 403 rows there are the party's places
+        scope = m.string[:-len('_gen.cfg.bin')] if m.group('b') else m.string[:-len('_ene_gen.cfg.bin')]
         key = '%s|%s' % (m.group('q'), m.group('qm')) if m.group('q') else m.group('m')
         mapscope = 'map_' + (m.group('qm') or m.group('m'))
         out = spawns.setdefault(key, {})
