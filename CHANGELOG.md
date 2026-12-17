@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 - Overlay: new setting Show When — Game Runs (default: shown while the game's window can be seen on a screen, even
   when another window or screen is active; hidden when other windows cover it) or RPCS3 Active (as before).
+- Overlay: the search panel opens only with the + button, and the overlay grows toward the inside of the screen.
 - Overlay: it stays on the monitor the game is on, in the same corner and distance; dragging it or the Corner
   buttons set that place.
 - Overlay: a + button opens a search panel to add items to the wishlist without opening the app (the overlay grows

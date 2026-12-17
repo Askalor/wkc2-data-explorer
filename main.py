@@ -28,7 +28,7 @@ from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
 from core.live import (LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus,  # noqa: E402
-                       window_rect, move_window)
+                       window_rect, move_window, monitor_of)
 from core import wishlist                      # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -234,10 +234,20 @@ class Api:
         if not self._ov:
             return
         small = self._conf.get('overlay_small', False)
-        if on:
-            self._ov.resize(OV_W + 120, OV_H + 220)
-        else:
-            self._ov.resize(OV_W, OV_HEAD if small else OV_H)
+        w, h = (OV_W + 120, OV_H + 220) if on else (OV_W, OV_HEAD if small else OV_H)
+        # the corner it is kept to stays put and the window grows toward the middle of the game's monitor
+        try:
+            with self._live_lock:
+                view = self._live.game_seen(OV_TITLE)
+            work = view[1] if view else monitor_of(OV_TITLE)
+            r = window_rect(OV_TITLE)
+            if work and r:
+                # screen pixels can differ from the window's own size with Windows scaling: same ratio
+                ow, oh = (self._ov.width or w), (self._ov.height or h)
+                self._ov_place(work, (round((r[2] - r[0]) * w / ow), round((r[3] - r[1]) * h / oh)))
+        except Exception:
+            traceback.print_exc()
+        self._ov.resize(w, h)
         allow_focus(OV_TITLE, bool(on))
 
     def overlay_search(self, text):
@@ -292,13 +302,14 @@ class Api:
 
     # The overlay's place is kept relative to the game's monitor: a corner (left/right, top/bottom) and the distance
     # from it, so it follows the game to another screen. Dragging it sets a new place.
-    def _ov_place(self, work):
+    def _ov_place(self, work, new_size=None):
+        """new_size: the size the overlay is about to get (placed first, so growing never leaves the screen)"""
         r = window_rect(OV_TITLE)
         if not r:
             return
-        pos, size = (r[0], r[1]), (r[2] - r[0], r[3] - r[1])
+        pos, size = (r[0], r[1]), new_size or (r[2] - r[0], r[3] - r[1])
         l, t, rt, b = work
-        if self._ov_set and pos != self._ov_set and size == self._ov_size:
+        if not new_size and self._ov_set and pos != self._ov_set and size == self._ov_size:
             # moved by the player: the nearest corner of this monitor and the distance from it
             cx, cy = pos[0] + size[0] / 2, pos[1] + size[1] / 2
             hx = 'l' if cx < (l + rt) / 2 else 'r'

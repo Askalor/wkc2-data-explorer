@@ -118,6 +118,12 @@ def monitor_work(hwnd):
     return w.left, w.top, w.right, w.bottom
 
 
+def monitor_of(title):
+    """work area of the monitor the window named title is on, or None"""
+    hwnd = u32dll.FindWindowW(None, title) if sys.platform == 'win32' else None
+    return monitor_work(hwnd) if hwnd else None
+
+
 def window_rect(title):
     hwnd = u32dll.FindWindowW(None, title) if sys.platform == 'win32' else None
     return _rect(hwnd) if hwnd else None

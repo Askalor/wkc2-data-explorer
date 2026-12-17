@@ -54,6 +54,7 @@ body:has(.set:not([hidden])) .list{display:none}
 .set .seg button:hover{color:var(--text)}
 .set .hint{color:var(--dim);margin-top:6px;line-height:1.35}
 .add{border-top:1px solid var(--line);height:calc(100% - 37px);display:flex;flex-direction:column}
+.add[hidden]{display:none}
 body:has(.add:not([hidden])) .list,body:has(.add:not([hidden])) .set{display:none}
 .add .bar{display:flex;gap:6px;padding:8px 11px}
 .add input{flex:1;min-width:0;background:#0b0e14;border:1px solid var(--line);border-radius:6px;color:var(--text);font:inherit;padding:5px 9px;outline:none;user-select:text}
