@@ -27,7 +27,8 @@ from core import anim                           # noqa: E402
 from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
-from core.live import LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus  # noqa: E402
+from core.live import (LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus,  # noqa: E402
+                       window_rect, move_window)
 from core import wishlist                      # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -77,6 +78,7 @@ class Api:
         self._ov, self._ov_shown, self._ov_pos, self._ov_alpha = None, False, None, None
         self._ov_hotkey_hidden = False     # Ctrl + F10 hides the overlay until pressed again
         self._ov_typing = False            # the overlay's Add panel is open: it takes the keyboard and stays shown
+        self._ov_set, self._ov_size = None, None   # where the overlay was last put (screen pixels) and its size
 
     # ---------- settings ----------
     def get_config(self):
@@ -163,19 +165,10 @@ class Api:
         return self.overlay_settings()
 
     def overlay_corner(self, corner):
-        """move the overlay to a corner of the main screen: tl, tr, bl, br"""
-        if not self._ov:
-            return
-        import webview
-        try:
-            sw, sh = webview.screens[0].width, webview.screens[0].height
-        except Exception:
-            sw, sh = 1920, 1080
-        h = OV_HEAD if self._conf.get('overlay_small') else OV_H
-        x = 24 if corner[1] == 'l' else sw - OV_W - 24
-        y = 60 if corner[0] == 't' else sh - h - 70
-        self._ov.move(x, y)
-        self._ov_pos = (x, y)
+        """move the overlay to a corner (tl, tr, bl, br) of the monitor the game is on (placed by the overlay loop)"""
+        self._conf['overlay_rel'] = [corner[1], 24, corner[0], 24]
+        save_conf(self._conf)
+        self._ov_set = None
 
     def set_overlay_opacity(self, percent):
         """how solid the overlay is, 20–100 %"""
@@ -297,15 +290,45 @@ class Api:
     def _hotkey(self):
         self._ov_hotkey_hidden = not self._ov_hotkey_hidden
 
+    # The overlay's place is kept relative to the game's monitor: a corner (left/right, top/bottom) and the distance
+    # from it, so it follows the game to another screen. Dragging it sets a new place.
+    def _ov_place(self, work):
+        r = window_rect(OV_TITLE)
+        if not r:
+            return
+        pos, size = (r[0], r[1]), (r[2] - r[0], r[3] - r[1])
+        l, t, rt, b = work
+        if self._ov_set and pos != self._ov_set and size == self._ov_size:
+            # moved by the player: the nearest corner of this monitor and the distance from it
+            cx, cy = pos[0] + size[0] / 2, pos[1] + size[1] / 2
+            hx = 'l' if cx < (l + rt) / 2 else 'r'
+            vy = 't' if cy < (t + b) / 2 else 'b'
+            self._conf['overlay_rel'] = [hx, pos[0] - l if hx == 'l' else rt - pos[0] - size[0],
+                                         vy, pos[1] - t if vy == 't' else b - pos[1] - size[1]]
+            save_conf(self._conf)
+            self._ov_set = pos
+        else:
+            hx, dx, vy, dy = self._conf.get('overlay_rel') or ['r', 24, 't', 70]
+            x = l + dx if hx == 'l' else rt - size[0] - dx
+            y = t + dy if vy == 't' else b - size[1] - dy
+            x = max(l, min(x, rt - size[0]))
+            y = max(t, min(y, b - size[1]))
+            if (x, y) != pos:
+                move_window(OV_TITLE, x, y)
+            self._ov_set = (x, y)
+        self._ov_size = size
+
     def _overlay_loop(self):
         """every second: show the overlay while the game's RPCS3 window (or the overlay) is active, hide it otherwise"""
         import time
         while self._ov is not None:
             try:
                 with self._live_lock:
-                    # mode 'game': while the game runs and RPCS3 is not minimized, whatever window is active
-                    # (two screens); 'active': only while RPCS3 (or the overlay) is the active window
-                    shown = self._live.game_running() if self._conf.get('overlay_mode', 'game') == 'game' \
+                    # mode 'game': while the game's window can be seen on a screen (at least 10 % of it not
+                    # covered by other windows), whatever window is active; 'active': only while RPCS3 (or the
+                    # overlay) is the active window. Either way the overlay sits on the game's monitor.
+                    view = self._live.game_seen(OV_TITLE)
+                    shown = (view is not None and view[0] >= .1) if self._conf.get('overlay_mode', 'game') == 'game' \
                         else self._live.game_window(OV_TITLE)
                     want = self._ov_typing or (self._conf.get('overlay', True) and self._conf.get('live', True)
                                                and not self._ov_hotkey_hidden and shown)
@@ -318,6 +341,8 @@ class Api:
                 if want:
                     if not self._ov_typing:
                         tool_window(OV_TITLE)
+                    if view:
+                        self._ov_place(view[1])
                     keep_on_top(OV_TITLE)
                     a = self._conf.get('overlay_opacity', 100)
                     if a != self._ov_alpha and set_opacity(OV_TITLE, a):

@@ -6,8 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-- Overlay: new setting Show When — Game Runs (default: shown while the game runs and RPCS3 is not minimized, even
-  when another window or screen is active) or RPCS3 Active (as before).
+- Overlay: new setting Show When — Game Runs (default: shown while the game's window can be seen on a screen, even
+  when another window or screen is active; hidden when other windows cover it) or RPCS3 Active (as before).
+- Overlay: it stays on the monitor the game is on, in the same corner and distance; dragging it or the Corner
+  buttons set that place.
 - Overlay: a + button opens a search panel to add items to the wishlist without opening the app (the overlay grows
   while it is open and takes the keyboard; Done or Esc closes it).
 - Maps with several parts: one part is shown large (Part 1 first) and the others small beside it; hovering a small part

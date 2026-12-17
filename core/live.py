@@ -74,6 +74,60 @@ if sys.platform == 'win32':
     u32dll.GetWindow.argtypes = [wt.HWND, wt.UINT]
     u32dll.GetWindow.restype = wt.HWND
     u32dll.SetForegroundWindow.argtypes = [wt.HWND]
+    u32dll.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
+    u32dll.MonitorFromWindow.argtypes = [wt.HWND, wt.DWORD]
+    u32dll.MonitorFromWindow.restype = wt.HANDLE
+    u32dll.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+
+    class _MONITORINFO(ctypes.Structure):
+        _fields_ = [('cbSize', wt.DWORD), ('rcMonitor', wt.RECT), ('rcWork', wt.RECT), ('dwFlags', wt.DWORD)]
+    u32dll.GetMonitorInfoW.argtypes = [wt.HANDLE, ctypes.POINTER(_MONITORINFO)]
+    try:
+        _dwm = ctypes.WinDLL('dwmapi')
+        _dwm.DwmGetWindowAttribute.argtypes = [wt.HWND, wt.DWORD, ctypes.c_void_p, wt.DWORD]
+    except OSError:
+        _dwm = None
+
+
+def _rect(hwnd):
+    r = wt.RECT()
+    u32dll.GetWindowRect(hwnd, ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
+def _cloaked(hwnd):
+    """windows that Windows keeps but does not draw (other virtual desktops, suspended apps)"""
+    if not _dwm:
+        return False
+    v = wt.DWORD()
+    return _dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(v), ctypes.sizeof(v)) == 0 and v.value != 0
+
+
+def _title(hwnd):
+    buf = ctypes.create_unicode_buffer(256)
+    u32dll.GetWindowTextW(hwnd, buf, 256)
+    return buf.value
+
+
+def monitor_work(hwnd):
+    """work area (screen without the taskbar) of the monitor that holds most of the window: (l, t, r, b)"""
+    mi = _MONITORINFO()
+    mi.cbSize = ctypes.sizeof(_MONITORINFO)
+    u32dll.GetMonitorInfoW(u32dll.MonitorFromWindow(hwnd, 2), ctypes.byref(mi))     # MONITOR_DEFAULTTONEAREST
+    w = mi.rcWork
+    return w.left, w.top, w.right, w.bottom
+
+
+def window_rect(title):
+    hwnd = u32dll.FindWindowW(None, title) if sys.platform == 'win32' else None
+    return _rect(hwnd) if hwnd else None
+
+
+def move_window(title, x, y):
+    """move without resizing or activating (screen pixels)"""
+    hwnd = u32dll.FindWindowW(None, title) if sys.platform == 'win32' else None
+    if hwnd:
+        u32dll.SetWindowPos(hwnd, None, int(x), int(y), 0, 0, 0x0001 | 0x0004 | 0x0010 | 0x0200)
 
 
 class _FLASHWINFO(ctypes.Structure):
@@ -262,6 +316,51 @@ class LiveReader:
             return buf.value == own_title
         return False
 
+    def game_view(self, own_title=None):
+        """(how much of the game's window can be seen on the screens, 0–1; work area of its monitor) or None.
+        The game window is RPCS3's visible window whose title names the game (BLUS30784), else its largest
+        window. Windows above it (in Windows' order, top first) cover it, except the overlay itself, hidden
+        (cloaked) windows and empty ones; the share is measured on a grid of 24 × 14 spots."""
+        if sys.platform != 'win32' or not self.p:
+            return None
+        wins = []                                   # every visible top-level window, top first
+
+        def cb(hwnd, _):
+            if u32dll.IsWindowVisible(hwnd) and not u32dll.IsIconic(hwnd) and not _cloaked(hwnd):
+                pid = wt.DWORD()
+                u32dll.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                wins.append((hwnd, pid.value))
+            return True
+        u32dll.EnumWindows(_ENUMPROC(cb), 0)
+        own = [(i, h) for i, (h, pid) in enumerate(wins) if pid == self.p.pid and not u32dll.GetWindow(h, 4)]
+        if not own:
+            return None
+
+        def area(h):
+            l, t, r, b = _rect(h)
+            return max(0, r - l) * max(0, b - t)
+        named = [x for x in own if 'BLUS30784' in _title(x[1])]
+        k, game = max(named or own, key=lambda x: area(x[1]))
+        gl, gt, gr, gb = _rect(game)
+        if gr <= gl or gb <= gt:
+            return None
+        cover = []
+        for h, _pid in wins[:k]:
+            if own_title and _title(h) == own_title:
+                continue
+            l, t, r, b = _rect(h)
+            if r > l and b > t:
+                cover.append((l, t, r, b))
+        seen = n = 0
+        for i in range(24):
+            x = gl + (gr - gl) * (i + .5) / 24
+            for j in range(14):
+                y = gt + (gb - gt) * (j + .5) / 14
+                n += 1
+                if not any(l <= x < r and t <= y < b for l, t, r, b in cover):
+                    seen += 1
+        return seen / n, monitor_work(game)
+
     def shown(self):
         """True when a window of the game's RPCS3 is on screen (visible, not minimized)"""
         if sys.platform != 'win32' or not self.p:
@@ -279,6 +378,15 @@ class LiveReader:
             return True
         u32dll.EnumWindows(_ENUMPROC(cb), 0)
         return bool(found)
+
+    def game_seen(self, own_title=None):
+        """game_view once RPCS3 with the game is found, else None"""
+        if sys.platform != 'win32':
+            return None
+        try:
+            return self.game_view(own_title) if self._attach() == 'ok' else None
+        except OSError:
+            return None
 
     def game_running(self):
         """the game runs in RPCS3 and RPCS3 is not minimized; used to show the overlay whatever window is active"""
