@@ -138,7 +138,7 @@ P.wishlist = () => {
   crumbs([['Wishlist', '#/wishlist']]);
   if (!WL.ids) API.wishlist_items().then(ids => { WL.ids = ids; });
   API.get_wishlist().then(l => { WL.list = l; if ($('#wlrows')) $('#wlrows').dataset.sig = ''; wlTick(); });
-  API.overlay_settings().then(o => { const c = $('#wlov'); if (c) c.checked = o.on; });
+  API.overlay_settings().then(o => { const c = $('#wlov'); if (c) c.checked = o.on; if ($('#wlop')) { $('#wlop').value = o.opacity; $('#wlopv').textContent = o.opacity + '%'; } });
   if (!WL.timer) WL.timer = setInterval(wlTick, 2000);
   return page(`<h1>Wishlist</h1>
     <p class="sub">Add what you want to make — how many copies and up to which upgrade level — and loose materials you want to collect.
@@ -147,17 +147,19 @@ P.wishlist = () => {
     <div class="wladd"><input id="wlq" placeholder="Add an item: weapon, armor, Artifact, Georama part or material…" autocomplete="off"><div class="wlres" id="wlres" hidden></div></div>
     <div id="wlrows" data-sig=""></div>
     <div class="wlhead"><h2>Materials</h2><label><input type="checkbox" id="wlhide"${WL.hide ? ' checked' : ''}> Hide Complete</label>
-    <label title="A small window in the corner of the screen with the missing materials. It appears only while RPCS3 with the game is the active window."><input type="checkbox" id="wlov"> Show Overlay</label></div>
+    <label title="A small window in the corner of the screen with the missing materials. It appears only while RPCS3 with the game is the active window."><input type="checkbox" id="wlov"> Show Overlay</label>
+    <label title="How solid the overlay is: lower lets you see the game through it">Overlay Opacity <input type="range" id="wlop" min="20" max="100" step="5"> <b id="wlopv"></b></label></div>
     <div class="tbl" id="wlmats"></div>
     <p class="note">Crafted equipment is counted as starting at +0, and equipment you own is upgraded from its current level (highest first).
     Element paths use the element material at every level. When an item has more than one recipe, the first one is used.</p>`);
 };
 
-document.addEventListener('input', ev => { if (ev.target.id === 'wlq') wlSearch(ev.target.value); });
+document.addEventListener('input', ev => { if (ev.target.id === 'wlq') wlSearch(ev.target.value); if (ev.target.id === 'wlop') $('#wlopv').textContent = ev.target.value + '%'; });
 document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.id === 'wlhide') { WL.hide = t.checked; if (WL.last) $('#wlmats').innerHTML = wlMats(WL.last); return; }
   if (t.id === 'wlov') { API.set_overlay(t.checked); return; }
+  if (t.id === 'wlop') { API.set_overlay_opacity(+t.value); return; }
   if (t.dataset.wl === undefined) return;
   const w = WL.list[+t.dataset.wl], k = t.dataset.k;
   if (!w) return;

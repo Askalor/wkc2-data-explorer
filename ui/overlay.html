@@ -38,15 +38,22 @@ body{border:1px solid var(--line);border-radius:8px}
 .cv.on{transform:none}.cvs{width:14px;flex:none}
 .tag{font-size:10.5px;color:var(--mute);border:1px solid var(--line);border-radius:10px;padding:0 6px;white-space:nowrap}
 .tag.ok{color:var(--green);border-color:#22513a}
-.small .list{display:none}
+.small .list,.small .set{display:none}
+.set{border-top:1px solid var(--line);padding:8px 11px;font-size:12px;color:var(--mute)}
+.set label{display:flex;align-items:center;gap:8px}
+.set input{flex:1;accent-color:#3d7cf5}
+.set b{color:var(--text);width:36px;text-align:right}
+body:has(.set:not([hidden])) .list{height:calc(100% - 37px - 39px)}
 </style>
 </head>
 <body>
 <div class="head pywebview-drag-region">
   <span class="dot off" id="dot"></span><span class="title">WKC2</span><span class="stat" id="stat"></span>
+  <button class="hb" id="gear" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   <button class="hb" id="min" title="Minimize"></button>
   <button class="hb" id="close" title="Turn off the overlay (turn it on again in Live Inventory)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
+<div class="set" id="set" hidden><label>Opacity <input type="range" id="op" min="20" max="100" step="5"> <b id="opv"></b></label></div>
 <div class="list" id="list"></div>
 <script>
 'use strict';
@@ -111,7 +118,10 @@ function tick() { API.wishlist_view().then(render).catch(e => console.error(e));
 
 $('#min').onclick = () => { small = !small; document.body.classList.toggle('small', small); $('#min').innerHTML = CHEV(!small); API.overlay_small(small); };
 $('#close').onclick = () => API.overlay_off();
-function start() { API = window.pywebview.api; tick(); setInterval(tick, 2000); }
+$('#gear').onclick = () => { $('#set').hidden = !$('#set').hidden; };
+$('#op').oninput = e => { $('#opv').textContent = e.target.value + '%'; };
+$('#op').onchange = e => API.set_overlay_opacity(+e.target.value);
+function start() { API = window.pywebview.api; API.overlay_settings().then(o => { $('#op').value = o.opacity; $('#opv').textContent = o.opacity + '%'; }); tick(); setInterval(tick, 2000); }
 if (window.pywebview?.api) start(); else window.addEventListener('pywebviewready', start);
 </script>
 </body>

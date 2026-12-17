@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   title bar, dragged anywhere (the place is remembered) and turned off.
 - Overlay: it is put back on top every second while shown, so a fullscreen (borderless) RPCS3 window does not cover it.
   In exclusive fullscreen nothing can be drawn over the game; set RPCS3's Exclusive Fullscreen Mode to Disable.
+- Overlay opacity (20–100 %): the gear in the overlay's title bar, or Overlay Opacity on the Wishlist page.
 - Tools → 3D Print: pick an enemy, a motion and a frame (arrow buttons or ← → keys, Space to play), choose the parts and save
   STL (shape), 3MF (one colour per triangle, for multi-colour printers) or OBJ with textures, at the height you want.
 - 3D Print: Smooth Shape rounds off the flat faces of the game's low-poly models, and Detail cuts every triangle into

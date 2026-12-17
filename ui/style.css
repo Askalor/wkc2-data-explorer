@@ -586,3 +586,5 @@ tr.done td{color:var(--mute)}
 .wltsp{width:24px;flex:none}
 .wtm{padding-left:30px}
 .wtm.got .q b{color:var(--green)}
+.wlhead input[type=range]{width:110px;accent-color:var(--accent)}
+.wlhead b#wlopv{color:var(--text);font-weight:600;width:34px}

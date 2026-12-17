@@ -60,6 +60,9 @@ if sys.platform == 'win32':
     u32dll.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
     u32dll.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
     u32dll.FindWindowW.restype = wt.HWND
+    u32dll.GetWindowLongW.argtypes = [wt.HWND, ctypes.c_int]
+    u32dll.SetWindowLongW.argtypes = [wt.HWND, ctypes.c_int, ctypes.c_long]
+    u32dll.SetLayeredWindowAttributes.argtypes = [wt.HWND, wt.DWORD, ctypes.c_ubyte, wt.DWORD]
     u32dll.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT]
 
 
@@ -72,6 +75,22 @@ def keep_on_top(title):
     if hwnd:
         # HWND_TOPMOST, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
         u32dll.SetWindowPos(hwnd, wt.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200)
+
+
+def set_opacity(title, percent):
+    """see-through window: percent 100 = solid. Uses a layered window (SetLayeredWindowAttributes)."""
+    if sys.platform != 'win32':
+        return False
+    hwnd = u32dll.FindWindowW(None, title)
+    if not hwnd:
+        return False
+    ex = u32dll.GetWindowLongW(hwnd, -20)                               # GWL_EXSTYLE
+    if percent >= 100:
+        u32dll.SetWindowLongW(hwnd, -20, ex & ~0x80000)                  # remove WS_EX_LAYERED
+    else:
+        u32dll.SetWindowLongW(hwnd, -20, ex | 0x80000)
+        u32dll.SetLayeredWindowAttributes(hwnd, 0, int(255 * max(20, percent) / 100), 0x2)   # LWA_ALPHA
+    return True
 
 
 def _rpcs3_pids():

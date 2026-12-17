@@ -27,7 +27,7 @@ from core import anim                           # noqa: E402
 from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
-from core.live import LiveReader, keep_on_top  # noqa: E402
+from core.live import LiveReader, keep_on_top, set_opacity  # noqa: E402
 from core import wishlist                      # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -74,7 +74,7 @@ class Api:
         self._conf = load_conf()
         self._live = LiveReader()
         self._live_lock = threading.Lock()
-        self._ov, self._ov_shown, self._ov_pos = None, False, None
+        self._ov, self._ov_shown, self._ov_pos, self._ov_alpha = None, False, None, None
 
     # ---------- settings ----------
     def get_config(self):
@@ -145,7 +145,14 @@ class Api:
     # ---------- overlay: small always-on-top window, shown only while RPCS3 with the game is the active window ----------
     def overlay_settings(self):
         return dict(on=self._conf.get('overlay', True), small=self._conf.get('overlay_small', False),
-                    live=self._conf.get('live', True))
+                    live=self._conf.get('live', True), opacity=self._conf.get('overlay_opacity', 100))
+
+    def set_overlay_opacity(self, percent):
+        """how solid the overlay is, 20–100 %"""
+        self._conf['overlay_opacity'] = max(20, min(100, int(percent)))
+        save_conf(self._conf)
+        self._ov_alpha = None          # applied again by the overlay loop
+        return self.overlay_settings()
 
     def set_overlay(self, on):
         self._conf['overlay'] = bool(on)
@@ -207,8 +214,12 @@ class Api:
                 if want != self._ov_shown:
                     (self._ov.show if want else self._ov.hide)()
                     self._ov_shown = want
+                    self._ov_alpha = None
                 if want:
                     keep_on_top(OV_TITLE)
+                    a = self._conf.get('overlay_opacity', 100)
+                    if a != self._ov_alpha and set_opacity(OV_TITLE, a):
+                        self._ov_alpha = a
                 pos = self._ov_pos
                 if pos and pos != self._conf.get('overlay_pos'):
                     self._conf['overlay_pos'] = list(pos)
