@@ -1,0 +1,153 @@
+'use strict';
+// ======================================================================
+// Wishlist: items you want (copies, upgrade level) and the materials still missing, counted from the running game
+// (Live). Plan: core/wishlist.py. Also the Live button of the top bar.
+// ======================================================================
+const WL = {list: [], ids: null, timer: null, hide: false, last: null};
+const WL_PATHS = [['base', 'Normal'], ['Fire', 'Fire'], ['Water', 'Water'], ['Wind', 'Wind'], ['Earth', 'Earth']];
+const LIVE_TXT = {
+  off: ['off', 'Live Is Off', 'Turn Live on (top bar) to count what you own from the running game.'],
+  no_rpcs3: ['off', 'RPCS3 Is Not Running', 'Owned counts appear when the game runs in RPCS3.'],
+  no_game: ['warn', 'Game Not Running', 'RPCS3 is open, but White Knight Chronicles II (BLUS30784, v1.01) is not running.'],
+  no_save: ['warn', 'Waiting for a Save', 'Load your save to count what you own.'],
+  unsupported: ['off', 'Not Available', 'Reading the game works only on Windows.'],
+  error: ['warn', 'Reading Failed', 'Trying again…'],
+  ok: ['', 'Reading the Game', 'Owned counts are live: bag and every character, equipped or not.'],
+};
+
+// ---------- Live button (top bar): on / off, with a light ----------
+const LIVE = {on: true, state: 'off'};
+function liveButton() {
+  const b = $('#livebtn');
+  if (!b) return;
+  const [dot, title, text] = LIVE.on ? LIVE_TXT[LIVE.state] || LIVE_TXT.error : LIVE_TXT.off;
+  b.innerHTML = `<span class="dot ${LIVE.on ? dot : 'off'}"></span> Live`;
+  b.title = `${title}. ${text} Click to turn Live ${LIVE.on ? 'off' : 'on'}.`;
+  b.classList.toggle('on', LIVE.on);
+}
+function livePing() {
+  if (!API || !LIVE.on) return;
+  API.live_inventory().then(r => { LIVE.state = r.state; liveButton(); }).catch(() => {});
+}
+function liveInit() {
+  const b = $('#livebtn');
+  if (!b || !API || LIVE.init) return;
+  LIVE.init = true;
+  API.overlay_settings().then(o => { LIVE.on = o.live; liveButton(); livePing(); });
+  b.onclick = () => API.set_live(!LIVE.on).then(o => { LIVE.on = o.live; LIVE.state = 'off'; liveButton(); livePing(); if (location.hash.startsWith('#/wishlist')) wlTick(); });
+  setInterval(livePing, 3000);
+}
+liveButton();
+if (API) liveInit(); else window.addEventListener('pywebviewready', () => setTimeout(liveInit, 300));
+
+// ---------- page ----------
+function wlSave() { return API.set_wishlist(WL.list).then(l => { WL.list = l; wlTick(); }); }
+
+function wlRows(v) {
+  if (!WL.list.length) return '<p class="sub">Nothing here yet. Search for an item above, or use “Add to Wishlist” on an item page.</p>';
+  return `<div class="wlrows">${v.wishes.map((w, i) => {
+    const lvSel = w.maxlv ? `<label>Upgrade <select data-wl="${i}" data-k="lv">${Array.from({length: w.maxlv + 1}, (_, l) => `<option value="${l}"${l === w.lv ? ' selected' : ''}>+${l}</option>`).join('')}</select></label>
+      <label>Path <select data-wl="${i}" data-k="path">${WL_PATHS.map(([k, l]) => `<option value="${k}"${k === w.path ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : '';
+    const craft = w.canCraft && !w.eq ? `<label title="Count the materials to craft it instead of the item itself"><input type="checkbox" data-wl="${i}" data-k="craft"${w.craft ? ' checked' : ''}> Craft</label>` : '';
+    return `<div class="wlrow"><div class="wln">${ilink(w.id)}${w.lv ? plus(w.lv) : ''}</div>
+      <div class="wlc"><label>${w.eq || w.craft ? 'Copies' : 'Goal'} <input type="number" min="1" max="999" value="${w.n}" data-wl="${i}" data-k="n"></label>${lvSel}${craft}</div>
+      <div class="wlr" id="wlr${i}"></div><button class="hb" data-wldel="${i}" title="Remove">✕</button></div>`;
+  }).join('')}</div>`;
+}
+
+function wlReady(v) {
+  v.wishes.forEach((w, i) => {
+    const e = document.getElementById('wlr' + i);
+    if (!e) return;
+    const done = w.ready >= w.n;
+    e.innerHTML = `<span class="pill ${done ? 'ok' : ''}" title="${w.eq || w.craft ? 'Copies you can finish now with what you own' : 'How many you own'}">${done ? 'Ready ' : ''}${fmtN(Math.min(w.ready, w.n))} / ${fmtN(w.n)}</span>`;
+  });
+}
+
+function wlMats(v) {
+  const rows = v.mats.filter(m => !WL.hide || m.miss);
+  if (!v.mats.length) return '';
+  return `<table><thead><tr><th>Material</th><th class="n">Have</th><th class="n">Need</th><th class="n">Missing</th></tr></thead><tbody>${rows.map(m =>
+    `<tr class="${m.miss ? '' : 'done'}"><td>${ilink(m.id)}${m.lv ? plus(m.lv) : ''}${m.buy ? ' <span class="sub">(Not Craftable: Buy or Find)</span>' : ''}</td><td class="n">${fmtN(m.have)}</td><td class="n">${fmtN(m.need)}</td><td class="n">${m.miss ? `<b class="miss">${fmtN(m.miss)}</b>` : '✓'}</td></tr>`).join('')}</tbody></table>`;
+}
+
+function wlStatus(v) {
+  const [dot, title, text] = LIVE_TXT[v.state] || LIVE_TXT.error;
+  return `<div class="lvstat"><span class="dot ${dot}"></span><b>${esc(title)}</b><span class="sub">${esc(text)}</span></div>`;
+}
+
+function wlTick() {
+  if (!location.hash.startsWith('#/wishlist')) { clearInterval(WL.timer); WL.timer = null; return; }
+  API.wishlist_view().then(v => {
+    WL.last = v;
+    if ($('#wlstat')) $('#wlstat').innerHTML = wlStatus(v);
+    if ($('#wlrows') && $('#wlrows').dataset.sig !== JSON.stringify(WL.list)) {
+      $('#wlrows').innerHTML = wlRows(v);
+      $('#wlrows').dataset.sig = JSON.stringify(WL.list);
+    }
+    wlReady(v);
+    if ($('#wlmats')) $('#wlmats').innerHTML = wlMats(v);
+  }).catch(e => console.error(e));
+}
+
+function wlAdd(id) {
+  const it = I(id), eq = it?.g === 'Equipment';
+  const craft = !eq && it?.g !== 'Materials' && !!X.madeBy?.[id];
+  if (!WL.list.some(w => w.id === id && !eq)) WL.list.push({id, n: 1, lv: 0, path: 'base', craft});
+  return wlSave();
+}
+
+function wlSearch(q) {
+  const box = $('#wlres');
+  if (!box) return;
+  q = q.trim().toLowerCase();
+  if (!q || !WL.ids) { box.innerHTML = ''; box.hidden = true; return; }
+  const hits = WL.ids.filter(id => iname(id).toLowerCase().includes(q)).slice(0, 40);
+  box.hidden = false;
+  box.innerHTML = hits.length ? hits.map(id => `<a data-wladd="${id}">${iimg(id)}<span>${esc(iname(id))}</span><small>${esc(I(id)?.c || '')}</small></a>`).join('')
+    : '<div class="sub" style="padding:8px 10px">No item that can be crafted, enhanced or used as material.</div>';
+}
+
+P.wishlist = () => {
+  crumbs([['Wishlist', '#/wishlist']]);
+  if (!WL.ids) API.wishlist_items().then(ids => { WL.ids = ids; });
+  API.get_wishlist().then(l => { WL.list = l; if ($('#wlrows')) $('#wlrows').dataset.sig = ''; wlTick(); });
+  API.overlay_settings().then(o => { const c = $('#wlov'); if (c) c.checked = o.on; });
+  if (!WL.timer) WL.timer = setInterval(wlTick, 2000);
+  return page(`<h1>Wishlist</h1>
+    <p class="sub">Add what you want to make — how many copies and up to which upgrade level — and loose materials you want to collect.
+    The missing materials are counted from the running game (Live) and shown in the overlay while you play.</p>
+    <div id="wlstat">${wlStatus(WL.last || {state: LIVE.on ? LIVE.state : 'off'})}</div>
+    <div class="wladd"><input id="wlq" placeholder="Add an item: weapon, armor, Artifact, Georama part or material…" autocomplete="off"><div class="wlres" id="wlres" hidden></div></div>
+    <div id="wlrows" data-sig=""></div>
+    <div class="wlhead"><h2>Materials</h2><label><input type="checkbox" id="wlhide"${WL.hide ? ' checked' : ''}> Hide Complete</label>
+    <label title="A small window in the corner of the screen with the missing materials. It appears only while RPCS3 with the game is the active window."><input type="checkbox" id="wlov"> Show Overlay</label></div>
+    <div class="tbl" id="wlmats"></div>
+    <p class="note">Crafted equipment is counted as starting at +0, and equipment you own is upgraded from its current level (highest first).
+    Element paths use the element material at every level. When an item has more than one recipe, the first one is used.</p>`);
+};
+
+document.addEventListener('input', ev => { if (ev.target.id === 'wlq') wlSearch(ev.target.value); });
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.id === 'wlhide') { WL.hide = t.checked; if (WL.last) $('#wlmats').innerHTML = wlMats(WL.last); return; }
+  if (t.id === 'wlov') { API.set_overlay(t.checked); return; }
+  if (t.dataset.wl === undefined) return;
+  const w = WL.list[+t.dataset.wl], k = t.dataset.k;
+  if (!w) return;
+  w[k] = k === 'craft' ? t.checked : k === 'path' ? t.value : Math.max(k === 'n' ? 1 : 0, +t.value || 0);
+  $('#wlrows').dataset.sig = '';
+  wlSave();
+});
+document.addEventListener('click', ev => {
+  const a = ev.target.closest('[data-wladd]');
+  if (a) { $('#wlq').value = ''; wlSearch(''); $('#wlrows').dataset.sig = ''; wlAdd(a.dataset.wladd); return; }
+  const d = ev.target.closest('[data-wldel]');
+  if (d) { WL.list.splice(+d.dataset.wldel, 1); $('#wlrows').dataset.sig = ''; wlSave(); return; }
+  const b = ev.target.closest('[data-wlitem]');
+  if (b) {
+    API.get_wishlist().then(l => { WL.list = l; return wlAdd(b.dataset.wlitem); })
+      .then(() => { b.textContent = 'Added to Wishlist ✓'; });
+  }
+  if (!ev.target.closest('.wladd') && $('#wlres')) $('#wlres').hidden = true;
+});

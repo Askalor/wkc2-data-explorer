@@ -28,6 +28,7 @@ from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
 from core.live import LiveReader               # noqa: E402
+from core import wishlist                      # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
 CONF_DIR = os.path.join(_APPDATA, 'WKC2DataExplorer')
@@ -36,7 +37,7 @@ CONF = os.path.join(CONF_DIR, 'config.json')
 
 
 THUMB_VER = 2
-OV_TITLE, OV_W, OV_HEAD = 'WKC2 Overlay', 290, 38    # overlay window: title, width, height of the title bar
+OV_TITLE, OV_W, OV_H, OV_HEAD = 'WKC2 Overlay', 300, 320, 38    # overlay window: title, size, height of the title bar
 
 
 def _thumb_file(path):
@@ -68,6 +69,7 @@ class Api:
         self._window = None
         self._fs = None
         self._data = None
+        self._dd = None
         self._state = dict(busy=False, msg='', error=None, ready=False)
         self._conf = load_conf()
         self._live = LiveReader()
@@ -113,7 +115,9 @@ class Api:
                 self._fs.close()
             self._fs = GameFS(folder, overrides, progress)
             self._map_images = {}
-            self._data = json.dumps(build(self._fs, progress), ensure_ascii=False, separators=(',', ':'))
+            d = build(self._fs, progress)
+            self._dd = d     # the same data as a dict (wishlist and overlay)
+            self._data = json.dumps(d, ensure_ascii=False, separators=(',', ':'))
             self._conf.update(folder=folder, overrides=overrides)
             save_conf(self._conf)
             self._state.update(busy=False, ready=True, msg='')
@@ -129,6 +133,8 @@ class Api:
 
     # ---------- live inventory (reads RPCS3's memory, read only) ----------
     def live_inventory(self):
+        if not self._conf.get('live', True):
+            return dict(state='off')
         with self._live_lock:
             try:
                 return self._live.read()
@@ -138,42 +144,50 @@ class Api:
 
     # ---------- overlay: small always-on-top window, shown only while RPCS3 with the game is the active window ----------
     def overlay_settings(self):
-        return dict(on=self._conf.get('overlay', True), pins=self._conf.get('pins', []),
-                    small=self._conf.get('overlay_small', False))
+        return dict(on=self._conf.get('overlay', True), small=self._conf.get('overlay_small', False),
+                    live=self._conf.get('live', True))
 
     def set_overlay(self, on):
         self._conf['overlay'] = bool(on)
         save_conf(self._conf)
         return self.overlay_settings()
 
-    def set_pins(self, pins):
-        self._conf['pins'] = [str(p) for p in pins][:40]
+    def set_live(self, on):
+        """the Live button: turn reading the game on or off (off: nothing is read, the overlay stays hidden)"""
+        self._conf['live'] = bool(on)
         save_conf(self._conf)
-        return self._conf['pins']
+        return self.overlay_settings()
 
-    def overlay_small(self, small, height=None):
-        """minimise (only the title bar) or show the list; height: the list's height in pixels"""
+    def overlay_small(self, small):
         self._conf['overlay_small'] = bool(small)
         save_conf(self._conf)
         if self._ov:
-            self._ov.resize(OV_W, OV_HEAD if small else max(OV_HEAD, min(int(height or OV_HEAD), 520)))
+            self._ov.resize(OV_W, OV_HEAD if small else OV_H)
 
-    def overlay_state(self):
-        r = self.live_inventory()
-        items = (self._data or {}).get('items', {})
-        icons = (self._data or {}).get('item_icons', {})
-        have = {}
-        for it in r.get('items', []):
-            h = have.setdefault(it['id'], [0, 0])
-            h[0] += it['n']
-            h[1] = max(h[1], it['up'])
-        out = []
-        for pid in self._conf.get('pins', []):
-            it = items.get(pid, {})
-            out.append(dict(id=pid, name=it.get('n') or it.get('k') or '#' + pid, icon=icons.get(it.get('ic'), ''),
-                            n=have.get(pid, [0, 0])[0], up=have.get(pid, [0, 0])[1]))
-        return dict(state=r.get('state'), pins=out, small=self._conf.get('overlay_small', False),
-                    loaded=self._data is not None)
+    # ---------- wishlist ----------
+    def wishlist_items(self):
+        """ids the wishlist search offers (craftable, enhanceable, materials)"""
+        return wishlist.searchable(self._dd) if self._dd else []
+
+    def get_wishlist(self):
+        return self._conf.get('wishlist', [])
+
+    def set_wishlist(self, wishes):
+        self._conf['wishlist'] = [dict(id=str(w['id']), n=max(1, min(999, int(w.get('n') or 1))),
+                                       lv=max(0, min(30, int(w.get('lv') or 0))), path=str(w.get('path') or 'base'),
+                                       craft=bool(w.get('craft'))) for w in wishes][:100]
+        save_conf(self._conf)
+        return self._conf['wishlist']
+
+    def wishlist_view(self):
+        """the wishlist with what is owned now (read from the game when Live is on) and the materials still missing"""
+        live = self.live_inventory() if self._conf.get('live', True) else dict(state='off')
+        if not self._dd:
+            return dict(state=live.get('state'), wishes=[], mats=[], loaded=False)
+        v = wishlist.view(self._dd, self._conf.get('wishlist', []), live)
+        v['loaded'] = True
+        v['small'] = self._conf.get('overlay_small', False)
+        return v
 
     def overlay_off(self):
         """the overlay's close button: turn it off (it can be turned on again in Live Inventory)"""
@@ -188,7 +202,8 @@ class Api:
         while self._ov is not None:
             try:
                 with self._live_lock:
-                    want = self._conf.get('overlay', True) and self._live.game_window(OV_TITLE)
+                    want = (self._conf.get('overlay', True) and self._conf.get('live', True)
+                            and self._live.game_window(OV_TITLE))
                 if want != self._ov_shown:
                     (self._ov.show if want else self._ov.hide)()
                     self._ov_shown = want
@@ -549,7 +564,7 @@ def main():
 
 def _overlay(webview, api, main_window):
     """the overlay window: hidden until RPCS3 with the game is the active window (Api._overlay_loop)"""
-    h = OV_HEAD if api._conf.get('overlay_small') else 200
+    h = OV_HEAD if api._conf.get('overlay_small') else OV_H
     try:
         sw, sh = webview.screens[0].width, webview.screens[0].height
     except Exception:

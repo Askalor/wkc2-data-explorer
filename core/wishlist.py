@@ -1,0 +1,176 @@
+"""Wishlist: what the player wants (items, copies, upgrade level) → the materials still missing.
+
+Rules used (game data read by core/gamedata.py):
+- Crafting: combined_item / combined_jewel / combined_diorama_parts recipes, materials [item, quantity, upgrade level].
+  A material that is equipment with an upgrade level (e.g. Adamant Greathammer +5) is itself planned: an owned copy
+  at that level, or an owned copy enhanced to it, or crafted and enhanced.
+- Enhancement: grade_item, per level: Chromium (weapons) / Guardian (armor) or the element material of the chosen
+  path (tier table 210), plus the item's other materials.
+- A crafted piece of equipment starts at +0 (the recipe gives no level) — not checked in the game code.
+- Owned: everything the live reader finds (bag and every character, equipped or not).
+"""
+
+ELEM_INDEX = {'base': None, 'Fire': 2, 'Water': 3, 'Wind': 4, 'Earth': 5}
+RECIPE_ORDER = {'Binding Post': 0, 'Artifact Binding': 1, 'Georama Parts': 2}
+
+
+def _index(data):
+    made = {}
+    for r in sorted(data.get('recipes', []), key=lambda r: RECIPE_ORDER.get(r.get('at'), 9)):
+        made.setdefault(str(r['out']), r)
+    return made
+
+
+def searchable(data):
+    """ids that make sense in a wishlist: things that can be crafted or enhanced, and materials"""
+    items, out = data.get('items', {}), set()
+    for r in data.get('recipes', []):
+        out.add(str(r['out']))
+        out.update(str(m[0]) for m in r['mats'])
+    for iid, steps in data.get('enhance', {}).items():
+        out.add(str(iid))
+        for s in steps:
+            out.update(str(m[0]) for m in s[1])
+    for t in data.get('enhance_tiers', {}).values():
+        out.update(str(m) for m in t if m)
+    out.update(k for k, v in items.items() if v.get('g') == 'Materials')
+    return sorted(i for i in out if i in items)
+
+
+class _Plan:
+    def __init__(self, data, counts, pool):
+        self.items = data.get('items', {})
+        self.enh = data.get('enhance', {})
+        self.tiers = {str(k): v for k, v in data.get('enhance_tiers', {}).items()}
+        self.made = _index(data)
+        self.counts = counts            # id → quantity of countable items still free
+        self.pool = pool                # id → upgrade levels of owned equipment still free
+        self.mats = {}                  # id → quantity needed
+        self.buy = {}                   # (id, level) → copies needed that can't be crafted
+        self.warn = set()
+
+    def equip(self, iid):
+        return self.items.get(iid, {}).get('g') == 'Equipment' or iid in self.enh
+
+    def add(self, iid, q):
+        self.mats[iid] = self.mats.get(iid, 0) + q
+
+    def enhance(self, iid, frm, to, path):
+        steps = {s[0]: s for s in self.enh.get(iid, [])}
+        armor = 'def' in (self.items.get(iid, {}).get('st') or {})
+        for lv in range(frm + 1, to + 1):
+            s = steps.get(lv)
+            if not s:
+                self.warn.add('maxlevel')
+                return
+            for m, q in s[1]:
+                self.add(str(m), q)
+            t = self.tiers.get(str(s[6]))
+            if s[5] and t:
+                gi = ELEM_INDEX.get(path) or (1 if armor else 0)
+                if gi < len(t) and t[gi]:
+                    self.add(str(t[gi]), s[5])
+
+    def one(self, iid, lv, path='base', depth=0):
+        """one copy of equipment iid at +lv (or higher)"""
+        have = self.pool.get(iid, [])
+        ok = [x for x in have if x >= lv]
+        if ok:
+            have.remove(min(ok))
+            return
+        if have:
+            c = max(have)
+            have.remove(c)
+            self.enhance(iid, c, lv, path)
+            return
+        r = self.made.get(iid)
+        if not r or depth > 8:
+            self.buy[(iid, lv)] = self.buy.get((iid, lv), 0) + 1
+            return
+        for m, q, up in r['mats']:
+            m = str(m)
+            if self.equip(m):
+                for _ in range(q):
+                    self.one(m, up, 'base', depth + 1)
+            else:
+                self.add(m, q)
+        self.enhance(iid, 0, lv, path)
+
+    def wish(self, w, copies):
+        iid = str(w['id'])
+        if self.equip(iid):
+            for _ in range(copies):
+                self.one(iid, int(w.get('lv') or 0), w.get('path') or 'base')
+        elif self.made.get(iid) and w.get('craft'):
+            r = self.made[iid]
+            times = -(-copies // max(1, r.get('qty') or 1))
+            for m, q, up in r['mats']:
+                m = str(m)
+                if self.equip(m):
+                    for _ in range(q * times):
+                        self.one(m, up)
+                else:
+                    self.add(m, q * times)
+        else:
+            self.add(iid, copies)
+
+
+def _owned(live_items):
+    counts, pool = {}, {}
+    for it in live_items or []:
+        if it.get('eq'):
+            pool.setdefault(it['id'], []).append(it['up'])
+        else:
+            counts[it['id']] = counts.get(it['id'], 0) + it['n']
+    return counts, pool
+
+
+def view(data, wishes, live):
+    items = data.get('items', {})
+    icons = data.get('item_icons', {})
+    counts0, pool0 = _owned(live.get('items') if live.get('state') == 'ok' else [])
+
+    def name(i):
+        it = items.get(i, {})
+        return it.get('n') or it.get('k') or '#' + i
+
+    def icon(i):
+        return icons.get(items.get(i, {}).get('ic'), '')
+
+    # everything together: the shopping list
+    total = _Plan(data, dict(counts0), {k: list(v) for k, v in pool0.items()})
+    rows = []
+    for w in wishes:
+        iid = str(w['id'])
+        n = max(1, int(w.get('n') or 1))
+        eq = total.equip(iid)
+        if eq or (total.made.get(iid) and w.get('craft')):
+            total.wish(w, n)
+        # copies this wish alone can finish with what is owned now
+        ready = 0
+        counts, pool = dict(counts0), {k: list(v) for k, v in pool0.items()}
+        for _ in range(n):
+            p = _Plan(data, counts, {k: list(v) for k, v in pool.items()})
+            p.wish(w, 1)
+            if p.buy or any(counts.get(m, 0) < q for m, q in p.mats.items()):
+                break
+            for m, q in p.mats.items():
+                counts[m] -= q
+            pool = p.pool
+            ready += 1
+        steps = data.get('enhance', {}).get(iid) or []
+        rows.append(dict(id=iid, name=name(iid), icon=icon(iid), n=n, lv=int(w.get('lv') or 0), path=w.get('path') or 'base',
+                         craft=bool(w.get('craft')), canCraft=iid in total.made, eq=eq,
+                         maxlv=max([s[0] for s in steps] or [0]), ready=ready,
+                         have=counts0.get(iid, 0) if not eq else sum(1 for x in pool0.get(iid, []) if x >= int(w.get('lv') or 0))))
+    # loose materials (not crafted) are goals of their own: add them after the crafts
+    for w in wishes:
+        iid = str(w['id'])
+        if not total.equip(iid) and not (total.made.get(iid) and w.get('craft')):
+            total.add(iid, max(1, int(w.get('n') or 1)))
+    mats = [dict(id=m, name=name(m), icon=icon(m), need=q, have=counts0.get(m, 0)) for m, q in total.mats.items()]
+    mats += [dict(id=i, name=name(i), icon=icon(i), lv=lv, need=q, have=0, buy=True) for (i, lv), q in total.buy.items()]
+    for m in mats:
+        m['miss'] = max(0, m['need'] - m['have'])
+    mats.sort(key=lambda m: (m['miss'] == 0, m['name']))
+    return dict(state=live.get('state'), wishes=rows, mats=mats, warn=sorted(total.warn))

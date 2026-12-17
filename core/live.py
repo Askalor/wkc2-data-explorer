@@ -24,6 +24,7 @@ SIGNATURES = ((0x10200, bytes.fromhex('f821ff917c0802a6f8010080480003c9600000004
               (0x37405c, bytes.fromhex('7d8000268122e9b0f821ff412f840000fae10078fb610098fb8100a0fba100a8')))
 ROOT = 0x14a5730
 EQUIP_CLASSES = {0x0135b3b8, 0x0135b2d0}          # weapons; armor and shields (upgrade level at +16)
+ACCESSORY_CLASS = 0x0135b1e8                      # accessories (one object per piece, no level)
 COUNTED_CLASS = 0x0135b580                        # key items, and consumables kept by characters (count at +12)
 BAG_LISTS = ((0, 'Item Storage', 'table'), (36, 'Equipment Storage', 'obj'), (72, 'Key Items', 'obj'),
              (108, 'Georama Parts', 'table'), (144, 'Artifacts', 'obj'), (180, 'Gems', 'table'))
@@ -197,14 +198,15 @@ class LiveReader:
                 iid = struct.unpack('>I', s[:4])[0]
                 n = cnt[i] if cnt else 1
                 if iid and n:
-                    out.append(dict(id=str(iid), n=n, up=0, at=place))
+                    out.append(dict(id=str(iid), n=n, up=0, at=place, eq=0))
                 continue
             cls, iid = struct.unpack('>II', s[:8])
             if not iid:
                 continue
             n = struct.unpack('>I', s[12:16])[0] if cls == COUNTED_CLASS else 1
             up = s[16] if cls in EQUIP_CLASSES and stride >= 20 else 0
-            out.append(dict(id=str(iid), n=n, up=up, at=place))
+            out.append(dict(id=str(iid), n=n, up=up, at=place,
+                            eq=1 if cls in EQUIP_CLASSES or cls == ACCESSORY_CLASS else 0))
         return True
 
     def read(self):

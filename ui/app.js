@@ -276,7 +276,7 @@ const NAV = [
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Live Inventory', '#/tools/live'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
@@ -331,6 +331,7 @@ P.home = () => {
     ${card('#/georama', icon('house'), 'Georama', 'Residents, Houses, Job Parts, Stats')}
   </div>
   ${sec('Tools', '', 'var(--violet)')}<div class="cards">
+    ${card('#/wishlist', icon('star'), 'Wishlist', 'What You Want to Make and the Materials Still Missing')}
     ${card('#/tools/live', icon('box'), 'Live Inventory', 'Your Items, Read From RPCS3 While You Play')}
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama Stats Planner')}
     ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
@@ -581,6 +582,8 @@ P.item = id => {
   crumbs([catRoot(it.g), [it.c, '#/items/' + encodeURIComponent(it.c)], ...(it.s ? [[it.s, '#/items/' + encodeURIComponent(it.c) + '/' + encodeURIComponent(it.s)]] : []), [iname(id), '']]);
   const has3d = !!it.mdl;
   let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div class="hmain"><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>Code <code>${esc(it.k)}</code></span><span>ID <code>${id}</code></span></div></div>${has3d ? `<div class="m3d" id="m3d" title="Drag to turn · Right-drag or Shift+drag to move · Scroll to zoom · Double-click to reset"><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
+  if (!WEB && (X.madeBy[id] || D.enhance?.[id] || X.usedIn[id] || it.g === 'Materials'))
+    h = h.replace('<div class="meta">', `<div class="meta"><button class="btn sm" data-wlitem="${id}">${icon('star', 'currentColor')} Add to Wishlist</button>`);
   if (has3d) attachModel(it.mdl2 ? [['Male', it.mdl], ['Female', it.mdl2]] : [['', it.mdl]], PROV);
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
   if (it.d && (!it.st || it.g === 'Artifacts')) h += `<div class="box">${nl(it.d)}</div>`;   // Artifacts: the description is the effect
@@ -1807,6 +1810,7 @@ function route() {
       : a === 'resident' ? P.resident(+b)
       : a === 'georama' ? P.georama(b)
       : a === 'tools' && b === 'live' ? P.live()
+      : a === 'wishlist' ? P.wishlist()
       : a === 'tools' && b === 'georama' ? P.gCalc()
       : a === 'tools' && b === 'damage' ? P.damage()
       : a === 'tools' && (b === 'print' || b === 'export') ? P.export3d(b, c, d)
@@ -1891,9 +1895,9 @@ $('#pal').addEventListener('click', ev => { const it = ev.target.closest('[data-
 $('#searchbtn').innerHTML = `${icon('search', 'currentColor')}<span>Search…</span><kbd>Ctrl + K</kbd>`;
 $('#searchbtn').onclick = palOpen;
 $('#openbtn').innerHTML = `${icon('folder', 'currentColor')} Open Game Folder`;
-if ($('#livebtn')) {
-  $('#livebtn').innerHTML = `<span class="dot off"></span> Live Inventory`;
-  $('#livebtn').onclick = () => { location.hash = '#/tools/live'; };
+if ($('#wlbtn')) {
+  $('#wlbtn').innerHTML = `${icon('star', 'currentColor')} Wishlist`;
+  $('#wlbtn').onclick = () => { location.hash = '#/wishlist'; };
 }
 $('#openbtn').onclick = () => chooseFolder();
 
@@ -1935,6 +1939,7 @@ async function startLoad(folder, overrides) {
 async function init() {
   API = window.pywebview.api;
   renderNav();
+  if (typeof liveInit === 'function') liveInit();
   const ver = await API.app_version();
   document.querySelector('.brand span').textContent = 'Data Explorer v' + ver;
   const conf = await API.get_config();

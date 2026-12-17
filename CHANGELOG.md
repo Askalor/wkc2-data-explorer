@@ -6,14 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-- Tools → Live Inventory (also the Live Inventory button at the top): reads your items from RPCS3's memory while
+- Tools → Live Inventory: reads your items from RPCS3's memory while
   White Knight Chronicles II (BLUS30784, v1.01) runs — Item Storage, Equipment Storage, Key Items, Artifacts, Georama
   parts, gems and each character's own items and Artifacts, with the upgrade level (+N) of weapons and armor. Updates
   every 2 seconds and only reads (nothing in the game or the save is changed). Windows only.
 - The search box in the top bar is now centred.
-- Overlay: pin items in Live Inventory and a small window in the corner of the screen shows how many you have (and
-  the highest upgrade level for equipment). It stays on top of the game, appears only while RPCS3 running the game is
-  the active window, can be minimised to its title bar, dragged anywhere (the place is remembered) and turned off.
+- Wishlist (button at the top, and "Add to Wishlist" on item pages): add weapons, armor, Artifacts, Georama parts or
+  loose materials, with how many copies and up to which upgrade level (and the element path). It sums every material
+  still missing — crafting the item, the equipment its recipe needs at +N, and each upgrade level — against what you own
+  in the running game, and shows how many copies you can finish now.
+- Live button at the top: turns reading the game on or off; its light shows whether the game is being read.
+- Overlay: a small window in the corner of the screen with your wishlist and the missing materials (fixed size, scrolls).
+  It stays on top of the game, appears only while RPCS3 running the game is the active window, can be minimised to its
+  title bar, dragged anywhere (the place is remembered) and turned off.
 - Tools → 3D Print: pick an enemy, a motion and a frame (arrow buttons or ← → keys, Space to play), choose the parts and save
   STL (shape), 3MF (one colour per triangle, for multi-colour printers) or OBJ with textures, at the height you want.
 - 3D Print: Smooth Shape rounds off the flat faces of the game's low-poly models, and Detail cuts every triangle into

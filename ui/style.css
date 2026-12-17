@@ -35,7 +35,7 @@ nav{flex:1;overflow:auto;padding:6px 12px 12px}
 .dot.warn{background:var(--gold)}.dot.off{background:var(--dim)}
 
 .main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
-.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,420px) minmax(0,1fr);align-items:center;gap:16px;padding:14px 26px;border-bottom:1px solid var(--line)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,420px) minmax(max-content,1fr);align-items:center;gap:16px;padding:14px 26px;border-bottom:1px solid var(--line)}
 .crumbs{font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crumbs a{color:var(--mute)}.crumbs b{color:var(--text);font-weight:600}
 .crumbs i{font-style:normal;margin:0 7px;color:var(--dim)}
@@ -45,7 +45,7 @@ nav{flex:1;overflow:auto;padding:6px 12px 12px}
 .search span{flex:1}
 kbd{font:11px var(--mono);border:1px solid var(--line2);border-radius:5px;padding:2px 6px;color:#c3c9d6;background:#141923}
 .topr{display:flex;justify-content:flex-end;gap:8px}
-.btn{display:inline-flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line2);padding:7px 13px;border-radius:9px;cursor:pointer;font-size:13px}
+.btn{white-space:nowrap;display:inline-flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line2);padding:7px 13px;border-radius:9px;cursor:pointer;font-size:13px}
 .btn:hover{border-color:#3a4458;background:var(--panel2)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn.primary:hover{background:#4f8bff}
@@ -541,10 +541,29 @@ a[data-pin]{cursor:help}
 .lvcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 14px;min-width:120px}
 .lvcard small{display:block;color:var(--mute);font-size:11.5px}
 .lvcard b{font-size:18px}
-.lvov{display:flex;align-items:center;gap:8px;margin:0 0 14px;cursor:pointer}
-.lvov .sub{font-size:12.5px}
-td.pincol{width:34px;padding-right:0}
-.pin{border:0;background:none;color:var(--dim);cursor:pointer;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;padding:0}
-.pin svg{width:15px;height:15px}
-.pin:hover{color:var(--text);background:var(--hover)}
-.pin.on{color:var(--gold)}
+
+/* Wishlist */
+.btn.sm{padding:3px 10px;font-size:12.5px;border-radius:7px}
+.btn svg{width:15px;height:15px}
+.btn.live:not(.on){color:var(--mute)}
+.wladd{position:relative;margin:0 0 14px;max-width:620px}
+.wladd input{width:100%;background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:9px 12px;color:var(--text);font:inherit}
+.wladd input:focus{outline:none;border-color:var(--accent)}
+.wlres{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);background:var(--panel2);border:1px solid var(--line2);border-radius:10px;max-height:340px;overflow:auto;box-shadow:0 10px 30px #0008}
+.wlres a{display:flex;align-items:center;gap:8px;padding:6px 10px;color:var(--text);cursor:pointer}
+.wlres a:hover{background:var(--hover);text-decoration:none}
+.wlres a span{flex:1}.wlres small{color:var(--mute)}
+.wlrows{display:flex;flex-direction:column;gap:8px;margin:0 0 18px}
+.wlrow{display:grid;grid-template-columns:minmax(200px,1.3fr) minmax(0,2fr) auto auto;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.wlc{display:flex;flex-wrap:wrap;gap:14px;align-items:center;color:var(--mute);font-size:12.5px}
+.wlc label{display:inline-flex;align-items:center;gap:6px}
+.wlc input[type=number]{width:64px}
+.wlc input[type=number],.wlc select{background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:3px 6px;color:var(--text);font:inherit}
+.wlrow .hb{border:0;background:none;color:var(--mute);cursor:pointer;width:26px;height:26px;border-radius:6px}
+.wlrow .hb:hover{background:var(--hover);color:var(--text)}
+.pill.ok{background:#173326;color:var(--green);border-color:#22513a}
+.wlhead{display:flex;align-items:center;gap:18px;margin:6px 0 8px}
+.wlhead h2{margin:0;flex:1}
+.wlhead label{display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px;cursor:pointer}
+b.miss{color:var(--red)}
+tr.done td{color:var(--mute)}

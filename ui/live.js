@@ -3,9 +3,9 @@
 // Live Inventory (Tools): the player's items read from RPCS3's memory while the game runs (read only).
 // Python side: core/live.py. Memory map: docs/FORMATS.md → Save file → In memory.
 // ======================================================================
-const LV = {timer: null, last: null, sig: '', places: '', pins: new Set(), ov: true};
-const PIN_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 3l5 5-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg>';
+const LV = {timer: null, last: null, sig: '', places: ''};
 const LV_MSG = {
+  off: ['off', 'Live Is Off', 'Turn Live on in the top bar to read the game.'],
   unsupported: ['off', 'Not Available', 'Live reading works only on Windows.'],
   no_rpcs3: ['off', 'RPCS3 Is Not Running', 'Open RPCS3 and start White Knight Chronicles II.'],
   no_game: ['warn', 'Game Not Running', 'RPCS3 is open, but White Knight Chronicles II (BLUS30784, v1.01) is not running.'],
@@ -30,9 +30,7 @@ function lvStatus(r) {
   const [dot, title, text] = r.state === 'ok'
     ? ['', 'Reading the Game', `Updated ${new Date().toLocaleTimeString('en-GB')} · Read Only: Nothing in the Game Is Changed`]
     : LV_MSG[r.state] || LV_MSG.error;
-  const b = $('#livebtn .dot');
-  if (b) b.className = 'dot ' + dot;
-  return `<div class="lvstat"><span class="dot ${dot}"></span><b>${esc(title)}</b><span class="sub">${esc(text)}</span></div>`;
+    return `<div class="lvstat"><span class="dot ${dot}"></span><b>${esc(title)}</b><span class="sub">${esc(text)}</span></div>`;
 }
 
 function lvBody(r) {
@@ -42,7 +40,6 @@ function lvBody(r) {
   for (const it of r.items) per[it.at] = (per[it.at] || 0) + 1;
   const cards = r.places.map(p => `<div class="lvcard"><small>${esc(p)}</small><b>${fmtN(per[p] || 0)}</b></div>`).join('');
   const cols = [
-    {l: '', cls: 'pincol', h: r => `<button class="pin${LV.pins.has(r.id) ? ' on' : ''}" data-pin="${r.id}" title="${LV.pins.has(r.id) ? 'Unpin' : 'Pin to the overlay'}">${PIN_SVG}</button>`},
     {l: 'Item', v: r => r.name, s: r => r.name + ' ' + r.cat, h: r => ilink(r.id)},
     {l: 'Type', v: r => r.cat, h: r => `<span class="sub">${esc(r.cat)}</span>`},
     {l: 'Upgrade', n: 1, v: r => r.up, h: r => r.up ? `+${r.up}` : ''},
@@ -85,34 +82,15 @@ function lvTick() {
 P.live = () => {
   crumbs([['Tools', '#/'], ['Live Inventory', '#/tools/live']]);
   LV.sig = ''; LV.places = '';
-  API.overlay_settings().then(o => {
-    LV.pins = new Set(o.pins); LV.ov = o.on;
-    const c = $('#lvov'); if (c) c.checked = o.on;
-    if ($('#tb-live')) $('#tb-live').innerHTML = tableBody('live');
-  });
   if (!LV.timer) LV.timer = setInterval(lvTick, 2000);
   setTimeout(lvTick);
   return page(`<h1>Live Inventory</h1>
     <p class="sub">Your items, read from RPCS3's memory while the game runs: Item Storage, Equipment Storage, Key Items,
-    Artifacts and each character's own items, with the upgrade level of every weapon and armor piece. Updates every 2 seconds.
+    Artifacts and each character's own items, with the upgrade level of every weapon and armor piece. Updates every 2 seconds while Live is on.
     Only reads; nothing in the game or in your save is changed.</p>
     <div id="lvstatus">${lvStatus(LV.last || {state: 'no_rpcs3'})}</div>
-    <label class="lvov"><input type="checkbox" id="lvov"${LV.ov ? ' checked' : ''}> <b>Show Overlay</b>
-    <span class="sub">A small window in the corner of the screen with your pinned items. It appears only while RPCS3 with the game is the active window.</span></label>
     <div id="lvbody"></div>
     <p class="note">Works with White Knight Chronicles II (BLUS30784, v1.01) in RPCS3 on Windows. Online Items are not read yet.
     Character names come from a check against the game's Items menu, not from the game code ${PROV}.</p>`);
 };
 
-document.addEventListener('click', ev => {
-  const b = ev.target.closest('[data-pin]');
-  if (!b) return;
-  const id = b.dataset.pin;
-  LV.pins.has(id) ? LV.pins.delete(id) : LV.pins.add(id);
-  b.classList.toggle('on', LV.pins.has(id));
-  b.title = LV.pins.has(id) ? 'Unpin' : 'Pin to the overlay';
-  API.set_pins([...LV.pins]);
-});
-document.addEventListener('change', ev => {
-  if (ev.target.id === 'lvov') API.set_overlay(ev.target.checked).then(o => { LV.ov = o.on; });
-});
