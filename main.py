@@ -27,7 +27,7 @@ from core import anim                           # noqa: E402
 from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
-from core.live import LiveReader, keep_on_top, set_opacity  # noqa: E402
+from core.live import LiveReader, keep_on_top, set_opacity, hotkey_thread  # noqa: E402
 from core import wishlist                      # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -75,6 +75,7 @@ class Api:
         self._live = LiveReader()
         self._live_lock = threading.Lock()
         self._ov, self._ov_shown, self._ov_pos, self._ov_alpha = None, False, None, None
+        self._ov_hotkey_hidden = False     # Ctrl + F10 hides the overlay until pressed again
 
     # ---------- settings ----------
     def get_config(self):
@@ -145,7 +146,33 @@ class Api:
     # ---------- overlay: small always-on-top window, shown only while RPCS3 with the game is the active window ----------
     def overlay_settings(self):
         return dict(on=self._conf.get('overlay', True), small=self._conf.get('overlay_small', False),
-                    live=self._conf.get('live', True), opacity=self._conf.get('overlay_opacity', 100))
+                    live=self._conf.get('live', True), opacity=self._conf.get('overlay_opacity', 100),
+                    font=self._conf.get('overlay_font', 13),
+                    show=self._conf.get('overlay_show', dict(wish=True, miss=True, done=True)))
+
+    def set_overlay_pref(self, key, value):
+        """overlay settings: font (text size in px) or show (which sections: wish, miss, done)"""
+        if key == 'font':
+            self._conf['overlay_font'] = max(11, min(18, int(value)))
+        elif key == 'show':
+            self._conf['overlay_show'] = {k: bool(value.get(k, True)) for k in ('wish', 'miss', 'done')}
+        save_conf(self._conf)
+        return self.overlay_settings()
+
+    def overlay_corner(self, corner):
+        """move the overlay to a corner of the main screen: tl, tr, bl, br"""
+        if not self._ov:
+            return
+        import webview
+        try:
+            sw, sh = webview.screens[0].width, webview.screens[0].height
+        except Exception:
+            sw, sh = 1920, 1080
+        h = OV_HEAD if self._conf.get('overlay_small') else OV_H
+        x = 24 if corner[1] == 'l' else sw - OV_W - 24
+        y = 60 if corner[0] == 't' else sh - h - 70
+        self._ov.move(x, y)
+        self._ov_pos = (x, y)
 
     def set_overlay_opacity(self, percent):
         """how solid the overlay is, 20–100 %"""
@@ -203,6 +230,9 @@ class Api:
             self._ov.hide()
             self._ov_shown = False
 
+    def _hotkey(self):
+        self._ov_hotkey_hidden = not self._ov_hotkey_hidden
+
     def _overlay_loop(self):
         """every second: show the overlay while the game's RPCS3 window (or the overlay) is active, hide it otherwise"""
         import time
@@ -210,7 +240,7 @@ class Api:
             try:
                 with self._live_lock:
                     want = (self._conf.get('overlay', True) and self._conf.get('live', True)
-                            and self._live.game_window(OV_TITLE))
+                            and not self._ov_hotkey_hidden and self._live.game_window(OV_TITLE))
                 if want != self._ov_shown:
                     (self._ov.show if want else self._ov.hide)()
                     self._ov_shown = want
@@ -607,6 +637,7 @@ def _overlay(webview, api, main_window):
     def ov_closed():
         api._ov = None
     ov.events.closed += ov_closed
+    hotkey_thread(api._hotkey)       # Ctrl + F10: hide / show the overlay
 
 
 if __name__ == '__main__':

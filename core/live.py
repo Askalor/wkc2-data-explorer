@@ -63,6 +63,8 @@ if sys.platform == 'win32':
     u32dll.GetWindowLongW.argtypes = [wt.HWND, ctypes.c_int]
     u32dll.SetWindowLongW.argtypes = [wt.HWND, ctypes.c_int, ctypes.c_long]
     u32dll.SetLayeredWindowAttributes.argtypes = [wt.HWND, wt.DWORD, ctypes.c_ubyte, wt.DWORD]
+    u32dll.RegisterHotKey.argtypes = [wt.HWND, ctypes.c_int, wt.UINT, wt.UINT]
+    u32dll.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT]
     u32dll.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT]
 
 
@@ -91,6 +93,26 @@ def set_opacity(title, percent):
         u32dll.SetWindowLongW(hwnd, -20, ex | 0x80000)
         u32dll.SetLayeredWindowAttributes(hwnd, 0, int(255 * max(20, percent) / 100), 0x2)   # LWA_ALPHA
     return True
+
+
+def hotkey_thread(callback, mod=0x0002 | 0x4000, vk=0x79):
+    """global hotkey (default Ctrl + F10, MOD_CONTROL | MOD_NOREPEAT): calls callback each time it is pressed.
+    The hotkey belongs to its own thread, which waits for WM_HOTKEY messages."""
+    if sys.platform != 'win32':
+        return
+    import threading
+
+    def run():
+        if not u32dll.RegisterHotKey(None, 0x5743, mod, vk):
+            return                                  # taken by another program
+        msg = wt.MSG()
+        while u32dll.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            if msg.message == 0x0312:               # WM_HOTKEY
+                try:
+                    callback()
+                except Exception:
+                    pass
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _rpcs3_pids():

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Overlay settings (gear in its title bar): text size, which sections to show (Wishlist, Missing, Complete), move
+  to a corner of the screen, besides opacity. Ctrl + F10 hides or shows the overlay while you play.
 
 ## [0.1.3-alpha.1] - 2026-12-16
 - Tools → Live Inventory: reads your items from RPCS3's memory while

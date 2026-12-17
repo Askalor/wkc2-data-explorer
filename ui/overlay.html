@@ -41,10 +41,17 @@ body{border:1px solid var(--line);border-radius:8px}
 .tag.ok{color:var(--green);border-color:#22513a}
 .small .list,.small .set{display:none}
 .set{border-top:1px solid var(--line);padding:8px 11px;font-size:12px;color:var(--mute)}
-.set label{display:flex;align-items:center;gap:8px}
-.set input{flex:1;accent-color:#3d7cf5}
+.set input{flex:1;accent-color:#3d7cf5;min-width:0}
 .set b{color:var(--text);width:36px;text-align:right}
-body:has(.set:not([hidden])) .list{height:calc(100% - 37px - 39px)}
+body:has(.set:not([hidden])) .list{display:none}
+.set{height:calc(100% - 37px);overflow-y:auto}
+.set .r{display:flex;align-items:center;gap:8px;min-height:30px}
+.set .r>span:first-child{width:68px;flex:none}
+.set .seg{display:flex;gap:4px;flex-wrap:wrap}
+.set .seg button{background:#1a202c;border:1px solid var(--line);color:var(--mute);border-radius:6px;padding:2px 8px;font:inherit;font-size:12px;cursor:pointer}
+.set .seg button.on{background:#1f3a66;border-color:#3d7cf5;color:var(--text)}
+.set .seg button:hover{color:var(--text)}
+.set .hint{color:var(--dim);margin-top:6px;line-height:1.35}
 </style>
 </head>
 <body>
@@ -54,7 +61,13 @@ body:has(.set:not([hidden])) .list{height:calc(100% - 37px - 39px)}
   <button class="hb" id="min" data-tip="Minimize"></button>
   <button class="hb" id="close" data-tip="Turn off the overlay (turn it on again on the Wishlist page)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
-<div class="set" id="set" hidden><label>Opacity <input type="range" id="op" min="20" max="100" step="5"> <b id="opv"></b></label></div>
+<div class="set" id="set" hidden>
+  <div class="r"><span>Opacity</span><input type="range" id="op" min="20" max="100" step="5"><b id="opv"></b></div>
+  <div class="r"><span>Text Size</span><div class="seg" id="fs"><button data-fs="-1">A−</button><button data-fs="1">A+</button></div><b id="fsv"></b></div>
+  <div class="r"><span>Show</span><div class="seg" id="show"><button data-sh="wish">Wishlist</button><button data-sh="miss">Missing</button><button data-sh="done">Complete</button></div></div>
+  <div class="r"><span>Corner</span><div class="seg" id="corner"><button data-c="tl" data-tip="Top left">↖</button><button data-c="tr" data-tip="Top right">↗</button><button data-c="bl" data-tip="Bottom left">↙</button><button data-c="br" data-tip="Bottom right">↘</button></div></div>
+  <div class="hint">Ctrl + F10 hides or shows the overlay while you play. Drag the title bar to move it anywhere.</div>
+</div>
 <div class="list" id="list"></div>
 <div id="tip" hidden></div>
 <script>
@@ -66,7 +79,7 @@ const MSG = {no_rpcs3: ['off', 'RPCS3 Not Running'], no_game: ['warn', 'Game Not
 const CHEV = up => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
 const n = v => Number(v).toLocaleString('en-US');
 const img = i => i ? `<img src="${i}" alt="">` : '<span class="ph"></span>';
-let API = null, small = false, lastSig = '', LAST = null;
+let API = null, small = false, lastSig = '', LAST = null, SHOW = {wish: true, miss: true, done: true}, FS = 13;
 
 const OPEN = new Set();
 const SRC = {own: 'You have it', enhance: 'Upgrade yours', craft: 'Craft it', buy: 'Buy or find it, then upgrade'};
@@ -92,19 +105,19 @@ function render(v) {
   const [dot, text] = v.state === 'ok' ? ['', v.wishes.length ? `${done} / ${v.wishes.length} Ready` : 'Reading'] : MSG[v.state] || MSG.error;
   $('#dot').className = 'dot ' + dot;
   $('#stat').textContent = text;
-  const sig = JSON.stringify([v.state, v.wishes, v.mats, v.loaded, [...OPEN]]);
+  const sig = JSON.stringify([v.state, v.wishes, v.mats, v.loaded, [...OPEN], SHOW]);
   if (sig === lastSig) return;
   lastSig = sig;
   const miss = v.mats.filter(m => m.miss), have = v.mats.filter(m => !m.miss);
   const y = $('#list').scrollTop;
   $('#list').innerHTML = !v.loaded ? '<div class="empty">Open the game folder in WKC2 Data Explorer.</div>'
     : !v.wishes.length ? '<div class="empty">Your wishlist is empty. Add items in WKC2 Data Explorer → Wishlist.</div>'
-    : `<div class="sec">Wishlist</div>` + v.wishes.map((w, i) => { const open = OPEN.has(String(i));
+    : (!SHOW.wish ? '' : `<div class="sec">Wishlist</div>` + v.wishes.map((w, i) => { const open = OPEN.has(String(i));
         return `<div class="row tog${w.ready >= w.n ? ' done' : ''}" data-p="${i}">${CV(open)}${img(w.icon)}<span class="nm"><span class="t" data-tip="${esc(w.name)}">${esc(w.name)}</span>${w.lv ? `<span class="up">+${w.lv}</span>` : ''}</span>` +
         `<span class="q">${w.ready >= w.n ? '<span class="ok">✓</span> ' : ''}<b>${n(Math.min(w.ready, w.n))}</b> / ${n(w.n)}</span></div>` +
-        (open ? (w.owned?.length ? `<div class="row" ${pad(1)}><span class="cvs"></span><span class="nm sub" style="color:var(--mute)">You already have ${w.owned.length} (not counted)</span></div>` : '') + tree(w.tree, String(i), 1) : ''); }).join('') +
-      (miss.length ? `<div class="sec">Missing (All Together)</div>` + miss.map(m => `<div class="row">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span>${m.lv ? `<span class="up">+${m.lv}</span>` : ''}</span><span class="q miss"><b>${n(m.have)}</b> / ${n(m.need)}</span></div>`).join('') : '') +
-      (have.length ? `<div class="sec">Complete</div>` + have.map(m => `<div class="row done">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span><span class="q"><span class="ok">✓</span> ${n(m.need)}</span></div>`).join('') : '');
+        (open ? (w.owned?.length ? `<div class="row" ${pad(1)}><span class="cvs"></span><span class="nm sub" style="color:var(--mute)">You already have ${w.owned.length} (not counted)</span></div>` : '') + tree(w.tree, String(i), 1) : ''); }).join('')) +
+      (SHOW.miss && miss.length ? `<div class="sec">Missing (All Together)</div>` + miss.map(m => `<div class="row">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span>${m.lv ? `<span class="up">+${m.lv}</span>` : ''}</span><span class="q miss"><b>${n(m.have)}</b> / ${n(m.need)}</span></div>`).join('') : '') +
+      (SHOW.done && have.length ? `<div class="sec">Complete</div>` + have.map(m => `<div class="row done">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span><span class="q"><span class="ok">✓</span> ${n(m.need)}</span></div>`).join('') : '');
   $('#list').scrollTop = y;
 }
 
@@ -134,7 +147,18 @@ document.addEventListener('mouseleave', () => { $('#tip').hidden = true; });
 $('#gear').onclick = () => { $('#set').hidden = !$('#set').hidden; };
 $('#op').oninput = e => { $('#opv').textContent = e.target.value + '%'; };
 $('#op').onchange = e => API.set_overlay_opacity(+e.target.value);
-function start() { API = window.pywebview.api; API.overlay_settings().then(o => { $('#op').value = o.opacity; $('#opv').textContent = o.opacity + '%'; }); tick(); setInterval(tick, 2000); }
+function prefs(o) {
+  $('#op').value = o.opacity; $('#opv').textContent = o.opacity + '%';
+  FS = o.font; document.body.style.fontSize = FS + 'px'; $('#fsv').textContent = FS + 'px';
+  SHOW = o.show;
+  document.querySelectorAll('[data-sh]').forEach(b => b.classList.toggle('on', !!SHOW[b.dataset.sh]));
+  lastSig = ''; render();
+}
+$('#fs').onclick = e => { const b = e.target.closest('[data-fs]'); if (b) API.set_overlay_pref('font', FS + +b.dataset.fs).then(prefs); };
+$('#show').onclick = e => { const b = e.target.closest('[data-sh]'); if (!b) return;
+  const s = Object.assign({}, SHOW, {[b.dataset.sh]: !SHOW[b.dataset.sh]}); API.set_overlay_pref('show', s).then(prefs); };
+$('#corner').onclick = e => { const b = e.target.closest('[data-c]'); if (b) API.overlay_corner(b.dataset.c); };
+function start() { API = window.pywebview.api; API.overlay_settings().then(prefs); tick(); setInterval(tick, 2000); }
 if (window.pywebview?.api) start(); else window.addEventListener('pywebviewready', start);
 </script>
 </body>
