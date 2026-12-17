@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.1.3-alpha.1] - 2026-12-16
 - Tools → Live Inventory: reads your items from RPCS3's memory while
   White Knight Chronicles II (BLUS30784, v1.01) runs — Item Storage, Equipment Storage, Key Items, Artifacts, Georama
   parts, gems and each character's own items and Artifacts, with the upgrade level (+N) of weapons and armor. Updates
@@ -30,8 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It stays on top of the game, appears only while RPCS3 running the game is the active window, can be minimised to its
   title bar, dragged anywhere (the place is remembered) and turned off.
 - Overlay: it is put back on top every second while shown, so a fullscreen (borderless) RPCS3 window does not cover it.
-  In exclusive fullscreen nothing can be drawn over the game; set RPCS3's Exclusive Fullscreen Mode to Disable.
+  In exclusive fullscreen nothing can be drawn over the game; set RPCS3's Exclusive Fullscreen Mode (Advanced tab) to
+  Prefer borderless fullscreen.
 - Overlay opacity (20–100 %): the gear in the overlay's title bar, or Overlay Opacity on the Wishlist page.
+
+## [0.1.2-alpha.1] - 2026-12-16
 - Tools → 3D Print: pick an enemy, a motion and a frame (arrow buttons or ← → keys, Space to play), choose the parts and save
   STL (shape), 3MF (one colour per triangle, for multi-colour printers) or OBJ with textures, at the height you want.
 - 3D Print: Smooth Shape rounds off the flat faces of the game's low-poly models, and Detail cuts every triangle into
@@ -287,6 +292,8 @@ First preview release (early development).
 - Table inspector for any raw `.cfg.bin` table in the game.
 - Documentation of the game data formats (`docs/FORMATS.md`).
 
-[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.1-beta.1...HEAD
+[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.3-alpha.1...HEAD
+[0.1.3-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.2-alpha.1...v0.1.3-alpha.1
+[0.1.2-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.1-alpha...v0.1.2-alpha.1
 [0.1.1-beta.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.0-alpha.1...v0.1.1-beta.1
 [0.1.0-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/releases/tag/v0.1.0-alpha.1

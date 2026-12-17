@@ -4,9 +4,9 @@
 
 **Explore the game data of _White Knight Chronicles II_ straight from the game files.**
 
-Items, enemies and drop tables, maps, gathering points, quests and crafting recipes — decoded from the PS3 archives and presented in a clean, searchable desktop app.
+Items, enemies and drop tables, maps, gathering points, quests and crafting recipes — decoded from the PS3 archives and presented in a clean, searchable desktop app. While you play in RPCS3 it can also read your inventory and show what your wishlist still needs.
 
-![Version](https://img.shields.io/badge/version-0.1.1--beta.1-3d7cf5)
+![Version](https://img.shields.io/badge/version-0.1.3--alpha.1-3d7cf5)
 ![Platform](https://img.shields.io/badge/platform-Windows-0b0d12)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![License](https://img.shields.io/badge/license-MIT-3fbf7f)
@@ -43,35 +43,45 @@ The app is **read-only**: it never modifies game files. Editing support (a moddi
 ## Features
 
 - **Reads the game folder directly** — decrypts SDAT packages block by block and stacks base packages and updates in the same order the game does. No extraction step, no copies on disk.
-- **Items** — 5,300+ items grouped by category, with descriptions, stats, enhancement paths and every known source: drops, chests, shops, quest rewards, appraisal, gathering and crafting.
-- **3D models** — weapons, shields, armor and Artifacts (Incorruptus equipment) are shown as 3D models read from the game files, with their textures, reflections and glowing parts. Turn, move and zoom them; item lists show a picture of each model.
-- **Artifacts** — Incorruptus weapons, armor, shields and accessories with their stats.
-- **Enemies** — levels, locations (field, quest or boss), HP and drop tables per enemy-level bracket.
+- **Live inventory** — while the game runs in RPCS3, reads your items from the game's memory (read only): Item Storage, Equipment Storage, Key Items, Artifacts and every character's own items, with the upgrade level of each weapon and armor piece.
+- **Wishlist** — add what you want to make (copies, upgrade level, enhancement path) or materials to collect. It adds up every missing material — crafting, the equipment a recipe needs at +N, each upgrade level — against what you own, with a tree per item and how many copies you can finish now.
+- **Overlay** — a small window over the game with your wishlist and the missing materials; it shows only while RPCS3 is the active window, and can be moved, minimized and made see-through.
+- **Items** — 5,300+ items grouped by category, with descriptions, stats, enhancement paths, what owning them unlocks, and every known source: drops, chests, shops, quest rewards, appraisal, gathering and crafting.
+- **3D models** — weapons, shields, armor, Artifacts and enemies read from the game files, with their textures, glowing parts and the enemies' own motions.
+- **Enemies** — levels, locations (field, quest or boss), HP, weaknesses and resistances, and drop tables per level tier.
 - **Maps** — field enemies, gathering points, towns, shops and the quests that take place on each map, with the game's map pictures.
-- **Quests** — titles, descriptions, objectives, enemies, gathering and rewards by grade per quest.
-- **Georama** — residents (with where to find them), houses, job, scenery and foundation parts, Polyn costs, statue bonuses and statue packs, and a **Town Calculator** that finds the cheapest mix of residents, parts and statues for the stats you want.
+- **Quests** — titles, descriptions, objectives, enemies, gathering and rewards by grade.
+- **Skills** — every skill wheel with the damage formula of each skill, plus Buffs and Debuffs.
+- **Georama** — residents, houses, job, scenery and foundation parts, Polyn costs, statue bonuses and packs.
 - **Crafting recipes** — results, materials, required upgrade level (e.g. *Adamant Greathammer +5*) and cost.
-- **Game icons** — every item shows its in-game type icon, and status/attribute icons inside descriptions are drawn with the game's own textures.
+- **Tools**
+  - **Damage Calculator** — your equipment, stats, a skill and an enemy at its quest level: hit, critical and damage on each body part.
+  - **Town Calculator** — the cheapest mix of residents, parts and statues for the Georama stats you want.
+  - **3D Print** and **Model Export** — any enemy in any pose as STL / 3MF / OBJ for 3D printers, or glTF with skeleton and motions for Blender, Unity and Unreal.
+  - **Game Formulas** — damage, hit, critical, guard, durability and magic, from the game code.
+  - **Table Inspector** — browse any of the ~9,700 raw `.cfg.bin` tables.
 - **Quick search** — `Ctrl + K` searches items, enemies, maps and quests at once.
 - **Modified packages** — swap any package (for example a modded `p0101h`) without touching the game folder, and see which package each table comes from.
-- **Table inspector** — browse any of the ~9,700 raw `.cfg.bin` tables in the game, useful for decoding new data.
 
 ## Screenshots
 
-| Enemy | Crafting recipe |
+| Wishlist | Overlay |
 |---|---|
-| <img src="docs/images/enemy.png" alt="Enemy page with drop tables" width="430"> | <img src="docs/images/recipe.png" alt="Recipe page with required upgrade" width="430"> |
-| **Item categories** | **Quick search (Ctrl + K)** |
-| <img src="docs/images/items.png" alt="Item categories" width="430"> | <img src="docs/images/search.png" alt="Quick search" width="430"> |
-| **3D model (weapon)** | **3D model (armor)** |
-| <img src="docs/images/model.png" alt="Weapon page with its 3D model" width="430"> | <img src="docs/images/model-armor.png" alt="Armor page with its 3D model" width="430"> |
-| **Crafting recipes** | **Loaded files** |
-| <img src="docs/images/crafting.png" alt="Crafting recipe list" width="430"> | <img src="docs/images/loaded-files.png" alt="Loaded packages" width="430"> |
+| <img src="docs/images/wishlist.png" alt="Wishlist with an item's material tree" width="430"> | <img src="docs/images/overlay.png" alt="Overlay with the wishlist and missing materials" width="215"> |
+| **Live Inventory** | **Damage Calculator** |
+| <img src="docs/images/live.png" alt="Live Inventory read from the running game" width="430"> | <img src="docs/images/damage.png" alt="Damage Calculator" width="430"> |
+| **Enemy** | **Town Calculator** |
+| <img src="docs/images/enemy.png" alt="Enemy page with weaknesses and drop tables" width="430"> | <img src="docs/images/town.png" alt="Georama Town Calculator" width="430"> |
+| **3D model (armor)** | **Crafting recipe** |
+| <img src="docs/images/model-armor.png" alt="Armor page with its 3D model" width="430"> | <img src="docs/images/recipe.png" alt="Recipe page with required upgrade" width="430"> |
+| **Skills** | **Quick search (Ctrl + K)** |
+| <img src="docs/images/skills.png" alt="Axe skills with damage formulas" width="430"> | <img src="docs/images/search.png" alt="Quick search" width="430"> |
 
 ## Requirements
 
 - **Windows 10 or 11** (the window uses Microsoft Edge WebView2, included in Windows).
 - **Your own copy of the game**, installed or dumped (US version `BLUS30784` is the tested target).
+- For Live, Wishlist counts and the overlay: the game (BLUS30784, v1.01) running in **RPCS3**. To see the overlay over the game in fullscreen, set RPCS3 → *Change Custom Configuration* → *Advanced* → *Exclusive Fullscreen Mode* to **Prefer borderless fullscreen**.
 - Only to run from the source code: **Python 3.10+** — [python.org](https://www.python.org/downloads/) (check *"Add Python to PATH"* during setup).
 
 ## Download
@@ -142,7 +152,9 @@ Every identifier in the game is the CRC-32 of an internal name, and the tables h
 │   ├── icons.py                  Builds icon images from the game textures
 │   ├── icon_map.py               Inline [ico_…] text icon positions
 │   ├── item_icon_map.py          Item type icon positions
-│   └── gamedata.py               Builds items, enemies, drops, maps, quests and recipes
+│   ├── gamedata.py               Builds items, enemies, drops, maps, quests and recipes
+│   ├── live.py                   Reads the inventory from RPCS3's memory (read only)
+│   └── wishlist.py               Plans the wishlist: missing materials and item trees
 ├── ui/                           Interface (HTML/CSS/JS rendered inside the app window)
 └── docs/                         Formats, architecture, roadmap and screenshots
 ```
@@ -170,6 +182,9 @@ Highlights — see [docs/ROADMAP.md](docs/ROADMAP.md) for the full list.
 - [x] Quest rewards, chests and shops
 - [x] Georama data and Town Calculator
 - [x] 3D models of weapons, shields, armor and Artifacts
+- [x] Enemy models and motions, 3D Print and Model Export
+- [x] Damage Calculator and game formulas
+- [x] Live inventory from RPCS3, Wishlist and overlay
 - [ ] Map viewer with spawn and gathering positions
 - [ ] Compare two versions of the game data (e.g. original vs. modded)
 - [ ] Editing and repacking — a modding toolkit
