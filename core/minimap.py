@@ -194,8 +194,9 @@ def minimap(fs, code, quest=None, images=True):
     def drawn(b, xy, r=6):
         # a drawn pixel at or near the spot (points sit on walkable ground)
         X, Y = int(xy[0]), int(xy[1])
-        for dy in range(-r, r + 1, 3):
-            for dx in range(-r, r + 1, 3):
+        st = 3 if r <= 6 else 4
+        for dy in range(-r, r + 1, st):
+            for dx in range(-r, r + 1, st):
                 x, y = X + dx, Y + dy
                 if 0 <= x < b['W'] and 0 <= y < b['H'] and b['buf'][(y * b['W'] + x) * 4 + 3]:
                     return True
@@ -206,8 +207,18 @@ def minimap(fs, code, quest=None, images=True):
         spots = [(k, where(b, pt)) for k, b in enumerate(built)]
         spots = [(k, xy) for k, xy in spots if xy]
         # the floor the game shows for this position (in_box), else a layer with a drawn tile there
-        hit = next(((k, xy) for k, xy in spots if in_box(built[k]['ly'], pt['x'], pt['y'], pt['z'])), None) \
-            or next(((k, xy) for k, xy in spots if drawn(built[k], xy)), None) or (spots[0] if spots else None)
+        # The game's layer test does not look at what is drawn, so a point just past the drawn tiles of its layer
+        # (outside our cropped picture) still belongs there: it is kept on that layer, at the picture's edge.
+        box = next((k for k, b in enumerate(built) if in_box(b['ly'], pt['x'], pt['y'], pt['z'])), None)
+        if box is not None and not any(k == box for k, _ in spots):
+            b, ly = built[box], built[box]['ly']
+            px = (pt['x'] + ly['ox']) / ly['scale'] - b['x0']
+            py = (pt['z'] + ly['oz']) / ly['scale'] - b['y0']
+            spots.insert(0, (box, (min(max(px, 0), b['W'] - 1), min(max(py, 0), b['H'] - 1))))
+        hit = next(((k, xy) for k, xy in spots if k == box), None) \
+            or next(((k, xy) for k, xy in spots if drawn(built[k], xy)), None) \
+            or next(((k, xy) for r in (24, 64) for k, xy in spots if drawn(built[k], xy, r)), None) \
+            or (spots[0] if spots else None)
         if hit:
             k, (px, py) = hit
             b = built[k]
