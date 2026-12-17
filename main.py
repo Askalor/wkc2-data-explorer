@@ -618,7 +618,7 @@ def _overlay(webview, api, main_window):
         x, y = pos
     ov = webview.create_window(OV_TITLE, os.path.join(HERE, 'ui', 'overlay.html'), js_api=api, width=OV_W, height=h,
                                x=x, y=y, frameless=True, easy_drag=False, on_top=True, hidden=True, focus=False,
-                               resizable=False, background_color='#11151d')
+                               resizable=False, min_size=(OV_W, OV_HEAD), background_color='#11151d')
     api._ov = ov
 
     def moved(x, y):
