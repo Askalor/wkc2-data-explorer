@@ -210,6 +210,7 @@ def enemy_hp(lv, hp, level):
     return _hp_dec(_hp_enc(lo + int((hi - lo) / (lv[1] - lv[0]) * (level - lv[0]) + 0.5)))
 
 
+RX_GEN = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))_ene_gen\.cfg\.bin$')
 RX_GRP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+)(?P<b>_boss)?)_ene_grp\.cfg\.bin$')
 RX_SP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-z0-9]+))_sp_item\.cfg\.bin$')
 RX_DROP = re.compile(r'^quest_(?P<q>q[a-z]+\d+)_[a-z0-9]+(?:_boss)?_ene_drop\.cfg\.bin$')
@@ -1147,17 +1148,22 @@ def build(fs, progress=lambda m: None):
                 for j, i in enumerate(idx):
                     out[i] = '%s (%d)' % (n, j + 1)
         return out
+    grp_members = {}     # (table scope, group crc) -> [(enemy name, level)] (for the spawn points below)
     for m, (s, e) in game_tables(RX_GRP):
         if m.group('m'):
             place = dict(t='field', map=m.group('m'))
         else:
             place = dict(t='boss' if m.group('b') else 'quest', map=m.group('qm'), q=m.group('q'))
+        gscope, gcur = m.string[:-len('_ene_grp.cfg.bin')], None
         for x in e:
+            if x['id'] == 510 and x['params']:
+                gcur = x['params'][0]           # a group: 510 [group crc, members], then its 521 members
             if x['id'] != 521 or len(x['params']) < 7:
                 continue
             p = x['params']
             base, btl, lvl, dk = p[0], p[2], p[3], drop_key(place.get('q'), p[6])
             bn = base_name.get(base, (None, None))
+            grp_members.setdefault((gscope, gcur), []).append((bn[1] or bn[0] or '?', lvl))
             name = bn[1] or bn[0] or '?'
             g = groups.setdefault(name, dict(n=name, bases=set(), vars={}))
             vi = visual.get(p[1], {})
@@ -1237,6 +1243,48 @@ def build(fs, progress=lambda m: None):
                             # the model most of its rows use, others after it; size: the largest class it has
                             mdl=enemy_models(g),
                             size=max(g['size']) if g.get('size') else None))
+
+    # ---------------- what spawns at each enemy spawn point ----------------
+    # ene_gen (row table 0x142ab7c): an entry 410, its groups 412 (handler 0x44fa14 keeps each group crc in the
+    # entry's group list, +48) and its spawn points: 420 [count] (0x44f754 makes a list of 20-byte records at +60)
+    # then 421 [point crc] (0x44e130 stores the crc at +0 of the next record). The point crcs are the names of the
+    # map layout's EnemySpawnPoint points; the groups are the ene_grp groups (510) of the same table set.
+    # Which group the game picks for a point when it spawns was not followed in the code: shown as "likely".
+    eidx = {g['n']: i for i, g in enumerate(enemies)}
+    spawns = {}
+    for m, (s_, e) in game_tables(RX_GEN):
+        scope = m.string[:-len('_ene_gen.cfg.bin')]
+        key = '%s|%s' % (m.group('q'), m.group('qm')) if m.group('q') else m.group('m')
+        mapscope = 'map_' + (m.group('qm') or m.group('m'))
+        out = spawns.setdefault(key, {})
+        cur = None
+
+        def flush(c):
+            if not c or not c['pts']:
+                return
+            mem = {}
+            for gcrc in c['grp']:
+                for nm, lv in grp_members.get((scope, gcrc)) or grp_members.get((mapscope, gcrc)) or []:
+                    if nm in eidx:
+                        r = mem.setdefault(eidx[nm], [lv, lv])
+                        r[0], r[1] = min(r[0], lv), max(r[1], lv)
+            for pt in c['pts']:
+                d = out.setdefault(str(pt), {})
+                for i, (a, b) in mem.items():
+                    r = d.setdefault(i, [a, b])
+                    r[0], r[1] = min(r[0], a), max(r[1], b)
+        for x in e:
+            if x['id'] == 410:
+                flush(cur)
+                cur = dict(grp=[], pts=[])
+            elif cur is not None and x['id'] == 412 and x['params']:
+                cur['grp'].append(x['params'][0])
+            elif cur is not None and x['id'] == 421 and x['params']:
+                cur['pts'].append(x['params'][0])
+        flush(cur)
+    spawns = {k: {pt: sorted([[i, a, b] for i, (a, b) in d.items()], key=lambda r: (r[1], enemies[r[0]]['n']))
+                  for pt, d in v.items() if d} for k, v in spawns.items()}
+    spawns = {k: v for k, v in spawns.items() if v}
 
     # ---------------- gathering ----------------
     progress('Reading gathering and crafting…')
@@ -1901,7 +1949,7 @@ def build(fs, progress=lambda m: None):
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
-        enemies=enemies, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
+        enemies=enemies, spawns=spawns, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()},
         enhance={str(k): v for k, v in enhance.items()},
         enhance_tiers=tiers,

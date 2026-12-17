@@ -602,3 +602,43 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .qtext{padding:0 6px 0 14px;margin:2px 0 14px;font-size:15px;line-height:32px;white-space:pre-line;
   background-image:repeating-linear-gradient(to bottom,transparent 0 31px,var(--line) 31px 32px)}
 .qtext:last-child{margin-bottom:0}
+
+/* Quest tabs */
+.qtabs{margin-top:22px}
+.qpane{padding-top:4px}
+.foes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin:4px 0 18px}
+.foe{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--text);text-decoration:none}
+.foe:hover{border-color:var(--line2);background:var(--hover);text-decoration:none}
+.foe .fn{flex:1;font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foe .fl{color:var(--mute);font-size:12.5px;white-space:nowrap}
+.foe .fl b{color:var(--text)}
+.foe.boss{border-color:#5a2a2a;background:linear-gradient(90deg,#2a1416,var(--panel) 60%)}
+.qgmap{display:grid;grid-template-columns:minmax(0,auto) minmax(300px,1fr);gap:20px;align-items:start;margin-bottom:22px}
+.qgmap>div:first-child h3{margin-top:4px}
+@media (max-width:1100px){.qgmap{grid-template-columns:1fr}}
+.qgmap .tiers{grid-template-columns:1fr}
+.qgmap .gspot{transition:border-color .12s,box-shadow .12s;cursor:default}
+.gspot.hl{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.mmaps.dimmed .mmpt:not(.hl){opacity:.22}
+.mmpt.hl{transform:scale(1.8);z-index:5;filter:drop-shadow(0 0 4px #fff)}
+#mmtip{position:fixed;z-index:60;max-width:300px;background:var(--panel2);border:1px solid var(--line2);border-radius:9px;padding:8px 11px;font-size:12.5px;box-shadow:0 10px 28px #000a;pointer-events:none}
+#mmtip .mth{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+#mmtip .mth .sub{margin-left:auto}
+#mmtip .mk{width:14px;height:14px;border-radius:50%;display:inline-block;flex:none}
+#mmtip .mtl>div{display:flex;gap:14px;justify-content:space-between;padding:1px 0}
+#mmtip .mtl b{font-variant-numeric:tabular-nums}
+#mmtip .dsub{color:var(--gold);font-size:11.5px;margin:6px 0 2px}
+#mmtip .sub{font-size:11.5px;margin-top:4px}
+
+/* Quest rewards as tiles */
+.rwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin:10px 0 18px}
+.rwt{display:flex;align-items:center;gap:11px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.rwt:hover{border-color:var(--line2)}
+.rwi{width:32px;height:32px;flex:none}
+.rwb{flex:1;min-width:0}
+.rwn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rwn .ii{display:none}
+.rwnote{font-size:11.5px;color:var(--mute);margin-top:1px}
+.rwbar{height:4px;background:var(--panel2);border-radius:3px;margin-top:6px;overflow:hidden}
+.rwbar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:3px}
+.rwc{font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}

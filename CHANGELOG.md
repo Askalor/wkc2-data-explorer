@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Quest pages: tabs below the quest text — Rewards (shown first), Enemies and Gathering — instead of one long page.
+  Rewards are tiles with the chance of each item; Enemies are cards (bosses first) with a map of the enemy spawn points,
+  each listing what can spawn there (marked likely); Gathering has a map of the gathering points next to the cards.
+  Pointing at a map point shows its items with the chance of each; pointing at a card or a point lights up the other.
 - Quest pages: Description, Clear Conditions and Grounds for Failure are now one card laid out like the game's quest
   book (description on the left, conditions on the right, ruled lines).
 - Wishlist and overlay: drag an item up or down to change its place — wishlist items, the materials and pieces of

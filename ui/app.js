@@ -247,6 +247,10 @@ document.addEventListener('change', ev => {
 document.addEventListener('click', ev => {
   const s = ev.target.closest('[data-ts]');
   if (s) { const [id, i] = s.dataset.ts.split(':'); const st = TB[id].st; st.d = st.k === +i ? -st.d : 1; st.k = +i; $('#tb-' + id).innerHTML = tableBody(id); return; }
+  const qt = ev.target.closest('[data-qtab]');
+  if (qt) { QTAB = qt.dataset.qtab;
+    document.querySelectorAll('[data-qtab]').forEach(b => { b.classList.toggle('on', b === qt); b.setAttribute('aria-selected', b === qt); });
+    document.querySelectorAll('[data-qpane]').forEach(p => { p.hidden = p.dataset.qpane !== QTAB; }); return; }
   const gr = ev.target.closest('[data-grade]');
   if (gr) { QGRADE = gr.dataset.grade; const y = $('#view').scrollTop; route(); $('#view').scrollTop = y; return; }
   const en = ev.target.closest('[data-enh]');
@@ -1030,7 +1034,9 @@ const mmGet = (code, q, images = true) => {
   return MINIMAP[k] ||= API.minimap(code, q || null, images).then(r => r || [], () => []);
 };
 // pin: {k: layer, px, py: position in the layer's full grid, label} — only that layer and one marker, no legend
-function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null) {
+// opts.only(key): show only these kinds of point (with their own on/off legend); opts.spawns: enemy points list what
+// can spawn there (ene_gen, see D.spawns)
+function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null, opts = {}) {
   setTimeout(async () => {
     let ls = await mmGet(code, q);
     // pin.alt: other spots [layer, px, py] (an NPC placed elsewhere at another point of the story)
@@ -1039,16 +1045,37 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
     const el = document.getElementById(elId);
     if (!el || !ls.length || !ls[0].url) return;
     const cnt = {};
+    if (opts.only) ls = ls.map(l => ({...l, points: (l.points || []).filter(p => opts.only(mmkey(code, p, q)))}));
     ls.forEach(l => (l.points || []).forEach(p => { p.key = mmkey(code, p, q); cnt[p.key] = (cnt[p.key] || 0) + 1; }));
-    const hidden = g => MMHIDE.has(g) || (MMOFF.has(g) && !MMHIDE.has('+' + g));
+    const off = new Set();      // with opts.only: this map's own on/off
+    const hidden = g => opts.only ? off.has(g) : MMHIDE.has(g) || (MMOFF.has(g) && !MMHIDE.has('+' + g));
     const order = [...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(k => 'G' + k), ...Object.keys(MMPT), ...Object.keys(MMINAME).map(k => 'I' + k)];
     const groups = order.filter(g => cnt[g]).concat(Object.keys(cnt).filter(g => !order.includes(g)));
-    const items = g => g ? '\n' + g.it.map(([id, w]) => `${iname(id)} (${fmtW(w)})`).map(esc).join('\n') : '';
+    // the items of a gathering table with the chance of each (weight / total weight, game code 0x346a14);
+    // tables in mode 1 give their items in turn
+    const items = g => {
+      if (!g) return '';
+      const tot = g.it.reduce((a, x) => a + x[1], 0), by = new Map();
+      g.it.forEach(([id, w]) => by.set(id, (by.get(id) || 0) + w));
+      const rows = [...by].map(([id, w]) => [id, tot ? 100 * w / tot : 0]);
+      if (!g.seq) rows.sort((a, b) => b[1] - a[1]);
+      return '<div class="mtl">' + rows.map(([id, c]) => `<div><span>${esc(iname(id))}</span>${g.seq ? '' : `<b>${fmtB(c)}%</b>`}</div>`).join('') +
+        (g.seq ? '<div class="sub">One per gathering, in turn</div>' : '') + '</div>' +
+        (g.n ? `<div class="sub">${g.n[0] === g.n[1] ? g.n[0] : g.n[0] + '–' + g.n[1]} items per point</div>` : '');
+    };
+    const spawnTip = p => {
+      const l = D.spawns?.[q ? q + '|' + code : code]?.[String(p[8])];
+      if (!l) return '';
+      return '<div class="mtl">' + l.map(([i, a, b]) => `<div><span>${esc(D.enemies[i].n)}</span><b>Lv. ${a === b ? a : a + '–' + b}</b></div>`).join('') + '</div>' +
+        `<div class="sub">Can spawn here ${PROV}</div>`;
+    };
     // a point that switches tables: its own list until the story chapter, then the other one
     const chap = (c, pre) => { const m = /chapter (\d+)/i.exec(c); return m ? (pre ? `Chapter 1–${m[1] - 1}` : `Chapter ${m[1]}+`) : (pre ? 'Before: ' : 'When: ') + c; };
-    const tip = p => esc(mmlabel(p.key)) + ' · ' + esc(p[6]) + ' · ' + esc(p[1]) +
-      ((p[7] || []).length && gtabOf(code, q, p[4]) ? '\n\n' + esc(chap(p[7][0][1], true)) + ':' : '') + items(gtabOf(code, q, p[4])) +
-      (p[7] || []).map(([lot, cond]) => gtabOf(code, q, lot) ? '\n\n' + esc(chap(cond, false)) + ':' + items(gtabOf(code, q, lot)) : '').join('');
+    const one = t => t.replace(/Boxes$/, 'Box').replace(/(Points|Stones|Exits|Markers|Gateways|Boards|Icons)$/, w => w.slice(0, -1));
+    const tip = p => `<div class="mth">${mmmark(p.key, 'mk')}<b>${esc(one(mmlabel(p.key)))}</b><span class="sub">${esc(p[6])}</span></div>` +
+      (opts.spawns && /SpawnPoint$/.test(p[0]) ? spawnTip(p) : '') +
+      ((p[7] || []).length && gtabOf(code, q, p[4]) ? `<div class="dsub">${esc(chap(p[7][0][1], true))}</div>` : '') + items(gtabOf(code, q, p[4])) +
+      (p[7] || []).map(([lot, cond]) => gtabOf(code, q, lot) ? `<div class="dsub">${esc(chap(cond, false))}</div>` + items(gtabOf(code, q, lot)) : '').join('');
     const legend = !pin && groups.length ? `<div class="mmleg">${groups.map(g => `<button class="mmkey${hidden(g) ? ' off' : ''}" data-g="${g}" title="Show or hide">` +
       `${mmmark(g, 'mk')}${esc(mmlabel(g))} <span class="mute">${cnt[g]}</span></button>`).join('')}</div>` : '';
     const grid = l => {
@@ -1065,18 +1092,24 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
       }
       return out.join('');
     };
+    const PTS = [];
     el.innerHTML = `<h3>${esc(title)}</h3>${legend}<div class="mmaps">${ls.map((l, k) => `<figure class="mmap"><div class="mmwrap"><img class="mmbase" src="${l.url}" alt="" title="Click to zoom">` + grid(l) +
-      (l.points || []).map(p => { const g = p.key, ic = mmicon(g), pos = `left:${p[2]}%;top:${p[3]}%`,
-        a = `class="mmpt${ic ? ' ic' : ''}${hidden(g) ? ' off' : ''}" data-g="${g}" title="${tip(p)}"`;
+      (l.points || []).map(p => { const g = p.key, ic = mmicon(g), pos = `left:${p[2]}%;top:${p[3]}%`;
+        PTS.push(p);
+        const a = `class="mmpt${ic ? ' ic' : ''}${hidden(g) ? ' off' : ''}" data-g="${g}" data-n="${esc(p[1])}" data-pi="${PTS.length - 1}"`;
         return ic ? `<img ${a} src="${ic}" alt="" style="${pos}">` : `<i ${a} style="${pos};background:${/^G\d+$/.test(g) ? mmpt('SearchPoint')[1] : mmpt(g)[1]}"></i>`; }).join('') +
       (l.pins || []).map(pn => `<i class="mmpin" style="left:${(pn.px - l.x0) / l.W * 100}%;top:${(pn.py - l.y0) / l.H * 100}%" title="${esc(pn.label || '')}"></i>`).join('') +
       `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
     el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) f.classList.toggle('zoom'); }));
+    // tooltip drawn by the page (a point's items with their chance, or what spawns there)
+    el.addEventListener('mouseover', e => { const t = e.target.closest('.mmpt'); if (t) mmTip(tip(PTS[+t.dataset.pi]), t); });
+    el.addEventListener('mouseout', e => { if (e.target.closest('.mmpt')) mmTip(null); });
     el.querySelectorAll('.mmkey').forEach(b => b.addEventListener('click', () => {
-      const g = b.dataset.g, off = !hidden(g);
-      if (MMOFF.has(g)) { off ? MMHIDE.delete('+' + g) : MMHIDE.add('+' + g); } else { off ? MMHIDE.add(g) : MMHIDE.delete(g); }
-      b.classList.toggle('off', off);
-      el.querySelectorAll(`.mmpt[data-g="${g}"]`).forEach(i => i.classList.toggle('off', off));
+      const g = b.dataset.g, hide = !hidden(g);
+      if (opts.only) { hide ? off.add(g) : off.delete(g); }
+      else if (MMOFF.has(g)) { hide ? MMHIDE.delete('+' + g) : MMHIDE.add('+' + g); } else { hide ? MMHIDE.add(g) : MMHIDE.delete(g); }
+      b.classList.toggle('off', hide);
+      el.querySelectorAll(`.mmpt[data-g="${g}"]`).forEach(i => i.classList.toggle('off', hide));
     }));
     // every part at the same scale, the biggest one fitting in 560 px
     const imgs = [...el.querySelectorAll('.mmap img.mmbase')];
@@ -1085,6 +1118,18 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
     imgs.forEach(i => { i.style.width = Math.round(i.naturalWidth * k) + 'px'; });
   });
   return '';
+}
+// the map points' tooltip (HTML), placed next to the point and kept inside the window
+function mmTip(html, at) {
+  let t = document.getElementById('mmtip');
+  if (!t) { t = document.createElement('div'); t.id = 'mmtip'; document.body.appendChild(t); }
+  if (!html) { t.hidden = true; return; }
+  t.innerHTML = html; t.hidden = false;
+  const r = at.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+  let x = r.right + 10, y = r.top - 6;
+  if (x + w > innerWidth - 8) x = r.left - w - 10;
+  if (y + h > innerHeight - 8) y = innerHeight - h - 8;
+  t.style.left = Math.max(8, x) + 'px'; t.style.top = Math.max(8, y) + 'px';
 }
 // grid squares of the gathering points that give an item, per map/quest: fills [data-gsq="map|quest|item"] cells.
 // Runs after every table redraw (filter, sort, show more), so new cells get filled too.
@@ -1137,8 +1182,9 @@ function gatherSpots(map, q, elId, sub = '') {
       // points whose tables give the same items (and change the same way) are one kind of point
       const sig = t => t ? JSON.stringify([t.seq || 0, t.n, [...t.it].sort((x, y) => String(x[0]).localeCompare(String(y[0])) || x[1] - y[1])]) : '';
       const k = sig(own) + '|' + alt.map(([lot, c]) => sig(gtabOf(map, q, lot)) + '~' + c).join(',');
-      const g = groups.get(k) || groups.set(k, {own, alt: alt.map(([lot, c]) => [gtabOf(map, q, lot), c]), sq: new Set()}).get(k);
+      const g = groups.get(k) || groups.set(k, {own, alt: alt.map(([lot, c]) => [gtabOf(map, q, lot), c]), sq: new Set(), pn: new Set()}).get(k);
       g.sq.add(p[6]);
+      g.pn.add(p[1]);
       if (own) used.add(own); alt.forEach(([lot]) => used.add(gtabOf(map, q, lot)));
     }));
     // tables of the point switches (sp_exchange) are reached through their point; the rest have no point placed
@@ -1163,7 +1209,7 @@ function gatherSpots(map, q, elId, sub = '') {
       if (g.own && g.alt.length) body += `<div class="dsub">${esc(chap(g.alt[0][1], true))}</div>`;
       if (g.own) body += items(g.own);
       g.alt.forEach(([t, c]) => { body += `<div class="dsub">${esc(chap(c, false))}</div>` + items(t); });
-      return `<div class="tier gspot"><div class="th">${typeOf(t0)}<span>${times(t0)}</span></div>` +
+      return `<div class="tier gspot"${g.pn ? ` data-pn="${esc([...g.pn].join('|'))}"` : ''}><div class="th">${typeOf(t0)}<span>${times(t0)}</span></div>` +
         `<div class="gsq">${sq ? pills(sq) : '<span class="sub">No point on the map</span>'}</div>${body}</div>`;
     };
     const list = [...groups.values()].sort((a, b) => spotType(a.own || a.alt[0][0]) - spotType(b.own || b.alt[0][0]) ||
@@ -1300,21 +1346,31 @@ P.quest = q => {
     h += `<div class="qbook"><div class="qpage">${qsec('Description', x.d) || '<div class="qtext sub">—</div>'}</div>` +
       `<div class="qpage">${qsec('Clear Conditions', x.o)}${qsec('Grounds for Failure', x.f)}</div></div>`;
   if (x.req) h += `<h3>Requirements</h3><div class="box">${nl(x.req)}</div>`;
-  if (qi.enemies.length) {
-    const by = {};
-    qi.enemies.forEach(r => { const k = r.ei + ':' + r.p.t; const o = (by[k] ||= {...r, lv: [...r.p.lv]}); o.lv = [Math.min(o.lv[0], r.p.lv[0]), Math.max(o.lv[1], r.p.lv[1])]; });
-    h += `<h3>Enemies</h3>` + table('qe', [
-      {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei)},
-      {l: 'Type', v: r => r.p.t, h: r => tpill(r.p.t)},
-      {l: 'Level', n: 1, v: r => r.lv[0], h: r => lv(r.lv)},
-    ], Object.values(by), {search: false, sort: 1, dir: -1});
-  }
-  const g = Object.entries(qi.gather);
-  // maps of this quest: the quest's version of each map (its gathering points, entry points…)
+  // ---- tabs: Rewards (default), Enemies, Gathering ----
   const qmaps = [...qi.maps];
-  qmaps.forEach(m => { h += `<div id="qmm-${m}"></div>` + loadMinimap(m, q, 'qmm-' + m, qmaps.length > 1 ? `Map — ${mname(m)}` : 'Map'); });
-  if (g.length) { h += `<h3>Gathering in This Quest</h3>`; qmaps.filter(m => D.gather.some(x => x.q === q && x.map === m)).forEach(m => { h += `<div id="qgs-${m}"><span class="sub">…</span></div>` + gatherSpots(m, q, 'qgs-' + m, qmaps.length > 1 ? `<div class="sub">${esc(mname(m))}</div>` : ''); }); }
-  h += questRewards(q, x.rw);
+  const by = {};
+  qi.enemies.forEach(r => { const k = r.ei + ':' + r.p.t; const o = (by[k] ||= {...r, lv: [...r.p.lv]}); o.lv = [Math.min(o.lv[0], r.p.lv[0]), Math.max(o.lv[1], r.p.lv[1])]; });
+  // bosses first, then by level
+  const foes = Object.values(by).sort((a, b) => (b.p.t === 'boss') - (a.p.t === 'boss') || b.lv[1] - a.lv[1] || D.enemies[a.ei].n.localeCompare(D.enemies[b.ei].n));
+  const gmaps = qmaps.filter(m => D.gather.some(g => g.q === q && g.map === m));
+  const tabs = [['rewards', 'Rewards', ''], ...(foes.length ? [['enemies', 'Enemies', foes.length]] : []), ...(gmaps.length ? [['gather', 'Gathering', '']] : [])];
+  if (!tabs.some(t => t[0] === QTAB)) QTAB = 'rewards';
+  const pane = (k, html) => `<div class="qpane" data-qpane="${k}"${QTAB === k ? '' : ' hidden'}>${html}</div>`;
+  const mtitle = m => qmaps.length > 1 ? mname(m) : 'Map';
+  let en = '';
+  if (foes.length) {
+    en = `<div class="foes">${foes.map(r => { const e = D.enemies[r.ei];
+      return `<a class="foe${r.p.t === 'boss' ? ' boss' : ''}" href="#/enemy/${r.ei}"><span class="fn">${esc(e.n)}</span>` +
+        `<span class="fl">Lv. <b>${lv(r.lv)}</b></span>${r.p.t === 'quest' ? '' : tpill(r.p.t)}</a>`; }).join('')}</div>`;
+    qmaps.forEach(m => { en += `<div id="qem-${m}"></div>` + loadMinimap(m, q, 'qem-' + m, mtitle(m), null, {only: g => g === 'EnemySpawnPoint' || g === 'BossSpawnPoint', spawns: true}); });
+  }
+  let ga = '';
+  gmaps.forEach(m => {
+    ga += `<div class="qgmap" data-map="${m}"><div id="qgm-${m}"></div><div id="qgs-${m}"><span class="sub">…</span></div></div>` +
+      loadMinimap(m, q, 'qgm-' + m, mtitle(m), null, {only: g => /^G\d+$/.test(g)}) + gatherSpots(m, q, 'qgs-' + m, '');
+  });
+  h += `<div class="gtabs qtabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${QTAB === k}" class="${QTAB === k ? 'on' : ''}" data-qtab="${k}">${l}${n !== '' ? ` <span>${n}</span>` : ''}</button>`).join('')}</div>` +
+    pane('rewards', questRewards(q, x.rw)) + (foes.length ? pane('enemies', en) : '') + (gmaps.length ? pane('gather', ga) : '');
   return page(h) + (pic ? loadQuestPics() : '');
 };
 // quest picture (quest-menu texture named in quest_summary 306), fetched after the page is drawn
@@ -1332,6 +1388,11 @@ function loadQuestPics() {
 }
 // rewards by grade (S best … D), with each item's weight and its share of the grade's list
 let QGRADE = 'S';
+let QTAB = 'rewards';     // the quest page's open tab (kept when moving to another quest)
+// reward tiles: icon, name, chance (and a bar the size of the chance); tip: the numbers behind it
+const rwGrid = list => `<div class="rwgrid">${list.map(r => `<div class="rwt" title="${esc(r.tip || '')}">${iimg(String(r.id), 'rwi')}<div class="rwb">` +
+  `<div class="rwn">${ilink(String(r.id))}</div>${r.note ? `<div class="rwnote">${r.note}</div>` : ''}<div class="rwbar"><i style="width:${Math.max(2, Math.min(100, r.ch))}%"></i></div></div>` +
+  `<b class="rwc">${r.txt || (r.ch >= 10 ? r.ch.toFixed(1) : r.ch.toFixed(2)).replace(/\.?0+$/, '') + '%'}</b></div>`).join('')}</div>`;
 function questRewards(q, rw) {
   if (!rw) return `<h3>Rewards</h3><p class="sub">No reward table found for this quest.</p>`;
   let h = '';
@@ -1344,11 +1405,7 @@ function questRewards(q, rw) {
       `<span class="sub">Grade <b>${cur.g}</b> needs <b>${fmtN(cur.need)}</b> quest points</span></div>` +
       `<div class="rwsum"><div><small>Guilder</small><b>${fmtN(cur.gold)} G</b></div>` +
       (cur.n ? `<div><small>Items Received</small><b>${cur.n[0] === cur.n[1] ? cur.n[0] : cur.n[0] + ' to ' + cur.n[1]}</b><span class="sub">+1 with the Results Ticket. Each one is drawn from the list below by weight, so an item can come more than once</span></div>` : '') + `</div>` +
-      table('qrw', [
-        {l: 'Item', v: r => iname(r[0]), h: r => ilink(String(r[0]))},
-        {l: 'Weight', n: 1, v: r => r[1], h: r => fmtN(r[1])},
-        {l: 'Chance', n: 1, v: r => r[1], h: r => (100 * r[1] / tot).toFixed(1).replace(/\.0$/, '') + '%'},
-      ], cur.it, {search: false, sort: 1, dir: -1});
+      rwGrid([...cur.it].sort((a, b) => b[1] - a[1]).map(([id, w]) => ({id, ch: 100 * w / tot, tip: `Weight ${fmtN(w)} of ${fmtN(tot)}`})));
   }
   if (rw.extra?.length) {
     // rows tied to a grade (condition on the quest grade) follow the grade selector above
@@ -1367,12 +1424,9 @@ function questRewards(q, rw) {
     h += `<h3>Extra Rewards</h3>` +
       `<p class="sub">Each extra reward is rolled on its own, so you can get several or none.${g && rw.extra.some(r => r[3]) ? ` Showing grade <b>${g}</b>: pick another grade above to see its list.` : ''}` +
       `${many ? ' You get at most 32 different extra items: they are rolled in the game\'s list order, and once 32 different ones are won the rest are skipped.' : ''}</p>` +
-      (hidden ? `<p class="sub">${hidden} more extra reward${hidden > 1 ? 's' : ''} only at other grades.</p>` : '') + table('qrx', [
-      {l: 'Item', v: r => iname(r.id), h: r => ilink(String(r.id))},
-      {l: 'Weight', n: 1, v: r => Math.max(...r.w), h: r => r.w.map(fmtN).join(' + ')},
-      {l: 'Chance', n: 1, v: r => r.ch, h: r => pc(r.ch)},
-      {l: 'Condition', v: r => r.cond || '', h: r => (r.cond ? esc(r.cond) : '<span class="sub">None</span>') + (r.n > 1 ? ` <span class="sub">(listed ${r.n}×: each one is rolled, so you can get up to ${r.n}; the chance is for at least one)</span>` : '')},
-    ], rows, {search: false, sort: 2, dir: -1});
+      (hidden ? `<p class="sub">${hidden} more extra reward${hidden > 1 ? 's' : ''} only at other grades.</p>` : '') +
+      rwGrid(rows.sort((a, b) => b.ch - a.ch).map(r => ({id: r.id, ch: r.ch, txt: pc(r.ch), tip: `Weight ${r.w.map(fmtN).join(' + ')} of 100,000`,
+        note: (r.cond ? esc(r.cond) : '') + (r.n > 1 ? `${r.cond ? ' · ' : ''}Listed ${r.n}×: up to ${r.n}, chance of at least one` : '')})));
   }
   return h;
 }
@@ -1989,4 +2043,24 @@ document.addEventListener('mouseover', e => {
   const r = h.getBoundingClientRect();
   tp.style.position = 'fixed'; tp.style.left = Math.max(8, Math.min(r.left, innerWidth - 290)) + 'px'; tp.style.top = (r.bottom + 6) + 'px';
   requestAnimationFrame(() => { const b = tp.getBoundingClientRect(); if (b.bottom > innerHeight - 8) tp.style.top = Math.max(8, r.top - 6 - b.height) + 'px'; });
+});
+
+// Gathering tab: a card and its points on the map light up together (hover either one)
+document.addEventListener('mouseover', ev => {
+  const box = ev.target.closest('.qgmap');
+  if (!box) return;
+  const card = ev.target.closest('.gspot'), pt = ev.target.closest('.mmpt');
+  const names = card && card.dataset.pn ? new Set(card.dataset.pn.split('|')) : pt ? new Set([pt.dataset.n]) : null;
+  box.querySelectorAll('.mmpt.hl, .gspot.hl').forEach(x => x.classList.remove('hl'));
+  box.querySelectorAll('.mmaps').forEach(m => m.classList.toggle('dimmed', !!names));
+  if (!names) return;
+  box.querySelectorAll('.mmpt').forEach(p => { if (names.has(p.dataset.n)) p.classList.add('hl'); });
+  box.querySelectorAll('.gspot[data-pn]').forEach(c => { if (c.dataset.pn.split('|').some(n => names.has(n))) c.classList.add('hl'); });
+});
+document.addEventListener('mouseout', ev => {
+  const box = ev.target.closest('.qgmap');
+  if (box && !box.contains(ev.relatedTarget)) {
+    box.querySelectorAll('.mmpt.hl, .gspot.hl').forEach(x => x.classList.remove('hl'));
+    box.querySelectorAll('.mmaps').forEach(m => m.classList.remove('dimmed'));
+  }
 });

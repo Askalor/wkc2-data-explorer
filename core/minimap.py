@@ -161,7 +161,7 @@ def minimap(fs, code, quest=None, images=True):
     """-> list of dict(name, png, W, H, x0, y0, cell, points) for the map's layers; [] if the map has no picture.
     x0, y0: where the cropped picture starts in the layer's full grid (px); cell: grid square size in px.
     points: [group, name, px %, py %, gathering table or 0, map icon number or -1, grid square,
-    [[table used instead, condition], …]], each on the layer
+    [[table used instead, condition], …], crc of the point's name], each on the layer
     where it lands on a drawn tile"""
     built = pictures(fs, code)
     if not built:
@@ -200,7 +200,7 @@ def minimap(fs, code, quest=None, images=True):
             cell = GRID_PX
             sq = square(int((px + b['x0']) // cell), int((py + b['y0']) // cell))
             res[k].append([pt['group'], pt['name'], round(px / b['W'] * 100, 2), round(py / b['H'] * 100, 2),
-                           pt['lot'], pt['icon'], sq, pt.get('alt', [])])
+                           pt['lot'], pt['icon'], sq, pt.get('alt', []), pt.get('crc', 0)])
     out = []
     for k, b in enumerate(built):
         if images and b['png'] is None:
