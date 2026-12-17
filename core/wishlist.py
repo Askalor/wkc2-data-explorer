@@ -8,6 +8,9 @@ Rules used (game data read by core/gamedata.py):
   path (tier table 210), plus the item's other materials.
 - A crafted piece of equipment starts at +0 (the recipe gives no level) — not checked in the game code.
 - Owned: everything the live reader finds (bag and every character, equipped or not).
+- The item the player asks for is always a new copy: owned copies of it are only reported, never counted as done.
+  Equipment a recipe asks for as material is taken from what is owned first.
+- An item without a recipe is got at +0 some other way (shop, drop, chest) and then upgraded.
 """
 
 ELEM_INDEX = {'base': None, 'Fire': 2, 'Water': 3, 'Wind': 4, 'Earth': 5}
@@ -73,13 +76,14 @@ class _Plan:
                 if gi < len(t) and t[gi]:
                     self.add(str(t[gi]), s[5])
 
-    def one(self, iid, lv, path='base', depth=0):
-        """one copy of equipment iid at +lv (or higher); adds a node to the tree"""
+    def one(self, iid, lv, path='base', depth=0, new=False):
+        """one copy of equipment iid at +lv (or higher); adds a node to the tree.
+        new: a new copy (the item the player wants to make), owned copies are not used for it"""
         parent = self.node
         node = self.node = dict(id=iid, lv=lv, mats={}, kids=[])
         parent['kids'].append(node)
         try:
-            have = self.pool.get(iid, [])
+            have = [] if new else self.pool.get(iid, [])
             ok = [x for x in have if x >= lv]
             if ok:
                 node['src'], node['frm'] = 'own', min(ok)
@@ -93,8 +97,10 @@ class _Plan:
                 return
             r = self.made.get(iid)
             if not r or depth > 8:
+                # no recipe: get one (+0) some other way, then upgrade it
                 node['src'] = 'buy'
-                self.buy[(iid, lv)] = self.buy.get((iid, lv), 0) + 1
+                self.buy[(iid, 0)] = self.buy.get((iid, 0), 0) + 1
+                self.enhance(iid, 0, lv, path)
                 return
             node['src'] = 'craft'
             for m, q, up in r['mats']:
@@ -112,7 +118,7 @@ class _Plan:
         iid = str(w['id'])
         if self.equip(iid):
             for _ in range(copies):
-                self.one(iid, int(w.get('lv') or 0), w.get('path') or 'base')
+                self.one(iid, int(w.get('lv') or 0), w.get('path') or 'base', new=True)
         elif self.made.get(iid) and w.get('craft'):
             r = self.made[iid]
             times = -(-copies // max(1, r.get('qty') or 1))
@@ -206,7 +212,8 @@ def view(data, wishes, live):
         rows.append(dict(id=iid, name=name(iid), icon=icon(iid), n=n, lv=int(w.get('lv') or 0), path=w.get('path') or 'base',
                          craft=bool(w.get('craft')), canCraft=iid in total.made, eq=eq,
                          maxlv=max([s[0] for s in steps] or [0]), ready=ready, tree=tree,
-                         have=counts0.get(iid, 0) if not eq else sum(1 for x in pool0.get(iid, []) if x >= int(w.get('lv') or 0))))
+                         have=counts0.get(iid, 0) if not eq else len(pool0.get(iid, [])),
+                         owned=sorted(pool0.get(iid, []), reverse=True) if eq else []))
     # loose materials (not crafted) are goals of their own: add them after the crafts
     for w in wishes:
         iid = str(w['id'])

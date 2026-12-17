@@ -66,8 +66,8 @@ function wlReady(v) {
 }
 
 // the tree under a wish: its materials, then each piece of equipment it needs with that piece's own materials
-const WL_SRC = {own: f => `You Have It${f ? ` (+${f})` : ''}`, enhance: f => `Upgrade Yours From +${f}`, craft: () => 'Craft', buy: () => 'Not Craftable: Buy or Find'};
-const WL_SUM = {own: 'Already Owned', enhance: 'to Upgrade From Yours', craft: 'to Craft', buy: 'to Buy or Find'};
+const WL_SRC = {own: f => `You Have It${f ? ` (+${f})` : ''}`, enhance: f => `Upgrade Yours From +${f}`, craft: () => 'Craft', buy: () => 'Not Craftable: Buy or Find, Then Upgrade'};
+const WL_SUM = {own: 'Already Owned', enhance: 'to Upgrade From Yours', craft: 'to Craft', buy: 'to Buy or Find, Then Upgrade'};
 function wlTree(t) {
   const mats = t.mats.map(m => `<div class="wtm${m.have < m.need ? ' short' : ''}">${ilink(m.id)}<span class="q"><b>${fmtN(Math.min(m.have, m.need))}</b> / ${fmtN(m.need)}</span></div>`).join('');
   const kids = t.kids.map(k => `<div class="wtk"><div class="wth">${k.count > 1 ? `<span class="sub">${k.count} ×</span> ` : ''}${ilink(k.id)}${k.lv ? plus(k.lv) : ''}<span class="pill${k.src === 'own' ? ' ok' : ''}">${esc(WL_SRC[k.src]?.(k.frm) || '')}</span></div>${
@@ -79,7 +79,9 @@ function wlTrees(v) {
     const e = document.getElementById('wlt' + i);
     if (!e || e.hidden) return;
     const src = Object.entries(w.tree.src || {}).map(([k, n]) => `${n} ${WL_SUM[k] || k}`).join(' · ');
-    e.innerHTML = (src ? `<div class="wtsrc sub">${esc(src)}</div>` : '') + (wlTree(w.tree) || '<div class="sub">Nothing more is needed.</div>');
+    const own = w.owned?.length ? `<div class="wtown"><span class="pill ok">You Already Have ${w.owned.length}</span> <span class="sub">${
+      w.owned.map(l => `+${l}`).join(', ')} — not counted: the list below is for ${w.n > 1 ? 'new copies' : 'a new one'}.</span></div>` : '';
+    e.innerHTML = own + (src ? `<div class="wtsrc sub">${esc(src)}</div>` : '') + (wlTree(w.tree) || '<div class="sub">Nothing more is needed.</div>');
   });
 }
 
