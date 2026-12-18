@@ -251,22 +251,8 @@ function placeGrip() {
 $('#grip').addEventListener('mousedown', ev => {
   if (ev.button) return;
   ev.preventDefault(); ev.stopPropagation();
-  const sx = ev.screenX, sy = ev.screenY, w0 = innerWidth, h0 = innerHeight, left = REL[0] === 'r', top = REL[2] === 'b';
-  let busy = false, want = null;
-  const send = fin => {
-    if (!want) return;
-    if (busy && !fin) return;
-    busy = true;
-    API.overlay_resize(want[0], want[1], !!fin).finally(() => { busy = false; });
-  };
-  const move = e => {
-    const dx = e.screenX - sx, dy = e.screenY - sy;
-    want = [Math.round(w0 + (left ? -dx : dx)), Math.round(h0 + (top ? -dy : dy))];
-    send(false);
-  };
-  const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); send(true); };
-  document.addEventListener('mousemove', move);
-  document.addEventListener('mouseup', up);
+  $('#tip').hidden = true;
+  API.overlay_grip();       // the app resizes the window while the button is held
 });
 $('#mode').onclick = e => { const b = e.target.closest('[data-m]'); if (b) API.set_overlay_pref('mode', b.dataset.m).then(prefs); };
 $('#op').oninput = e => { $('#opv').textContent = e.target.value + '%'; };

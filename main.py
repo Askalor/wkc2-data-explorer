@@ -28,7 +28,7 @@ from core.minimap import minimap
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
 from core.live import (LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus,  # noqa: E402
-                       window_rect, move_window, monitor_of, bring_front)
+                       window_rect, move_window, monitor_of, bring_front, cursor_pos, set_rect)
 from core import wishlist                      # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
@@ -284,6 +284,48 @@ class Api:
         w, h = self._conf.get('overlay_size') or (OV_W, OV_H)
         return max(OV_MIN[0], min(OV_MAX[0], int(w))), max(OV_MIN[1], min(OV_MAX[1], int(h)))
 
+    def overlay_grip(self):
+        """the overlay's corner grip was pressed: resize the window from the mouse position until the button is
+        let go (done here with Windows' own cursor and window positions, in screen pixels, so screen scaling does not
+        matter). The grip is on the corner away from the screen corner the overlay is kept to, which stays put."""
+        if getattr(self, '_grip_on', False) or not self._ov:
+            return
+        r0 = window_rect(OV_TITLE)
+        if not r0:
+            return
+        self._grip_on = True
+
+        def run():
+            import time
+            try:
+                hx, _dx, vy, _dy = self._conf.get('overlay_rel') or ['r', 24, 't', 70]
+                left, top = hx == 'r', vy == 'b'
+                w0, h0 = r0[2] - r0[0], r0[3] - r0[1]
+                k = w0 / max(1, self._ov_dims()[0])          # screen pixels per window unit
+                mx0, my0, _ = cursor_pos()
+                w, h = w0, h0
+                while True:
+                    mx, my, held = cursor_pos()
+                    if not held:
+                        break
+                    w = max(OV_MIN[0] * k, min(OV_MAX[0] * k, w0 + (mx0 - mx if left else mx - mx0)))
+                    h = max(OV_MIN[1] * k, min(OV_MAX[1] * k, h0 + (my0 - my if top else my - my0)))
+                    x = r0[2] - w if left else r0[0]
+                    y = r0[3] - h if top else r0[1]
+                    set_rect(OV_TITLE, x, y, w, h)
+                    self._ov_set, self._ov_size = (int(x), int(y)), (int(w), int(h))
+                    time.sleep(0.016)
+                self._conf['overlay_size'] = [round(w / k), round(h / k)]
+                save_conf(self._conf)
+            except Exception:
+                traceback.print_exc()
+            finally:
+                r = window_rect(OV_TITLE)
+                if r:
+                    self._ov_set, self._ov_size = (r[0], r[1]), (r[2] - r[0], r[3] - r[1])
+                self._grip_on = False
+        threading.Thread(target=run, daemon=True).start()
+
     def overlay_resize(self, w, h, save=False):
         """the overlay's corner grip: new size of the page (window units). The corner the overlay is kept to stays
         put (placed again at once), so it grows toward the middle of the screen."""
@@ -446,7 +488,7 @@ class Api:
                 if want:
                     if not self._ov_typing:
                         tool_window(OV_TITLE)
-                    if view:
+                    if view and not getattr(self, '_grip_on', False):
                         self._ov_place(view[1])
                     keep_on_top(OV_TITLE)
                     a = self._conf.get('overlay_opacity', 100)

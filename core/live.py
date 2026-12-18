@@ -75,6 +75,9 @@ if sys.platform == 'win32':
     u32dll.GetWindow.restype = wt.HWND
     u32dll.SetForegroundWindow.argtypes = [wt.HWND]
     u32dll.ShowWindow.argtypes = [wt.HWND, ctypes.c_int]
+    u32dll.GetCursorPos.argtypes = [ctypes.POINTER(wt.POINT)]
+    u32dll.GetAsyncKeyState.argtypes = [ctypes.c_int]
+    u32dll.GetAsyncKeyState.restype = ctypes.c_short
     u32dll.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
     u32dll.MonitorFromWindow.argtypes = [wt.HWND, wt.DWORD]
     u32dll.MonitorFromWindow.restype = wt.HANDLE
@@ -128,6 +131,20 @@ def monitor_of(title):
 def window_rect(title):
     hwnd = u32dll.FindWindowW(None, title) if sys.platform == 'win32' else None
     return _rect(hwnd) if hwnd else None
+
+
+def cursor_pos():
+    """the mouse position on the screens (screen pixels) and whether its left button is held"""
+    pt = wt.POINT()
+    u32dll.GetCursorPos(ctypes.byref(pt))
+    return pt.x, pt.y, bool(u32dll.GetAsyncKeyState(0x01) & 0x8000)
+
+
+def set_rect(title, x, y, w, h):
+    """move and resize without activating (screen pixels)"""
+    hwnd = u32dll.FindWindowW(None, title) if sys.platform == 'win32' else None
+    if hwnd:
+        u32dll.SetWindowPos(hwnd, None, int(x), int(y), int(w), int(h), 0x0004 | 0x0010 | 0x0200)
 
 
 def move_window(title, x, y):
