@@ -15,6 +15,7 @@ Map of the memory (docs/FORMATS.md → Save file → In memory):
   counted items (class 0x135b580) +12 = count.
 """
 import ctypes
+import re
 import struct
 import sys
 
@@ -252,6 +253,20 @@ def hotkey_thread(callback, mod=0x0002 | 0x4000, vk=0x79):
     threading.Thread(target=run, daemon=True).start()
 
 
+def _titles(pid):
+    """titles of the visible top-level windows of process pid"""
+    out = []
+
+    def cb(hwnd, _):
+        p = wt.DWORD()
+        u32dll.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
+        if p.value == pid and u32dll.IsWindowVisible(hwnd):
+            out.append(_title(hwnd))
+        return True
+    u32dll.EnumWindows(_ENUMPROC(cb), 0)
+    return out
+
+
 def _rpcs3_pids():
     snap = k32.CreateToolhelp32Snapshot(0x2, 0)
     e, out = _PE(), []
@@ -326,18 +341,29 @@ class LiveReader:
             self.p.close()
             self.p = None
         pids = _rpcs3_pids()
+        self.detail = ''
         if not pids:
             return 'no_rpcs3'
+        opened = 0
         for pid in pids:
             p = _Proc(pid)
             if not p.h:
                 continue
+            opened += 1
             base = p.find_base()
             if base is not None and p.is_game(base):
                 p.base = base
                 self.p = p
                 return 'ok'
             p.close()
+        if not opened:
+            # Windows does not let a normal program read one started as administrator
+            return 'no_access'
+        # a game serial in RPCS3's window titles (e.g. "[BLES01015]"): another version is running
+        serials = sorted({m for pid in pids for t in _titles(pid) for m in re.findall(r'\b([A-Z]{4}\d{5})\b', t)})
+        if serials:
+            self.detail = ', '.join(serials)
+            return 'other_version'
         return 'no_game'
 
     def foreground(self, own_title=None):
@@ -492,7 +518,7 @@ class LiveReader:
         except OSError:
             st = 'no_rpcs3'
         if st != 'ok':
-            return dict(state=st)
+            return dict(state=st, detail=getattr(self, 'detail', ''))
         p = self.p
         try:
             r1 = p.u32(ROOT)

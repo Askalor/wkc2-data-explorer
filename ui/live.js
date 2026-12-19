@@ -8,7 +8,9 @@ const LV_MSG = {
   off: ['off', 'Live Is Off', 'Turn Live on in the top bar to read the game.'],
   unsupported: ['off', 'Not Available', 'Live reading works only on Windows.'],
   no_rpcs3: ['off', 'RPCS3 Is Not Running', 'Open RPCS3 and start White Knight Chronicles II.'],
-  no_game: ['warn', 'Game Not Running', 'RPCS3 is open, but White Knight Chronicles II (BLUS30784, v1.01) is not running.'],
+  no_game: ['warn', 'Game Not Running', 'RPCS3 is open, but White Knight Chronicles II (BLUS30784, v1.01) is not running. Only the US version with update 1.01 can be read for now.'],
+  no_access: ['warn', 'Cannot Read RPCS3', 'RPCS3 runs as administrator, so Windows does not let this app read it. Start RPCS3 normally, or start this app as administrator too.'],
+  other_version: ['warn', 'Version Not Supported', 'RPCS3 runs another version of the game ({detail}). For now only the US version (BLUS30784) with update 1.01 can be read.'],
   no_save: ['warn', 'Waiting for a Save', 'The game is running. Load your save to see your items.'],
   error: ['warn', 'Reading Failed', 'Something went wrong while reading the game. Trying again…'],
 };
@@ -30,7 +32,7 @@ function lvStatus(r) {
   const [dot, title, text] = r.state === 'ok'
     ? ['', 'Reading the Game', `Updated ${new Date().toLocaleTimeString('en-GB')} · Read Only: Nothing in the Game Is Changed`]
     : LV_MSG[r.state] || LV_MSG.error;
-    return `<div class="lvstat"><span class="dot ${dot}"></span><b>${esc(title)}</b><span class="sub">${esc(text)}</span></div>`;
+    return `<div class="lvstat"><span class="dot ${dot}"></span><b>${esc(title)}</b><span class="sub">${esc(text.replace('{detail}', r.detail || '?'))}</span></div>`;
 }
 
 function lvBody(r) {

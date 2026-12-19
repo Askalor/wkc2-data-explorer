@@ -8,7 +8,9 @@ const WL_PATHS = [['base', 'Normal'], ['Fire', 'Fire'], ['Water', 'Water'], ['Wi
 const LIVE_TXT = {
   off: ['off', 'Live Is Off', 'Turn Live on (top bar) to count what you own from the running game.'],
   no_rpcs3: ['off', 'RPCS3 Is Not Running', 'Owned counts appear when the game runs in RPCS3.'],
-  no_game: ['warn', 'Game Not Running', 'RPCS3 is open, but White Knight Chronicles II (BLUS30784, v1.01) is not running.'],
+  no_game: ['warn', 'Game Not Running', 'RPCS3 is open, but White Knight Chronicles II (BLUS30784, v1.01) is not running. Only the US version with update 1.01 can be read for now.'],
+  no_access: ['warn', 'Cannot Read RPCS3', 'RPCS3 runs as administrator, so Windows does not let this app read it. Start RPCS3 normally, or start this app as administrator too.'],
+  other_version: ['warn', 'Version Not Supported', 'RPCS3 runs another version of the game ({detail}). For now only the US version (BLUS30784) with update 1.01 can be read.'],
   no_save: ['warn', 'Waiting for a Save', 'Load your save to count what you own.'],
   unsupported: ['off', 'Not Available', 'Reading the game works only on Windows.'],
   error: ['warn', 'Reading Failed', 'Trying again…'],
@@ -118,7 +120,7 @@ function wlMats(v) {
 
 function wlStatus(v) {
   const [dot, title, text] = LIVE_TXT[v.state] || LIVE_TXT.error;
-  return `<div class="lvstat"><span class="dot ${dot}"></span><b>${esc(title)}</b><span class="sub">${esc(text)}</span></div>`;
+  return `<div class="lvstat"><span class="dot ${dot}"></span><b>${esc(title)}</b><span class="sub">${esc(text.replace('{detail}', v.detail || '?'))}</span></div>`;
 }
 
 function wlTick() {

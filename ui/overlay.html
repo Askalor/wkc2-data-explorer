@@ -101,7 +101,7 @@ body:has(.add:not([hidden])) .list,body:has(.add:not([hidden])) .set{display:non
 'use strict';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const MSG = {no_rpcs3: ['off', 'RPCS3 Not Running'], no_game: ['warn', 'Game Not Running'], off: ['off', 'Live Is Off'],
+const MSG = {no_rpcs3: ['off', 'RPCS3 Not Running'], no_game: ['warn', 'Game Not Running'], no_access: ['warn', 'Cannot Read RPCS3'], other_version: ['warn', 'Version Not Supported'], off: ['off', 'Live Is Off'],
   no_save: ['warn', 'Waiting for a Save'], unsupported: ['off', 'Windows Only'], error: ['warn', 'Reading Failed']};
 const CHEV = up => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
 const n = v => Number(v).toLocaleString('en-US');

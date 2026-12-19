@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Live: when the game cannot be read, the status says why — RPCS3 runs as administrator (Cannot Read RPCS3), or
+  another version of the game runs (Version Not Supported, with its serial); only BLUS30784 with update 1.01 is read.
 
 ## [0.1.4-alpha.1] - 2026-12-17
 - Item lists: model pictures show again (the empty-picture check looked at the 3D canvas after the browser had

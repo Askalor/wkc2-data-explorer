@@ -253,6 +253,7 @@ class Api:
         if changed:
             save_conf(self._conf)
         v['loaded'] = True
+        v['detail'] = live.get('detail', '')
         v['small'] = self._conf.get('overlay_small', False)
         return v
 
