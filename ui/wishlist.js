@@ -49,15 +49,22 @@ function wlSave() { return API.set_wishlist(WL.list).then(l => { WL.list = l; wl
 // copy's list and number there (core/wishlist.pick_base), so it is found again after the game or the app restarts.
 function wlFromSel(w, attrs) {
   if (!w.eq || !w.maxlv) return '';
-  const cs = [...(w.copies || [])];
-  const b = w.base;
-  if (b && !cs.some(c => c.at === b.at && c.sn === b.sn)) cs.unshift({lv: b.lv, at: b.at, sn: b.sn, gone: !b.found});
-  // a guess (the chosen copy moved while the app was closed) is shown as chosen, marked to check
+  const bs = w.bases || [], cs = [...(w.copies || [])];
+  bs.forEach(b => { if (b && !cs.some(c => c.at === b.at && c.sn === b.sn)) cs.push({lv: b.lv, at: b.at, sn: b.sn, gone: !b.found}); });
   if (!cs.length) return '';
-  const same = c => b && c.at === b.at && c.sn === b.sn;
-  return `<label title="Count the materials from one of your own copies (its current upgrade level) instead of a new one">Start From <select ${attrs} data-k="base">` +
-    `<option value=""${b ? '' : ' selected'}>New Copy</option>` +
-    cs.map(c => `<option value="${esc(JSON.stringify({lv: c.lv, at: c.at, sn: c.sn}))}"${same(c) ? ' selected' : ''}>Your +${c.lv} (${esc(c.at || '?')})${c.gone ? ' — not found' : same(c) && b.found === 2 ? ' — check' : ''}</option>`).join('') + '</select></label>';
+  // one choice per copy, for as many copies as you own (the others are new)
+  const m = Math.min(w.n, Math.max(cs.length, bs.length));
+  const same = (c, b) => b && c.at === b.at && c.sn === b.sn;
+  let h = '';
+  for (let j = 0; j < m; j++) {
+    const b = bs[j];
+    const used = c => bs.some((o, k) => k !== j && same(c, o));
+    h += `<label title="Count the materials from one of your own copies (its current upgrade level) instead of a new one">${w.n > 1 ? `Copy ${j + 1} From` : 'Start From'} <select ${attrs} data-k="base" data-j="${j}">` +
+      `<option value=""${b ? '' : ' selected'}>New Copy</option>` +
+      cs.map(c => `<option value="${esc(JSON.stringify({lv: c.lv, at: c.at, sn: c.sn}))}"${same(c, b) ? ' selected' : ''}${used(c) ? ' disabled' : ''}>Your +${c.lv} (${esc(c.at || '?')})${c.gone ? ' — not found' : same(c, b) && b.found === 2 ? ' — check' : ''}</option>`).join('') + '</select></label>';
+    if (b && b.found === 2) h += `<span style="color:var(--gold)">Copy ${j + 1}: your +${b.was.lv} (${esc(b.was.at)}) is not where it was: using this one. Change it if it is another.</span>`;
+  }
+  return h;
 }
 
 function wlRows(v) {
@@ -101,11 +108,12 @@ function wlTrees(v) {
     const e = document.getElementById('wlt' + i);
     if (!e || e.hidden) return;
     const src = Object.entries(w.tree.src || {}).map(([k, n]) => `${n} ${WL_SUM[k] || k}`).join(' · ');
-    const b = w.base;
-    const from = b ? `<div class="wtown"><span class="pill${b.found === 1 || !b.at ? ' ok' : ''}">Starting From Your +${b.lv}</span> <span class="sub">${esc(b.at || '')}${
-      b.found === 0 && WL.last?.state === 'ok' ? ' — not found in the game now: counted from +' + b.lv : ''}${
-      b.found === 2 ? ` — your +${b.was.lv} (${esc(b.was.at)}) is not where it was (moved while the app was closed?): this is the highest copy at that level or above. If it is another one, change Start From` : ''}${
-      w.n > 1 ? `; the other ${w.n - 1} ${w.n > 2 ? 'copies are' : 'copy is'} new` : ''}.</span></div>` : '';
+    const bs = (w.bases || []).filter(Boolean), nb = bs.length;
+    const from = nb ? `<div class="wtown"><span class="pill${bs.every(b => b.found === 1 || !b.at) ? ' ok' : ''}">Starting From Your ${bs.map(b => '+' + b.lv).join(', ')}</span> <span class="sub">${
+      bs.map(b => esc(b.at || '') + (b.found === 0 && WL.last?.state === 'ok' ? ' (not found in the game now: counted from +' + b.lv + ')' : '') +
+        (b.found === 2 ? ` (your +${b.was.lv} from ${esc(b.was.at)} is not where it was: this is the highest copy at that level or above; change it in Start From if it is another)` : '')).join(', ')}${
+      w.n > nb ? `; the other ${w.n - nb} ${w.n - nb > 1 ? 'copies are' : 'copy is'} new` : ''}.</span></div>` : '';
+    const b = nb;
     const own = w.owned?.length ? `<div class="wtown"><span class="pill ok">You ${b ? 'Also ' : 'Already '}Have ${w.owned.length}</span> <span class="sub">${
       w.owned.map(l => `+${l}`).join(', ')} — not counted${b ? '' : `: the list below is for ${w.n > 1 ? 'new copies' : 'a new one'}`}. Pick one in Start From to count from it.</span></div>` : '';
     e.innerHTML = from + own + (src ? `<div class="wtsrc sub">${esc(src)}</div>` : '') + (wlTree(w.tree, String(i)) || '<div class="sub">Nothing more is needed.</div>');
@@ -201,7 +209,14 @@ document.addEventListener('change', ev => {
   if (t.dataset.wl === undefined) return;
   const w = WL.list[+t.dataset.wl], k = t.dataset.k;
   if (!w) return;
-  if (k === 'base') { if (t.value) w.base = JSON.parse(t.value); else delete w.base; }
+  if (k === 'base') {
+    const bs = w.bases ? [...w.bases] : w.base ? [w.base] : [], j = +t.dataset.j || 0;
+    while (bs.length <= j) bs.push(null);
+    bs[j] = t.value ? JSON.parse(t.value) : null;
+    while (bs.length && !bs[bs.length - 1]) bs.pop();
+    delete w.base;
+    if (bs.length) w.bases = bs; else delete w.bases;
+  }
   else w[k] = k === 'craft' ? t.checked : k === 'path' ? t.value : Math.max(k === 'n' ? 1 : 0, +t.value || 0);
   $('#wlrows').dataset.sig = '';
   wlSave();

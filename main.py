@@ -218,8 +218,12 @@ class Api:
         for w in wishes:
             d = dict(id=str(w['id']), n=max(1, min(999, int(w.get('n') or 1))), lv=max(0, min(30, int(w.get('lv') or 0))),
                      path=str(w.get('path') or 'base'), craft=bool(w.get('craft')))
-            if base(w.get('base')):
-                d['base'] = base(w.get('base'))
+            bs = w.get('bases') if isinstance(w.get('bases'), list) else ([w['base']] if w.get('base') else [])
+            bs = [base(b) for b in bs[:d['n']]]
+            while bs and bs[-1] is None:
+                bs.pop()
+            if bs:
+                d['bases'] = bs
             out.append(d)
         self._conf['wishlist'] = out[:100]
         save_conf(self._conf)
@@ -246,12 +250,15 @@ class Api:
         # the copy a wish starts from was found again (maybe upgraded or moved): remember where it is now
         changed = False
         for w, r in zip(wl, v['wishes']):
-            b = r.get('base')
-            if w.get('base') and b and b.get('found') == 1:
-                now = dict(lv=b['lv'], at=b['at'], sn=b['sn'])
-                if now != w['base']:
-                    w['base'] = now
-                    changed = True
+            if w.get('base') and 'bases' not in w:            # the older single choice
+                w['bases'] = [w.pop('base')]
+                changed = True
+            for j, b in enumerate(r.get('bases') or []):
+                if b and b.get('found') == 1 and j < len(w.get('bases') or []):
+                    now = dict(lv=b['lv'], at=b['at'], sn=b['sn'])
+                    if now != w['bases'][j]:
+                        w['bases'][j] = now
+                        changed = True
         if changed:
             save_conf(self._conf)
         v['loaded'] = True
@@ -408,22 +415,27 @@ class Api:
         ref = self.__dict__.setdefault('_wl_ref', {})
         changed = False
         for k, w in enumerate(wl):
-            b = w.get('base')
-            if not b:
-                continue
-            key = (k, w['id'])
+            bases = w.get('bases') or ([w['base']] if w.get('base') else [])
             now = [x for x in items if x['id'] == w['id'] and x.get('eq')]
-            if any(x.get('at') == b['at'] and x.get('sn') == b['sn'] for x in now):
-                ref[key] = {(x.get('at'), x.get('sn')) for x in now}
-                continue
-            seen = ref.get(key)
-            if seen is None:
-                continue
-            new = [x for x in now if (x.get('at'), x.get('sn')) not in seen and x['up'] >= b['lv']]
-            if len(new) == 1:
-                w['base'] = dict(lv=new[0]['up'], at=new[0].get('at'), sn=new[0].get('sn'))
-                ref[key] = {(x.get('at'), x.get('sn')) for x in now}
-                changed = True
+            for j, b in enumerate(bases):
+                if not b:
+                    continue
+                key = (k, w['id'], j)
+                if any(x.get('at') == b['at'] and x.get('sn') == b['sn'] for x in now):
+                    ref[key] = {(x.get('at'), x.get('sn')) for x in now}
+                    continue
+                seen = ref.get(key)
+                if seen is None:
+                    continue
+                # not a copy another choice of this wish names
+                others = {(o['at'], o['sn']) for i, o in enumerate(bases) if o and i != j}
+                new = [x for x in now if (x.get('at'), x.get('sn')) not in seen | others and x['up'] >= b['lv']]
+                if len(new) == 1:
+                    bases[j] = dict(lv=new[0]['up'], at=new[0].get('at'), sn=new[0].get('sn'))
+                    w['bases'] = bases
+                    w.pop('base', None)
+                    ref[key] = {(x.get('at'), x.get('sn')) for x in now}
+                    changed = True
         if changed:
             save_conf(self._conf)
 

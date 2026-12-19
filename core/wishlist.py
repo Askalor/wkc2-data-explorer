@@ -182,12 +182,14 @@ class _Plan:
         finally:
             self.node = parent
 
-    def wish(self, w, copies, use_base=True):
-        """use_base: the first copy starts from the player's chosen copy (w['_from'], its level), if any"""
+    def wish(self, w, copies, first=0):
+        """copies of the wish, from copy number first on; copy k starts from the player's own copy chosen for it
+        (w['_froms'][k], its level) or is a new one"""
         iid = str(w['id'])
+        froms = w.get('_froms') or []
         if self.equip(iid):
-            for k in range(copies):
-                start = w.get('_from') if use_base and k == 0 else None
+            for k in range(first, first + copies):
+                start = froms[k] if k < len(froms) else None
                 self.one(iid, int(w.get('lv') or 0), w.get('path') or 'base', new=True, start=start)
         elif self.made.get(iid) and w.get('craft'):
             r = self.made[iid]
@@ -219,6 +221,14 @@ def _merge(nodes):
     for m in res:
         m['kids'] = _merge(m['kids'])
     return res
+
+
+def bases_of(w):
+    """the owned copy each copy of a wish starts from: a list (None = a new copy); 'base' is the older single choice"""
+    b = w.get('bases')
+    if isinstance(b, list):
+        return b[:max(1, int(w.get('n') or 1))]
+    return [w['base']] if w.get('base') else []
 
 
 def pick_base(base, copies):
@@ -262,24 +272,44 @@ def view(data, wishes, live, order=None):
     counts0, pool0 = _owned(live_items)
     # each wish that starts from an owned copy: find that copy now and keep it out of the pool (it is that wish's)
     wishes = [dict(w) for w in wishes]
+    taken = set()                 # owned copies already given to a copy of a wish: (id, list, number)
     for w in wishes:
-        b = w.get('base')
-        if not b:
-            continue
+        bases = bases_of(w)
         iid = str(w['id'])
-        if live_items:
-            c = pick_base(b, [x for x in live_items if x['id'] == iid and x.get('eq')])
+        froms, res = [], []
+        # exact matches first, so a guess never takes a copy another choice names
+        cands = [x for x in live_items if x['id'] == iid and x.get('eq')]
+        exact_hit = {}
+        for j, b in enumerate(bases):
+            if b:
+                for x in cands:
+                    if (iid, x.get('at'), x.get('sn')) not in taken and x.get('at') == b.get('at') and x.get('sn') == b.get('sn'):
+                        exact_hit[j] = x
+                        taken.add((iid, x.get('at'), x.get('sn')))
+                        break
+        for j, b in enumerate(bases):
+            if not b:
+                froms.append(None)
+                res.append(None)
+                continue
+            if not live_items:
+                # not reading the game: the level it had when chosen
+                froms.append(int(b.get('lv') or 0))
+                res.append(dict(b, found=0))
+                continue
+            c = exact_hit.get(j) or pick_base(b, [x for x in cands if (iid, x.get('at'), x.get('sn')) not in taken])
             if c and c['up'] in pool0.get(iid, []):
+                taken.add((iid, c.get('at'), c.get('sn')))
                 pool0[iid].remove(c['up'])
                 # found 1: the same list and number; 2: not there any more, another copy taken (a guess to check)
-                exact = c.get('at') == b.get('at') and c.get('sn') == b.get('sn')
-                w['_from'], w['_base'] = c['up'], dict(lv=c['up'], at=c.get('at'), sn=c.get('sn'), found=1 if exact else 2,
-                                                       was=None if exact else dict(lv=b.get('lv'), at=b.get('at')))
+                exact = j in exact_hit
+                froms.append(c['up'])
+                res.append(dict(lv=c['up'], at=c.get('at'), sn=c.get('sn'), found=1 if exact else 2,
+                                was=None if exact else dict(lv=b.get('lv'), at=b.get('at'))))
             else:
-                w['_base'] = dict(b, found=0)
-        else:
-            # not reading the game: the level it had when chosen
-            w['_from'], w['_base'] = int(b.get('lv') or 0), dict(b, found=0)
+                froms.append(None)
+                res.append(dict(b, found=0))
+        w['_froms'], w['_bases'] = froms, res
 
     def name(i):
         it = items.get(i, {})
@@ -302,7 +332,7 @@ def view(data, wishes, live, order=None):
         counts, pool = dict(counts0), {k: list(v) for k, v in pool0.items()}
         for k in range(n):
             p = _Plan(data, counts, {k_: list(v) for k_, v in pool.items()})
-            p.wish(w, 1, use_base=k == 0)
+            p.wish(w, 1, first=k)
             if p.buy or any(counts.get(m, 0) < q for m, q in p.mats.items()):
                 break
             for m, q in p.mats.items():
@@ -331,7 +361,7 @@ def view(data, wishes, live, order=None):
                          maxlv=max([s[0] for s in steps] or [0]), ready=ready, tree=tree,
                          have=counts0.get(iid, 0) if not eq else len(pool0.get(iid, [])),
                          owned=sorted(pool0.get(iid, []), reverse=True) if eq else [],
-                         base=w.get('_base'),
+                         bases=w.get('_bases') or [],
                          # every owned copy, to choose the one to start from
                          copies=sorted(({'lv': x['up'], 'at': x.get('at'), 'sn': x.get('sn')} for x in live_items
                                         if x['id'] == iid and x.get('eq')), key=lambda c: -c['lv']) if eq else []))

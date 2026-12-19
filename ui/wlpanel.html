@@ -73,13 +73,22 @@ function rows() {
 // start from one of your own copies (as on the app's Wishlist page)
 function fromSel(w, i) {
   if (!w.eq || !w.maxlv) return '';
-  const cs = [...(w.copies || [])], b = w.base;
-  if (b && !cs.some(c => c.at === b.at && c.sn === b.sn)) cs.unshift({lv: b.lv, at: b.at, sn: b.sn, gone: !b.found});
+  const bs = w.bases || [], cs = [...(w.copies || [])];
+  bs.forEach(b => { if (b && !cs.some(c => c.at === b.at && c.sn === b.sn)) cs.push({lv: b.lv, at: b.at, sn: b.sn, gone: !b.found}); });
   if (!cs.length) return '';
-  const same = c => b && c.at === b.at && c.sn === b.sn;
-  return `<label title="Count the materials from one of your own copies instead of a new one">Start From <select data-i="${i}" data-k="base"><option value="">New Copy</option>` +
-    cs.map(c => `<option value="${esc(JSON.stringify({lv: c.lv, at: c.at, sn: c.sn}))}"${same(c) ? ' selected' : ''}>Your +${c.lv} (${esc(c.at || '?')})${c.gone ? ' — not found' : same(c) && b.found === 2 ? ' — check' : ''}</option>`).join('') + '</select></label>' +
-    (b && b.found === 2 ? `<span style="color:var(--gold)">Your +${b.was.lv} (${esc(b.was.at)}) is not where it was: using this one. Change it if it is another.</span>` : '');
+  // one choice per copy, for as many copies as you own (the others are new)
+  const m = Math.min(w.n, Math.max(cs.length, bs.length));
+  const same = (c, b) => b && c.at === b.at && c.sn === b.sn;
+  let h = '';
+  for (let j = 0; j < m; j++) {
+    const b = bs[j];
+    const used = c => bs.some((o, k) => k !== j && same(c, o));
+    h += `<label title="Count the materials from one of your own copies (its current upgrade level) instead of a new one">${w.n > 1 ? `Copy ${j + 1} From` : 'Start From'} <select data-i="${i}" data-k="base" data-j="${j}">` +
+      `<option value=""${b ? '' : ' selected'}>New Copy</option>` +
+      cs.map(c => `<option value="${esc(JSON.stringify({lv: c.lv, at: c.at, sn: c.sn}))}"${same(c, b) ? ' selected' : ''}${used(c) ? ' disabled' : ''}>Your +${c.lv} (${esc(c.at || '?')})${c.gone ? ' — not found' : same(c, b) && b.found === 2 ? ' — check' : ''}</option>`).join('') + '</select></label>';
+    if (b && b.found === 2) h += `<span style="color:var(--gold)">Copy ${j + 1}: your +${b.was.lv} (${esc(b.was.at)}) is not where it was: using this one. Change it if it is another.</span>`;
+  }
+  return h;
 }
 function ready() {
   (VIEW?.wishes || []).forEach((w, i) => {
@@ -118,7 +127,14 @@ document.addEventListener('change', e => {
   if (i == null) return;
   const w = LIST[+i], k = t.dataset.k;
   if (!w) return;
-  if (k === 'base') { if (t.value) w.base = JSON.parse(t.value); else delete w.base; }
+  if (k === 'base') {
+    const bs = w.bases ? [...w.bases] : w.base ? [w.base] : [], j = +t.dataset.j || 0;
+    while (bs.length <= j) bs.push(null);
+    bs[j] = t.value ? JSON.parse(t.value) : null;
+    while (bs.length && !bs[bs.length - 1]) bs.pop();
+    delete w.base;
+    if (bs.length) w.bases = bs; else delete w.bases;
+  }
   else w[k] = k === 'craft' ? t.checked : k === 'path' ? t.value : Math.max(k === 'n' ? 1 : 0, Math.min(999, +t.value || 0));
   save();
 });
