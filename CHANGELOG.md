@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Wishlist and overlay: materials that only a recipe makes (no drop, gathering, shop, chest, reward or other source in
+  the game files: Sun God Tear, Moonlight God's Tear, Earth Mother's Tear, Yshrenian Ore, dyes…) are a piece of the
+  tree with have / need; the ones you own are used and the materials to craft the rest are added to the totals.
 - Live: when the game cannot be read, the status says why — RPCS3 runs as administrator (Cannot Read RPCS3), or
   another version of the game runs (Version Not Supported, with its serial); only BLUS30784 with update 1.01 is read.
 

@@ -24,6 +24,39 @@ def _index(data):
     return made
 
 
+_CRAFT_ONLY = {}
+
+
+def craft_only(data):
+    """materials whose only source in the game files is a recipe (e.g. Sun God Tear, Moonlight God's Tear, Earth
+    Mother's Tear): no enemy drop, gathering point, shop, chest, quest reward, appraisal, gift, Georama product or
+    starting item lists them. The wishlist counts what is needed to craft them."""
+    key = id(data)
+    if key not in _CRAFT_ONLY:
+        seen = set()
+
+        def walk(v):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    walk(k)
+                    walk(x)
+            elif isinstance(v, (list, tuple)):
+                for x in v:
+                    walk(x)
+            elif isinstance(v, int) and not isinstance(v, bool):
+                seen.add(str(v))
+            elif isinstance(v, str) and v.isdigit():
+                seen.add(v)
+        for k in ('drops', 'gather', 'shops', 'chests', 'rewards', 'appraise', 'start', 'carried', 'gifts', 'gprod',
+                  'quests'):
+            walk(data.get(k))
+        items = data.get('items', {})
+        _CRAFT_ONLY.clear()
+        _CRAFT_ONLY[key] = {i for i in made_by(data)
+                            if items.get(i, {}).get('g') == 'Materials' and i not in seen}
+    return _CRAFT_ONLY[key]
+
+
 def made_by(data):
     """ids of the items a recipe makes"""
     return {str(r['out']) for r in data.get('recipes', [])}
@@ -51,6 +84,7 @@ class _Plan:
         self.enh = data.get('enhance', {})
         self.tiers = {str(k): v for k, v in data.get('enhance_tiers', {}).items()}
         self.made = _index(data)
+        self.craft_only = craft_only(data)
         self.counts = counts            # id → quantity of countable items still free
         self.pool = pool                # id → upgrade levels of owned equipment still free
         self.mats = {}                  # id → quantity needed
@@ -61,7 +95,30 @@ class _Plan:
     def equip(self, iid):
         return self.items.get(iid, {}).get('g') == 'Equipment' or iid in self.enh
 
-    def add(self, iid, q):
+    def add(self, iid, q, depth=0):
+        if iid in self.craft_only and depth < 8:
+            # a material only a recipe makes: the free ones owned are used, the rest is crafted (a piece of the tree
+            # with have / need and the materials of the copies to craft)
+            r = self.made[iid]
+            free = max(0, self.counts.get(iid, 0) - self.mats.get(iid, 0))
+            have = min(q, free)
+            if have:
+                self.mats[iid] = self.mats.get(iid, 0) + have
+            parent = self.node
+            node = self.node = dict(id=iid, lv=0, src='own' if have >= q else 'craft', mats={}, kids=[], qty=q, have=have)
+            parent['kids'].append(node)
+            try:
+                times = -(-(q - have) // max(1, r.get('qty') or 1))
+                for m, mq, up in r['mats'] if times else []:
+                    m = str(m)
+                    if self.equip(m):
+                        for _ in range(mq * times):
+                            self.one(m, up, 'base', depth + 1)
+                    else:
+                        self.add(m, mq * times, depth + 1)
+            finally:
+                self.node = parent
+            return
         self.mats[iid] = self.mats.get(iid, 0) + q
         self.node['mats'][iid] = self.node['mats'].get(iid, 0) + q
 
@@ -152,7 +209,9 @@ def _merge(nodes):
     for n in nodes:
         k = (n['id'], n['lv'], n.get('src'), n.get('frm'))
         m = out.setdefault(k, dict(id=n['id'], lv=n['lv'], src=n.get('src'), frm=n.get('frm'), count=0, mats={}, kids=[]))
-        m['count'] += 1
+        m['count'] += n['count'] if 'count' in n else n.get('qty', 1)     # already merged nodes keep their count
+        if 'have' in n:
+            m['have'] = m.get('have', 0) + n['have']
         for i, q in n['mats'].items():
             m['mats'][i] = m['mats'].get(i, 0) + q
         m['kids'] += n['kids']

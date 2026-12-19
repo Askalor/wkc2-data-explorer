@@ -90,7 +90,8 @@ function wlTree(t, path) {
   const kids = t.kids.map((k, j) => {
     const p = path + '/' + k.ck, more = k.mats.length || k.kids.length, open = WL.open.has(p);
     return `<div class="wtk" data-dg="${esc(t.key)}#k" data-dk="${esc(k.ck)}"><div class="wth">${more ? `<button class="wltog${open ? ' on' : ''}" data-wltog="${p}" title="Show what it needs">${icon('chev', 'currentColor')}</button>` : '<span class="wltsp"></span>'}${
-      k.count > 1 ? `<span class="sub">${k.count} ×</span> ` : ''}${ilink(k.id)}${k.lv ? plus(k.lv) : ''}<span class="pill${k.src === 'own' ? ' ok' : ''}">${esc(WL_SRC[k.src]?.(k.frm) || '')}</span></div>${
+      k.count > 1 && k.have == null ? `<span class="sub">${k.count} ×</span> ` : ''}${ilink(k.id)}${k.lv ? plus(k.lv) : ''}<span class="pill${k.src === 'own' ? ' ok' : ''}">${
+      k.have != null ? `${k.have} / ${k.count}${k.have < k.count ? ' · Craft ' + (k.count - k.have) : ''}` : esc(WL_SRC[k.src]?.(k.frm) || '')}</span></div>${
       more && open ? `<div class="wtb">${wlTree(k, p)}</div>` : ''}</div>`;
   }).join('');
   return mats + kids;
