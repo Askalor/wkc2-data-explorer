@@ -90,6 +90,7 @@ body:has(.add:not([hidden])) .list,body:has(.add:not([hidden])) .set{display:non
   <div class="r"><span>Opacity</span><input type="range" id="op" min="20" max="100" step="5"><b id="opv"></b></div>
   <div class="r"><span>Text Size</span><div class="seg" id="fs"><button data-fs="-1">A−</button><button data-fs="1">A+</button></div><b id="fsv"></b></div>
   <div class="r"><span>Show</span><div class="seg" id="show"><button data-sh="wish">Wishlist</button><button data-sh="miss">Missing</button><button data-sh="done">Complete</button></div></div>
+  <div class="r"><span>Amounts</span><div class="seg" id="full"><button data-f="0" data-tip="What you have, up to what is needed: 20 / 20">Up to Need</button><button data-f="1" data-tip="Everything you have: 100 / 20">All You Have</button></div></div>
   <div class="r"><span>Show When</span><div class="seg" id="mode"><button data-m="game" data-tip="While the game window can be seen on a screen, even when another window or screen is active">Game Runs</button><button data-m="active" data-tip="Only while the RPCS3 window is the active window">RPCS3 Active</button></div></div>
   <div class="r"><span>Corner</span><div class="seg" id="corner"><button data-c="tl" data-tip="Top left">↖</button><button data-c="tr" data-tip="Top right">↗</button><button data-c="bl" data-tip="Bottom left">↙</button><button data-c="br" data-tip="Bottom right">↘</button></div></div>
   <div class="hint">Ctrl + F10 hides or shows the overlay while you play. Drag the title bar to move it: it keeps that place on the screen the game is on.</div>
@@ -106,7 +107,8 @@ const MSG = {no_rpcs3: ['off', 'RPCS3 Not Running'], no_game: ['warn', 'Game Not
 const CHEV = up => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
 const n = v => Number(v).toLocaleString('en-US');
 const img = i => i ? `<img src="${i}" alt="">` : '<span class="ph"></span>';
-let API = null, small = false, lastSig = '', LAST = null, SHOW = {wish: true, miss: true, done: true}, FS = 13;
+let API = null, small = false, lastSig = '', LAST = null, SHOW = {wish: true, miss: true, done: true}, FS = 13,
+  FULL = false;   // Amounts: everything owned (100 / 20) instead of up to the need
 
 const OPEN = new Set();
 const SRC = {own: 'You have it', enhance: 'Upgrade yours', craft: 'Craft it', buy: 'Buy or find it, then upgrade'};
@@ -116,10 +118,10 @@ const op = id => `<button class="op" data-open="${esc(id)}" data-tip="Open in WK
 const pad = d => `style="padding-left:${11 + d * 14}px"`;
 function tree(t, path, d) {
   // each row (and a piece of equipment with its own list) is a block that can be dragged within its list
-  return t.mats.map(m => `<div class="row" data-dg="${esc(t.key)}#m" data-dk="${esc(m.id)}" ${pad(d)}><span class="cvs"></span>${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span>${op(m.id)}<span class="q${m.have < m.need ? ' miss' : ' got'}"><b>${n(Math.min(m.have, m.need))}</b> / ${n(m.need)}</span></div>`).join('') +
+  return t.mats.map(m => `<div class="row" data-dg="${esc(t.key)}#m" data-dk="${esc(m.id)}" ${pad(d)}><span class="cvs"></span>${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span>${op(m.id)}<span class="q${m.have < m.need ? ' miss' : ' got'}"><b>${n(FULL ? m.have : Math.min(m.have, m.need))}</b> / ${n(m.need)}</span></div>`).join('') +
     t.kids.map(k => {
       const p = path + '/' + k.ck, more = k.mats.length || k.kids.length, open = OPEN.has(p);
-      return `<div class="grp" data-dg="${esc(t.key)}#k" data-dk="${esc(k.ck)}"><div class="row${more ? ' tog' : ''}" ${more ? `data-p="${esc(p)}"` : ''} ${pad(d)}>${more ? CV(open) : '<span class="cvs"></span>'}${img(k.icon)}<span class="nm"><span class="t" data-tip="${esc(k.name)}">${k.count > 1 && k.have == null ? k.count + ' × ' : ''}${esc(k.name)}</span>${k.lv ? `<span class="up">+${k.lv}</span>` : ''}</span>${op(k.id)}<span class="q${k.src === 'own' ? ' got' : ' miss'}" data-tip="${SRC[k.src] || ''}"><b>${k.have != null ? n(k.have) : k.src === 'own' ? n(k.count) : 0}</b> / ${n(k.count)}</span></div>` +
+      return `<div class="grp" data-dg="${esc(t.key)}#k" data-dk="${esc(k.ck)}"><div class="row${more ? ' tog' : ''}" ${more ? `data-p="${esc(p)}"` : ''} ${pad(d)}>${more ? CV(open) : '<span class="cvs"></span>'}${img(k.icon)}<span class="nm"><span class="t" data-tip="${esc(k.name)}">${k.count > 1 && k.have == null ? k.count + ' × ' : ''}${esc(k.name)}</span>${k.lv ? `<span class="up">+${k.lv}</span>` : ''}</span>${op(k.id)}<span class="q${k.src === 'own' ? ' got' : ' miss'}" data-tip="${SRC[k.src] || ''}"><b>${k.have != null ? n(FULL && k.own != null ? k.own : k.have) : k.src === 'own' ? n(k.count) : 0}</b> / ${n(k.count)}</span></div>` +
         (more && open ? tree(k, p, d + 1) : '') + '</div>';
     }).join('');
 }
@@ -148,7 +150,7 @@ function render(v) {
         (open ? (w.base ? `<div class="row" ${pad(1)}><span class="cvs"></span><span class="nm sub" style="color:var(--mute)">From your +${w.base.lv} (${esc(w.base.at || '')})${w.base.found === 2 ? ' — check: it moved' : ''}</span></div>` : '') +
           (w.owned?.length ? `<div class="row" ${pad(1)}><span class="cvs"></span><span class="nm sub" style="color:var(--mute)">You ${w.base ? 'also' : 'already'} have ${w.owned.length} (not counted)</span></div>` : '') + tree(w.tree, String(i), 1) : '') + '</div>'; }).join('')) +
       (SHOW.miss && miss.length ? `<div class="sec">Missing (All Together)</div>` + miss.map(m => `<div class="row" data-dg="total" data-dk="${esc(m.ck)}">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span>${m.lv ? `<span class="up">+${m.lv}</span>` : ''}</span>${op(m.id)}<span class="q miss"><b>${n(m.have)}</b> / ${n(m.need)}</span></div>`).join('') : '') +
-      (SHOW.done && have.length ? `<div class="sec">Complete</div>` + have.map(m => `<div class="row done" data-dg="total" data-dk="${esc(m.ck)}">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span>${op(m.id)}<span class="q"><span class="ok">✓</span> ${n(m.need)}</span></div>`).join('') : '');
+      (SHOW.done && have.length ? `<div class="sec">Complete</div>` + have.map(m => `<div class="row done" data-dg="total" data-dk="${esc(m.ck)}">${img(m.icon)}<span class="nm"><span class="t" data-tip="${esc(m.name)}">${esc(m.name)}</span></span>${op(m.id)}<span class="q"><span class="ok">✓</span> ${FULL ? `<b>${n(m.have)}</b> / ` : ''}${n(m.need)}</span></div>`).join('') : '');
   $('#list').scrollTop = y;
 }
 
@@ -254,6 +256,7 @@ $('#grip').addEventListener('mousedown', ev => {
   $('#tip').hidden = true;
   API.overlay_grip();       // the app resizes the window while the button is held
 });
+$('#full').onclick = e => { const b = e.target.closest('[data-f]'); if (b) API.set_overlay_pref('full', b.dataset.f === '1').then(o => { prefs(o); lastSig = ''; tick(); }); };
 $('#mode').onclick = e => { const b = e.target.closest('[data-m]'); if (b) API.set_overlay_pref('mode', b.dataset.m).then(prefs); };
 $('#op').oninput = e => { $('#opv').textContent = e.target.value + '%'; };
 $('#op').onchange = e => API.set_overlay_opacity(+e.target.value);
@@ -261,6 +264,8 @@ function prefs(o) {
   $('#op').value = o.opacity; $('#opv').textContent = o.opacity + '%';
   FS = o.font; document.body.style.fontSize = FS + 'px'; $('#fsv').textContent = FS + 'px';
   SHOW = o.show;
+  FULL = !!o.full;
+  document.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', +b.dataset.f === (FULL ? 1 : 0)));
   if (o.rel) { REL = o.rel; placeGrip(); }
   document.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === (o.mode || 'game')));
   document.querySelectorAll('[data-sh]').forEach(b => b.classList.toggle('on', !!SHOW[b.dataset.sh]));

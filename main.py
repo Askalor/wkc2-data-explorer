@@ -153,7 +153,7 @@ class Api:
         return dict(on=self._conf.get('overlay', True), small=self._conf.get('overlay_small', False),
                     live=self._conf.get('live', True), opacity=self._conf.get('overlay_opacity', 100),
                     font=self._conf.get('overlay_font', 13), mode=self._conf.get('overlay_mode', 'game'),
-                    rel=self._conf.get('overlay_rel') or ['r', 24, 't', 70],
+                    rel=self._conf.get('overlay_rel') or ['r', 24, 't', 70], full=self._conf.get('overlay_full', False),
                     show=self._conf.get('overlay_show', dict(wish=True, miss=True, done=True)))
 
     def set_overlay_pref(self, key, value):
@@ -162,6 +162,8 @@ class Api:
             self._conf['overlay_font'] = max(11, min(18, int(value)))
         elif key == 'mode':
             self._conf['overlay_mode'] = 'active' if value == 'active' else 'game'
+        elif key == 'full':
+            self._conf['overlay_full'] = bool(value)
         elif key == 'show':
             self._conf['overlay_show'] = {k: bool(value.get(k, True)) for k in ('wish', 'miss', 'done')}
         save_conf(self._conf)

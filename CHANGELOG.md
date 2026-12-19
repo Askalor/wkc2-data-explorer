@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Overlay: new setting Amounts — Up to Need (20 / 20, as before) or All You Have (100 / 20).
 - Wishlist and overlay: materials that only a recipe makes (no drop, gathering, shop, chest, reward or other source in
   the game files: Sun God Tear, Moonlight God's Tear, Earth Mother's Tear, Yshrenian Ore, dyes…) are a piece of the
   tree with have / need; the ones you own are used and the materials to craft the rest are added to the totals.

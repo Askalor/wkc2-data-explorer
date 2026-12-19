@@ -347,6 +347,8 @@ def view(data, wishes, live, order=None):
                              order.get(key + '#m'), lambda m: m['id'])
         for k in t['kids']:
             k.update(name=name(k['id']), icon=icon(k['id']), ck='%s@%s@%s' % (k['id'], k['lv'], k.get('src')))
+            if 'have' in k:
+                k['own'] = counts0.get(k['id'], 0)       # everything owned (the overlay's All You Have)
             out(k, key + '/' + k['ck'])
         t['kids'] = _ordered(t['kids'], order.get(key + '#k'), lambda k: k['ck'])
         return t
