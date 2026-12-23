@@ -820,3 +820,6 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .dcmain .dcsup>div{padding:5px 0}.dcmain .dcsup>div+div{border-top:1px solid var(--line)}
 .dcmain .dcsup button{display:flex;align-items:center;gap:7px;width:142px;flex:none;height:28px;padding:0;border:0;background:none;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}.dcmain .dcsup button:hover{color:#8ab4ff}.dcmain .dcsup button img{width:22px;height:22px}
 .dcmain .dcsup label b{width:auto;font-weight:600}
+.uface{width:24px;height:24px;border-radius:4px;vertical-align:middle;margin:0 3px}.uline{margin:8px 0}
+.dcpu{display:inline-flex;align-items:center;gap:7px;margin-top:9px;font-size:13px;cursor:pointer}
+.dcpi .dcpw{margin-left:auto;display:inline-flex;align-items:center;gap:2px}.dcpi .dcpw .uface{width:20px;height:20px;margin:0 1px}.dcpi .dcpw em{margin-left:6px}.dcpi .dcpw .pill{font-size:11px}

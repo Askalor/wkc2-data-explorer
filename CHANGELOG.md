@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Damage Calculator: new layout. Equipment, Stats, Skill, Buffs and Debuffs are tabs on the left; the target and the damage stay
   in view on the right and follow every change. Click a body part to see its damage in large figures. The long explanations
   are closed under Details and How It Is Worked Out.
+- Items: who can equip each weapon, armor, shield and accessory, with the game's faces and Male / Female signs. In the
+  Damage Calculator the item picker lists only what the chosen character can equip (can be turned off).
 - Damage Calculator: passives are listed by class (Sword, Axe, Staff…), as they are learned, not by stat.
 - Damage Calculator: the item picker filters by type: weapon class (Axe holds Axes and Cudgels), weight of armor and
   shields, kind of accessory.

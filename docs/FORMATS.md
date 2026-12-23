@@ -527,7 +527,7 @@ Item fields used:
 ### Weapon stats (`item_weapon`)
 | Row | Fields | Status |
 |---|---|---|
-| `1201` | `[equip mask, ?, skill group?, level, ?, GR]` — level and Guild Rank required (GR only on level-80 weapons, 22–30) | Confirmed (Phoenix Hammer: Lv. 80+ GR 26+ in game) |
+| `1201` | `[party mask, avatar mask, flags, level, ?, GR]` (record `+46`, `+48`, `+52`, `+53`, `+50`, `+54`; handler `0x46359c`). Party mask: bit 0 Leonard, Yulie, Eldore, Kara, Caesar, Scardigne; avatar mask: bit = race × 2 + sex (85 = male, 170 = female, 255 = any), both checked by `0x3c4db4` (`vt92` gives 1 << index). `0x3b90dc`: GR ≥ `+54`; flags bit 0 → level ≥ `+53`; flags >> 2 = n → skill wheel from the list `0x11b2468` (Sword, Longsword, Staff, Spear, Axe, Bow, Elemental, Divine) | Confirmed (game code, 2026-12-23; Phoenix Hammer Lv. 80+ GR 26+, and Sharp Earrings with Kara's face, in game). That n asks for the whole wheel learned (value above 99, or the character's byte `+3785 + wheel` = 1) is Likely: `0x54cdc8` was not read to its end |
 | `1301` | `[ATK, MAG, ?, ?, killer family]`; killer: 1 Human, 2 Beast, 3 Insect, 4 Plant, 5 Troll, 6 Golem, 7 Dragon, 8 Elemental, 9 Undead, 10 Daemos, 11 Lizard, 12 Gigas, 13 Incorruptus | ATK Confirmed (Phoenix Hammer 390); MAG Likely; killer Confirmed (descriptions) |
 | `1202` | `[HP, MP, STR, VIT, INT, SPR, AGI, DEX, weight]`; weight 100 = Light, 150 = Medium, 200/250/255 = Heavy | STR Confirmed (Phoenix Hammer STR+8), other positions Likely; weight Confirmed (descriptions) |
 | `1101` | `[?, weapon type, number]` → record `+8`, `+9`, `+10` (handler `0x463d68`). Weapon type: 1 Shortsword, 2 Sword, 3 Cleaver, 4 Staff, 5 Spear, 18 Longsword, 19 Axe, 22 Katana, 23 Bow, 26 Cudgel; read by `0x5a5744` (byte `+9`) for the critical base, combo table and slayer | Confirmed |
@@ -877,6 +877,8 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   Neither copy holds the Stat Up passives: Eldore's copy 0 at Lv. 80 is exactly the level table (108 109 93 94 78 76).
 - **Max HP / MP — Confirmed (game code and game screen, 2026-12-22):** copy with equipment + HP Up / MP Up passives (`0x5b9710`, `0x559754`); Final Stand divides
   by it (`0x55a3cc`). Corazza Lv. 80: 760 + 50 (Serpent Cuisses Ⅱ +8) + 40 = 850, 254 + 30 (Archmage Raiment) + 100 = 384, as on his Combat Setup screen.
+- Sex and race of a character in memory — Confirmed (game code, 2026-12-23; not yet checked on a running game): base records at `[r3 + 68]` (`+32` array,
+  `+40` count, 104 bytes each: `+2` sex, `+3` race, `+12` key), found by the character's word `+12` (`0x38bc44`, `0x43abd4`).
 - **Learned skills in memory — Confirmed (game code, and on a running game: Corazza's six stats with passives equal his Combat Setup screen, user, 2026-12-22):** character object `+3112`, 192 bytes = 768
   skills × 2 bits; skill n (`player_skill` row `132`, record `+12`, `0x42faf4`; the values ≥ 0 are unique in the file) is at bits `2 × ((n & 15) ^ 15)` of the word
   `+3112 + 4 × (n >> 4)`. 2 = learned (written by `0x3becb8`, cleared by `0x3c074c`); 1 = set for skills whose needed skills are all learned (`0x3bf09c`).

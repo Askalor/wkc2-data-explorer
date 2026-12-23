@@ -543,6 +543,19 @@ class LiveReader:
             out.append(r)
         return True
 
+    @staticmethod
+    def _bodies(p, r3):
+        """{key: race × 2 + sex} of the character base records ([r3 + 68]: array +32, count +40, 104 bytes each; key +12,
+        sex +2, race +3: 0x43abd4, 0x38c0f0). A character's key is its word +12 (0x38bc44)"""
+        m = p.u32(r3 + 68)
+        h = m and p.read(m + 32, 12)
+        if not h:
+            return {}
+        base, _, n = struct.unpack('>3I', h)
+        d = p.read(base, n * 104) if base and 0 < n < 4096 else None
+        return {} if not d else {struct.unpack('>I', d[i + 12:i + 16])[0]: d[i + 3] * 2 + d[i + 2]
+                                 for i in range(0, n * 104, 104) if d[i + 2] < 2 and d[i + 3] < 4}
+
     def read(self):
         if sys.platform != 'win32':
             return dict(state='unsupported')
@@ -570,6 +583,7 @@ class LiveReader:
                     places.append(name)
             mgr = p.u32(r3 + 268)
             chars = mgr and p.u32(mgr + 8)
+            bodies = self._bodies(p, r3)
             if chars:
                 for k in range(32):
                     for off, suffix in CHAR_LISTS:
@@ -585,7 +599,7 @@ class LiveReader:
                                         it['on'] = 1
                                 c = p.read(chars + k * 4096, CHAR_HEAD)
                                 if c:
-                                    people[name] = _char_stats(c)
+                                    people[name] = dict(_char_stats(c), bi=bodies.get(struct.unpack('>I', c[12:16])[0]))
             if not items:
                 return dict(state='no_save')
             return dict(state='ok', items=items, places=places, people=people)

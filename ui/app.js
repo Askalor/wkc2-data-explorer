@@ -510,11 +510,23 @@ function enhanceBox(id, st) {
   });
   return `<div class="enhh"><h3>Enhancement <span class="sub" style="text-transform:none;letter-spacing:0">up to +${ups.length}</span></h3>${tabs}</div>${h}</div>`;
 }
-function statBox(st) {
+// who can equip an item (D.calc.eq u, game code 0x3c4db4 / 0x3b90dc): the faces of the party members and the avatar, Male / Female
+// when only that sex can, and a skill class to master. Nothing when everybody can
+const PARTY = ['Leonard', 'Yulie', 'Eldore', 'Kara', 'Caesar', 'Scardigne'];
+function usedBy(id) {
+  const u = D.calc?.eq?.[id]?.u;
+  if (!u) return '';
+  const [m, av, cl] = u, all = (m & 31) === 31, out = [], im = (k, t) => D.icons?.[k] ? `<img class="uface" src="${D.icons[k]}" alt="${t}" title="${t}">` : `<span class="pill">${t}</span>`;
+  if (!all) PARTY.forEach((n, i) => { if (m >> i & 1 && !(i === 5 && m & 31)) out.push(im('ico_cn_0' + (i + 1), n)); });
+  if (av === 85) out.push(im('ico_man', 'Male')); else if (av === 170) out.push(im('ico_woman', 'Female')); else if (av && !all) out.push(im('ico_cn_00', 'Avatar'));
+  if (cl) out.push(`<span class="pill" title="Every ${esc(D.skills?.classes?.find(x => x.id === cl)?.n || '')} skill learned">Needs ${esc(D.skills?.classes?.find(x => x.id === cl)?.n || '')} Mastered <span class="sub">likely</span></span>`);
+  return out.join('');
+}
+function statBox(st, id) {
   if (!st) return '';
   const row = h => `<div class="irow">${h}</div>`;
   const main = 'def' in st ? `DEF <b>${st.def}</b>${st.res ? ` &nbsp;RES <b>${st.res}</b>` : ''} ${elemHtml(st)}` : 'atk' in st ? `ATK <b>${st.atk}</b>${st.mag ? ` &nbsp;MAG <b>${st.mag}</b>` : ''} ${elemHtml(st)}` : '';
-  const p1 = (st.lv || st.gr ? row(`${st.lv ? `<b>Lv. ${st.lv}+</b>` : ''}${st.gr ? `<b>GR ${st.gr}+</b>` : ''}`) : '') +
+  const p1 = (st.lv || st.gr ? row(`${st.lv ? `<b>Lv. ${st.lv}+</b>` : ''}${st.gr ? `<b>GR ${st.gr}+</b>` : ''}`) : '') + (usedBy(id) ? row(`Used by ${usedBy(id)}`) : '') +
     (main ? row(main) : '') +
     (bonusList(st).length ? row(bonusHtml(st)) : '');
   const p2 = (st.wt ? row(`Weight: ${esc(st.wt)}`) : '') +
@@ -611,7 +623,7 @@ P.item = id => {
   if (has3d) attachModel(it.mdl2 ? [['Male', it.mdl], ['Female', it.mdl2]] : [['', it.mdl]]);
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
   if (it.d && (!it.st || it.g === 'Artifacts')) h += `<div class="box">${nl(it.d)}</div>`;   // Artifacts: the description is the effect
-  h += statBox(it.st);
+  h += statBox(it.st, id) || (usedBy(id) ? `<p class="uline">Used by ${usedBy(id)}</p>` : '');
   h += enhanceBox(id, it.st);
   if (it.base) h += `<div class="note">Quest-specific item: it only exists in ${it.qs.map(qlink).join(', ')}. The game stores it in the generic slot ${ilink(it.base)} and gives it this name inside the quest.</div>`;
   if (it.qv) h += `<div class="note">Generic quest item slot. The game's item list calls it “${esc(it.slot_name)}”, but that is only a placeholder: each quest gives it its own name.</div>` +

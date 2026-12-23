@@ -78,7 +78,7 @@ def weight(v):
 WEAPON_ROWS = (1201, 1202, 1203, 1205, 1207, 1301)
 # Damage Calculator: equipment tables and rows (meanings in docs/FORMATS.md, section 6b)
 EQ_KEYS = ('item_weapon', 'item_armor_armor', 'item_armor_shield', 'item_accessory')
-EQ_ROWS = (1101, 1202, 1203, 1204, 1205, 1209, 1210, 1301, 1302, 1311)
+EQ_ROWS = (1101, 1201, 1202, 1203, 1204, 1205, 1209, 1210, 1301, 1302, 1311)
 
 
 SMALL_WORDS = {'of', 'the', 'and', 'a', 'an', 'to', 'in', 'on', 'for', 'at', 'by', 'with', 'from', 'de', 'du', 'la', 'le',
@@ -162,6 +162,10 @@ def artifact_row(cur, rid, p, s, knight):
         del cur['st']
 
 
+# 1201[2] >> 2 -> skill wheel to be mastered (list at 0x11b2468, read by 0x3b90dc: Sword, Longsword, Staff, Spear, Axe, Bow…)
+EQ_MASTERY = {1: 1, 2: 2, 3: 6, 4: 4, 5: 3, 6: 5, 7: 7, 8: 8}
+
+
 def calc_equipment(eqraw, items):
     """what the Damage Calculator needs of each piece of equipment — every field read by the game code
     (docs/FORMATS.md 6b): slot (equip routine 0x3b6030: weapon, armor x5, shield, accessory x2), weapon type
@@ -176,6 +180,10 @@ def calc_equipment(eqraw, items):
             continue
         z = lambda rid, n: (r.get(rid, []) + [0] * n)[:n]
         e = dict(s=slot[r['key']], b=z(1202, 8))
+        # who can equip it: 1201 [party mask (bit 0 Leonard, Yulie, Eldore, Kara, Caesar, Scardigne), avatar mask (bit = race
+        # × 2 + sex), level flag + skill class << 2, level, ?, Guild Rank], checked by 0x3c4db4 and 0x3b90dc
+        w = z(1201, 6)
+        e['u'] = [w[0], w[1], EQ_MASTERY.get(w[2] >> 2, 0), w[3] if w[2] & 1 else 0, w[5]]
         if r['key'] == 'item_weapon':
             e.update(t=z(1101, 2)[1], a=z(1301, 5), sv=z(1302, 1)[0], k=z(1205, 4), e=z(1203, 4))
         elif r['key'] == 'item_accessory':
