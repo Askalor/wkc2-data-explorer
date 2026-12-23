@@ -38,12 +38,20 @@ CHAR_LISTS = ((3884, ''), (3920, ' Artifacts'))
 CHAR_WORN = (272, 11)
 
 
+CHAR_HEAD = 3304                                  # bytes of a character read for _char_stats
+CHAR_SKILLS = (3112, 768)                         # learned state of the skills: 2 bits each, first skill in the top bits
+
+
 def _char_stats(c):
-    """the numbers the game keeps for a character (its first 176 bytes): lv level (+34), base: HP … DEX without
+    """the numbers the game keeps for a character (its first CHAR_HEAD bytes): lv level (+34), base: HP … DEX without
     equipment (copy 0, +56), full: with it (copy 1, +72, written by the recalculation 0x3b0fe0), atk / mag: ATK and
-    MAG ATK of the equipment (copy 1, +156). Offsets: stats 0x38f2cc / 0x38f138, ATK 0x391490, level 0x38def4"""
+    MAG ATK of the equipment (copy 1, +156). Offsets: stats 0x38f2cc / 0x38f138, ATK 0x391490, level 0x38def4.
+    base and full are without the Stat Up passives: the game adds those when it needs the stats (0x54b9d8, 0x559754).
+    sk: the learned skills, by number (player_skill row 132; state 2 = learned, 0x3becb8 writes it, 0x3be888 reads it)"""
+    at, n = CHAR_SKILLS
+    sk = [i for i in range(n) if c[at + (i >> 2)] >> (6 - 2 * (i & 3)) & 3 == 2]
     return dict(lv=c[34], base=list(struct.unpack('>8H', c[56:72])), full=list(struct.unpack('>8H', c[72:88])),
-                atk=struct.unpack('>h', c[156:158])[0], mag=struct.unpack('>h', c[158:160])[0])
+                atk=struct.unpack('>h', c[156:158])[0], mag=struct.unpack('>h', c[158:160])[0], sk=sk)
 
 
 def _copy_stats(s):
@@ -575,7 +583,7 @@ class LiveReader:
                                 for it in items[before:]:
                                     if it['eq'] and it['sn'] in worn:
                                         it['on'] = 1
-                                c = p.read(chars + k * 4096, 176)
+                                c = p.read(chars + k * 4096, CHAR_HEAD)
                                 if c:
                                     people[name] = _char_stats(c)
             if not items:

@@ -859,9 +859,16 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   is not in the item: the character object holds the numbers (item `+8`) of what it wears, 11 words from `+272`: weapon, five armor
   pieces, shield `+296`, accessories `+300` / `+304`, two more not looked at (set by `0x3b6030`, read by `0x3b0fe0`, which finds the item in the
   `+3884` list with `0x3e5be4`) — Confirmed in the code and on a running game (Eldore's eight items, user, 2026-12-22).
-- **A character's numbers in memory — Confirmed (game code, 2026-12-22; not yet checked on a running game):** in the character object, normal
+- **A character's numbers in memory — Confirmed (game code, 2026-12-22; stats, ATK and MAG ATK checked on a running game, Eldore Lv. 80):** in the character object, normal
   form: level `+34` (`0x38def4`, set by the level up at `0x3c5df4`), HP…DEX `+56 + 16 × copy` (`0x38f2cc`; copy 0 without equipment, copy 1 with
   it), ATK and MAG ATK `+152 + 4 × copy` (`0x391490`). `vt560`'s note above (`+48`) leaves out the 8 added in the store.
+  Neither copy holds the Stat Up passives: Eldore's copy 0 at Lv. 80 is exactly the level table (108 109 93 94 78 76).
+- **Learned skills in memory — Confirmed (game code, 2026-12-22; not yet checked on a running game):** character object `+3112`, 192 bytes = 768
+  skills × 2 bits; skill n (`player_skill` row `132`, record `+12`, `0x42faf4`; the values ≥ 0 are unique in the file) is at bits `2 × ((n & 15) ^ 15)` of the word
+  `+3112 + 4 × (n >> 4)`. 2 = learned (written by `0x3becb8`, cleared by `0x3c074c`); 1 = set for skills whose needed skills are all learned (`0x3bf09c`).
+  While the unit is an Incorruptus (`vt1100(3)`, top bit of `+3784`) the readers skip them.
+  Passives: `0x54b9d8` asks `0x3be888` for every skill in state 2 with record word `+16` bit 3 and makes the 230-bit list (bit = record byte `+16`); the
+  Status screen (`0x3c1d54`) and the battle (`0x54bfdc`) use that list with `0x559754`. No other condition: a passive is never "equipped".
 - **What a copy adds, and appraised copies — Confirmed (game code, 2026-12-22):** weapons (class `0x135b3b8`), armor and shields
   (`0x135b2d0`) keep the sums in the instance: `+24…+38` HP…DEX, `+40` ATK, `+42` MAG ATK, `+44` critical (float), `+48…+54` Fire, Earth, Wind,
   Water, with `+16` level, `+17` normal levels, `+18` element kind, `+19` element levels, `+12` durability. Appraising (vt64 `0x3f34a0` / `0x3f31ac`,

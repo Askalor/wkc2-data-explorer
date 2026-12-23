@@ -416,7 +416,7 @@ td.thc{width:52px;padding:3px 6px}
 .dcrow select,.dcstats input,#dcalc .gcopt select{background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-radius:6px;padding:4px 6px;font:inherit}
 .dcrow input[type=checkbox]{margin-right:4px}
 .dcsum{flex-basis:100%;margin-left:104px;font-size:12px}
-.dcstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;max-width:1000px;margin:6px 0}
+.dcstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;max-width:1000px;margin:6px 0}
 .dcst{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
 .dcst span{width:34px;font-weight:600}.dcst input{width:70px}.dcst small{flex-basis:100%}
 .dcst b{font-size:16px}.dcsup{display:flex;flex-direction:column;gap:4px;margin:4px 0 6px;font-size:13px}.dcsup>div{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}.dcsup>div>b{width:34px}
@@ -752,4 +752,5 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .dcrow .pill.on{color:#7fd6a2;border-color:#2c5a41}
 .dcpi .pill.on{color:#7fd6a2;border-color:#2c5a41}
 .dcpt .gseg button{width:auto;min-width:48px;padding:0 11px;white-space:nowrap}
+.dcpd{margin:8px 0 12px}.dcpd summary{cursor:pointer;font-size:14px}.dcpd .dcsup>div>b{width:62px}.gcopt .dcok{margin:0}
 .dcok{color:#7fd6a2;font-size:13px;margin:6px 0}.dcbad{color:#ffb27a;font-size:13px;margin:6px 0}

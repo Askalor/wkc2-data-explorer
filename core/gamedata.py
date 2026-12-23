@@ -602,7 +602,8 @@ def skills(fs):
         if 130 not in k or not 1 <= k[130][0] <= 8 or 150 not in k:
             continue
         g = k[130][1]
-        lst.append(dict(i=k[110][0], c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
+        lst.append(dict(i=k[110][0], x=i32(k.get(132, [0xffffffff])[0]),   # x: number of its learned state in a character
+                        c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
                         ic=k.get(195, [-1])[0],     # icon number (btico01 cell, core/icons.build_skill_icons)
                         k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), dm=dmg.get(k[110][0]), d=desc.get(k[150][1], ''),
                         b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None,

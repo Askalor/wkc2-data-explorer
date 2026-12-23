@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kept for when the game is closed.
 - Damage Calculator: each item shows all it adds, as the game does: DEF and RES with enhancement or appraisal, element
   defence, HP and MP.
-- Damage Calculator: From the Game uses the character's own stats without equipment (level, growth and Stat Up passives),
-  and with the gear the character wears it compares its sums with the game's, stat by stat.
+- Damage Calculator: Your Stats is one simple block, without the four ways to fill it in. Choosing a character loads its
+  level and learned passives from the game; without the game, pick a level and passives. Each stat shows Level, Passives
+  and Gear, and ✓ Same as the Game compares level and gear with the game's own numbers. All passives are in one list.
 - Tools → 3D Maps (Test): any map with 3D files in your game folder, built from the game's own models, textures and
   positions, starting at the map's entry point. Fly with drag + W A S D; Blocks shows or hides pieces of the map.
   Guild HomeTown has its building stages (1–10); Gido Hollow (f22, not in the released game) its laboratory and boss map.
