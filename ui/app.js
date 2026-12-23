@@ -1733,7 +1733,11 @@ P.aggro = () => {
   const kinds = [['Weapon Attacks', r => w(r) && !r.ht[1] && tot(r), 'All slow'], ['Weapon Attacks With an Extra Effect', r => w(r) && r.ht[1], 'A third slow, the rest fast'],
     ['Attack Spells', r => r.dm && r.c > 6, 'A third slow, the rest fast'], ['Heals, Buffs and Other Support', r => !r.dm && tot(r) && !r.hs, 'A third slow, the rest fast']]
     .map(([n, f, t]) => { const x = pos.filter(f).sort((a, b) => tot(a) - tot(b)); return x.length ? [n, x[0], x[x.length - 1], t] : null; }).filter(Boolean);
-  const by = n => l.find(r => r.n === n)?.ht, last = (a, b) => { const t = Math.max(a / H.fall[0], b / H.fall[1]); return t < 90 ? `${Math.round(t)} s` : `${(t / 60).toFixed(1)} min`; };
+  const by = n => l.find(r => r.n === n)?.ht, dur = t => t < 90 ? `${Math.max(1, Math.round(t))} s` : `${(t / 60).toFixed(1)} min`,
+    last = (a, b) => dur(Math.max(a / H.fall[0], b / H.fall[1])),
+    // time until half of the total is left: both parts fall together until one is empty
+    half = (a, b) => { const [ta, tb] = [a / H.fall[0], b / H.fall[1]], h = (a + b) / 2, t = h / (H.fall[0] + H.fall[1]), m = Math.min(ta, tb);
+      return dur(t <= m ? t : ta > tb ? (a - h) / H.fall[0] : (b - h) / H.fall[1]); };
   const pv = by('Provoke'), dd = by('Deathdriver'), he = by('Heal'), ex = [
     ...(pv ? [['One Provoke', pv[0], pv[1]], ['10 Provokes in a Row', pv[0] * 10, pv[1] * 10]] : []),
     ...(dd ? [['Deathdriver That Deals 5,000', dd[0], dd[1] + 5000 * H.dmg], ['Deathdriver That Deals 2,000', dd[0], dd[1] + 2000 * H.dmg]] : []),
@@ -1757,16 +1761,16 @@ P.aggro = () => {
     ${tb(['Kind', 'Lowest', 'Highest', 'Where It Goes'], kinds.map(([n, a, b, t]) => [`<b>${n}</b>`, ...[a, b].map(r => `<b>${tot(r)}</b> <span class="sub">${esc(nm(r))}</span>`), t]))}
     <details class="fold"><summary>By Class</summary>${tb(['Class', 'Attacks', 'Support'], cls.map(c => [`<b>${esc(c.n)}</b>`, span(c.id, r => r.dm), span(c.id, r => !r.dm && tot(r))]))}</details>
     ${sec('How Hate Falls', '', 'var(--violet)')}
-    <p class="sub">Hate has two parts that add up. They fall at the same speed for every skill, however much hate you have.</p>
+    <p class="sub">Hate has two parts that add up. They fall little by little, all the time, at the same speed for every skill. The times below are without adding any more hate.</p>
     ${tb(['Part', 'Falls per Second', 'Limit', 'What Goes There'], [['<b>Slow</b>', H.fall[0], '10,000', 'Weapon attacks, Defend, half of Provoke and Threaten'], ['<b>Fast</b>', H.fall[1], '20,000', `The ${pct}% of the damage, the other half of Provoke and Threaten, most of spells, heals and buffs`]])}
-    <div style="margin-top:12px">${tb(['Example', 'Hate', 'Gone After'], ex.map(([n, a, b]) => [n, `<b>${fmtN(a + b)}</b>`, last(a, b)]))}</div>
+    <div style="margin-top:12px">${tb(['Example', 'Starts At', 'Half Left After', 'Reaches 0 After'], ex.map(([n, a, b]) => [n, `<b>${fmtN(a + b)}</b>`, half(a, b), last(a, b)]))}</div>
     ${sec('Every Skill', '', 'var(--violet)')}
     ${table('aggro', [
       {l: 'Skill', cls: 'skn', v: nm, s: nm, h: r => `${skIco(r)}<b>${esc(nm(r))}</b>`},
       {l: 'Class', v: r => cls.find(c => c.id === r.c)?.n || '', h: r => `<a href="#/skills/${r.c}">${esc(cls.find(c => c.id === r.c)?.n || '')}</a>`},
       {l: 'Hate per Use', n: 1, v: tot, h: r => r.hs ? `Steals ${r.hs}%` : `<b class="${tot(r) < 0 ? 'hdn' : ''}">${sg(tot(r)) || 0}</b>`},
       {l: 'Slow Part', n: 1, v: r => r.ht[0], h: r => part(r.ht[0])}, {l: 'Fast Part', n: 1, v: r => r.ht[1], h: r => part(r.ht[1])},
-      {l: 'Gone After', n: 1, v: r => tot(r) > 0 ? gone(r) : 0, h: r => tot(r) > 0 ? `${Math.round(gone(r))} s` : '<span class="sub">—</span>'},
+      {l: 'Reaches 0 After', n: 1, v: r => tot(r) > 0 ? gone(r) : 0, h: r => tot(r) > 0 ? `${Math.round(gone(r))} s` : '<span class="sub">—</span>'},
       {l: 'From Damage', n: 1, h: r => r.dm ? `+${pct}%` : '<span class="sub">—</span>'}], l,
       {sort: 2, dir: -1, ph: 'Find a skill', limit: 40, filter: {fn: (r, v) => r.c === +v, opts: [['', 'All Classes'], ...cls.map(c => [String(c.id), c.n])]}})}
     <p class="note">Read from the game code: the hate of a skill is <code>battle_cmd</code> row <code>720</code> (two parts), given once per target that is not missed (<code>0x59090c</code>).
