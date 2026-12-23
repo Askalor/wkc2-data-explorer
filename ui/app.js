@@ -608,7 +608,7 @@ P.item = id => {
   let h = `<div class="hero"><div class="ic">${iicon(id)}</div><div class="hmain"><h1>${esc(iname(id))}</h1><div class="meta"><span>${esc(it.c)}${it.s ? ' · ' + esc(it.s) : ''}</span><span>Code <code>${esc(it.k)}</code></span><span>ID <code>${id}</code></span></div></div>${has3d ? `<div class="m3d" id="m3d" title="Drag to turn · Right-drag or Shift+drag to move · Scroll to zoom · Double-click to reset"><span class="sub">Loading 3D model…</span></div>` : ''}</div>`;
   if (!WEB && (X.madeBy[id] || D.enhance?.[id] || X.usedIn[id] || it.g === 'Materials'))
     h = h.replace('<div class="meta">', `<div class="meta"><button class="btn sm" data-wlitem="${id}">${icon('star', 'currentColor')} Add to Wishlist</button>`);
-  if (has3d) attachModel(it.mdl2 ? [['Male', it.mdl], ['Female', it.mdl2]] : [['', it.mdl]], PROV);
+  if (has3d) attachModel(it.mdl2 ? [['Male', it.mdl], ['Female', it.mdl2]] : [['', it.mdl]]);
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
   if (it.d && (!it.st || it.g === 'Artifacts')) h += `<div class="box">${nl(it.d)}</div>`;   // Artifacts: the description is the effect
   h += statBox(it.st);

@@ -770,7 +770,7 @@ def build(fs, progress=lambda m: None):
             elif x['id'] == 1213 and key == 'item_armor_armor' and p:
                 ms = [chara[v] for v in p if v in chara]
                 if ms:
-                    cur['mdl'] = ms[0]   # values alternate between two body types (Likely: male, female)
+                    cur['mdl'] = ms[0]   # eight models, one per race × 2 + sex (0 male, 1 female): 0x332474 with 0x38c0f0
                     if len(ms) > 1 and ms[1] != ms[0]:
                         cur['mdl2'] = ms[1]
             elif key.startswith('item_jewel_') and 1650 <= x['id'] <= 1665:
