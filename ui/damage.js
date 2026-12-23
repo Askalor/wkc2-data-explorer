@@ -131,6 +131,12 @@ function dcPickHtml(k) {
       ${p.f === 'mine' ? '' : `${WEB ? '' : '<h4>All Items in the Game</h4>'}` + (all.slice(0, N).map(([, id]) => row(id, `data-dpi="${id}"`, `<em>${esc(D.items[id]?.t || '')}</em>`, {...dcEmpty(), id})).join('') || '<p class="sub">No item with this name.</p>') +
         (all.length > N ? `<p class="sub">${fmtN(all.length - N)} more: type to narrow the list.</p>` : '')}</div></div>`;
 }
+// the game's small face of a character (icons ico_cn_00…06 of its icon table: a silhouette, the five of the party, "?")
+const DC_FACES = ['Avatar', 'Leonard', 'Yulie', 'Eldore', 'Kara', 'Caesar'];
+function dcFace(n) {
+  const i = DC_FACES.indexOf(n), u = D.icons?.['ico_cn_0' + (i < 0 ? 6 : i)];
+  return u ? `<img class="dcface" src="${u}" alt="">` : '';
+}
 // everything a character wears now
 function dcWear(at) {
   const L = DCI.items.filter(o => o.at === at && o.on), out = {};
@@ -642,8 +648,9 @@ function dcRender() {
       ${sl.id ? `<a href="javascript:void 0" data-dclr="${k}" title="Remove">✕</a>` : ''}${extra}
       ${sum ? `<div class="dcsum sub">${esc(sum)}${sl.id && !WEB ? ` · <a href="#/item/${sl.id}">Item Page</a>` : ''}</div>` : ''}${DCP?.k === k ? `<div class="dcph">${dcPickHtml(k)}</div>` : ''}</div>`;
   };
-  const wear = [...new Set((DCI?.items || []).filter(o => o.on).map(o => o.at))];
-  const wearHtml = WEB ? '' : `<div class="gcopt">${wear.length ? `<span>Use What a Character Wears:</span>${wear.map(n => `<button class="btn sm" data-dwear="${esc(n)}">${esc(n)}</button>`).join('')}` : `<span class="sub">${DCI?.state === 'ok' ? 'No character wears anything the calculator knows.' : 'With the game open in RPCS3, your characters\' gear can be loaded here.'}</span>`}</div>`;
+  // the avatar first, then the game's own order
+  const wear = [...new Set((DCI?.items || []).filter(o => o.on).map(o => o.at))].sort((a, b) => (b === 'Avatar') - (a === 'Avatar'));
+  const wearHtml = WEB ? '' : `<div class="gcopt">${wear.length ? `<span>Use What a Character Wears:</span>${wear.map(n => `<button class="btn sm" data-dwear="${esc(n)}">${dcFace(n)}${esc(n)}</button>`).join('')}` : `<span class="sub">${DCI?.state === 'ok' ? 'No character wears anything the calculator knows.' : 'With the game open in RPCS3, your characters\' gear can be loaded here.'}</span>`}</div>`;
 
   // ---- stats ----
   const chk = dcCheck(c), bad = (chk || []).filter(([, a, b]) => a !== b);
@@ -654,7 +661,7 @@ function dcRender() {
     : `Level ${c.lvb['lv' + k]}${c.lvb['up' + k] ? ` · Passives +${c.lvb['up' + k]}` : ''}`}${c.gear[j] ? ` · Gear ${sg(c.gear[j])}` : ''}</small></div>`).join('');
   const L = D.calc?.lv, g = DC.game;
   const who = DC.shot ? `<span class="pill on">From Your Screenshot</span><a href="javascript:void 0" data-dshot title="Use level and passives instead">✕</a>`
-    : g ? `<span class="pill on">${esc(g.at)}</span>` : '';
+    : g ? `<span class="dcwho">${dcFace(g.at)}${esc(g.at)}</span>` : '';
   const statHead = `<div class="gcopt">${who}${L && !DC.shot ? `<label>Level <select data-dplv>${Array.from({length: L.n}, (_, i) => `<option${i + 1 === +DC.plv ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}
     ${chkHtml && !bad.length ? chkHtml : ''}${g && !dcAsGame() ? `<a href="javascript:void 0" data-dback>Back to the Game's Level and Passives</a>` : ''}</div>${bad.length ? chkHtml : ''}
     ${g && !g.sk ? '<p class="sub">The passives of this character were not read yet: with the game open, choose the character again.</p>' : ''}`;
