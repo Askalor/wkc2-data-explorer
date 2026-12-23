@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 - **Aggro (Tools)**: how enemies choose who to attack, the hate of every skill, and what takes, steals or lowers it (Provoke, Decoy, Defend, Camouflage…).
+- **Game Formulas rewritten**: damage step by step with an example checked in the game, details in sections that open with a click, and the parts that were missing (skill multipliers, skills with several hits, buffs and debuffs, combo bonus, Crowd Control, fallen enemies). It no longer says that weapon skills have no power of their own.
 - Skills: the damage formula of Crowd Control includes its hate bonus (up to × 4 at 300 hate).
 - Skills: AC Gain per Use at the top of each class, how much AC one use gives (Shortsword, other swords, spells and so on).
 - Items: the page of each attack item (bombs, Holy Water) shows its damage and formula.

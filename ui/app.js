@@ -1673,40 +1673,25 @@ P.recipe = i => {
 };
 
 // ---------- tools ----------
-// Game Formulas: rules read from the game code, with the constants taken from the game files (D.formulas)
+// Game Formulas: rules read from the game code, with the constants taken from the game files (D.formulas). The same rules
+// as the Damage Calculator (ui/damage.js): change both together
+const fTb = (h, rows, w = 900) => `<div class="tbl" style="max-width:${w}px;margin:8px 0"><table><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const fFold = (t, h) => `<details class="fold" style="max-width:900px"><summary>${t}</summary>${h}</details>`;
 P.formulas = () => {
   crumbs([['Tools', '#/'], ['Game Formulas', '#/tools/formulas']]);
-  const f = D.formulas?.dmg;
-  const n = x => String(x).replace('-', '−');
-  const dmg = !f ? '<p class="sub">The formula constants were not found in the game files.</p>' : `
-    <div class="fbox"><div>m = ${n(f.k)} × (Attack − Defence − Resistance)</div>
-      <div>m is kept between ${n(f.lo)} and +${n(f.hi)}</div>
-      <div>Damage = Base Damage × (1 + m), at most ${fmtN(f.cap)}</div></div>
-    <ul class="flist">
-      <li><b>Attack</b>: the attacker's value for the attack's physical kind plus its element, each with the
-        attack's own value for that kind added.</li>
-      <li><b>Defence</b>: the target's defence against the same physical kind plus the same element.</li>
-      <li><b>Resistance</b>: the value of the body part that is hit, for the same kind plus the same element (shown on
-        each enemy's page under Weaknesses &amp; Resistances: positive = resists, negative = weak).</li>
-      <li><b>Which kind</b>: the first physical kind the attack has (Slash, Strike, Thrust, Magic; Slash if it has none)
-        and its first element (Fire, Water, Wind, Earth, Holy). An attack with no element uses the attacker's strongest
-        element, if it has one.</li>
-      <li><b>Example</b>: with Attack equal to Defence, a resistance of +50 gives m = ${n(-50 * f.k)}: ${Math.max(1 + Math.max(-50 * f.k, f.lo), 0)}× damage.
-        A weakness of −30 gives m = +${n(30 * f.k)}: ${1 + 30 * f.k}× damage.</li>
-    </ul>
-    <p class="note">Constants from <code>battle_base.cfg.bin</code>; routines in the game code: damage <code>0x5abb74</code>,
-      attack, defence and resistance <code>0x5aac48</code>, body part values <code>0x5a7944</code>.
-      Base Damage: see Physical Damage above.</p>`;
-  return page(`<h1>Game Formulas</h1><p class="sub">How the game calculates things, read from its code. Try them with your own
-    equipment in the <a href="#/tools/damage">Damage Calculator</a>.</p>
-    ${sec('Physical Damage', '', 'var(--violet)')}${fPhysical()}
-    ${sec('Damage: Attack, Defence and Resistance', '', 'var(--violet)')}${dmg}
-    ${sec('Hit Chance and Dodge', '', 'var(--violet)')}${fHit()}
+  const F = D.formulas || {};
+  if (!F.dmg) return page('<h1>Game Formulas</h1><p class="sub">The formula constants were not found in the game files.</p>');
+  return page(`<h1>Game Formulas</h1><p class="lead">How the game works out damage, step by step. To see it with your own equipment, use the
+    <a href="#/tools/damage">Damage Calculator</a>. For who the enemies attack, see <a href="#/tools/aggro">Aggro</a>.</p>
+    ${sec('Weapon Damage', '', 'var(--violet)')}${fPhysical(F)}
+    ${sec('Magic Damage', '', 'var(--violet)')}${fMagic(F)}
+    ${sec('Hit Chance', '', 'var(--violet)')}${fHit()}
     ${sec('Critical Hits', '', 'var(--violet)')}${fCrit()}
-    ${sec('Guard (Block)', '', 'var(--violet)')}${fGuard()}
-    ${sec('Critical, Hit and Guard by Item', '', 'var(--violet)')}${fClasses()}
-    ${sec('Durability', '', 'var(--violet)')}${fDurability()}
-    ${sec('Magic Damage', '', 'var(--violet)')}${fMagic()}`);
+    ${sec('Blocking With a Shield', '', 'var(--violet)')}${fGuard()}
+    ${sec('More Details', '', 'var(--violet)')}
+    ${fFold('Critical, Hit and Guard of Every Weapon and Shield', fClasses())}
+    ${fFold('Durability', fDurability())}
+    ${fFold('Where This Is in the Game Code', fCode())}`);
 };
 // ---------- Aggro: the hate of every skill ----------
 // battle_cmd row 720 (r.ht = the two parts), the share of the damage and the fall with time from battle_base (D.formulas.hate)
@@ -1730,9 +1715,9 @@ P.aggro = () => {
     const a = x[0], b = x[x.length - 1]; return tot(a) === tot(b) ? `<b>${tot(a)}</b>` : `<b>${tot(a)}</b> <span class="sub">${esc(nm(a))}</span> to <b>${tot(b)}</b> <span class="sub">${esc(nm(b))}</span>`; };
   // the general picture: skills by kind, and how long some examples last
   const pos = l.filter(r => tot(r) >= 0 && tot(r) < 300), w = r => r.dm && r.c < 7;
-  const kinds = [['Weapon Attacks', r => w(r) && !r.ht[1] && tot(r), 'All slow'], ['Weapon Attacks With an Extra Effect', r => w(r) && r.ht[1], 'A third slow, the rest fast'],
-    ['Attack Spells', r => r.dm && r.c > 6, 'A third slow, the rest fast'], ['Heals, Buffs and Other Support', r => !r.dm && tot(r) && !r.hs, 'A third slow, the rest fast']]
-    .map(([n, f, t]) => { const x = pos.filter(f).sort((a, b) => tot(a) - tot(b)); return x.length ? [n, x[0], x[x.length - 1], t] : null; }).filter(Boolean);
+  const kinds = [['Weapon Attacks', r => w(r) && !r.ht[1] && tot(r)], ['Weapon Attacks With an Extra Effect', r => w(r) && r.ht[1]],
+    ['Attack Spells', r => r.dm && r.c > 6], ['Heals, Buffs and Other Support', r => !r.dm && tot(r) && !r.hs]]
+    .map(([n, f]) => { const x = pos.filter(f).sort((a, b) => tot(a) - tot(b)); return x.length ? [n, x[0], x[x.length - 1]] : null; }).filter(Boolean);
   const by = n => l.find(r => r.n === n)?.ht, dur = t => t < 90 ? `${Math.max(1, Math.round(t))} s` : `${(t / 60).toFixed(1)} min`,
     last = (a, b) => dur(Math.max(a / H.fall[0], b / H.fall[1])),
     // time until half of the total is left: both parts fall together until one is empty
@@ -1758,18 +1743,20 @@ P.aggro = () => {
       <li>Turning it on and off adds hate each time it activates, but one Provoke is worth ${df ? Math.round(300 / df) : '–'} of them.</li>
       <li>Not found yet: whether a Defend cancelled before the 0.5 s still counts.</li></ul></details>
     ${sec('Hate by Kind of Skill', '', 'var(--violet)')}
-    ${tb(['Kind', 'Lowest', 'Highest', 'Where It Goes'], kinds.map(([n, a, b, t]) => [`<b>${n}</b>`, ...[a, b].map(r => `<b>${tot(r)}</b> <span class="sub">${esc(nm(r))}</span>`), t]))}
+    ${tb(['Kind', 'Lowest', 'Highest'], kinds.map(([n, a, b]) => [`<b>${n}</b>`, ...[a, b].map(r => `<b>${tot(r)}</b> <span class="sub">${esc(nm(r))}</span>`)]))}
     <details class="fold"><summary>By Class</summary>${tb(['Class', 'Attacks', 'Support'], cls.map(c => [`<b>${esc(c.n)}</b>`, span(c.id, r => r.dm), span(c.id, r => !r.dm && tot(r))]))}</details>
     ${sec('How Hate Falls', '', 'var(--violet)')}
-    <p class="sub">Hate has two parts that add up. They fall little by little, all the time, at the same speed for every skill. The times below are without adding any more hate.</p>
-    ${tb(['Part', 'Falls per Second', 'Limit', 'What Goes There'], [['<b>Slow</b>', H.fall[0], '10,000', 'Weapon attacks, Defend, half of Provoke and Threaten'], ['<b>Fast</b>', H.fall[1], '20,000', `The ${pct}% of the damage, the other half of Provoke and Threaten, most of spells, heals and buffs`]])}
+    <p class="sub">Your hate is two numbers added together. Both go down little by little, every second, until 0.</p>
+    <div class="fbox"><div>Your Hate = Slow + Fast</div></div>
+    ${tb(['Number', 'Loses per Second', 'What Adds to It'], [['<b>Slow</b>', H.fall[0], 'Weapon attacks, Defend, half of Provoke, a small part of spells and buffs'], ['<b>Fast</b>', H.fall[1], `Damage dealt (the ${pct}%), half of Provoke, most of spells and buffs`]])}
+    <p class="sub">The times below are without adding any more hate. The most an enemy keeps is 10,000 in Slow and 20,000 in Fast.</p>
     <div style="margin-top:12px">${tb(['Example', 'Starts At', 'Half Left After', 'Reaches 0 After'], ex.map(([n, a, b]) => [n, `<b>${fmtN(a + b)}</b>`, half(a, b), last(a, b)]))}</div>
     ${sec('Every Skill', '', 'var(--violet)')}
     ${table('aggro', [
       {l: 'Skill', cls: 'skn', v: nm, s: nm, h: r => `${skIco(r)}<b>${esc(nm(r))}</b>`},
       {l: 'Class', v: r => cls.find(c => c.id === r.c)?.n || '', h: r => `<a href="#/skills/${r.c}">${esc(cls.find(c => c.id === r.c)?.n || '')}</a>`},
       {l: 'Hate per Use', n: 1, v: tot, h: r => r.hs ? `Steals ${r.hs}%` : `<b class="${tot(r) < 0 ? 'hdn' : ''}">${sg(tot(r)) || 0}</b>`},
-      {l: 'Slow Part', n: 1, v: r => r.ht[0], h: r => part(r.ht[0])}, {l: 'Fast Part', n: 1, v: r => r.ht[1], h: r => part(r.ht[1])},
+      {l: 'Slow', n: 1, v: r => r.ht[0], h: r => part(r.ht[0])}, {l: 'Fast', n: 1, v: r => r.ht[1], h: r => part(r.ht[1])},
       {l: 'Reaches 0 After', n: 1, v: r => tot(r) > 0 ? gone(r) : 0, h: r => tot(r) > 0 ? `${Math.round(gone(r))} s` : '<span class="sub">—</span>'},
       {l: 'From Damage', n: 1, h: r => r.dm ? `+${pct}%` : '<span class="sub">—</span>'}], l,
       {sort: 2, dir: -1, ph: 'Find a skill', limit: 40, filter: {fn: (r, v) => r.c === +v, opts: [['', 'All Classes'], ...cls.map(c => [String(c.id), c.n])]}})}
@@ -1953,65 +1940,107 @@ function skillBonus(b) {
   return `${esc(b.a)}${b.l ? ' ' + PROV : ''}${b.c ? `<div class="sub">${esc(b.c)}</div>` : ''}`;
 }
 
-function fPhysical() {
-  return `<div class="fbox"><div>Base = ATK − 0.5 × (DEF + VIT of the target)</div>
-      <div>Damage = Base × (1 + m), at most 9,999 (m: see below)</div>
-      <div>Critical = Damage × 1.5 · Blocked = Damage × (1 − 0.4 − Guard Reduction)</div>
-      <div>Final = n or n − 1 (50% each) when n ≥ 3</div></div>
-    <ul class="flist">
-      <li><b>ATK</b> of a hit = the weapon's ATK (with its enhancement) + the accessories' ATK + your six stats × the skill's stat weights. Most weapon skills use 0.8 × STR + 0.3 × DEX, elemental weapon skills 0.7 × STR + 0.4 × INT, Staff elemental skills 0.5 × STR + 0.6 × INT; a skill with no weights of its own uses STR × 1, which is the ATK of the Status screen (game code: <code>0x5aaab8</code>, <code>0x426abc</code>, weights in <code>battle_base</code> 0x9fdcef7b). The Damage Calculator shows each skill's weights.</li>
-      <li><b>Your stats</b>: your own value + every piece of equipment's stat bonuses (row <code>1202</code>) + the bonuses of its enhancement levels.</li>
-      <li><b>Enemies</b> have DEF 0 and no defence values: only VIT and the values of the body part that is hit count.</li>
-      <li><b>Physical skills have no power of their own</b>: a skill changes the damage only through its kind (Slash, Strike, Thrust), its
-        element, its combo step and its extra effects.</li>
-      <li><b>After that</b>: combo bonus (a table per weapon type, step 1 = ×1), dual wield, distance, statuses, Slayer (+10% against the
-        weapon's family), Curse Mark (+20% each).</li>
-    </ul>
-    <p class="note">Routines: <code>0x58f760</code>, <code>0x5abb74</code>, <code>0x567e1c</code>, <code>0x5630f8</code>; ATK built by
-      <code>0x3b0fe0</code>; enemy values set by <code>0x3a932c</code>.</p>`;
+function fPhysical(F) {
+  const f = F.dmg, S = D.skills?.list || [], by = n => S.find(r => r.n === n && r.dm);
+  const mult = r => `${r.dm.h > 1 ? r.dm.h + ' hits of ' : ''}× ${Math.max(...r.dm.x) / 100}`;
+  const ms = ['Shatter', 'Armor Shatter', 'Nightmare', 'Deathdriver'].map(by).filter(r => r?.dm.x).map(r => `${esc(r.n)} ${mult(r)}`).join(', ');
+  const CB = [['Shortsword, Sword, Cleaver, Spear', 2], ['Longsword, Katana, Bow, Staff', 18], ['Axe, Cudgel', 19]].filter(x => F.cb?.[x[1]]);
+  return `<div class="fbox"><div>Damage = (Attack − Half of the Enemy's VIT) × Weakness × Critical × Skill Multiplier</div></div>
+    ${fTb(['Step', 'What It Is', 'How to Get It'], [
+      ['<b>1. Attack</b>', 'How strong your hit is', 'Weapon ATK + accessories\' ATK + your stats × the skill\'s weights, then ATK buffs and passives'],
+      ['<b>2. Enemy\'s VIT</b>', 'What the enemy takes off', '− half of its VIT. Monsters have no DEF'],
+      ['<b>3. Weakness</b>', 'The body part you hit', `1% per point, from × ${1 + f.lo} to × ${1 + f.hi}`],
+      ['<b>4. Critical</b>', 'Only when it happens', '× 1.5'],
+      ['<b>5. Skill Multiplier</b>', 'The strength of the skill', ms || 'Each skill has its own'],
+      ['<b>Result</b>', '', `Whole number, sometimes 1 less at random. At most ${fmtN(f.cap)} per hit`]])}
+    <h3>Example: Three Skills on a Fire Giant</h3>
+    <p class="sub">Checked in the game: Gigas Slayer (weapon ATK 486), STR 175, DEX 141, against a Lv. 41 Fire Giant with 133 VIT. All three skills have × 1.</p>
+    ${fTb(['Step', 'Shatter', 'Full Swing', 'Smash'], [
+      ['<b>Attack</b>: 486 + 0.8 × 175 + 0.3 × 141 + 33 from passives', '701.3', '701.3', '701.3'],
+      ['<b>Enemy\'s VIT</b>: − 133 ÷ 2', '634.8', '634.8', '634.8'],
+      ['<b>Weakness</b> of the part that was hit', '+7% (weapon 6 + skill 1)', '−49% (resists Slash)', '+26% (weak to Thrust)'],
+      ['<b>Damage</b> by the formula', '678 or 679', '322 or 323', '798 or 799'],
+      ['<b>Damage in the game</b>', '<b>678</b>', '<b>322</b>', '<b>798</b>']])}
+    ${fFold('Step 1: Which Stats Count', `<p class="sub">Each skill uses your stats in its own way. The <a href="#/skills/1">Skills</a> pages show the formula of each one.</p>
+      ${fTb(['Skills', 'Stats Added to ATK'], [['Most weapon skills', '0.8 × STR + 0.3 × DEX'], ['Weapon skills with an element', '0.7 × STR + 0.4 × INT'],
+        ['Staff skills with an element', '0.5 × STR + 0.6 × INT'], ['Skills with no weights of their own (Blind Swing, Crowd Control…)', '1 × STR, the same as the ATK of the Status screen'],
+        ['Shield Splitter', 'Uses your DEF + VIT instead of ATK']], 700)}
+      <p>Buffs and passives are added after that:</p><ul class="flist">
+      <li><b>ATK buffs</b>: a % of the attack without buffs, plus a flat value. The same buff does not stack; different ones add up.</li>
+      <li><b>Prowess</b>: its ATK is added as is. Levels 1, 2 and 3 add up.</li>
+      <li><b>Final Stand</b>: adds more the less HP you have.</li></ul>`)}
+    ${fFold('Step 2: Lowering the Enemy\'s Defense', `<ul class="flist"><li><b>DEF Down</b> takes a % of the enemy's VIT plus a flat value. You gain half of what it takes, because only half of the VIT counts.</li></ul>`)}
+    ${fFold('Step 3: How Weakness Works', `<div class="fbox"><div>Points = Weapon's Values + Skill's Values − Resistances of the Part</div></div><ul class="flist">
+      <li>Two things are compared: the <b>kind</b> of the skill (Slash, Strike or Thrust) and its <b>element</b>.</li>
+      <li>A skill with no element uses your weapon's strongest element, if it has one.</li>
+      <li>Each point is 1%. A part with −30 gives +30% damage, and a part with +50 takes 50% off.</li>
+      <li>The values of each part are on the page of each enemy. Positive resists, negative is weak.</li>
+      <li><b>Element defense debuffs</b> add 1% per point to hits of that element.</li></ul>`)}
+    ${fFold('Step 5: Skills With Several Hits', `<ul class="flist"><li>Each hit does its own damage and can be a critical by itself. The game shows the sum.</li>
+      <li>The full multiplier needs <b>every hit to land</b>. With fewer hits it gets closer to × 1, and with only one hit it is × 1.</li>
+      <li>The limit of ${fmtN(f.cap)} is for each hit, not for the sum.</li></ul>`)}
+    ${fFold('Extra Bonuses: Combo, Twin Blades, Slayer, Crowd Control', `<p class="sub">Each one adds a % of the hit, before the skill multiplier. Together they add up; they do not multiply each other.</p>
+      ${fTb(['Bonus', 'Adds'], [['Twin Blades', '30%'], ['Slayer weapon against its enemy family', '10%'], ['Curse Mark', '20% each'], ['Crowd Control', 'Up to 300%, by the hate the target has for you (full at 300 hate)']], 700)}
+      ${CB.length ? `<p><b>Combo bonus</b> by position in the combo:</p>${fTb(['Weapon', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th'], CB.map(([n, t]) => [n, ...F.cb[t].map(k => k > 1 ? `+${Math.round((k - 1) * 100)}%` : '—')]))}
+      <p class="sub">In some cases the game lowers the combo bonus. When exactly was not worked out yet, so the calculator does not include combos.</p>` : ''}`)}`;
+}
+function fMagic(F) {
+  const m = F.mg || {}, sp = ['Fireball', 'Flame Lance', 'Dragonfire', 'Conflagration', 'Eclipse Gate'].map(n => (D.skills?.list || []).find(r => r.n === n && r.dm?.mg)).filter(Boolean);
+  return `<div class="fbox"><div>Damage = ((MAG − Enemy's SPR) × ${m.f} + Spell Power) × Weakness × Skill Multiplier</div></div>
+    ${fTb(['Step', 'How to Get It'], [
+      ['<b>MAG</b>', 'The MAG of the Status screen (equipment + INT), with MAG buffs'],
+      ['<b>Enemy\'s SPR</b>', 'All of it is taken off. Monsters have no MAG DEF'],
+      ['<b>Spell Power</b>', sp.map(r => `${esc(r.n)} ${r.dm.p}`).join(', ')],
+      ['<b>Weakness</b>', `1% per point of Magic and element, from × ${1 + m.mlo} to × ${1 + m.mhi}`],
+      ['<b>Result</b>', `Up to ${Math.round(m.sp * 100)}% less at random. At most ${fmtN(F.dmg.cap)}`]])}
+    <ul class="flist"><li>Before weakness, a spell never does less than ${m.lo} × its Spell Power.</li>
+      <li>Spells cannot be critical and cannot be blocked, but they can miss.</li>
+      <li><b>Holy Light</b> only uses your MAG against Undead. Against others it is Spell Power × Weakness.</li></ul>`;
 }
 function fHit() {
-  return `<div class="fbox"><div>Hit = 0.2 × AGI + 0.8 × DEX (of the attacker)</div>
-      <div>Evasion = 0.8 × AGI + 0.2 × DEX (of the target)</div>
-      <div>Hit Chance = 90% + 0.1% × (Hit − Evasion) + Weapon Hit%, kept between 0% and 100%</div></div>
-    <ul class="flist">
-      <li>Each point of <b>your DEX</b> gives +0.08%, each point of your AGI +0.02%. Each point of the enemy's AGI takes 0.08%, each point of its DEX 0.02%.</li>
-      <li><b>Weapon Hit</b>: the weapon's hit value (row <code>1301[2]</code>) in %, see Weapon Classes below. No accessory has one.</li>
-      <li>A failed roll is a miss (the target dodged); the guard is checked only after a hit lands.</li>
-    </ul>
-    <p class="note">Routines: <code>0x58ae14</code> → <code>0x563020</code> → <code>0x5ab034</code>; constants 0.9 and 100 from <code>battle_base.cfg.bin</code>.</p>`;
+  return `<div class="fbox"><div>Hit Chance = 90% + 0.1% × (Your Hit − Enemy's Evasion) + Weapon Hit</div></div>
+    ${fTb(['Value', 'How to Get It'], [['<b>Your Hit</b>', '0.8 × DEX + 0.2 × AGI'], ['<b>Enemy\'s Evasion</b>', '0.8 × AGI + 0.2 × DEX (its own)'],
+      ['<b>Weapon Hit</b>', 'From −5% to +5%, by weapon (see More Details)']], 700)}
+    <ul class="flist"><li><b>DEX is what counts</b>: 12.5 DEX give 1%. At 100% more DEX no longer helps to hit.</li>
+      <li>Hit and evasion buffs and debuffs are added straight to the chance.</li>
+      <li><b>Fallen enemies</b>: about a third of the enemies lose all their evasion while they are down (10 or 15 seconds), so every attack hits.</li>
+      <li>The first hit on a sleeping, stunned or paralysed enemy always lands.</li></ul>`;
 }
 function fCrit() {
-  return `<div class="fbox"><div>Critical Chance = 0.78125% + (Weapon Critical + Accessories' Critical) ÷ 255</div></div>
-    <ul class="flist">
-      <li>The base 0.78125% is the same for every weapon type. No stat changes it.</li>
-      <li>Weapon Critical (row <code>1301[3]</code>) is 0, 10 (+3.92%), 18 (+7.06%) or 25 (+9.80%); accessories of the Sets group have 2 (+0.78%).</li>
-      <li>A broken weapon (durability 0) gives only half of its critical value.</li>
-      <li>Statuses: Critical Rate Up (also near death), Weapon Mastery.</li>
-    </ul>
-    <p class="note">Routines: <code>0x58a63c</code> → <code>0x562f48</code> → <code>0x5ab134</code>; weapon value <code>0x3ef0ec</code>.</p>`;
+  return `<div class="fbox"><div>Critical Chance = 0.78% + Weapon + Accessories + Buffs and Passives</div></div>
+    <ul class="flist"><li><b>No stat changes it</b>, not even DEX.</li>
+      <li>Cleavers, Katanas and Cudgels have +7.06%. Most other weapons have nothing.</li>
+      <li>Some accessories give +0.78% each.</li>
+      <li>In skills with several hits, each hit has its own chance.</li></ul>`;
 }
 function fGuard() {
-  // shields grouped by weight (from their description): guard chance and reduction, rows 1311[2] and 1311[3]
+  // the usual values of light and heavy shields: rows 1311[2] and 1311[3], weight from the description
   const g = {};
   for (const [id, e] of Object.entries(D.calc?.eq || {})) {
-    if (e.s !== 'sh' || (I(id)?.n || '').startsWith('? ? ?')) continue;
-    const k = (I(id)?.t || '?') + '|' + e.d[2] + '|' + e.d[3];
+    if (e.s !== 'sh' || !I(id)?.t || (I(id)?.n || '').startsWith('? ? ?')) continue;
+    const k = I(id).t + '|' + e.d[2] + '|' + e.d[3];
     g[k] = (g[k] || 0) + 1;
   }
-  const rows = Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, n]) => { const [w, c, r] = k.split('|'); return `<tr><td>${esc(w)}</td><td class="num">+${c}%</td><td class="num">${r}%</td><td class="num">${n}</td></tr>`; }).join('');
-  return `<div class="fbox"><div>Guard Chance = 0.05 ^ (1 − (Evasion − Hit) ÷ 200) + Guard Bonus, kept between 0% and 100%</div>
-      <div>Blocked Damage = Damage × (1 − 0.4 − Guard Reduction)</div>
-      <div>Turn Break skills: the shield's own chance, or 30%</div></div>
-    <ul class="flist">
-      <li>Only for a player with a shield, and only after the hit landed. Here Evasion is yours and Hit is the attacker's.</li>
-      <li><b>Guard Bonus</b> = the shield's guard chance + each armor piece's (0–3%) + each accessory's (0 or 3%).</li>
-      <li><b>Guard Reduction</b> comes only from the shield. A block always takes 40% off, plus the shield's reduction.</li>
-      <li><b>Light shields</b> block more often but take less off; <b>Heavy shields</b> block less often and take more off:</li>
-    </ul>
-    <div class="tbl" style="max-width:560px"><table><thead><tr><th>Shield Weight</th><th>Guard Chance</th><th>Guard Reduction</th><th>Shields</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="note">Routines: <code>0x59032c</code>, <code>0x562e70</code> → <code>0x5abe1c</code> (the power function <code>0xa75590</code> — Likely);
-      shield rows <code>1311</code> (handler <code>0x4624ac</code>); weight from each shield's description.</p>`;
+  const seen = new Set(), rows = Object.entries(g).sort((a, b) => b[1] - a[1]).map(x => x[0].split('|')).filter(([w]) => !seen.has(w) && seen.add(w))
+    .map(([w, c, r]) => [`<b>${esc(w)}</b>`, `+${c}%`, `${40 + +r}% less damage`]);
+  return `<p>Only for players with a shield, and only against weapon damage. Damage Blocked = 40% + the shield's own value.</p>
+    ${fTb(['Most Shields', 'Block Chance', 'When It Blocks'], rows, 560)}
+    <ul class="flist"><li>Armor adds 0 to 3% of block chance per piece, and some accessories 3%.</li>
+      <li>You also get a small base chance that grows with your evasion over the attacker's hit: 0.05 ^ (1 − (Your Evasion − Its Hit) ÷ 200), 5% when they are equal ${PROV}.</li>
+      <li>Defend always blocks. Turn Break skills use only the shield's chance.</li></ul>`;
+}
+function fCode() {
+  return fTb(['Rule', 'Routines and Data'], [
+    ['Attack of a hit', '<code>0x5aaab8</code>, weights <code>0x426abc</code> and <code>battle_base</code> 0x9fdcef7b; ATK from equipment <code>0x3b0fe0</code>; Shield Splitter <code>0x4279d8</code>'],
+    ['Weapon damage', '<code>0x5abb74</code>, <code>0x567e1c</code>, <code>0x5630f8</code>; attack values and resistances <code>0x5aac48</code>, <code>0x5a7944</code>; enemy stats <code>0x3a932c</code>'],
+    ['Skill multiplier', '<code>battle_cmd</code> row 710; <code>0x425a14</code>, <code>0x593898</code>, several hits <code>0x593a1c</code>'],
+    ['Extra bonuses', '<code>0x58f760</code>; combo <code>0x58f9f4</code> and <code>battle_base</code> 0x9f07f95d; Twin Blades <code>0x5a2048</code>; Slayer <code>0x5aa4fc</code>; Crowd Control <code>0x433b10</code>'],
+    ['Buffs and debuffs', '<code>0x59f808</code> (yours), <code>0x59f2f4</code> (the target\'s), stacking <code>0x565ce8</code>'],
+    ['Magic damage', '<code>0x58f254</code>, <code>0x5aadd0</code>, <code>0x5aaea8</code>, <code>0x5aba94</code>, Holy Light <code>0x5ab9f8</code>, spread <code>0x5631b0</code>'],
+    ['Hit chance', '<code>0x58ae14</code>, <code>0x563020</code>, <code>0x5ab034</code>'],
+    ['Critical', '<code>0x58a63c</code>, <code>0x562f48</code>, <code>0x5ab134</code>; weapon value <code>0x3ef0ec</code>'],
+    ['Block', '<code>0x59032c</code>, <code>0x562e70</code>, <code>0x5abe1c</code>; the power function <code>0xa75590</code> is Likely'],
+  ]) + '<p class="note">The constants come from <code>battle_base.cfg.bin</code>.</p>';
 }
 function fClasses() {
   // families as the game groups weapon types (0x3ae474): Sword, Longsword, Axe, Spear, Bow, Staff
@@ -2056,24 +2085,6 @@ function fDurability() {
     <p class="note">Routines: durability is the weapon's value <code>+12</code> (read by <code>0x3e4d60</code>, set by <code>0x3e4d6c</code> between 0 and the
       maximum <code>0x3ef4bc</code>); Weapon Repair <code>0x552738</code> → <code>0x433e18</code>; halving in <code>0x3ef310</code>, <code>0x3ef1ec</code>,
       <code>0x3ef0ec</code>, <code>0x3e4f18</code>. What lowers it during play was not read.</p>`;
-}
-function fMagic() {
-  return `<div class="fbox"><div>Base = (MAG ATK + INT − MAG DEF − SPR) × 1.275 + Spell Power</div>
-      <div>Base kept between 1.2 × Spell Power and 1000 × Spell Power</div>
-      <div>m = 0.01 × (Magic and element attack of the caster and the spell − Magic and element values of the target and the part hit)</div>
-      <div>Damage = Base × (1 + m), m kept between −0.5 and +2, at most 9,999</div>
-      <div>Final = up to 5% less, at random</div></div>
-    <ul class="flist">
-      <li>MAG ATK + INT is the MAG of the Status screen. The skill's stat weights (row <code>180</code>) are not used by spells.</li>
-      <li>Spell Power is the <code>HPダメージ</code> row <code>170</code> (Fireball 16, Flame Lance 32, Dragonfire 64, Conflagration 128, Eclipse Gate 192, Final Apocalypse 256).</li>
-      <li>Element: the first of Fire, Water, Wind, Earth, Holy the spell has (Fire if none).</li>
-      <li>Spells cannot be critical hits and cannot be blocked; they use the same hit roll as weapons (runtime effect 19, <code>0x58a508</code> → <code>0x563020</code>). A spell whose highest value is Magic (no element) deals 0.</li>
-      <li>Holy Light on a target that is not Undead (type 9) deals Spell Power × (1 + m): the caster's MAG does not count.</li>
-      <li>Magic Damage Up (element) multiplies the four elements; Holy is unchanged. No player skill gives it.</li>
-      <li>A spell counts as magic when its command kind (row <code>630[0]</code>) is 2 and it costs MP.</li>
-    </ul>
-    <p class="note">Routines: <code>0x58f254</code> (runtime effect 20), <code>0x563700</code> → <code>0x5aadd0</code> / <code>0x5aaea8</code> (block), <code>0x5aba94</code>,
-      <code>0x5ab9f8</code> (Holy Light), <code>0x5631b0</code> (spread), <code>0x55c8e4</code>, <code>0x425b2c</code> (magic check). Constants: <code>battle_base</code>.</p>`;
 }
 P.files = () => {
   crumbs([['Tools', '#/'], ['Loaded Files', '#/tools/files']]);
