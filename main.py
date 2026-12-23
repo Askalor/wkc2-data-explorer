@@ -25,6 +25,7 @@ from core import model as model3d             # noqa: E402
 from core import rsx                            # noqa: E402
 from core import anim                           # noqa: E402
 from core.minimap import minimap
+from core import mapmodel                      # noqa: E402
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
 from core.live import (LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus,  # noqa: E402
@@ -578,6 +579,16 @@ class Api:
                 m['textures'] = {k: 'data:image/png;base64,' + base64.b64encode(v).decode() for k, v in m['textures'].items()}
             cache[path] = m
         return cache[path]
+
+    def map3d(self, code):
+        """a map's 3D scene for the viewer (core.mapmodel.scene), or None"""
+        if not self._fs or not re.fullmatch(r'[a-z]\w{1,7}', str(code or '')):
+            return None
+        try:
+            return mapmodel.scene(self._fs, code)
+        except Exception:
+            traceback.print_exc()
+            return None
 
     def motions(self, path):
         """motions of a model (the packs its .cfg names with LINK_MOTION, in that order, see core.anim):

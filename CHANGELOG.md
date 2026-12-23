@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Tools → 3D Map (Test): Guild HomeTown in 3D, built from the game's own models, textures and positions. Fly with
+  drag + W A S D; choose the building stage (1–10). The light is an approximation; shadows, water, fire and moving
+  parts are not shown yet.
 - Item lists: the 3D pictures of weapons and armor are back. The game's shaders write 0 as transparency, so since the
   viewer uses them every saved picture came out empty. Missing pictures are drawn again the first time a list shows them.
 - Enemies tab: spawn points that no enemy table of the map or quest uses are a separate kind, Unused Spawn Points,

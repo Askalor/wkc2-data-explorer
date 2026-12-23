@@ -457,6 +457,24 @@ tell them apart.
 **Ground zones (not the map layer):** bits 11–13 of the ground's attribute (`0x40000` × 1…7; material names `…e02-` = 2) pick a
 row of `map_<map>_env.cfg.bin` `801 [bits, zone crc, ?]` (`0x480750`). The zones (rows 220–224) carry the light files
 (`.vsc`): 屋外 outdoors, 屋内 indoors… (an earlier note took them for the map layer's source: wrong).
+**3D maps (`data/map/<map>/pack/`) — Likely (files only: g01 and f22 read whole and drawn, 2026-12-22; the game's loader
+was not read).** Reader `core/mapmodel.py`, viewer `ui/map3d.js`. Big endian. One set of files per block of
+`<map>_block.vsc`, plus `share` (models and textures the other blocks use) and the sky (`sk…`):
+- `_m3main` ("M3XBLOCK"): u32 `0x14` objects, `0x1c` offset of the node count, `0x20` nodes, `0x24` object table, `0x30`
+  collision. Object (0x30 bytes): `+0` times used, `+0x24` name crc, `+0x28` name. Node (0x6c bytes): scale, rotation, position (3
+  floats each), world matrix (3 axis rows + position, 12 floats), `+0x54` name crc, `+0x5c` use record (0xffffffff: only
+  groups nodes), `+0x64` child count, `+0x68` child list. Use record (0x28 bytes): `+0x18` u16 object number (the floats before
+  it look like draw distances, not read). Check: nodes per object = the object's "times used" in every g01 object.
+- `_p3main`: sections one after the other: `img` texture tables, then `msh`, `msk`, `mms`, one of each per model; the model's name
+  is its first joint's. A model not in the block is in `share`.
+- `_p3gpul`: per texture table its pixel data (`img +0x24` bytes), then width × height × 4 bytes for each of its textures
+  without data (drawn by the game every frame), then each model's stream (`mms +0x30` bytes). Adds up exactly in all files.
+- Map meshes (`mms`) are read by the GPU directly, without the SPU stream of characters. Mesh entry: `+0x08` u16 texture coordinate
+  sets, `+0x0c` joint, `+0x10` material, `+0x24` geometry record: u32 vertex count, u32 index count, u8 primitive (6 = strip, 0xffff
+  restarts), `+0x10` vertex data, `+0x18` u16 indices, `+0x20` u16 attribute count, u16 vertex size, then `[number, components, GCM
+  format, place]` each (0 position, 2 packed normal, 3 colour, 8… texture coordinates, 14 tangent).
+- Joints named `__a00-…` are collision, `shadow` shadow casters, `high`/`mid`/`low` near and far versions (by name; the switch
+  was not read). `map_nrm_bump2_tb2` mixes texture 0 and 2 by the vertex alpha (read in its fragment program).
 **Map blocks (`*_m3main.mpk`), collision — Likely (2 maps, no index out of range, not drawn):** section "M3XCOLLI" (offset
 at 0x30 of the block): u32 `+24` = how many, from `+0x40` entries of 20 bytes `[mesh count, mesh, name crc, 0, 0]`; mesh = `[vertices, vertex
 count, shape, crc]`; vertices are 3 floats; shape = `[materials, u16 count, …]`; material = 24 bytes `[0, attribute, name, name

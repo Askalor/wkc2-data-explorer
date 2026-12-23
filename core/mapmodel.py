@@ -1,0 +1,249 @@
+"""3D maps: /data/map/<map>/pack/<block>_m3main.mpk (what stands where, collision), <block>_p3main.mpk (models, texture
+tables) and <block>_p3gpul.mpk (their GPU data). The "share" block holds models and textures the other blocks use.
+
+_m3main ("M3XBLOCK", big endian; offsets from the start of the file):
+  u32 0x14 object count, 0x1c node count (at the offset in 0x1c), 0x20 nodes, 0x24 objects, 0x30 collision.
+  Object (0x30 bytes): +0 times used, +0x24 name crc, +0x28 name.
+  Node (0x6c bytes): scale, rotation, position (3 floats each), then the world matrix (3 axis rows and the
+  position), +0x54 name crc, +0x5c its use record (0xffffffff: only groups other nodes).
+  Use record (0x28 bytes): +0x18 u16 object number.
+_p3main: file sections one after the other: .p3img texture tables, then .p3msh materials, .p3msk skeletons and .p3mms
+  meshes, one of each per model in the same order; the model's name is the first joint's.
+_p3gpul: the .p3igg pixel data of each texture table (after each, room for its textures without data, 4 bytes a
+pixel), then the .p3mmg stream of each model.
+"""
+import base64
+import struct
+from array import array
+
+from . import model as model3d
+from .textures import FMT_DXT1, FMT_DXT3, FMT_DXT5, parse_header
+
+U32 = struct.Struct('>I').unpack_from
+
+
+def _sections(p):
+    """[(kind, the section's bytes)]: each starts with its magic and a u32 size at 0x08 (texture tables: at 0x20,
+    0x08 there counts the pixel data too)"""
+    out, o = [], 0
+    while o + 0x24 <= len(p):
+        k = p[o:o + 3]
+        if k not in (b'img', b'msh', b'msk', b'mms') or p[o + 3]:
+            o += 16
+            continue
+        n = U32(p, o + (0x20 if k == b'img' else 0x08))[0]
+        out.append((k.decode(), p[o:o + n]))
+        o += max(16, (n + 15) & ~15)
+    return out
+
+
+def placements(d):
+    """_m3main -> [(object name, world matrix: 3 axis rows + position, 12 floats)]"""
+    if d[:8] != b'M3XBLOCK':
+        return []
+    nobj, nodes, objs = U32(d, 0x14)[0], U32(d, 0x20)[0], U32(d, 0x24)[0]
+    text = lambda o: d[o:d.index(b'\0', o)].decode('latin1')
+    names = [text(U32(d, objs + 0x30 * k + 0x28)[0]) for k in range(nobj)]
+    total = U32(d, U32(d, 0x1c)[0])[0]
+    out = []
+    for k in range(total):
+        o = nodes + 0x6c * k
+        use = U32(d, o + 0x5c)[0]
+        if use == 0xffffffff:
+            continue
+        n = struct.unpack_from('>H', d, use + 0x18)[0]
+        if n < nobj:
+            out.append((names[n], struct.unpack_from('>12f', d, o + 0x24)))
+    return out
+
+
+def models(p, g):
+    """_p3main, _p3gpul -> ({model name: hpk-like pack for core.model.load}, [(texture table, its pixel data)])"""
+    S = _sections(p)
+    img = [b for k, b in S if k == 'img']
+    msh, msk, mms = ([b for k, b in S if k == x] for x in ('msh', 'msk', 'mms'))
+    sizes = [U32(b, 0x30)[0] for b in mms]
+    tex, at = [], 0
+    for b in img:
+        n = U32(b, 0x24)[0]
+        tex.append((b, g[at:at + n]))
+        # then room for the set's textures drawn by the game itself (no data in the file): 4 bytes a pixel
+        at += n + sum(t.width * t.height * 4 for t in parse_header(b).values() if not t.size)
+    packs = {}
+    for k, b in enumerate(mms):
+        bones = model3d.skeleton(msk[k]) if k < len(msk) else None
+        name = bones['names'][0] if bones and bones['names'] else 'model%d' % k
+        packs[name] = {'a.p3mms': b, 'a.p3mmg': g[at:at + sizes[k]], 'a.p3msk': msk[k] if k < len(msk) else b''}
+        at += sizes[k]
+    return packs, tex, msh
+
+
+# vertex attribute formats (GCM): 1 s16 normalized, 2 float, 3 half float, 4 u8 normalized, 7 u8; 6 is one packed
+# 11:11:10 normal
+_FMT = {1: ('h', 1 / 32767.0), 2: ('f', 1.0), 3: ('e', 1.0), 4: ('B', 1 / 255.0), 7: ('B', 1.0)}
+
+
+def meshes(pack):
+    """a map model -> [dict(joint, mat (hash), p, uv, uv2, c, i)]. Map meshes are read by the GPU as they are (no SPU
+    stream, unlike characters). Mesh entry (0x50 bytes, as in core.model): +0x08 u16 texture coordinate sets, +0x0c joint
+    hash, +0x10 material hash, +0x24 its geometry record: u32 vertex count, u32 index count, u8 primitive (5 triangles,
+    6 strip, 0xffff = new strip), +0x10 vertex data, +0x18 index data (in the .p3mmg), +0x20 u16 attribute count,
+    u16 vertex size, then per attribute [number, components, format, place in the vertex]: 0 position, 2 normal,
+    3 colour, 8/9/10 texture coordinates"""
+    m, g = pack['a.p3mms'], pack['a.p3mmg']
+    W = struct.unpack('>36I', m[:0x90])
+    bones = model3d.skeleton(pack['a.p3msk']) if pack.get('a.p3msk') else None
+    jn = dict(zip(bones['hashes'], bones['names'])) if bones else {}
+    world = model3d.joints(pack['a.p3msk']) if bones else {}
+    out = []
+    for k in range(W[16]):
+        e = 0x90 + W[14] + k * W[15]
+        joint, mat = struct.unpack_from('>II', m, e + 0x0c)
+        o = 0x90 + U32(m, e + 0x24)[0]
+        nv, ni, prim = struct.unpack_from('>IIB', m, o)
+        vo, io = U32(m, o + 0x10)[0], U32(m, o + 0x18)[0]
+        na, stride = struct.unpack_from('>HH', m, o + 0x20)
+        got = {}
+        for a in range(na):
+            num, n, fmt, at = m[o + 0x24 + 4 * a:o + 0x28 + 4 * a]
+            if fmt not in _FMT:
+                continue
+            ch, mul = _FMT[fmt]
+            f = struct.Struct('>%d%s' % (n, ch))
+            v = [x for q in range(nv) for x in f.unpack_from(g, vo + q * stride + at)]
+            got[num] = (n, v if mul == 1.0 else [x * mul for x in v])
+        if 0 not in got:
+            continue
+        idx = struct.unpack_from('>%dH' % ni, g, io)
+        if prim == 5:
+            tris = list(idx)
+        else:
+            tris, a, b, odd = [], None, None, 0
+            for x in idx:
+                if x == 0xffff:
+                    a = b = None
+                    odd = 0
+                    continue
+                if a is not None:
+                    if a != b and b != x and a != x:
+                        tris += (b, a, x) if odd else (a, b, x)
+                    odd ^= 1
+                a, b = b, x
+        p = got[0][1]
+        w = world.get(joint)
+        if w and any(abs(w[r][c] - (r == c)) > 1e-6 for r in range(3) for c in range(4)):
+            p = [w[r][0] * p[q] + w[r][1] * p[q + 1] + w[r][2] * p[q + 2] + w[r][3]
+                 for q in range(0, len(p), 3) for r in range(3)]
+        out.append(dict(joint=jn.get(joint, ''), mat=mat, p=p, uv=got.get(8, (2, []))[1], uv2=got.get(9, (2, []))[1],
+                        c=got.get(3, (4, []))[1], i=tris))
+    return out
+
+
+def _b64(kind, vals):
+    a = array(kind, vals)
+    if struct.pack('=H', 1) != struct.pack('<H', 1):
+        a.byteswap()
+    return base64.b64encode(a.tobytes()).decode()
+
+
+def _drawn(pack):
+    """the meshes of a model the viewer shows: without collision (joints __a00…), shadow casters, and the far versions
+    (joints mid / low) of a model that also has its near one (high). How the game switches them was not read"""
+    M = meshes(pack)
+    bones = model3d.skeleton(pack['a.p3msk']) if pack.get('a.p3msk') else None
+    up = {}
+    if bones:
+        for k, n in enumerate(bones['names']):
+            p = bones['parents'][k]
+            up[n] = (up.get(bones['names'][p], []) if 0 <= p < k else []) + [n]
+    out = []
+    near = any(n.startswith('high') or n.endswith('_high') for m in M for n in up.get(m['joint'], [m['joint']]))
+    for m in M:
+        way = up.get(m['joint'], [m['joint']])
+        if any(n.startswith('__') or n == 'shadow' for n in way):
+            continue
+        if near and any(n in ('mid', 'low', 'far') or n.endswith(('_mid', '_low')) for n in way):
+            continue
+        out.append(m)
+    return out
+
+
+def scene(fs, code):
+    """a map as the 3D viewer takes it: dict(blocks [{name, uses [[model, n, matrices]]}], models [{name, parts}],
+    materials, textures {name: {w, h, f, d}}), numbers as base64 (little endian); None when the map has no 3D files.
+    Textures stay compressed (DXT), the graphics card reads them as they are"""
+    root = '/data/map/%s/pack/' % code
+    files = fs.list(root, '_p3main.mpk')
+    if not files:
+        return None
+    packs, mats, tex = {}, {}, {}
+    local = {}
+    for f in files:
+        p = fs.read(f)
+        if not p:
+            continue
+        g = fs.read(f.replace('_p3main.mpk', '_p3gpul.mpk'))
+        got, sets, msh = models(p, g)
+        blk = f.rsplit('/', 1)[-1][:-len('_p3main.mpk')]
+        own = {}
+        for b in msh:
+            own.update(model3d.materials(b))
+        for n, pk in got.items():
+            local[(blk, n)] = packs.setdefault(n, (pk, own))
+        for img, igg in sets:
+            for n, t in parse_header(img).items():
+                if t.size and t.kind in (FMT_DXT1, FMT_DXT3, FMT_DXT5) and n not in tex:
+                    tex[n] = (t, igg)
+    out = dict(blocks=[], models=[], materials=[], textures={})
+    place, matn = {}, {}
+
+    def material(h, own):
+        d = own.get(h) or {}
+        t = d.get('textures') or []
+        sh = d.get('shader') or ''
+        key = (h, tuple(t))
+        if key not in matn:
+            st = d.get('state') or {}
+            pair = t[2] if 'bump2_tb2' in sh and len(t) > 2 else t[1] if sh.endswith('_tb2') and len(t) > 1 else None
+            for n in (t[0] if t else None, pair):
+                if n in tex and n not in out['textures']:
+                    x, igg = tex[n]
+                    block, size, w, h = 8 if x.kind == FMT_DXT1 else 16, 0, x.width, x.height
+                    while True:                  # the picture and its smaller copies, down to 1 × 1
+                        size += max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * block
+                        if w == h == 1:
+                            break
+                        w, h = max(1, w // 2), max(1, h // 2)
+                    if x.size < size:            # no smaller copies in the file
+                        size = max(1, x.width // 4) * max(1, x.height // 4) * block
+                    out['textures'][n] = dict(w=x.width, h=x.height, f={FMT_DXT1: 1, FMT_DXT3: 3, FMT_DXT5: 5}[x.kind],
+                                              d=base64.b64encode(igg[x.offset:x.offset + size]).decode())
+            matn[key] = len(out['materials'])
+            out['materials'].append(dict(name=d.get('name', ''), shader=sh, t=t[0] if t and t[0] in tex else None,
+                                         t2=pair if pair in tex else None, eq=st.get('eq', [0, 0, 1, 0, 0, 0]),
+                                         afunc=st.get('afunc', 7), aref=st.get('aref', 0), cull=bool(st.get('cull')),
+                                         write=bool(st.get('depth_write', True))))
+        return matn[key]
+
+    def has_picture(h, own):
+        # water, fire, screens…: textures the game draws every frame, with no picture in the file; left out for now
+        t = (own.get(h) or {}).get('textures')
+        return bool(t) and t[0] in tex
+
+    for f in fs.list(root, '_m3main.mpk'):
+        blk = f.rsplit('/', 1)[-1][:-len('_m3main.mpk')]
+        uses = {}
+        for n, m in placements(fs.read(f)):
+            src = local.get((blk, n)) or packs.get(n)
+            if not src:
+                continue
+            key = id(src)
+            if key not in place:
+                parts = [dict(m=material(x['mat'], src[1]), p=_b64('f', x['p']), i=_b64('H', x['i']),
+                              t=_b64('f', x['uv']), c=_b64('B', [max(0, min(255, int(v * 255 + 0.5))) for v in x['c']]))
+                         for x in _drawn(src[0]) if x['i'] and has_picture(x['mat'], src[1])]
+                place[key] = len(out['models'])
+                out['models'].append(dict(name=n, parts=parts))
+            uses.setdefault(place[key], []).extend(m)
+        out['blocks'].append(dict(name=blk, uses=[[k, len(v) // 12, _b64('f', v)] for k, v in uses.items()]))
+    return out

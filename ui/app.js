@@ -284,7 +284,7 @@ const NAV = [
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Map (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
@@ -1376,6 +1376,35 @@ P.map = code => {
   return page(h);
 };
 
+// ---------- 3D map (test: one map, ui/map3d.js) ----------
+let MAP3D = null;
+P.map3d = code => {
+  crumbs([['Tools', ''], ['3D Map (Test)', '']]);
+  setTimeout(async () => {
+    const box = document.getElementById('map3d');
+    if (!box) return;
+    MAP3D?.dispose(); MAP3D = null;
+    let sc = null;
+    try { sc = await API?.map3d(code); } catch (e) { sc = null; }
+    if (!document.body.contains(box)) return;
+    if (!sc) { box.innerHTML = '<span class="sub">This map has no 3D files in your game folder.</span>'; return; }
+    const names = sc.blocks.filter(b => b.uses.length).map(b => b.name);
+    // Guild HomeTown: its blocks 01…10 are the town at each guild rank, one at a time; other maps show every block
+    const stage = n => /^g01bk_(0[1-9]|10)$/.test(n), st = names.filter(stage);
+    const fixed = names.filter(n => /^sk\d/.test(n) || (st.length ? /^g01bk_(00|03_pl)$/.test(n) : true));
+    box.innerHTML = '<canvas></canvas><div class="m3bar">' +
+      (st.length ? `<label>Buildings <select>${st.map((n, k) => `<option value="${n}"${k === st.length - 1 ? ' selected' : ''}>Stage ${k + 1}</option>`).join('')}</select></label>` : '') +
+      '<button class="btn sm">Reset View</button></div><div class="m3keys">Drag to Look · W A S D to Move · Q / E Down and Up · Shift Faster · Wheel Forward and Back</div>';
+    const v = MAP3D = viewMap(box.querySelector('canvas'), sc);
+    if (!v) { box.innerHTML = '<span class="sub">This view needs WebGL.</span>'; return; }
+    const sel = box.querySelector('select'), show = () => v.show([...fixed, ...(sel ? [sel.value] : [])]);
+    show(); v.home();
+    if (sel) sel.onchange = () => { show(); sel.blur(); };
+    box.querySelector('button').onclick = e => { v.home(); e.target.blur(); };
+  });
+  return page(`<h1>${esc(mname(code))}</h1><p class="sub">Test ${PROV}: models, textures and positions come from the game files; the light is an approximation, and shadows, water, fire and moving parts are not shown yet.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
+};
+
 // ---------- gathering ----------
 P.gather = () => {
   crumbs([['World', '#/'], ['Gathering Points', '#/gather']]);
@@ -1978,6 +2007,7 @@ function route() {
       : a === 'wishlist' ? P.wishlist()
       : a === 'tools' && b === 'georama' ? P.gCalc()
       : a === 'tools' && b === 'damage' ? P.damage()
+      : a === 'tools' && b === 'map3d' ? P.map3d(c || 'g01')
       : a === 'tools' && (b === 'print' || b === 'export') ? P.export3d(b, c, d)
       : a === 'skills' && b === 'buffs' ? P.buffs()
       : a === 'skills' && b === 'debuffs' ? P.debuffs()
