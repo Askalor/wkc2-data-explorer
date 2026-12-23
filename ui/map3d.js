@@ -18,7 +18,7 @@ function viewMap(canvas, scene, on) {
     void main() { vec4 x = ht > 0.5 ? texture2D(a, vt) : vec4(0.6, 0.6, 0.62, 1.0); float al = x.a * vc.a;
       if (two > 0.5) { x = mix(x, texture2D(b, vt), vc.a); al = 1.0; }
       if (al < cut) discard;
-      vec3 col = x.rgb * vc.rgb * (sky > 0.5 ? 1.0 : 1.7);
+      vec3 col = x.rgb * (sky > 0.5 ? vc.rgb : vc.rgb * 1.5 + 0.22);
       float f = sky > 0.5 ? 0.0 : clamp((d - far * 0.35) / (far * 0.9), 0.0, 0.6);
       gl_FragColor = vec4(mix(col, fog, f), solid > 0.5 ? 1.0 : al); }`));
   ['p', 't', 'c', 'm0', 'm1', 'm2', 'm3'].forEach((n, i) => gl.bindAttribLocation(pr, i, n));

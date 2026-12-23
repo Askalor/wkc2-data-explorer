@@ -473,6 +473,10 @@ was not read).** Reader `core/mapmodel.py`, viewer `ui/map3d.js`. Big endian. On
   sets, `+0x0c` joint, `+0x10` material, `+0x24` geometry record: u32 vertex count, u32 index count, u8 primitive (6 = strip, 0xffff
   restarts), `+0x10` vertex data, `+0x18` u16 indices, `+0x20` u16 attribute count, u16 vertex size, then `[number, components, GCM
   format, place]` each (0 position, 2 packed normal, 3 colour, 8… texture coordinates, 14 tangent).
+- `map_<map>_block.cfg.bin` `112 [block, blocks…]`: looks like the blocks shown while the player is in the first one
+  (f22: the boss map `sub01` lists only itself and block 1; no other block lists it).
+- f22's placeholder picture reads (仮)f22 ガラマン研究所, "(temporary) f22 Garaman laboratory"; its light zones are 入り口
+  entrance, 屋外 outdoors, 屋内 indoors and ボスマップ boss map (`sub01`).
 - Joints named `__a00-…` are collision, `shadow` shadow casters, `high`/`mid`/`low` near and far versions (by name; the switch
   was not read). `map_nrm_bump2_tb2` mixes texture 0 and 2 by the vertex alpha (read in its fragment program).
 **Map blocks (`*_m3main.mpk`), collision — Likely (2 maps, no index out of range, not drawn):** section "M3XCOLLI" (offset

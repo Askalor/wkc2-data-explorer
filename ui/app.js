@@ -1376,10 +1376,21 @@ P.map = code => {
   return page(h);
 };
 
-// ---------- 3D map (test: one map, ui/map3d.js) ----------
+// ---------- 3D map (test: two maps, ui/map3d.js) ----------
+// areas = parts of a map that are not shown together: [label, blocks shown (test on the block's name), start view:
+// place, turn, tilt] (no start: from above).
+// g01: its blocks 01…10 are the building stages. f22: the entrance is the map's own start point (InitPos_f22_from_f21);
+// the boss map is block sub01 (light zone ボスマップ), which no other block shows with it (map_f22_block row 112)
+const MAPS3D = {
+  g01: {l: 'Buildings', areas: Array.from({length: 10}, (_, k) => ['Stage ' + (k + 1),
+    n => /^sk|^g01bk_(00|03_pl)$/.test(n) || n === 'g01bk_' + String(k + 1).padStart(2, '0')]).reverse()},
+  f22: {l: 'Area', areas: [['Laboratory', n => n !== 'f22_bk_sub01' && !/^sk06/.test(n), [[0, 114, 2550], 0, 0.12]],
+    ['Boss Map', n => /^f22_bk_sub01$|^sk06/.test(n), [[0, 40, -2900], 0, 0.05]]]},
+};
 let MAP3D = null;
 P.map3d = code => {
   crumbs([['Tools', ''], ['3D Map (Test)', '']]);
+  const cfg = MAPS3D[code] || {areas: [['All', () => true]]};
   setTimeout(async () => {
     const box = document.getElementById('map3d');
     if (!box) return;
@@ -1389,20 +1400,19 @@ P.map3d = code => {
     if (!document.body.contains(box)) return;
     if (!sc) { box.innerHTML = '<span class="sub">This map has no 3D files in your game folder.</span>'; return; }
     const names = sc.blocks.filter(b => b.uses.length).map(b => b.name);
-    // Guild HomeTown: its blocks 01…10 are the town at each guild rank, one at a time; other maps show every block
-    const stage = n => /^g01bk_(0[1-9]|10)$/.test(n), st = names.filter(stage);
-    const fixed = names.filter(n => /^sk\d/.test(n) || (st.length ? /^g01bk_(00|03_pl)$/.test(n) : true));
     box.innerHTML = '<canvas></canvas><div class="m3bar">' +
-      (st.length ? `<label>Buildings <select>${st.map((n, k) => `<option value="${n}"${k === st.length - 1 ? ' selected' : ''}>Stage ${k + 1}</option>`).join('')}</select></label>` : '') +
+      (cfg.areas.length > 1 ? `<label>${cfg.l} <select>${cfg.areas.map((a, k) => `<option value="${k}">${a[0]}</option>`).join('')}</select></label>` : '') +
       '<button class="btn sm">Reset View</button></div><div class="m3keys">Drag to Look · W A S D to Move · Q / E Down and Up · Shift Faster · Wheel Forward and Back</div>';
     const v = MAP3D = viewMap(box.querySelector('canvas'), sc);
     if (!v) { box.innerHTML = '<span class="sub">This view needs WebGL.</span>'; return; }
-    const sel = box.querySelector('select'), show = () => v.show([...fixed, ...(sel ? [sel.value] : [])]);
-    show(); v.home();
-    if (sel) sel.onchange = () => { show(); sel.blur(); };
-    box.querySelector('button').onclick = e => { v.home(); e.target.blur(); };
+    const sel = box.querySelector('select'), area = () => cfg.areas[sel ? +sel.value : 0];
+    const show = () => v.show(names.filter(area()[1])), start = () => (area()[2] ? v.at(...area()[2]) : v.home());
+    show(); start();
+    if (sel) sel.onchange = () => { show(); if (area()[2]) start(); sel.blur(); };
+    box.querySelector('button').onclick = e => { start(); e.target.blur(); };
   });
-  return page(`<h1>${esc(mname(code))}</h1><p class="sub">Test ${PROV}: models, textures and positions come from the game files; the light is an approximation, and shadows, water, fire and moving parts are not shown yet.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
+  return page(`<h1>${esc(mname(code))}</h1><div class="chips">${Object.keys(MAPS3D).map(c => `<a class="chip${c === code ? ' on' : ''}" href="#/tools/map3d/${c}">${esc(mname(c))}</a>`).join('')}</div>` +
+    `<p class="sub">Test ${PROV}: models, textures and positions come from the game files; the light is an approximation, and shadows, water, fire and moving parts are not shown yet.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
 };
 
 // ---------- gathering ----------
