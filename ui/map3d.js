@@ -96,7 +96,7 @@ function viewMap(canvas, scene, on) {
     stats = {draws: 0, tris: 0};
     const list = [];
     blocks.forEach(b => { if (!b.on) return; const s = isSky(b); b.uses.forEach(u => M[u.k].parts.forEach(q => list.push([s ? 0 : q.solid ? 1 : q.m.afunc !== 7 ? 2 : 3, q, u, s]))); });
-    list.sort((a, b) => a[0] - b[0]);
+    list.sort((a, b) => a[0] - b[0] || a[1].m.off - b[1].m.off);
     for (const [pass, q, u, s] of list) {
       const m = q.m;
       gl.uniformMatrix4fv(U.vp, false, s ? view([0, 0, 0]) : V);
@@ -105,6 +105,9 @@ function viewMap(canvas, scene, on) {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, TX[m.t2] || TX[m.t] || null);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TX[m.t] || null);
       gl.depthMask(!s && m.write);
+      // layers lying on another surface (paths, moss…): the material's depth offset brings them forward, n / 256 steps
+      // of 50 units (materials named …zp1 to …zp5 = 256 to 1280)
+      if (m.off && !s) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-m.off / 256, -50 * m.off / 256); } else gl.disable(gl.POLYGON_OFFSET_FILL);
       if (m.cull && !s) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
       if (q.solid) gl.disable(gl.BLEND); else { gl.enable(gl.BLEND); gl.blendFunc(m.eq[2] === 1 ? gl.ONE : gl.SRC_ALPHA, m.eq[3] === 1 ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); }
       const at = (l, b, k, t, nm, d) => { if (!b) { gl.disableVertexAttribArray(l); gl.vertexAttrib4f(l, ...d); return; } gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, t, nm, 0, 0); };

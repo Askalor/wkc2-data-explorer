@@ -477,6 +477,8 @@ was not read).** Reader `core/mapmodel.py`, viewer `ui/map3d.js`. Big endian. On
   (f22: the boss map `sub01` lists only itself and block 1; no other block lists it).
 - f22's placeholder picture reads (仮)f22 ガラマン研究所, "(temporary) f22 Garaman laboratory"; its light zones are 入り口
   entrance, 屋外 outdoors, 屋内 indoors and ボスマップ boss map (`sub01`).
+- Layers on the same surface (paths over soil, moss): the material's depth offset (render state `+4`) is 256 × n for
+  materials named `…zp1` to `…zp5`; without it the two layers flicker as the camera moves.
 - Joints named `__a00-…` are collision, `shadow` shadow casters, `high`/`mid`/`low` near and far versions (by name; the switch
   was not read). `map_nrm_bump2_tb2` mixes texture 0 and 2 by the vertex alpha (read in its fragment program).
 **Map blocks (`*_m3main.mpk`), collision — Likely (2 maps, no index out of range, not drawn):** section "M3XCOLLI" (offset

@@ -222,7 +222,7 @@ def scene(fs, code):
             out['materials'].append(dict(name=d.get('name', ''), shader=sh, t=t[0] if t and t[0] in tex else None,
                                          t2=pair if pair in tex else None, eq=st.get('eq', [0, 0, 1, 0, 0, 0]),
                                          afunc=st.get('afunc', 7), aref=st.get('aref', 0), cull=bool(st.get('cull')),
-                                         write=bool(st.get('depth_write', True))))
+                                         write=bool(st.get('depth_write', True)), off=st.get('offset', 0)))
         return matn[key]
 
     def has_picture(h, own):
