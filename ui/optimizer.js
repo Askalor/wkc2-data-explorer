@@ -7,7 +7,7 @@
 // skill's multiplier, averaged over the enemies (every body part of an enemy counts the same).
 // ======================================================================
 const OP_KEY = 'wkc2.optimizer';
-let OP = null, OPR = null, OPJ = 0;      // settings, last result, number of the running search
+let OPF = '', OP = null, OPR = null, OPJ = 0;      // settings, last result, number of the running search
 const OP_CLASSES = [1, 2, 3, 4, 5, 6];
 const OP_RES = ['Slash', 'Strike', 'Thrust', 'Fire', 'Water', 'Wind', 'Earth'];
 const OP_ATK_EL = ['Fire', 'Water', 'Wind', 'Earth'];
@@ -15,7 +15,7 @@ const OP_ATK_EL = ['Fire', 'Water', 'Wind', 'Earth'];
 function opLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(OP_KEY) || 'null'); } catch (e) { s = null; }
-  OP = Object.assign({who: '', sex: 0, lv: 80, gr: 0, pas: '', src: 'mine', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', wp: {}, lose: 5, gap: 1}, s || {});
+  OP = Object.assign({who: '', sex: 0, lv: 80, gr: 0, pas: '', src: 'mine', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], wm: 'type', pc: 3, tg: 'neutral', size: 'large', wk: '', we: '', lose: 5, gap: 1}, s || {});
   if (!OP.v) { OP.time = true; OP.v = 2; }      // choices saved before damage per minute became the default
 }
 function opSave() { try { localStorage.setItem(OP_KEY, JSON.stringify(OP)); } catch (e) { /* storage not available */ } }
@@ -35,9 +35,11 @@ function opState(slots) {
 // ---------- the enemies ----------
 // every enemy of a quest once per level and stats table (D.calc.foes), as the calculator's "By Quest"
 function opFoes() {
-  const out = [], seen = new Set(), one = OP.tm === 'one';
+  const out = [], seen = new Set(), one = OP.tm === 'one', big = new Map((D.enemies || []).map(e => [e.n, e.size]));
   for (const [n, qs] of Object.entries(D.calc?.foes || {})) {
     if (one && n !== OP.foe) continue;
+    // size class of the game (chara_visual 330): 0 small, 1 and 2 large
+    if (!one && OP.size !== 'all' && big.get(n) != null && (big.get(n) > 0) !== (OP.size === 'large')) continue;
     for (const [q, by] of Object.entries(qs)) {
       const Q = D.quests?.[q];
       if (!Q || !DC_QUEST_KINDS.has(Q.k)) continue;
@@ -46,7 +48,7 @@ function opFoes() {
         if (seen.has(key) || (one ? lv !== +OP.flv : lv < OP.lo || lv > OP.hi)) continue;
         seen.add(key);
         const f = dcFoe(sk, lv);
-        if (f && (one || !DC_ELEM.includes(OP.el) || opWeak(f, OP.el))) out.push({n, lv, sk, ...f});
+        if (f && (one || OP.tg !== 'real' || !DC_ELEM.includes(OP.el) || opWeak(f, OP.el))) out.push({n, lv, sk, ...f});
       }
     }
   }
@@ -66,6 +68,24 @@ function opRows(foes) {
   }
   return [...m.values()];
 }
+// ---------- the target ----------
+// Neutral Enemy: the enemies keep their VIT, SPR and evasion, but every resistance is 0, so no kind of attack is favoured; the weakness picked
+// is then put on. How much a weakness is worth: each enemy weak to it counts with its weakest body part, and the most common value is taken
+// (large enemies: 75 for Slash, Strike and Thrust, 50 for the elements)
+function opWeakVal(foes, k) {
+  const h = new Map();
+  for (const f of foes) { const v = Math.min(...(f.parts.length > 1 ? f.parts.slice(1) : f.parts).map(p => p[k] || 0)); if (v < 0) h.set(v, (h.get(v) || 0) + 1); }
+  return h.size ? [...h].sort((a, b) => b[1] - a[1])[0][0] : -50;
+}
+function opNeutral(rows, weak, foes) {
+  const add = weak.map(k => [3 + OP_RES.indexOf(k), opWeakVal(foes, k)]), m = new Map();
+  for (const r of rows) {
+    const v = r.v.map((x, j) => j < 3 ? x : 0); for (const [j, x] of add) v[j] = x;
+    const k = v.join(), o = m.get(k); if (o) o.w += r.w; else m.set(k, {v, w: r.w});
+  }
+  return [...m.values()];
+}
+const opIsNeutral = () => OP.tm !== 'one' && OP.tg !== 'real';
 // a smaller set with the same spread, for the search: the final numbers use every row
 function opSample(rows, n) {
   if (rows.length <= n) return rows;
@@ -284,7 +304,7 @@ function opArmor(jobs, pool, R, start) {
   return {set, v: best};
 }
 // elements the upgrades may use: none for the all-round weapon, one for the weapon against enemies weak to it. One enemy: any
-const opEls = () => OP.tm === 'one' || OP.el === 'mix' ? DC_ELEM : DC_ELEM.includes(OP.el) ? [OP.el] : [];
+const opEls = () => OP.tm === 'one' ? DC_ELEM : opIsNeutral() ? (OP.we ? [OP.we] : []) : OP.el === 'mix' ? DC_ELEM : DC_ELEM.includes(OP.el) ? [OP.el] : [];
 // is the enemy weak to the element? The mean of its body parts' resistance is below 0 (the hit formula takes the resistance off the attack)
 const opWeak = (f, el) => { const ps = f.parts.length > 1 ? f.parts.slice(1) : f.parts; return ps.reduce((t, p) => t + (p[el] || 0), 0) < 0; };
 // other sets of armor and accessories for the same weapons that deal almost the same: every set met while looking for damage plus a growing
@@ -352,17 +372,19 @@ async function opRun() {
   const job = ++OPJ, t0 = Date.now(), say = t => { const e = document.getElementById('opmsg'); if (e) e.textContent = t; };
   const stop = () => job !== OPJ;
   OPR = {busy: true}; opRender(); await opTick();
-  const foes = opFoes(), rows = opRows(foes), full = opCols(rows), R = opCols(opSample(rows, 120));
+  const foes = opFoes(), real = opRows(foes), rows = opIsNeutral() ? opNeutral(real, [OP.wk, OP.we].filter(Boolean), foes) : real, full = opCols(rows), R = opCols(opSample(rows, 120));
   const cls = OP.cls.filter(c => OP_CLASSES.includes(c));
   const fail = t => { OPR = {err: t}; opRender(); };
-  if (!foes.length) return fail(DC_ELEM.includes(OP.el) && OP.tm !== 'one' ? `No enemy weak to ${OP.el} in these levels.` : 'No enemy of a quest in these levels.');
-  if (!cls.length) return fail('Pick at least one weapon class.');
-  const weapons = opPieces('w'), P = [];
-  for (const c of cls) {
-    const S = opGroup(opChosen(c), !opPicked(c)), name = opClassName(c), all = weapons.filter(w => DC_WCLASS[w.t] === c), own = all.filter(w => opWid(w) === OP.wp[c]), W = own.length ? own : all;
+  if (!foes.length) return fail(!opIsNeutral() && DC_ELEM.includes(OP.el) && OP.tm !== 'one' ? `No enemy weak to ${OP.el} in these levels.` : 'No enemy of a quest in these levels.');
+  const weapons = opPieces('w'), P = [], picks = OP.wm === 'pick';
+  // one entry per weapon class (its best weapon is searched) or per weapon picked
+  const list = picks ? OP.ws.map(id => weapons.find(w => opWid(w) === id)).filter(Boolean).map(w => ({c: DC_WCLASS[w.t], W: [w]})) : cls.map(c => ({c, W: weapons.filter(w => DC_WCLASS[w.t] === c)}));
+  if (!list.length) return fail(picks ? 'Pick at least one weapon.' : 'Pick at least one weapon class.');
+  for (const {c, W} of list) {
+    const S = opGroup(opChosen(c), !opPicked(c)), name = opClassName(c);
     if (!S.length) return fail(OP.time ? `No ${name} skill picked has a known animation time.` : `Pick a ${name} skill.`);
     if (!W.length) return fail(OP.src === 'mine' ? `No ${name} weapon that ${OP.who} can equip among your items.` : `No ${name} weapon that ${OP.who} can equip at this level.`);
-    P.push({c, S, W});
+    P.push({k: P.length, c, S, W});
   }
   const allS = P.flatMap(p => [...p.S]), pool = {};
   for (const k of ['sh', 'ar2', 'ar3', 'ar4', 'ar5', 'ac']) pool[k] = k === 'ac' ? opFrontAc(opPieces(k), allS) : opFront(opPieces(k), allS);
@@ -391,19 +413,20 @@ async function opRun() {
     return out.sort((a, b) => b.v - a.v);
   };
   const res = [];
-  for (const p of P) { const l = await solo(p, cls.length > 1 ? 3 : 6); if (!l) return; res.push({c: p.c, S: p.S, list: l}); }
+  for (const p of P) { const l = await solo(p, P.length > 1 ? 3 : 6); if (!l) return; res.push({k: p.k, c: p.c, S: p.S, list: l}); }
   let shared = null;
-  if (cls.length > 1) {
+  if (P.length > 1) {
     // several weapons, the same armor and accessories: each weapon counts as a share of the best it can do alone
     say('Same armor for every weapon…'); await opTick(); if (stop()) return;
     for (const start of res.map(r => r.list[0].set)) {
-      const cur = res.map(r => ({...mk(r.list[0].w, r.S, 1 / r.list[0].v), r}));
+      // for the search, only the skills that can be the best one of the weapon
+      const cur = res.map(r => { const x = r.list[0], b = opBuild(base(x.w.t), x.w, x.set); return {...mk(x.w, r.S.best ? Object.assign([...r.S].map(k => [k, opOne(b, k, R)]).sort((p, q) => q[1] - p[1]).slice(0, 6).map(k => k[0]), {best: true}) : r.S, 1 / x.v), r}; });
       let a = opArmor(cur, pool, R, start);
       for (let i = 0; i < 3; i++) {
         let ch = false;
         for (const j of cur) {
           const val = w => opScore(opBuild(base(w.t), w, opShield(w) ? a.set : {...a.set, sh: null}), j.S, full);
-          let b = [...P.find(p => p.c === j.r.c).W.map(w => ({w, v: val(w)})).sort((x, y) => y.v - x.v).slice(0, 6).flatMap(x => opSplits(x.w, 10)), j.w].map(w => ({w, v: val(w)})).sort((x, y) => y.v - x.v)[0].w;
+          let b = [...P[j.r.k].W.map(w => ({w, v: val(w)})).sort((x, y) => y.v - x.v).slice(0, 6).flatMap(x => opSplits(x.w, 10)), j.w].map(w => ({w, v: val(w)})).sort((x, y) => y.v - x.v)[0].w;
           b = opFine(b, val);
           if (val(b) > val(j.w) + 1e-9) { j.w = b; j.B = base(b.t); ch = true; }
         }
@@ -411,32 +434,32 @@ async function opRun() {
         await opTick(); if (stop()) return;
         if (!ch) break;
       }
-      const ws = cur.map(j => { const s = opShield(j.w) ? a.set : {...a.set, sh: null}, v = opScore(opBuild(j.B, j.w, s), j.S, full); return {c: j.r.c, w: j.w, v, part: v / j.r.list[0].v}; });
+      const ws = cur.map(j => { const s = opShield(j.w) ? a.set : {...a.set, sh: null}, v = opScore(opBuild(j.B, j.w, s), j.r.S, full); return {k: j.r.k, c: j.r.c, w: j.w, v, part: v / j.r.list[0].v}; });
       const t = ws.reduce((x, y) => x + y.part, 0) / ws.length;
       if (!shared || t > shared.t) shared = {set: a.set, ws, t};
     }
   }
   // the similar builds of what is shown first; a set met there that deals more takes its place
-  const jobsOf = (c, w) => ({w, S: P.find(x => x.c === c).S, m: 1, B: base(w.t)});
+  const jobsOf = (k, w) => ({w, S: P[k].S, m: 1, B: base(w.t)});
   for (const o of shared ? [shared] : res[0].list) {
     say('Similar builds…'); await opTick(); if (stop()) return;
-    const jobs = o.ws ? o.ws.map(x => ({...jobsOf(x.c, x.w), ref: x})) : [jobsOf(res[0].c, o.w)];
+    const jobs = o.ws ? o.ws.map(x => ({...jobsOf(x.k, x.w), ref: x})) : [jobsOf(0, o.w)];
     for (let i = 0; i < 3; i++) {
       o.all = opAlts(jobs, o.set, full, rows); if (o.all[0].d <= 1 + 1e-6) break;
       o.set = o.all[0].set; const val = j => opScore(opBuild(j.B, j.w, opShield(j.w) ? o.set : {...o.set, sh: null}), j.S, full);
-      if (o.ws) { for (const j of jobs) { const b = res.find(q => q.c === j.ref.c).list[0].v; j.ref.v = val(j); j.ref.part = j.ref.v / b; } o.t = o.ws.reduce((x, y) => x + y.part, 0) / o.ws.length; } else o.v = val(jobs[0]);
+      if (o.ws) { for (const j of jobs) { const b = res[j.ref.k].list[0].v; j.ref.v = val(j); j.ref.part = j.ref.v / b; } o.t = o.ws.reduce((x, y) => x + y.part, 0) / o.ws.length; } else o.v = val(jobs[0]);
     }
   }
   if (!shared) res[0].list.sort((a, b) => b.v - a.v);
-  OPR = {res, shared, rowsAll: rows, jobsOf, alt: 0, lost: OP.lose, foes: foes.length, names: new Set(foes.map(f => f.n)).size, rows: rows.length, full, ms: Date.now() - t0, el: OP.tm === 'one' ? '' : OP.el, who: OP.who, src: OP.src, time: OP.time, pick: 0, cls: cls[0], now: opNow(P, full, base)};
+  OPR = {res, shared, rowsAll: rows, jobsOf, alt: 0, lost: OP.lose, foes: foes.length, names: new Set(foes.map(f => f.n)).size, rows: rows.length, full, ms: Date.now() - t0, el: OP.tm === 'one' || opIsNeutral() ? '' : OP.el, size: OP.tm === 'one' ? 'all' : OP.size, weak: opIsNeutral() ? [OP.wk, OP.we].filter(Boolean).map(k => [k, -opWeakVal(foes, k)]) : null, real, foesOf: foes, who: OP.who, src: OP.src, time: OP.time, pick: 0, cls: 0, now: opNow(P, full, base)};
   opRender();
 }
 // every element level around a weapon's choice
-function opFine(w, val) {
+function opFine(w, val, els = opEls()) {
   if (OP.src === 'mine') return w;
   const n = opMax(w.id); if (!n) return w;
   let best = w, bv = val(w);
-  for (const el of opEls()) for (let e = 1; e <= n; e++) { const x = opPiece({...dcEmpty(), id: w.id, lv: n, el, elv: e}), v = val(x); if (v > bv + 1e-9) { bv = v; best = x; } }
+  for (const el of els) for (let e = 1; e <= n; e++) { const x = opPiece({...dcEmpty(), id: w.id, lv: n, el, elv: e}), v = val(x); if (v > bv + 1e-9) { bv = v; best = x; } }
   const plain = opPiece({...dcEmpty(), id: w.id, lv: n}); if (val(plain) >= bv) best = plain;
   return best;
 }
@@ -520,10 +543,10 @@ function opLearn(r, w, set) {
 }
 // what is on the screen: the weapon, its other sets and the set picked among them
 function opView() {
-  const r = OPR, sh = r.shared, cur = sh ? sh.ws.find(x => x.c === r.cls) || sh.ws[0] : r.res[0].list[r.pick] || r.res[0].list[0], at = sh || cur;
+  const r = OPR, sh = r.shared, cur = sh ? sh.ws.find(x => x.k === r.cls) || sh.ws[0] : r.res[0].list[r.pick] || r.res[0].list[0], at = sh || cur;
   const alts = opAltShow(at.all); if (r.alt >= alts.length) r.alt = 0;
   const set = alts[r.alt].set;
-  return {cur, alts, set: opShield(cur.w) ? set : {...set, sh: null}, ref: alts[0].set};
+  return {cur, alts, at, weak: at.weak, set: opShield(cur.w) ? set : {...set, sh: null}, ref: alts[0].set};
 }
 function opAltHtml(V) {
   const seg = [1, 2, 5, 10].map(n => `<button data-opl="${n}"${OP.lose === n ? ' class="on"' : ''}>${n}%</button>`).join('');
@@ -536,21 +559,44 @@ function opAltHtml(V) {
   return `<div class="opalt"><div class="dch"><h3>Similar Builds</h3>${dcTip('Other armor and accessories for the same weapon that deal almost as much and protect more. Defence is DEF + VIT and Magic Defence RES + SPR, as the game adds them up. Click one to see it.')}<span class="sub">Damage you accept to lose</span><div class="gseg">${seg}</div></div>
     <div class="opscroll"><table class="t"><thead><tr><th>Damage</th><th class="num">Defence</th><th class="num">Magic Def.</th><th class="num">HP</th><th class="num">STR</th><th class="num">DEX</th><th class="num">Hit</th><th>Burden</th><th>What Changes</th></tr></thead><tbody>${V.alts.map(row).join('')}</tbody></table></div>${V.alts.length < 2 ? '<p class="sub">Nothing protects more within this limit.</p>' : ''}</div>`;
 }
+// the best skill, weapon and upgrades for each weakness of a neutral enemy, with this armor
+function opWeakHtml(V) {
+  const r = OPR; if (!r.weak) return '';
+  if (V.weak?.alt !== r.alt) {
+    const ws = r.shared ? r.shared.ws : [{k: 0, c: r.res[0].c, w: V.cur.w}], set0 = V.alts[r.alt].set;
+    const l = ['', ...OP_RES].map(k => {
+      const R = opCols(opNeutral(r.real, k ? [k] : [], r.foesOf)); let best = null;
+      for (const x of ws) {
+        const set = opShield(x.w) ? set0 : {...set0, sh: null}, B = r.jobsOf(x.k, x.w).B, sk = opChosen(x.c).map(q => [q, opSkill(q)]);
+        const plain = opMax(x.w.id) && r.src !== 'mine' ? opPiece({...dcEmpty(), id: x.w.id, lv: opMax(x.w.id)}) : x.w;
+        const top = w => { const b = opBuild(B, w, set); return sk.map(([q, s]) => ({q, w, v: opOne(b, s, R)})).sort((p, q) => q.v - p.v)[0]; };
+        const w = opFine(plain, y => top(y).v, DC_ELEM.includes(k) ? [k] : []), t = top(w);
+        if (!best || t.v > best.v) best = t;
+      }
+      return {k, ...best};
+    });
+    V.at.weak = V.weak = {alt: r.alt, l, many: ws.length > 1};
+  }
+  const {l, many} = V.weak, on = r.weak.map(x => x[0]), ic = k => gameIcon(DC_ELEM_IC[k] || DC_KINDS.find(x => x[0] === k)?.[1], k);
+  return `<div class="dcbox"><div class="dch"><h3>Best Skill by Weakness</h3>${dcTip('The skill to use against an enemy that is neutral but for one weakness, with this armor' + (many ? ', and which of your weapons to use' : '') + '. The upgrades are the best ones for that weakness; with no element weakness they are all Normal. Click a row to look for the whole build against that weakness.')}<span class="sub">${r.time ? 'Damage per Minute' : 'Average Damage per Use'}</span></div>
+    <div class="opscroll"><table class="t opwk"><thead><tr><th>Weak To</th><th>Skill</th>${many ? '<th>Weapon</th>' : ''}<th>Upgrades</th><th class="num">Damage</th></tr></thead><tbody>${l.map(x => `<tr data-opk1="${x.k}"${(x.k ? on.length === 1 && on[0] === x.k : !on.length) ? ' class="on"' : ''}><td>${x.k ? `${ic(x.k)}${x.k} <small>${-opWeakVal(r.foesOf, x.k)}%</small>` : 'Nothing'}</td><td>${skIco(x.q)} ${esc(x.q.n.replace(/^\+/, ''))} ${dcVals(x.q)}</td>${many ? `<td>${opName(x.w)}</td>` : ''}<td class="sub">${opUp(x.w) || (x.w.sl.own ? 'As It Is' : '–')}</td><td class="num"><b>${fmtN(Math.round(x.v))}</b></td></tr>`).join('')}</tbody></table></div></div>`;
+}
 function opResult() {
   const r = OPR, unit = r.time ? 'Damage per Minute' : 'Average Damage per Use';
-  const info = `<p class="sub">Average over ${fmtN(r.foes)} real enemies${DC_ELEM.includes(r.el) ? ` weak to ${r.el}` : ''} (${fmtN(r.names)} kinds, each level and stats table counted once) and all their body parts. Worked out in ${dcNum(r.ms / 1000, 1)} s.</p>`;
+  const against = r.weak ? `Against a ${r.weak.length ? `neutral enemy weak to ${r.weak.map(([k, v]) => `${k} (${v}%)`).join(' and ')}, hit on the weak spot` : 'neutral enemy, with no weakness and no resistance'}. ` : '';
+  const info = `<p class="sub">${against}Average over ${fmtN(r.foes)} real ${r.size === 'all' ? '' : r.size + ' '}enemies${DC_ELEM.includes(r.el) ? ` weak to ${r.el}` : ''} (${fmtN(r.names)} kinds, each level and stats table counted once)${r.weak ? '' : ' and all their body parts'}. Worked out in ${dcNum(r.ms / 1000, 1)} s.</p>`;
   if (r.shared) {
     const s = r.shared, V = opView(), cur = V.cur, set = V.set, t = opSkillRows(cur.c, cur.w, set);
     return `<div class="dcbox"><div class="dch"><h3>One Set of Armor for ${s.ws.length} Weapons</h3>${dcTip('Every weapon counts the same: the set is the one that keeps the highest share of what each weapon could do with armor of its own.')}<span class="sub">${dcNum(s.t * V.alts[r.alt].d * 100, 1)}% of the damage each would have with its own armor</span></div>
-      <div class="opws">${s.ws.map(y => { const j = r.jobsOf(y.c, y.w), v = opScore(opBuild(j.B, y.w, opShield(y.w) ? V.alts[r.alt].set : {...V.alts[r.alt].set, sh: null}), j.S, r.full); return {...y, v, part: y.part * v / y.v}; }).map(x => `<button data-opw="${x.c}"${x.c === cur.c ? ' class="on"' : ''}>${iimg(x.w.id)}<span><b>${opName(x.w)}</b><small>${esc(opUp(x.w) || opClassName(x.c))}</small></span><em>${fmtN(Math.round(x.v))}<small>${dcNum(x.part * 100, 1)}%</small></em></button>`).join('')}</div>${opAltHtml(V)}${opSetHtml(cur.w, set)}${info}</div>${opStatsHtml(t)}
-      <div class="dcbox"><div class="dch"><h3>${esc(opClassName(cur.c))} Skills</h3>${opBurdenHtml(t)}${opOpenBtn()}</div>${t.html}</div>${opLearn(r.res.find(x => x.c === cur.c), cur.w, set)}`;
+      <div class="opws">${s.ws.map(y => { const j = r.jobsOf(y.k, y.w), v = opScore(opBuild(j.B, y.w, opShield(y.w) ? V.alts[r.alt].set : {...V.alts[r.alt].set, sh: null}), j.S, r.full); return {...y, v, part: y.part * v / y.v}; }).map(x => `<button data-opw="${x.k}"${x.k === cur.k ? ' class="on"' : ''}>${iimg(x.w.id)}<span><b>${opName(x.w)}</b><small>${esc(opUp(x.w) || opClassName(x.c))}</small></span><em>${fmtN(Math.round(x.v))}<small>${dcNum(x.part * 100, 1)}%</small></em></button>`).join('')}</div>${opAltHtml(V)}${opSetHtml(cur.w, set)}${info}</div>${opWeakHtml(V)}${opStatsHtml(t)}
+      <div class="dcbox"><div class="dch"><h3>${esc(opClassName(cur.c))} Skills</h3>${opBurdenHtml(t)}${opOpenBtn()}</div>${t.html}</div>${opLearn(r.res[cur.k], cur.w, set)}`;
   }
   const R0 = r.res[0], l = R0.list, V = opView(), x = V.cur, set = V.set, t = opSkillRows(R0.c, x.w, set);
   const now = r.now, xv = x.v * V.alts[r.alt].d, gain = now ? xv / now.v - 1 : 0;
   return `<div class="dcbox"><div class="dch"><h3>Best Weapons</h3><span class="sub">${unit}, each with its best armor</span></div>
       <div class="opws">${l.slice(0, 5).map((y, i) => `<button data-opi="${i}"${y === x ? ' class="on"' : ''}><i>${i + 1}</i>${iimg(y.w.id)}<span><b>${opName(y.w)}</b><small>${esc(opUp(y.w) || D.items[y.w.id]?.t || '')}</small></span><em>${fmtN(Math.round(y.v))}<small>${i ? '−' + dcNum((1 - y.v / l[0].v) * 100, 1) + '%' : 'Best'}</small></em></button>`).join('')}</div>
       ${now ? `<p class="opnow">${esc(r.who)} now: ${opName(now.w)}, ${fmtN(Math.round(now.v))}. ${gain > 0.0005 ? `This build: <b>+${dcNum(gain * 100, 1)}%</b>.` : (r.alt ? 'More protection, less damage than now.' : 'Already the best with these choices.')}</p>` : ''}
-      ${opAltHtml(V)}${opSetHtml(x.w, set)}${info}</div>${opStatsHtml(t)}
+      ${opAltHtml(V)}${opSetHtml(x.w, set)}${info}</div>${opWeakHtml(V)}${opStatsHtml(t)}
     <div class="dcbox"><div class="dch"><h3>${esc(opClassName(R0.c))} Skills With This Build</h3>${opBurdenHtml(t)}${opOpenBtn()}</div>${t.html}</div>${opLearn(R0, x.w, set)}`;
 }
 const opBurdenHtml = t => `<span class="sub">Burden: <b>${opBurden(t.b.g)}</b> · Turn Gauge ${t.turn.toFixed(2)} s${OPR.time && OP.gap ? ` · Pause ${dcNum(OP.gap, 1)} s` : ''}</span>`;
@@ -565,7 +611,11 @@ function opRender() {
   const names = [...new Set(['Avatar', ...PARTY])], L = D.calc?.lv?.n || 90, haveAn = (D.skills?.list || []).some(s => s.an);
   const lvs = opFoeLevels(OP.foe), cls = OP_CLASSES.filter(c => opSkillsOf(c).length);
   const allW = opPieces('w');
-  const wpPick = c => { const l = allW.filter(w => DC_WCLASS[w.t] === c).sort((a, b) => iname(a.id).localeCompare(iname(b.id))); return `<label class="opwp">${esc(opClassName(c))} <select data-opwp="${c}"><option value="">Find the Best One</option>${l.map(w => `<option value="${esc(opWid(w))}"${OP.wp[c] === opWid(w) ? ' selected' : ''}>${opName(w)}${w.sl.own?.at ? ` (${esc(w.sl.own.at)})` : ''}</option>`).join('')}</select></label>`; };
+  const useW = OP.wm === 'pick' ? OP.ws.map(id => allW.find(w => opWid(w) === id)).filter(Boolean) : [], useC = OP.wm === 'pick' ? [...new Set(useW.map(w => DC_WCLASS[w.t]))].sort() : OP.cls;
+  const wLab = w => `${opName(w)}${w.sl.own?.at ? ` <small>${esc(w.sl.own.at)}</small>` : ''}`;
+  const wList = () => { const l = allW.filter(w => DC_WCLASS[w.t] === OP.pc).sort((a, b) => b.atk + b.mag - a.atk - a.mag || iname(a.id).localeCompare(iname(b.id)));
+    return `<div class="oppk">${useW.length ? useW.map(w => `<button class="on" data-opwx="${esc(opWid(w))}" title="Take it off the list">${iimg(w.id)}${wLab(w)} ✕</button>`).join('') : '<p class="sub">Click the weapons you use. One set of armor is found for all of them.</p>'}</div>
+      <input class="opfind" data-opfind placeholder="Find a weapon" value="${esc(OPF)}"><div class="opwl">${l.map(w => `<button data-opwx="${esc(opWid(w))}" data-n="${esc(iname(w.id).toLowerCase())}"${OP.ws.includes(opWid(w)) ? ' class="on"' : ''}>${iimg(w.id)}<span>${wLab(w)}</span><em>ATK ${fmtN(w.atk)}</em></button>`).join('') || '<p class="sub">None that this character can equip.</p>'}</div>`; };
   const skPick = c => { const on = new Set(OP.sk[c] || []); return `<details class="dcmore opskp" data-opd="${c}"${DCM['op' + c] ? ' open' : ''}><summary>${esc(opClassName(c))} Skills: ${on.size ? `${on.size} Picked` : 'Best One'}</summary>
     <div class="opsks">${opSkillsOf(c).map(s => `<button data-opk="${c}" data-v="${esc(s.key)}"${on.has(s.key) ? ' class="on"' : ''}${s.dm.o ? ` disabled title="${OP_OWN}"` : OP.time && !s.an ? ' disabled title="A dash: its time depends on how far the enemy is"' : ''}>${skIco(s)}${esc(s.n.replace(/^\+/, ''))}</button>`).join('')}${on.size ? `<button class="x" data-opkc="${c}">Clear</button>` : ''}</div></details>`; };
   const out = !OPR ? '<div class="dcbox opempty"><p class="sub">Choose the character, the weapon and the enemies, then press <b>Find the Best Build</b>.</p></div>'
@@ -581,13 +631,17 @@ function opRender() {
     <div class="dcbox"><div class="dch"><h3>Items</h3></div>${seg('src', [['mine', 'My Items', DCI.items.length ? `${DCI.items.length} pieces, as they are now` : 'Open the game in RPCS3 to read your items', !DCI.items.length], ['all', 'Every Item', 'Every item of the game at its highest enhancement; fully upgraded']], OP.src)}
       <p class="sub">${OP.src === 'mine' ? 'Your copies as they are, with their upgrades and appraisal, wherever they are kept.' : 'Fully upgraded. Appraisal is random, so it is not counted.'}</p></div>
     <div class="dcbox"><div class="dch"><h3>Weapons</h3>${dcTip('Pick more than one to find one set of armor and accessories that suits all of them. Two accessories of the same type are never worn together, nor a ring with earrings: the game takes the other one off.')}</div>
-      <div class="dcpc">${cls.map(c => `<button data-opc="${c}"${OP.cls.includes(c) ? ' class="on"' : ''}>${D.icons?.[DC_CLASS_IC[c]] ? `<img src="${D.icons[DC_CLASS_IC[c]]}" alt="">` : ''}${esc(opClassName(c))}</button>`).join('')}</div>
-      <p class="sub">${OP.cls.length > 1 ? `One set of armor for these ${OP.cls.length} weapons, each counting the same.` : 'Click more weapons to find one set of armor for all of them.'}</p>${OP.cls.map(c => wpPick(c) + skPick(c)).join('')}</div>
+      ${seg('wm', [['type', 'Find the Best', 'Search every weapon of a type'], ['pick', 'Choose Weapons', 'Mark the weapons you use']], OP.wm)}
+      <div class="dcpc opcl">${cls.map(c => `<button data-opc="${c}"${(OP.wm === 'pick' ? OP.pc === c : OP.cls.includes(c)) ? ' class="on"' : ''}>${D.icons?.[DC_CLASS_IC[c]] ? `<img src="${D.icons[DC_CLASS_IC[c]]}" alt="">` : ''}${esc(opClassName(c))}</button>`).join('')}</div>
+      ${OP.wm === 'pick' ? wList() : ''}${useC.map(skPick).join('')}</div>
     <div class="dcbox"><div class="dch"><h3>Enemies</h3></div>${seg('tm', [['range', 'Level Range'], ['one', 'One Enemy']], OP.tm)}
+      ${OP.tm === 'range' ? `<div class="opl"><span>Size</span>${seg('size', [['large', 'Large', 'Bosses and the big enemies that take time to defeat'], ['small', 'Small'], ['all', 'All']], OP.size)}</div>` : ''}
       <div class="gcopt">${OP.tm === 'range' ? `<label>Level <input type="number" min="1" max="200" data-opv="lo" value="${OP.lo}"></label><label>to <input type="number" min="1" max="200" data-opv="hi" value="${OP.hi}"></label>`
         : `<label class="w"><input list="dl-opf" data-opfoe value="${esc(OP.foe)}"></label><label>Level <select data-opv="flv">${lvs.map(l => `<option${l === +OP.flv ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`}</div></div>
-    ${OP.tm === 'range' ? `<div class="dcbox"><div class="dch"><h3>Weapon For</h3>${dcTip('All Round: one weapon with every upgrade Normal, against every enemy. An element: the weapon to swap to, against the enemies weak to that element only. Best Mix: any split of normal and element levels, against every enemy.')}</div>
-      <div class="dcpc">${[['Normal', 'All Round', 'Every upgrade Normal, every enemy'], ...DC_ELEM.map(e => [e, `${gameIcon(DC_ELEM_IC[e], e)}${e}`, `Enemies weak to ${e}`]), ['mix', 'Best Mix', 'Any split of normal and element levels, every enemy']].map(([v, l, t]) => `<button data-ops="el" data-v="${v}" title="${t}"${OP.el === v ? ' class="on"' : ''}>${l}</button>`).join('')}</div></div>` : ''}
+    ${OP.tm === 'range' ? `<div class="dcbox"><div class="dch"><h3>Weakness</h3>${dcTip('Neutral Enemy: no weakness and no resistance, so no kind of attack is favoured; the VIT, SPR and evasion are those of the real enemies. Pick a weakness to find the best skill and upgrades against it. Its strength is the usual one of these enemies at their weakest body part, so it assumes that you hit the weak spot. Real Enemies: the real weaknesses and resistances of every enemy, averaged.')}</div>
+      ${seg('tg', [['neutral', 'Neutral Enemy'], ['real', 'Real Enemies']], OP.tg)}
+      ${OP.tg === 'real' ? `<div class="dcpc opcl">${[['Normal', 'All Round', 'Every upgrade Normal, every enemy'], ...DC_ELEM.map(e => [e, `${gameIcon(DC_ELEM_IC[e], e)}${e}`, `Enemies weak to ${e}`]), ['mix', 'Any Element', 'Any split of normal and element levels, every enemy']].map(([v, l, t]) => `<button data-ops="el" data-v="${v}" title="${t}"${OP.el === v ? ' class="on"' : ''}>${l}</button>`).join('')}</div>` : `<div class="opl2">Weak To</div>
+      ${[['wk', DC_KINDS], ['we', Object.entries(DC_ELEM_IC)]].map(([k, l]) => `<div class="dcpc">${[['', ''], ...l].map(([n, ic]) => `<button data-ops="${k}" data-v="${n}"${OP[k] === n ? ' class="on"' : ''}>${n ? gameIcon(ic, n) + n : 'None'}</button>`).join('')}</div>`).join('')}`}</div>` : ''}
     <div class="dcbox"><div class="dch"><h3>Compare By</h3>${dcTip('Damage per Minute: what counts in a long fight. One use takes the cast (spells and charged skills) plus the turn gauge (the weight of everything worn, which the game shows as Burden) or the animation, whichever is longer, and then your own pause: moving, getting staggered, choosing what to do. Air skills count the jump from the ground. Damage per Use: what one use deals on average, misses and criticals counted. Every stat of the armor and accessories counts in both (STR, DEX, AGI and the others, hit rate, critical, ATK). Only DEF and RES are not weighed, because they do not change the damage you deal; clothes without any DEF are left out.')}</div>
       ${seg('time', [['true', 'Damage per Minute', haveAn ? '' : 'The animation lengths were not found in the loaded files', !haveAn], ['false', 'Damage per Use']], OP.time)}
       ${OP.time ? `<div class="opl opgap"><span>Pause Between Attacks</span>${seg('gap', [[0, '0 s', 'No pause at all'], [0.5, '0.5 s'], [1, '1 s'], [2, '2 s']], OP.gap)}</div>` : ''}</div>
@@ -599,7 +653,7 @@ function opRender() {
   q('[data-ops]', b => b.onclick = () => { const k = b.dataset.ops, v = b.dataset.v; OP[k] = k === 'time' ? v === 'true' : k === 'sex' || k === 'gap' ? +v : v; re(); });
   q('[data-opv]', i => i.onchange = () => { const k = i.dataset.opv; OP[k] = num.has(k) ? Math.max(0, Math.trunc(+i.value) || 0) : i.value; if (OP.hi < OP.lo) OP[k === 'lo' ? 'hi' : 'lo'] = OP[k]; re(); });
   q('[data-opfoe]', i => i.onchange = () => { if (D.calc?.foes?.[i.value.trim()]) { OP.foe = i.value.trim(); OP.flv = 0; } re(); });
-  q('[data-opc]', b => b.onclick = () => { const c = +b.dataset.opc; OP.cls = OP.cls.includes(c) ? (OP.cls.length > 1 ? OP.cls.filter(x => x !== c) : OP.cls) : [...OP.cls, c].sort(); re(); });
+  q('[data-opc]', b => b.onclick = () => { const c = +b.dataset.opc; if (OP.wm === 'pick') { OP.pc = c; OPF = ''; opSave(); return opRender(); } OP.cls = OP.cls.includes(c) ? (OP.cls.length > 1 ? OP.cls.filter(x => x !== c) : OP.cls) : [...OP.cls, c].sort(); re(); });
   q('[data-opk]', b => b.onclick = () => { const c = b.dataset.opk, l = OP.sk[c] || [], v = b.dataset.v; OP.sk[c] = l.includes(v) ? l.filter(x => x !== v) : [...l, v]; re(); });
   q('[data-opkc]', b => b.onclick = () => { delete OP.sk[b.dataset.opkc]; re(); });
   q('[data-opd]', d => d.ontoggle = () => { DCM['op' + d.dataset.opd] = d.open; });
@@ -607,7 +661,10 @@ function opRender() {
   q('[data-opi]', b => b.onclick = () => { OPR.pick = +b.dataset.opi; OPR.alt = 0; opRender(); });
   q('[data-opl]', b => b.onclick = () => { OP.lose = +b.dataset.opl; OPR.alt = 0; opSave(); opRender(); });
   q('[data-opa]', b => b.onclick = () => { OPR.alt = +b.dataset.opa; opRender(); });
-  q('[data-opwp]', i => i.onchange = () => { if (i.value) OP.wp[i.dataset.opwp] = i.value; else delete OP.wp[i.dataset.opwp]; re(); });
+  q('[data-opwx]', b => b.onclick = () => { const v = b.dataset.opwx, y = el.querySelector('.opwl')?.scrollTop; OP.ws = OP.ws.includes(v) ? OP.ws.filter(x => x !== v) : [...OP.ws, v].slice(-8); re(); const l = el.querySelector('.opwl'); if (l) l.scrollTop = y || 0; });
+  const find = () => q('.opwl [data-n]', b => { b.hidden = !b.dataset.n.includes(OPF.trim().toLowerCase()); });
+  q('[data-opfind]', i => { find(); i.oninput = () => { OPF = i.value; find(); }; });
+  q('[data-opk1]', r => r.onclick = () => { const k = r.dataset.opk1; OP.we = DC_ELEM.includes(k) ? k : ''; OP.wk = k && !OP.we ? k : ''; opSave(); opRun(); });
   q('[data-opw]', b => b.onclick = () => { OPR.cls = +b.dataset.opw; opRender(); });
   q('[data-opcalc]', b => b.onclick = () => {
     const x = opCurrent(), s = opState(); s.slots.w = x.w.sl;
