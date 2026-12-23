@@ -693,7 +693,7 @@ def skills(fs):
         cmd_dmg = {c: dict(p=v['p'], v=v['v'], **({'u': und[c]} if c in und else {})) for c, v in dmg.items()}
         # skills whose damage or hit chance follows an effect of their own, which the plain numbers do not hold: HPダメージ補正 by
         # distance (Twin Charge, Streak Rush), HP left (Twin Edge) or hate (Crowd Control), and 命中率DOWN with no time (Blind Swing)
-        own, cur = set(), None
+        own, hate, cur = set(), {}, None
         for x in crow:
             if x['id'] == 210:
                 cur = x['params'][0] & 0xffffffff
@@ -704,8 +704,12 @@ def skills(fs):
                         v = next((q['params'] for q in crow[effs[n] + 1:effs[n] + 8] if q['id'] == 160), [])
                         if st in (0x0e2393a6, 0xe02df28a, 0x972ac21c) or st == 0x7b621d69 and len(v) > 3 and not v[3]:
                             own.add(cur)
+                            if st == 0x972ac21c and len(v) > 1 and v[1] > 0:      # bonus % and the hate that gives all of it (0x433b10)
+                                hate[cur] = v[:2]
         for c in own:
             dmg[c]['o'] = 1
+            if c in hate:
+                dmg[c]['hu'] = hate[c]
         # statuses a skill applies: every effect of its row 250 (one row can list several effects), values = row 160
         sdef = status_defs(fs.hpk(packs[-1]))
         cur = None

@@ -1728,8 +1728,10 @@ function skillFormula(r) {
   if (dm.df) return `DEF + VIT${vals ? `<div class="sub">${esc(vals)}</div>` : ''}`;
   const wt = D.formulas?.wt || [];
   const w = dm.w || [10, 0, 0, 0, 0, 0];
+  // Crowd Control: damage × (1 + bonus × the target's hate on you ÷ full), the hate counted up to full (0x58fc94 → 0x433b10)
+  const hu = dm.hu ? `<div class="sub">× (1 + ${dm.hu[0] / 100} × Hate ÷ ${dm.hu[1]}), up to × ${1 + dm.hu[0] / 100} at ${dm.hu[1]} Hate</div>` : '';
   const parts = w.map((n, j) => n ? `${SK_STATS[j]} ${+(wt[n] ?? n / 10).toFixed(2)}×` : '').filter(Boolean).join(' + ');
-  return `ATK + ${parts}${dm.w ? '' : ' <span class="sub">(Default)</span>'}${vals ? `<div class="sub">${esc(vals)}</div>` : ''}`;
+  return `ATK + ${parts}${dm.w ? '' : ' <span class="sub">(Default)</span>'}${vals ? `<div class="sub">${esc(vals)}</div>` : ''}${hu}`;
 }
 // stagger level of a hit (battle_cmd row 690) and the reaction it gives a target of the same size (0x267f88…0x267fd8)
 const SK_STAG = ['', 'Small', 'Medium', 'Large', 'Largest'];
@@ -1767,6 +1769,9 @@ P.skills = c => {
       with fewer it moves toward × 1 (one hit landed = × 1), and the damage line shows the sum. Spells — (MAG − enemy SPR) × 1.275 + the spell's power (row <code>170</code>), kept between
       1.2× and 1,000× the power, × (1 + m); stat weights do not count (<code>0x5aba94</code>). Kind and element values are the skill's row <code>150</code>.
       See <a href="#/tools/formulas">Game Formulas</a>.</p>
+    ${rows.some(r => r.dm?.hu) ? `<p class="note">Crowd Control: Damage = (ATK + STR − 0.5 × enemy VIT) × (1 + m) × (1 + 3 × Hate ÷ 300). DEX counts only for the chance to hit. Hate is what the enemy
+      you hit feels toward you, not the number of enemies on you, and it counts up to 300 (<code>0x433b10</code>). Attacks that land add the skill's own hate (35 for Nightmare and Deathdriver) plus 5% of the damage,
+      and hate falls with time. A critical multiplies the result as usual.</p>` : ''}
     <p class="note">Stagger: how strongly a hit makes the target flinch, 1 (Small) to 4 (Largest) (<code>battle_cmd</code> row <code>690</code>, <code>0x5a59d8</code>). A critical adds 2 and a guarded hit takes 2 away.
       On a large enemy the hit loses 2 levels and on the biggest bosses 3, with 2 as the highest, so only level 3 or 4 skills and criticals do anything there.</p>
     <p class="note">MP Cost: <code>battle_cmd</code> row <code>680</code> of the skill's entry (<code>0x550710</code> takes it, before MP-saving bonuses).

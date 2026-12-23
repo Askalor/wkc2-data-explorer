@@ -337,10 +337,18 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
   - **Blind Swing** — Confirmed (game code, 2026-12-23): the second effect has row `130 [3]` (on the user) and is put on the attacker by effect 10
     (`0x58e454` → `0x58bf98`, priority 2) before the hit roll (effect 11, priority 4): 命中率DOWN 50 = −50 points of hit chance (`0x59e9d0`). Row `710` × 2.4,
     attack = 1.0 STR.
-- **Hate** — `battle_cmd` row `720 [a, b]` (handler `0x42f994`): each use that lands adds a to entry `+12` and b to `+16` (`0x590c30`…`0x590c84`); Nightmare and
-  Deathdriver [35, 0], Blind Swing [18, 35], Crowd Control [0, 0]. HP damage adds 0.05 × damage to `+16` (`0x590d40`…`0x590d88`, battle_base `0x38927d21`). Both
-  parts fall with time down to 0 (`0x570380`): `+12` by 4.5 (battle_base `0x9caebd87` [0, −4.5]) and `+16` by 12 (`0x38927d21` [0.05, −12]) per unit of the step
-  that task `0x57baf0` receives, Likely seconds. Entries of 32 bytes, one list per target (268 bytes, up to 40).
+- **Hate (aggro)** — Confirmed (game code + AI scripts, 2026-12-23). The game's own word: `getHateArray`, `hate` in the AI scripts.
+  - Every unit keeps a list (268 bytes: up to 8 entries of 32 bytes; a ninth pushes out the lowest, `0x570524`) with two parts per opponent, `+12` (0…10,000) and `+16` (0…20,000).
+    `battle_cmd` row `720 [a, b]` (handler `0x42f994`): runtime effect 41 (`0x59090c`) adds a to `+12` and b to `+16`, once per target that was not missed. Target of the other side: in the target's list
+    (`0x590c30`). Target of the same side or oneself (heals, buffs, Defend): in the list of every opponent that already has that target in its list (`0x590fb0` → `0x570130`).
+  - HP damage also adds 0.05 × damage to `+16` (battle_base `0x38927d21` [0.05, −12]) and 0 × to `+12` (`0x9caebd87` [0, −4.5]). Both parts fall to 0 with time (`0x570380`, task `0x57baf0`): `+12` by 4.5, `+16` by 12
+    per unit of the step, Likely seconds. A dead unit is taken off the lists (`0x56d9d0` → `0x570ae0`). The amount healed does not count.
+  - Effect `0xba4702` turns both values negative (`0x426630`, `0x4266a0`): Fearmonger, Camouflage, Nature Meld and Uncanny Cry = −200 −200 (the English text of Uncanny Cry says the opposite). Provoke and Threaten +150 +150.
+    Decoy (effect `0xd88cecf6` [100]): 100% of the target ally's hate moves to the user in the lists of the units in range (`0x590e04`…`0x5911c8`).
+  - Defend (防御 `0x85321ea4`) [20, 0]. It needs no full gauge (`0x29b0d8` → `0x29baec`: only slot `+28` = 0, that is, no command waiting to start), sets the gauge to 0 (`0x292358`) and the gauge stays at 0 while the status
+    防御 is on (`0x2a1de8`…`0x2a1ee4`); row `730` = −1.5 s on the next gauge. Taking the status off (`0x5594e4`) is no command and changes no hate. Time of one on/off cycle: not measured.
+  - Choice of target: `/data/rc/script/think_v5/btl_utility.nutb` (path in the EBOOT; Squirrel bytecode, decoded) `defThinkUtilTargetCharaSelect`: value = `+12` + `+16` (`0x57e304` → `0x55d134`) + a random number of
+    `INIT_HATE_RANDOM` = 1 (`calcHate`), highest wins; dead, out of range (except bosses) and not visible targets are skipped. `think_v4/*.nut` is the readable source of an older version: there size, leader and distance could count too, v5 has none of it.
 - Skills with AC cost 15 (row `660`): 27 player skills, every other one costs 0 to 3. The user confirmed in game that Inspire is not available; the optimizer
   leaves all 27 out of its buff table (Likely the mark of content that was not released).
 
