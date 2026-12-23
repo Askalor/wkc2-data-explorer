@@ -1026,6 +1026,7 @@ const MMPT = {
   SearchPoint: ['Search Points (Not Gathering)', '#4fd67a'], TreasureBox: ['Treasure Boxes', '#f2c94c'],
   InitPos: ['Entry Points', '#5aa0ff'], LogicStone: ['Logic Stones', '#b07cff'], Board: ['Boards', '#ff9f43'],
   EnemySpawnPoint: ['Enemy Spawn Points', '#ff5b5b'], BossSpawnPoint: ['Boss Spawn Points', '#c0392b'], MiniMapIcon: ['Other Map Icons', '#ff7ac6'],
+  UnusedEnemySpawnPoint: ['Unused Spawn Points', '#8a6a6a'], UnusedBossSpawnPoint: ['Unused Boss Spawn Points', '#7a5a5a'],
   MiniMapMarker: ['Map Exits', '#e0e0e0'], FreePoint: ['Free Points', '#8a94a6'],
   NextEpisodeMarker: ['Next Episode Markers', '#38d9d9'], Gateway: ['Gateways', '#ffffff'],
 };
@@ -1066,8 +1067,15 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
     if (!el || !ls.length || !ls[0].url) return;
     const cnt = {};
     if (opts.only) ls = ls.map(l => ({...l, points: (l.points || []).filter(p => opts.only(mmkey(code, p, q)))}));
-    ls.forEach(l => (l.points || []).forEach(p => { p.key = mmkey(code, p, q); cnt[p.key] = (cnt[p.key] || 0) + 1; }));
-    const off = new Set();      // with opts.only: this map's own on/off
+    // enemy maps: a spawn point that no ene_gen / boss_gen entry of this map or quest lists (row 421) is never used by
+    // the spawner (0x956848 picks only among an entry's own points, +60) — its own kind, hidden at first
+    const SPD = opts.spawns ? D.spawns?.[q ? q + '|' + code : code] || {} : null;
+    ls.forEach(l => (l.points || []).forEach(p => {
+      p.key = mmkey(code, p, q);
+      if (SPD && /SpawnPoint$/.test(p[0]) && !SPD[String(p[8])]) p.key = 'Unused' + p[0];
+      cnt[p.key] = (cnt[p.key] || 0) + 1;
+    }));
+    const off = new Set(opts.spawns ? ['UnusedEnemySpawnPoint', 'UnusedBossSpawnPoint'] : []);      // with opts.only: this map's own on/off
     const hidden = g => opts.only ? off.has(g) : MMHIDE.has(g) || (MMOFF.has(g) && !MMHIDE.has('+' + g));
     const order = [...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(k => 'G' + k), ...Object.keys(MMPT), ...Object.keys(MMINAME).map(k => 'I' + k)];
     const groups = order.filter(g => cnt[g]).concat(Object.keys(cnt).filter(g => !order.includes(g)));
@@ -1093,7 +1101,7 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
     const chap = (c, pre) => { const m = /chapter (\d+)/i.exec(c); return m ? (pre ? `Chapter 1–${m[1] - 1}` : `Chapter ${m[1]}+`) : (pre ? 'Before: ' : 'When: ') + c; };
     const one = t => t.replace(/Boxes$/, 'Box').replace(/(Points|Stones|Exits|Markers|Gateways|Boards|Icons)$/, w => w.slice(0, -1));
     const tip = p => `<div class="mth">${mmmark(p.key, 'mk')}<b>${esc(one(mmlabel(p.key)))}</b><span class="sub">${esc(p[6])}</span></div>` +
-      (opts.spawns && /SpawnPoint$/.test(p[0]) ? spawnTip(p) : '') +
+      (opts.spawns && /SpawnPoint$/.test(p[0]) ? (p.key.startsWith('Unused') ? '<div class="sub">Nothing spawns here in this map or quest</div>' : spawnTip(p)) : '') +
       ((p[7] || []).length && gtabOf(code, q, p[4]) ? `<div class="dsub">${esc(chap(p[7][0][1], true))}</div>` : '') + items(gtabOf(code, q, p[4])) +
       (p[7] || []).map(([lot, cond]) => gtabOf(code, q, lot) ? `<div class="dsub">${esc(chap(cond, false))}</div>` + items(gtabOf(code, q, lot)) : '').join('');
     const legend = !pin && groups.length ? `<div class="mmleg">${groups.map(g => `<button class="mmkey${hidden(g) ? ' off' : ''}" data-g="${g}" title="Show or hide">` +

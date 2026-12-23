@@ -316,6 +316,9 @@ in the code). Some members are in no entry (Crystal Shard in qe2034): they come 
   position and rotation, copied in by `0x450c90` from `0x489500`'s result for the point crc; `0x489500` itself not read) and spawns the member there.
 - So any member of any group of an entry can spawn at any point of that entry; with several groups, only the first group
   whose condition holds at that moment.
+- A layout `EnemySpawnPoint` / `BossSpawnPoint` that no `421` row of the map's or quest's `ene_gen` / `boss_gen` lists is
+  never picked by this spawner (it only takes points of the entry's own records); the app shows them as Unused Spawn
+  Points, hidden at first. Not read: whether event scripts (`.stb`) place enemies at named points another way.
 Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, TreasureBox, SearchPoint, Board, LogicStone, MiniMapMarker, MiniMapIcon, EnemySpawnPoint…), then `101 [name, crc(name), x, y, z, rotation]` (floats). `map_<map>_sp 110` row's 1st value is the crc of a `SearchPoint` name (36 of 37 found on f02) — Confirmed against the map picture.
 
 ### Gathering types (Georama stats) — Confirmed

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Enemies tab: spawn points that no enemy table of the map or quest uses are a separate kind, Unused Spawn Points,
+  hidden at first (the game's spawner only picks points its tables list).
 - Maps with several parts: a click on a small part makes it the large one (pointing at it no longer does); a click on
   the large part opens the map viewer.
 - Maps with several parts: points are put on the part that has drawn ground where they are. Parts often share the
