@@ -581,14 +581,35 @@ class Api:
         return cache[path]
 
     def map3d(self, code):
-        """a map's 3D scene for the viewer (core.mapmodel.scene), or None"""
-        if not self._fs or not re.fullmatch(r'[a-z]\w{1,7}', str(code or '')):
+        """a map's 3D scene for the viewer (core.mapmodel.scene) without its models and textures, which map3d_part
+        gives a few megabytes at a time; None when it has none, {error} when it could not be read"""
+        self._map3d = None
+        if not self._fs or not re.fullmatch(r'[a-z]\w{1,31}', str(code or '')):
             return None
         try:
-            return mapmodel.scene(self._fs, code)
-        except Exception:
+            sc = mapmodel.scene(self._fs, code)
+        except Exception as e:
             traceback.print_exc()
+            return dict(error='%s: %s' % (type(e).__name__, e))
+        if not sc:
             return None
+        self._map3d = dict(models=list(enumerate(sc.pop('models'))), textures=list(sc.pop('textures').items()))
+        return dict(sc, code=code, count={k: len(v) for k, v in self._map3d.items()})
+
+    def map3d_part(self, kind, at):
+        """[next place, [[key, model or texture], ...]] of the scene map3d read last, about 6 MB at a time"""
+        rows = (self.__dict__.get('_map3d') or {}).get(kind) or []
+        out, size, at = [], 0, max(0, int(at))
+        while at < len(rows) and size < 6_000_000:
+            k, v = rows[at]
+            out.append([k, v])
+            size += len(v['d']) if kind == 'textures' else sum(len(q[c]) for q in v['parts'] for c in 'pitc')
+            at += 1
+        return [at, out]
+
+    def map3d_list(self):
+        """codes of the maps with 3D files"""
+        return mapmodel.codes(self._fs) if self._fs else []
 
     def motions(self, path):
         """motions of a model (the packs its .cfg names with LINK_MOTION, in that order, see core.anim):

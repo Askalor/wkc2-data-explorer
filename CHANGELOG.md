@@ -6,10 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-- Tools → 3D Map (Test): Guild HomeTown (building stages 1–10) and Gido Hollow (f22, not in the released game; the
-  laboratory and its boss map) in 3D, built from the game's own models, textures and positions. Fly with
-  drag + W A S D. The light is an approximation; shadows, water, fire and moving
-  parts are not shown yet.
+- Tools → 3D Maps (Test): any map with 3D files in your game folder, built from the game's own models, textures and
+  positions, starting at the map's entry point. Fly with drag + W A S D; Blocks shows or hides pieces of the map.
+  Guild HomeTown has its building stages (1–10); Gido Hollow (f22, not in the released game) its laboratory and boss map.
+  Checked on those two maps only. The light is an approximation; shadows, water, fire and moving parts are not shown yet.
 - Item lists: the 3D pictures of weapons and armor are back. The game's shaders write 0 as transparency, so since the
   viewer uses them every saved picture came out empty. Missing pictures are drawn again the first time a list shows them.
 - Enemies tab: spawn points that no enemy table of the map or quest uses are a separate kind, Unused Spawn Points,

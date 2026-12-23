@@ -4,6 +4,7 @@
 function viewMap(canvas, scene, on) {
   const gl = canvas.getContext('webgl', {antialias: true, alpha: false});
   if (!gl) return null;
+  const inst = gl.getExtension('ANGLE_instanced_arrays');
   const dxt = gl.getExtension('WEBGL_compressed_texture_s3tc'), aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   const raw = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -65,7 +66,7 @@ function viewMap(canvas, scene, on) {
     return {name: m.name, parts, r};
   });
   // every use of a model: its matrix (3 axis rows, position)
-  const blocks = scene.blocks.map(b => ({name: b.name, on: false, uses: b.uses.map(([k, n, d]) => ({k, m: raw(d, Float32Array), n}))}));
+  const blocks = scene.blocks.map(b => ({name: b.name, on: false, uses: b.uses.map(([k, n, d]) => ({k, m: raw(d, Float32Array), n, vis: new Float32Array(12 * n), nv: 0, b: null}))}));
   let eye = [0, 60, 0], yaw = 0, pitch = -0.15, far = 9000, lo, hi;
   const isSky = b => /^sk\d/.test(b.name);
   function bounds() {
@@ -82,6 +83,8 @@ function viewMap(canvas, scene, on) {
   const mul = (a, b) => { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; };
   const fwd = () => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
   let stats = {draws: 0, tris: 0}, FOG = [0.55, 0.68, 0.82];
+  let asked = 0;
+  const redraw = () => { if (!asked) asked = requestAnimationFrame(() => { asked = 0; draw(); }); };   // at most once a frame
   function draw() {
     const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -94,8 +97,25 @@ function viewMap(canvas, scene, on) {
     const V = view(eye);
     gl.uniform3fv(U.eye, eye); gl.uniform3fv(U.fog, FOG); gl.uniform1f(U.far, far);
     stats = {draws: 0, tris: 0};
+    // the uses in sight, once for all the parts of a model: not behind the eye, not outside the sides, not too small
+    const seen = (u, s) => {
+      const r = M[u.k].r, a = u.m; let c = 0;
+      for (let j = 0; j < u.n; j++) {
+        const o = 12 * j;
+        if (!s) {
+          const x = a[o + 9], y = a[o + 10], q = a[o + 11], big = r * Math.max(Math.hypot(a[o], a[o + 1], a[o + 2]), Math.hypot(a[o + 3], a[o + 4], a[o + 5]), Math.hypot(a[o + 6], a[o + 7], a[o + 8]));
+          const cw = V[3] * x + V[7] * y + V[11] * q + V[15], cx = V[0] * x + V[4] * y + V[8] * q, cyy = V[1] * x + V[5] * y + V[9] * q + V[13];
+          if (cw < -big || big / Math.max(cw, 1) < 0.004) continue;
+          if (Math.abs(cx + V[12]) > Math.max(cw, 0) + big * 2.6 * Math.max(1, f / asp) || Math.abs(cyy) > Math.max(cw, 0) + big * 2.6 * f) continue;
+        }
+        u.vis.set(a.subarray(o, o + 12), 12 * c++);
+      }
+      u.nv = c;
+      if (c && inst) { u.b ||= gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, u.b); gl.bufferData(gl.ARRAY_BUFFER, u.vis.subarray(0, 12 * c), gl.DYNAMIC_DRAW); }
+      return c;
+    };
     const list = [];
-    blocks.forEach(b => { if (!b.on) return; const s = isSky(b); b.uses.forEach(u => M[u.k].parts.forEach(q => list.push([s ? 0 : q.solid ? 1 : q.m.afunc !== 7 ? 2 : 3, q, u, s]))); });
+    blocks.forEach(b => { if (!b.on) return; const s = isSky(b); b.uses.forEach(u => seen(u, s) && M[u.k].parts.forEach(q => list.push([s ? 0 : q.solid ? 1 : q.m.afunc !== 7 ? 2 : 3, q, u, s]))); });
     list.sort((a, b) => a[0] - b[0] || a[1].m.off - b[1].m.off);
     for (const [pass, q, u, s] of list) {
       const m = q.m;
@@ -113,18 +133,16 @@ function viewMap(canvas, scene, on) {
       const at = (l, b, k, t, nm, d) => { if (!b) { gl.disableVertexAttribArray(l); gl.vertexAttrib4f(l, ...d); return; } gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, t, nm, 0, 0); };
       at(0, q.p, 3, gl.FLOAT, false); at(1, q.t, 2, gl.FLOAT, false, [0, 0, 0, 0]); at(2, q.c, 4, gl.UNSIGNED_BYTE, true, [0.6, 0.6, 0.6, 1]);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q.i);
-      const r = M[u.k].r;
-      for (let j = 0; j < u.n; j++) {
-        const o = 12 * j, a = u.m;
-        if (!s) {                                 // left out when behind the eye or too small to see
-          const x = a[o + 9], y = a[o + 10], zz = a[o + 11], big = r * Math.max(Math.hypot(a[o], a[o + 1], a[o + 2]), 1);
-          const cx = V[3] * x + V[7] * y + V[11] * zz + V[15];
-          if (cx < -big || big / Math.max(cx, 1) < 0.004) continue;
-        }
-        for (let k = 0; k < 4; k++) gl.vertexAttrib4f(3 + k, a[o + 3 * k], a[o + 3 * k + 1], a[o + 3 * k + 2], 0);
-        gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_SHORT, 0);
-        stats.draws++; stats.tris += q.n / 3;
+      if (inst) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, u.b);
+        for (let k = 0; k < 4; k++) { gl.enableVertexAttribArray(3 + k); gl.vertexAttribPointer(3 + k, 3, gl.FLOAT, false, 48, 12 * k); inst.vertexAttribDivisorANGLE(3 + k, 1); }
+        inst.drawElementsInstancedANGLE(gl.TRIANGLES, q.n, gl.UNSIGNED_SHORT, 0, u.nv);
+        stats.draws++;
+      } else for (let j = 0; j < u.nv; j++) {
+        for (let k = 0; k < 4; k++) gl.vertexAttrib3f(3 + k, u.vis[12 * j + 3 * k], u.vis[12 * j + 3 * k + 1], u.vis[12 * j + 3 * k + 2]);
+        gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_SHORT, 0); stats.draws++;
       }
+      stats.tris += q.n / 3 * u.nv;
     }
     gl.depthMask(true);
     on?.({eye, yaw, pitch, stats});
@@ -147,14 +165,14 @@ function viewMap(canvas, scene, on) {
   window.addEventListener('keydown', shift); window.addEventListener('keyup', shift);
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', e => { if (!drag) return; yaw += (e.clientX - drag[0]) * 0.004; pitch = Math.max(-1.55, Math.min(1.55, pitch + (e.clientY - drag[1]) * 0.004)); drag = [e.clientX, e.clientY]; draw(); });
+  canvas.addEventListener('pointermove', e => { if (!drag) return; yaw += (e.clientX - drag[0]) * 0.004; pitch = Math.max(-1.55, Math.min(1.55, pitch + (e.clientY - drag[1]) * 0.004)); drag = [e.clientX, e.clientY]; redraw(); });
   canvas.addEventListener('pointerup', () => { drag = null; });
-  canvas.addEventListener('wheel', e => { e.preventDefault(); const f = fwd(), v = -Math.sign(e.deltaY) * (fast ? 200 : 60); eye = eye.map((x, i) => x + f[i] * v); draw(); }, {passive: false});
+  canvas.addEventListener('wheel', e => { e.preventDefault(); const f = fwd(), v = -Math.sign(e.deltaY) * (fast ? 200 : 60); eye = eye.map((x, i) => x + f[i] * v); redraw(); }, {passive: false});
   const ro = new ResizeObserver(() => draw()); ro.observe(canvas);
   function dispose() {
     ro.disconnect(); ['keydown', 'keyup'].forEach(t => { window.removeEventListener(t, down); window.removeEventListener(t, up); window.removeEventListener(t, shift); }); window.removeEventListener('blur', blur);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  return {show: names => { blocks.forEach(b => { b.on = names.includes(b.name); }); draw(); }, home, dispose, draw,
+  return {show: names => { blocks.forEach(b => { b.on = names.includes(b.name); }); bounds(); far = Math.max(9000, hi[0] - lo[0], hi[2] - lo[2]); draw(); }, home, dispose, draw,
     at: (e, y, p) => { eye = e; yaw = y; pitch = p; draw(); }, stats: () => stats, blocks: blocks.map(b => b.name), dxt: !!dxt};
 }

@@ -13,10 +13,12 @@ _p3gpul: the .p3igg pixel data of each texture table (after each, room for its t
 pixel), then the .p3mmg stream of each model.
 """
 import base64
+import re
 import struct
 from array import array
 
 from . import model as model3d
+from .cfg import cfg_parse
 from .textures import FMT_DXT1, FMT_DXT3, FMT_DXT5, parse_header
 
 U32 = struct.Struct('>I').unpack_from
@@ -168,6 +170,33 @@ def _drawn(pack):
     return out
 
 
+def codes(fs):
+    """the maps that have 3D files"""
+    return sorted({m.group(1) for p in fs.list('/data/map/', '_p3main.mpk')
+                   for m in [re.match(r'/data/map/([^/]+)/pack/', p)] if m})
+
+
+def skies(fs, code):
+    """the sky blocks the map's block list names (a map folder can hold others)"""
+    p = '/data/map/%s/%s_block.vsc' % (code, code)
+    return re.findall(r'^\s*BLOCK_DEFINE\s+"(sk\w+)"', fs.read(p).decode('cp932', 'replace'), re.M) if fs.exists(p) else []
+
+
+def start(fs, code):
+    """the map's first entry point (map_layout_<map>, group InitPos): [x, y, z, angle; 0 looks to +z, a quarter turn
+    to +x] or None"""
+    f = lambda v: struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0]
+    for p in fs.list('/data/rc/pack/game/map/', '.hpk'):
+        t = fs.hpk(p).get('map_layout_%s.cfg.bin' % code) if '_%s_' % code in p else None
+        if t:
+            s, rows = cfg_parse(t)
+            for r in rows:
+                q = r['params']
+                if r['id'] == 101 and len(q) > 5 and str(s.get(q[0], '')).startswith('InitPos'):
+                    return [round(f(v), 3) for v in q[2:6]]
+    return None
+
+
 def scene(fs, code):
     """a map as the 3D viewer takes it: dict(blocks [{name, uses [[model, n, matrices]]}], models [{name, parts}],
     materials, textures {name: {w, h, f, d}}), numbers as base64 (little endian); None when the map has no 3D files.
@@ -183,7 +212,11 @@ def scene(fs, code):
         if not p:
             continue
         g = fs.read(f.replace('_p3main.mpk', '_p3gpul.mpk'))
-        got, sets, msh = models(p, g)
+        try:
+            got, sets, msh = models(p, g)
+        except Exception as e:                   # one odd file does not take the whole map down
+            out['skipped'].append('%s: %r' % (f.rsplit('/', 1)[-1], e))
+            continue
         blk = f.rsplit('/', 1)[-1][:-len('_p3main.mpk')]
         own = {}
         for b in msh:
@@ -194,7 +227,7 @@ def scene(fs, code):
             for n, t in parse_header(img).items():
                 if t.size and t.kind in (FMT_DXT1, FMT_DXT3, FMT_DXT5) and n not in tex:
                     tex[n] = (t, igg)
-    out = dict(blocks=[], models=[], materials=[], textures={})
+    out = dict(blocks=[], models=[], materials=[], textures={}, skipped=[], start=start(fs, code), skies=skies(fs, code))
     place, matn = {}, {}
 
     def material(h, own):
@@ -239,9 +272,14 @@ def scene(fs, code):
                 continue
             key = id(src)
             if key not in place:
+                try:
+                    drawn = _drawn(src[0])
+                except Exception as e:
+                    out['skipped'].append('%s: %r' % (n, e))
+                    drawn = []
                 parts = [dict(m=material(x['mat'], src[1]), p=_b64('f', x['p']), i=_b64('H', x['i']),
                               t=_b64('f', x['uv']), c=_b64('B', [max(0, min(255, int(v * 255 + 0.5))) for v in x['c']]))
-                         for x in _drawn(src[0]) if x['i'] and has_picture(x['mat'], src[1])]
+                         for x in drawn if x['i'] and has_picture(x['mat'], src[1])]
                 place[key] = len(out['models'])
                 out['models'].append(dict(name=n, parts=parts))
             uses.setdefault(place[key], []).extend(m)

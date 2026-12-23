@@ -717,3 +717,8 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .map3d canvas:active{cursor:grabbing}
 .map3d .m3bar{position:absolute;top:10px;left:10px;display:flex;gap:8px;align-items:center;background:rgba(12,16,24,.78);padding:6px 10px;border-radius:8px}
 .map3d .m3keys{position:absolute;bottom:10px;left:10px;font-size:12px;background:rgba(12,16,24,.78);padding:5px 10px;border-radius:8px;pointer-events:none}
+.m3head{margin:6px 0 10px}
+.map3d .m3bar,.m3head label{color:var(--text,#e6e9f0)}
+.map3d summary{cursor:pointer;font-size:13px}
+.map3d .m3blk{position:absolute;top:44px;left:0;max-height:340px;overflow:auto;background:rgba(12,16,24,.92);padding:8px 12px;border-radius:8px;display:grid;gap:3px;font-size:12px;white-space:nowrap}
+.map3d .m3skip{position:absolute;top:10px;right:10px;font-size:12px;background:rgba(60,30,10,.85);padding:5px 10px;border-radius:8px}
