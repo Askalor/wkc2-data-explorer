@@ -342,11 +342,14 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
     `battle_cmd` row `720 [a, b]` (handler `0x42f994`): runtime effect 41 (`0x59090c`) adds a to `+12` and b to `+16`, once per target that was not missed. Target of the other side: in the target's list
     (`0x590c30`). Target of the same side or oneself (heals, buffs, Defend): in the list of every opponent that already has that target in its list (`0x590fb0` → `0x570130`).
   - HP damage also adds 0.05 × damage to `+16` (battle_base `0x38927d21` [0.05, −12]) and 0 × to `+12` (`0x9caebd87` [0, −4.5]). Both parts fall to 0 with time (`0x570380`, task `0x57baf0`): `+12` by 4.5, `+16` by 12
-    per unit of the step, Likely seconds. A dead unit is taken off the lists (`0x56d9d0` → `0x570ae0`). The amount healed does not count.
+    per second (the step of the battle tasks, `0x57e62c`: the same value × 1000 is taken off a counter in ms, `0x57e6e4`). At 0 a part stays at 0. A dead unit is taken off the lists (`0x56d9d0` → `0x570ae0`). The amount healed does not count.
   - Effect `0xba4702` turns both values negative (`0x426630`, `0x4266a0`): Fearmonger, Camouflage, Nature Meld and Uncanny Cry = −200 −200 (the English text of Uncanny Cry says the opposite). Provoke and Threaten +150 +150.
     Decoy (effect `0xd88cecf6` [100]): 100% of the target ally's hate moves to the user in the lists of the units in range (`0x590e04`…`0x5911c8`).
   - Defend (防御 `0x85321ea4`) [20, 0]. It needs no full gauge (`0x29b0d8` → `0x29baec`: only slot `+28` = 0, that is, no command waiting to start), sets the gauge to 0 (`0x292358`) and the gauge stays at 0 while the status
-    防御 is on (`0x2a1de8`…`0x2a1ee4`); row `730` = −1.5 s on the next gauge. Taking the status off (`0x5594e4`) is no command and changes no hate. Time of one on/off cycle: not measured.
+    防御 is on (`0x2a1de8`…`0x2a1ee4`); row `730` = −1.5 s on the next gauge. Taking the status off (`0x5594e4`) is no command and changes no hate.
+    When: every command is issued at once by the button (`0x3b0148` → `0x292358` → `0x54faf4`) with its result due 500 ms later (`0x54fc08`; `0x54da64` always returns 0, so the 500 ms always apply) plus row `630[1]` (0 for Defend).
+    When it is due (`0x57b15c`, called by `0x588a78`) all the command's effects run in one go (`0x588f90`…`0x588ffc`): the status 防御 and effect 41 (the hate) at the same moment, whatever the animation. No blocked hit is needed.
+    Not traced: what happens to a command cancelled within the 500 ms, and how soon the next Defend is accepted.
   - Choice of target: `/data/rc/script/think_v5/btl_utility.nutb` (path in the EBOOT; Squirrel bytecode, decoded) `defThinkUtilTargetCharaSelect`: value = `+12` + `+16` (`0x57e304` → `0x55d134`) + a random number of
     `INIT_HATE_RANDOM` = 1 (`calcHate`), highest wins; dead, out of range (except bosses) and not visible targets are skipped. `think_v4/*.nut` is the readable source of an older version: there size, leader and distance could count too, v5 has none of it.
 - Skills with AC cost 15 (row `660`): 27 player skills, every other one costs 0 to 3. The user confirmed in game that Inspire is not available; the optimizer

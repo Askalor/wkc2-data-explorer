@@ -284,7 +284,7 @@ const NAV = [
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
@@ -344,6 +344,7 @@ P.home = () => {
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama Stats Planner')}
     ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
     ${card('#/tools/optimizer', icon('tool'), 'Damage Optimizer', 'The Best Weapon, Upgrades and Armor for a Skill')}
+    ${card('#/tools/aggro', icon('table'), 'Aggro', 'Who the Enemy Attacks and the Hate of Every Skill')}
     ${card('#/tools/print', icon('tool'), '3D Print', 'An Enemy in Any Pose, for 3D Printers')}
     ${card('#/tools/export', icon('file'), 'Model Export', 'Enemy Models for Blender and Other 3D Programs')}
     ${card('#/tools/formulas', icon('table'), 'Game Formulas', 'Damage and Other Rules')}
@@ -1707,6 +1708,50 @@ P.formulas = () => {
     ${sec('Durability', '', 'var(--violet)')}${fDurability()}
     ${sec('Magic Damage', '', 'var(--violet)')}${fMagic()}`);
 };
+// ---------- Aggro: the hate of every skill ----------
+// battle_cmd row 720 (r.ht = the two parts), the share of the damage and the fall with time from battle_base (D.formulas.hate)
+P.aggro = () => {
+  crumbs([['Tools', '#/'], ['Aggro', '#/tools/aggro']]);
+  const H = D.formulas?.hate, S = D.skills || {}, cls = S.classes || [], pct = H ? +(H.dmg * 100).toFixed(1) : 0;
+  const tot = r => r.ht[0] + r.ht[1], sg = n => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtN(Math.abs(n)), nm = r => r.n;
+  // the parts: r.ht[0] falls H.fall[0] a second, r.ht[1] (and the hate from damage) H.fall[1]; most a list keeps: 10,000 and 20,000 (0x570380)
+  const gone = r => Math.max(Math.abs(r.ht[0]) / H.fall[0], Math.abs(r.ht[1]) / H.fall[1]), part = v => v ? sg(v) : '<span class="sub">—</span>';
+  // 15 AC marks skills that players cannot use (see FORMATS); passives are not used
+  const l = (S.list || []).filter(r => r.ht && r.k !== 3 && r.ac !== 15 && r.n !== 'reserve' && (tot(r) || r.dm || r.hs));
+  if (!H || !l.some(tot)) return page('<h1>Aggro</h1><p class="sub">The hate values were not found in the game files.</p>');
+  const up = l.filter(r => !r.dm && tot(r) >= 300), down = l.filter(r => tot(r) < 0), st = l.filter(r => r.hs);
+  const df = (S.defend || [0, 0]).reduce((a, b) => a + b, 0);
+  const acts = [
+    ...(up.length ? [[up.map(r => skIco(r)).join(''), up.map(nm).join(', '), `<b class="hup">${sg(tot(up[0]))}</b>`, 'The fastest way to take the aggro']] : []),
+    ...(st.length ? [[st.map(r => skIco(r)).join(''), st.map(nm).join(', '), `<b class="hup" style="white-space:nowrap">Steals ${st[0].hs}%</b>`, 'Moves the hate of an ally to you, on the enemies near you']] : []),
+    ...(df ? [['', 'Defend', `<b>${sg(df)}</b>`, 'Every time it activates, 0.5 s after the button. No need to block a hit, but it empties your turn gauge']] : []),
+    ...(down.length ? [[down.map(r => skIco(r)).join(''), down.map(nm).join(', '), `<b class="hdn">${sg(tot(down[0]))}</b>`, 'Lowers the hate you have (the text of Uncanny Cry says the opposite)']] : [])];
+  const span = (c, f) => { const x = l.filter(r => r.c === c && tot(r) >= 0 && tot(r) < 300 && f(r)).sort((a, b) => tot(a) - tot(b)); if (!x.length) return '<span class="sub">—</span>';
+    const a = x[0], b = x[x.length - 1]; return tot(a) === tot(b) ? `<b>${tot(a)}</b>` : `<b>${tot(a)}</b> <span class="sub">${esc(nm(a))}</span> to <b>${tot(b)}</b> <span class="sub">${esc(nm(b))}</span>`; };
+  return page(`<h1>Aggro</h1><p class="lead">Every enemy keeps a hate value for each of you and attacks whoever has the most.</p>
+    <div class="fbox"><div>Hate per Use = Hate of the Skill + ${pct}% of the Damage</div></div>
+    <ul class="hlist"><li><b>Damage counts the most.</b> A hit of 5,000 adds ${fmtN(5000 * H.dmg)} by itself.</li>
+      <li><b>Heals, buffs and Defend</b> count on every enemy that already has hate for the one who receives them. The HP healed does not matter.</li>
+      <li><b>Area skills</b> count on each enemy they hit.</li>
+      <li><b>Hate has two parts that add up.</b> The slow part loses ${H.fall[0]} per second and the fast part ${H.fall[1]} per second. Hate from damage goes to the fast part.</li>
+      <li><b>The limit is 30,000</b>: 10,000 in the slow part and 20,000 in the fast one. Uses in a row simply add up.</li></ul>
+    ${sec('Take or Lose the Aggro', '', 'var(--violet)')}
+    <div class="tbl"><table><thead><tr><th>Action</th><th>Hate</th><th>What It Does</th></tr></thead><tbody>${acts.map(([i, n, h, t]) => `<tr><td class="skn">${i}<b>${esc(n)}</b></td><td>${h}</td><td>${t}</td></tr>`).join('')}</tbody></table></div>
+    ${sec('Hate by Class', '', 'var(--violet)')}
+    <div class="tbl"><table><thead><tr><th>Class</th><th>Attacks</th><th>Support</th></tr></thead><tbody>${cls.map(c => `<tr><td><b>${esc(c.n)}</b></td><td>${span(c.id, r => r.dm)}</td><td>${span(c.id, r => !r.dm && tot(r))}</td></tr>`).join('')}</tbody></table></div>
+    ${sec('Every Skill', '', 'var(--violet)')}
+    ${table('aggro', [
+      {l: 'Skill', cls: 'skn', v: nm, s: nm, h: r => `${skIco(r)}<b>${esc(nm(r))}</b>`},
+      {l: 'Class', v: r => cls.find(c => c.id === r.c)?.n || '', h: r => `<a href="#/skills/${r.c}">${esc(cls.find(c => c.id === r.c)?.n || '')}</a>`},
+      {l: 'Hate per Use', n: 1, v: tot, h: r => r.hs ? `Steals ${r.hs}%` : `<b class="${tot(r) < 0 ? 'hdn' : ''}">${sg(tot(r)) || 0}</b>`},
+      {l: 'Slow Part', n: 1, v: r => r.ht[0], h: r => part(r.ht[0])}, {l: 'Fast Part', n: 1, v: r => r.ht[1], h: r => part(r.ht[1])},
+      {l: 'Gone After', n: 1, v: r => tot(r) > 0 ? gone(r) : 0, h: r => tot(r) > 0 ? `${Math.round(gone(r))} s` : '<span class="sub">—</span>'},
+      {l: 'From Damage', n: 1, h: r => r.dm ? `+${pct}%` : '<span class="sub">—</span>'}], l,
+      {sort: 2, dir: -1, ph: 'Find a skill', limit: 40, filter: {fn: (r, v) => r.c === +v, opts: [['', 'All Classes'], ...cls.map(c => [String(c.id), c.n])]}})}
+    <p class="note">Read from the game code: the hate of a skill is <code>battle_cmd</code> row <code>720</code> (two parts), given once per target that is not missed (<code>0x59090c</code>).
+      The share of the damage and the fall per second are in <code>battle_base</code> (<code>0x590d40</code>, <code>0x570380</code>). The enemy picks its target in the script <code>btl_utility.nutb</code>: the highest hate,
+      plus or minus 1 at random. A few enemies have scripts of their own. The same hate makes Crowd Control stronger. Not tested in game yet.</p>`);
+};
 const fPct = (x, d = 2) => (Math.round(x * 100 * 10 ** d) / 10 ** d) + '%';
 // damage formula of a skill (its HPダメージ effect): stat weights (row 180, × battle_base 0x9fdcef7b) or, for a spell,
 // the magic formula with its power (row 170)
@@ -2107,6 +2152,7 @@ function route() {
       : a === 'skills' && b === 'buffs' ? P.buffs()
       : a === 'skills' && b === 'debuffs' ? P.debuffs()
       : a === 'skills' ? P.skills(+b || 1)
+      : a === 'tools' && b === 'aggro' ? P.aggro()
       : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()
       : a === 'tools' && b === 'inspector' ? P.inspector(c, d)

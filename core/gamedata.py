@@ -322,7 +322,13 @@ def formulas(fs):
           for r in rows if r['id'] == 110 and len(r['params']) == 3 and r['params'][0] & 0xffffffff == 0x586c8d77
           and r['types'][2] == 2}
     ac = dict(w=ac, el=round(v.get(0x2e19add9, 0), 6), dv=round(v.get(0x0b668ef2, 0), 6), hit=round(v.get(0xd986da7d, 0), 6))
-    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999), wt=wt, ac=ac,
+    # hate: [share of the damage, change with time] of the two parts of a hate entry (+12: 0x9caebd87, +16: 0x38927d21;
+    # added at 0x590d40, taken off at 0x570380)
+    hb = {r['params'][0] & 0xffffffff: [round(struct.unpack('>f', struct.pack('>I', x & 0xffffffff))[0], 6) if t == 2 else i32(x)
+                                        for t, x in zip(r['types'][1:3], r['params'][1:3])]
+          for r in rows if r['id'] == 110 and len(r['params']) == 3 and r['params'][0] & 0xffffffff in (0x9caebd87, 0x38927d21)}
+    hate = dict(dmg=round(sum(x[0] for x in hb.values()), 6), fall=[-hb[0x9caebd87][1], -hb[0x38927d21][1]]) if len(hb) == 2 else None
+    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999), wt=wt, ac=ac, hate=hate,
                 mg=mg if len(mg) == len(mk) else None)
 
 
@@ -590,7 +596,7 @@ def skills(fs):
                 first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
     # base MP cost: battle_cmd 261 [n] (command +14) -> entry n of the 610…620 table (TOC table +2900, 28 bytes each,
     # 0x4259a8), whose row 680 is the MP cost byte +25 (handler 0x42a024) read by 0x550710 / 0x55fb70
-    mp, ac, dmg, buffs, anim, cast, stag, cmd_dmg = {}, {}, {}, {}, {}, {}, {}, {}
+    mp, ac, dmg, buffs, anim, cast, stag, cmd_dmg, hate, steal = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
     if cdata:
         ent, e, c261, cur = [], None, {}, None
 
@@ -627,6 +633,9 @@ def skills(fs):
                 e[670] = x['params'][0] & 0xffffffff
             elif x['id'] == 640 and e is not None and 640 not in e:   # [?, ?, 3 = used in the air]
                 e[640] = (x['params'] + [0] * 3)[2]
+            elif x['id'] == 720 and e is not None and 720 not in e:   # hate of one use [part +12, part +16], read as floats (0x42f994)
+                e[720] = [int(struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0]) if t == 2 else i32(v)
+                          for t, v in zip(x['types'], x['params'])][:2]
             elif x['id'] == 690 and e is not None:   # stagger level 0-4 -> top 3 bits of word +24 (handler 0x429fc4), read by 0x5a59d8
                 e[690] = x['params'][0] & 7
             elif x['id'] == 660 and e is not None:   # [AC cost, ?] -> nibbles of word +20 (handler 0x42a0c4)
@@ -643,6 +652,7 @@ def skills(fs):
         mult = {c: ent[n].get(710, [0, 0]) for c, n in c261.items() if 0 <= n < len(ent)}
         ac = {c: ent[n].get(660, 0) for c, n in c261.items() if 0 <= n < len(ent)}
         stag = {c: ent[n].get(690, 0) for c, n in c261.items() if 0 <= n < len(ent)}
+        hate = {c: ent[n].get(720, [0, 0]) for c, n in c261.items() if 0 <= n < len(ent)}
         # an = [seconds from the start of the motion to its end, last hit]; ct = [cast seconds, seconds added to the turn gauge]
         mot = skill_motions(fs)
         for c, n in c261.items():
@@ -691,9 +701,21 @@ def skills(fs):
             elif x['id'] == 250 and any(n < len(effs) and crow[effs[n]]['params'][0] & 0xffffffff == 0x334e4fb7 for n in x['params']):
                 und[cur] = sd[2]
         cmd_dmg = {c: dict(p=v['p'], v=v['v'], **({'u': und[c]} if c in und else {})) for c, v in dmg.items()}
+        # effects on the hate: 0x00ba4702 turns the skill's hate negative (0x426630), 0xd88cecf6 moves an ally's to the user (0x590e04)
+        steal, cur = {}, None
+        for x in crow:
+            if x['id'] == 210:
+                cur = x['params'][0] & 0xffffffff
+            elif x['id'] == 250 and cur in hate:
+                for n in x['params']:
+                    st = crow[effs[n]]['params'][0] & 0xffffffff if n < len(effs) else 0
+                    if st == 0x00ba4702:
+                        hate[cur] = [-abs(v) for v in hate[cur]]
+                    elif st == 0xd88cecf6:
+                        steal[cur] = next((q['params'][0] for q in crow[effs[n] + 1:effs[n] + 8] if q['id'] == 160), 0)
         # skills whose damage or hit chance follows an effect of their own, which the plain numbers do not hold: HPダメージ補正 by
         # distance (Twin Charge, Streak Rush), HP left (Twin Edge) or hate (Crowd Control), and 命中率DOWN with no time (Blind Swing)
-        own, hate, cur = set(), {}, None
+        own, full, cur = set(), {}, None
         for x in crow:
             if x['id'] == 210:
                 cur = x['params'][0] & 0xffffffff
@@ -705,11 +727,11 @@ def skills(fs):
                         if st in (0x0e2393a6, 0xe02df28a, 0x972ac21c) or st == 0x7b621d69 and len(v) > 3 and not v[3]:
                             own.add(cur)
                             if st == 0x972ac21c and len(v) > 1 and v[1] > 0:      # bonus % and the hate that gives all of it (0x433b10)
-                                hate[cur] = v[:2]
+                                full[cur] = v[:2]
         for c in own:
             dmg[c]['o'] = 1
-            if c in hate:
-                dmg[c]['hu'] = hate[c]
+            if c in full:
+                dmg[c]['hu'] = full[c]
         # statuses a skill applies: every effect of its row 250 (one row can list several effects), values = row 160
         sdef = status_defs(fs.hpk(packs[-1]))
         cur = None
@@ -745,6 +767,10 @@ def skills(fs):
             lst[-1]['an'] = anim[k[110][0]]
         if k[110][0] in cast:
             lst[-1]['ct'] = cast[k[110][0]]
+        if k[110][0] in hate:
+            lst[-1]['ht'] = hate[k[110][0]]
+        if k[110][0] in steal:
+            lst[-1]['hs'] = steal[k[110][0]]
     # Shield Splitter (シェルアタック, skill id 0x9fe98e81): the attack of its hit is the attacker's own defence —
     # 0x4279d8 tests the skill id; when it matches, 0x58bedc / 0x56c9b0 copy block +84 into the attack +76, and
     # +84 = attacker DEF (+36) × the defence factor + VIT (+8), built next to the target's defence +80 in 0x5aabf8
@@ -811,7 +837,7 @@ def skills(fs):
                     info[m.group(1)] = m.group(2)
         if info:
             break
-    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, knight=knight, cmd_dmg=cmd_dmg)
+    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, knight=knight, cmd_dmg=cmd_dmg, defend=hate.get(0x85321ea4))      # 防御, the Defend command
 
 
 def build(fs, progress=lambda m: None):

@@ -855,3 +855,5 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .opfold>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:26px}.opfold>summary::-webkit-details-marker{display:none}.opfold>summary h3{margin:0;white-space:nowrap}
 .opfold>summary::before{content:'';width:6px;height:6px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(-45deg);flex:none;transition:transform .12s}.opfold[open]>summary::before{transform:rotate(45deg)}
 .opfold>summary>.sub{margin-left:auto;text-align:right;min-width:0}.opfold[open]>summary{margin-bottom:10px}.opset .opfold[open]>summary>.sub{display:none}
+/* Aggro */
+.hlist{margin:8px 0 4px;padding-left:20px;line-height:1.8}.hup{color:var(--green)}.hdn{color:#ff9d8a}
