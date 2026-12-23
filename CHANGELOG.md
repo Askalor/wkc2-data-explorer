@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Damage Calculator: one item picker for each slot, with your own copies (read from the running game) and every item of
+  the game in the same search; mix them freely. Your copies use the numbers they really have, so appraised items with
+  their own stats are exact. Use What a Character Wears loads a character's equipment in one click. Your last reading is
+  kept for when the game is closed.
 - Tools → 3D Maps (Test): any map with 3D files in your game folder, built from the game's own models, textures and
   positions, starting at the map's entry point. Fly with drag + W A S D; Blocks shows or hides pieces of the map.
   Guild HomeTown has its building stages (1–10); Gido Hollow (f22, not in the released game) its laboratory and boss map.

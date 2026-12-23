@@ -849,5 +849,15 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   unequipped ones are in the bag list `+144` (Artifacts menu). Equipped items ("E") stay in the character's
   `+3884` list (user). Artifact slot: vtable, id, serial, u32 0. Items shown in game with a gold "U" or "G" after the name have `+16` = 10 in memory
   (Yggdra's Arc U, Corona Blaster G, Monorian set, Mithril Cuirass…); what picks U or G is not read (both letters
-  occur with `+17` = 10). The "E" (equipped) mark is not an item field seen so far (not read). A list of pointers to
+  occur with `+17` = 10). The "E" (equipped) mark
+  is not in the item: the character object holds the numbers (item `+8`) of what it wears, 11 words from `+272`: weapon, five armor
+  pieces, shield `+296`, accessories `+300` / `+304`, two more not looked at (set by `0x3b6030`, read by `0x3b0fe0`, which finds the item in the
+  `+3884` list with `0x3e5be4`) — Confirmed in the code, 2026-12-22; not yet checked on a running game.
+- **What a copy adds, and appraised copies — Confirmed (game code, 2026-12-22):** weapons (class `0x135b3b8`), armor and shields
+  (`0x135b2d0`) keep the sums in the instance: `+24…+38` HP…DEX, `+40` ATK, `+42` MAG ATK, `+44` critical (float), `+48…+54` Fire, Earth, Wind,
+  Water, with `+16` level, `+17` normal levels, `+18` element kind, `+19` element levels, `+12` durability. Appraising (vt64 `0x3f34a0` / `0x3f31ac`,
+  picks the row with `0x4249ec`) changes the id to the result, sets level 10 and writes those fields at once from the appraisal table, and
+  sets `+23`; for such a copy the recalculation leaves out the item's own `1202` bonuses (vt68 returns `+23`). Accessories
+  (`0x135b1e8`, `0x3f33e8`) only change id. The items shown at level 10 with a "U" or "G" are Likely these. The app
+  reads the fields (`core/live.py` `_copy_stats`) instead of working the values out. A list of pointers to
   the avatar's equipment sits at `0x344b7ed0` (meaning not read).

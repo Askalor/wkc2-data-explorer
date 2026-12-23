@@ -51,10 +51,83 @@ function dcChoices(slot) {
   if (slot === 'sh' && DC?.slots?.w?.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) return [];
   return all;
 }
-const dcByName = {};
-function dcIdOf(slot, name) {
-  dcByName[slot] = dcByName[slot] || new Map(dcAll(slot));
-  return dcByName[slot].get(name) || '';
+// ---------- your own copies (core/live.py, read from RPCS3's memory) ----------
+// The last reading is kept, so the calculator still has your items when the game is closed. Each copy comes with what
+// it really adds (x: enhancement and appraisal, see _copy_stats), so appraised items are exact.
+const DC_INV_KEY = 'wkc2.damage.inv';
+let DCI = null, DCP = null;
+function dcInvLoad() {
+  if (DCI) return;
+  try { DCI = JSON.parse(localStorage.getItem(DC_INV_KEY) || 'null'); } catch (e) { DCI = null; }
+  DCI = DCI || {items: [], t: 0}; DCI.state = '';
+}
+const dcOwnKey = o => o.at + '|' + o.sn;
+async function dcInvRead() {
+  if (WEB || !API?.live_inventory) return;
+  let v = null;
+  try { v = await API.live_inventory(); } catch (e) { v = null; }
+  DCI.state = v?.state || 'error';
+  if (v?.state !== 'ok') return;
+  DCI.items = v.items.filter(o => o.eq && EQ(o.id)).map(o => ({id: o.id, up: o.up, at: o.at, sn: o.sn, on: o.on || 0, x: o.x || null}));
+  DCI.t = Date.now();
+  try { localStorage.setItem(DC_INV_KEY, JSON.stringify({items: DCI.items, t: DCI.t})); } catch (e) { /* storage not available */ }
+  // copies already picked: take their numbers of now
+  for (const [k] of DC_SLOTS) {
+    const sl = DC.slots[k], o = sl.own && DCI.items.find(y => dcOwnKey(y) === dcOwnKey(sl.own) && y.id === sl.id);
+    if (o) DC.slots[k] = dcOwnSlot(o);
+  }
+}
+const dcEmpty = () => ({id: '', lv: 0, el: '', elv: 0, broken: false});
+// a slot that holds one of your copies. lv, el, elv: the same as an item of the game would have (used by Edit)
+function dcOwnSlot(o) {
+  const x = o.x;
+  return {id: o.id, lv: o.up || 0, el: x && x.n ? DC_ELEM[x.k - 2] || '' : '', elv: x?.n || 0, broken: !!x && 'du' in (EQ(o.id) || {}) && x.d <= 0, own: o};
+}
+const dcOwn = slot => { const ids = new Set(dcFit(slot)); return (DCI?.items || []).filter(o => ids.has(o.id) && !/^[?(]/.test(iname(o.id))); };
+// ids that fit a slot, every copy of a name included
+function dcFit(slot) {
+  const names = new Set(dcChoices(slot).map(([n]) => n));
+  return Object.entries(D.calc?.eq || {}).filter(([id, e]) => names.has(iname(id)) && (slot === 'w' ? e.s === 'w' : slot === 'sh' ? e.s === 'sh' : slot.startsWith('ac') ? e.s === 'ac' : e.s === 'ar' && e.p === +slot.slice(2))).map(([id]) => id);
+}
+// short text of what a slot's item adds
+function dcSum(it) {
+  if (!it) return '';
+  const e = it.e;
+  return [
+    it.atk ? `ATK ${it.atk}` : '', it.mag ? `MAG ATK ${it.mag}` : '',
+    ...BONUS_KEYS.slice(2).map((n, j) => it.stats[j + 2] ? `${n}${it.stats[j + 2] > 0 ? '+' : ''}${it.stats[j + 2]}` : ''),
+    it.hit ? `Hit ${it.hit > 0 ? '+' : ''}${it.hit}` : '', it.crit ? `Critical +${dcNum(it.crit / 255 * 100, 2)}%` : '',
+    e.s === 'w' ? Object.entries({Slash: it.kinds[0], Strike: it.kinds[2], Thrust: it.kinds[1]}).filter(([, v]) => v).map(([n, v]) => `${n} ${v}`).join(' ') : '',
+    e.s === 'w' ? it.el.map((v, j) => v ? `${DC_ELEM[j]} +${v}` : '').filter(Boolean).join(' ') : '',
+    e.d ? `DEF ${e.d[0]}` : '',
+  ].filter(Boolean).join(' · ');
+}
+// the picker of a slot: one search over your copies and every item of the game, yours first
+function dcPickHtml(k) {
+  const p = DCP, q = p.q.trim().toLowerCase(), hit = n => q.split(/\s+/).every(w => n.toLowerCase().includes(w));
+  const other = k === 'ac1' ? 'ac2' : k === 'ac2' ? 'ac1' : null, used = other && DC.slots[other].own ? dcOwnKey(DC.slots[other].own) : '';
+  const mine = p.f === 'game' ? [] : dcOwn(k).filter(o => hit(iname(o.id) + ' ' + o.at) && dcOwnKey(o) !== used)
+    .sort((a, b) => b.on - a.on || iname(a.id).localeCompare(iname(b.id)) || b.up - a.up);
+  const all = p.f === 'mine' ? [] : dcChoices(k).filter(([n]) => hit(n));
+  const row = (id, attr, right, sl) => `<a class="dcpi" ${attr}>${iimg(id)}<span><b>${esc(iname(id))}${sl.lv ? ` +${sl.lv}` : ''}</b>${right}<small>${esc(dcSum(dcItem(sl)))}</small></span></a>`;
+  const N = 80;
+  const st = DCI.state === 'ok' ? 'Read from the game now' : DCI.items.length ? `From the last reading, ${new Date(DCI.t).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short'})}` : 'Open the game in RPCS3 to see your items here';
+  return `<div class="dcpk"><div class="dcpt"><input data-dpq placeholder="Search your items and the game's…" value="${esc(p.q)}">
+      ${WEB ? '' : `<span class="gseg">${[['', 'All'], ['mine', 'Mine'], ['game', 'Game']].map(([v, l]) => `<button data-dpf="${v}"${p.f === v ? ' class="on"' : ''}>${l}</button>`).join('')}</span>`}<a href="javascript:void 0" data-dpx title="Close">✕</a></div>
+    <div class="dcpl">${WEB || p.f === 'game' ? '' : `<h4>Your Items <small>${esc(st)}</small></h4>` + (mine.slice(0, N).map(o => row(o.id, `data-dpo="${esc(dcOwnKey(o))}"`,
+      `${o.on ? '<i class="pill on">Equipped</i>' : ''}${o.x?.s ? '<i class="pill ap" title="The stats this copy got when it was appraised">Appraised</i>' : ''}<em>${esc(o.at)}</em>`, dcOwnSlot(o))).join('') || '<p class="sub">None for this slot.</p>') +
+        (mine.length > N ? `<p class="sub">${fmtN(mine.length - N)} more: type to narrow the list.</p>` : '')}
+      ${p.f === 'mine' ? '' : `${WEB ? '' : '<h4>All Items in the Game</h4>'}` + (all.slice(0, N).map(([, id]) => row(id, `data-dpi="${id}"`, `<em>${esc(D.items[id]?.t || '')}</em>`, {...dcEmpty(), id})).join('') || '<p class="sub">No item with this name.</p>') +
+        (all.length > N ? `<p class="sub">${fmtN(all.length - N)} more: type to narrow the list.</p>` : '')}</div></div>`;
+}
+// everything a character wears now
+function dcWear(at) {
+  const L = DCI.items.filter(o => o.at === at && o.on), out = {};
+  for (const o of L) {
+    const e = EQ(o.id), k = e.s === 'w' ? 'w' : e.s === 'sh' ? 'sh' : e.s === 'ac' ? (out.ac1 ? 'ac2' : 'ac1') : 'ar' + e.p;
+    if (DC.slots[k] && !out[k]) out[k] = dcOwnSlot(o);
+  }
+  if (Object.keys(out).length) for (const [k] of DC_SLOTS) DC.slots[k] = out[k] || dcEmpty();
 }
 
 // one piece of equipment: what it adds, as the recalculation 0x3b0fe0 sums it
@@ -72,7 +145,11 @@ function dcItem(sl) {
   for (let i = 0; i < a; i++) { atk += ups[i][2] || 0; mag += ups[i][3] || 0; }
   for (let i = 0; i < elv; i++) el += ups[i][7] || 0;
   for (let i = 0; i < n; i++) BONUS_KEYS.forEach((k, j) => { add[j] += ups[i][4]?.[k] || 0; });
-  const r = {e, n, stats: e.b.slice(0, 8)};
+  // one of your copies: what it adds is in the copy itself, enhancement and appraisal together. An appraised copy does
+  // not use the item's own stat bonuses (0x3b0fe0 leaves row 1202 out when instance +23 is set)
+  const x = sl.own?.x;
+  if (x) { atk = x.a[0]; mag = x.a[1]; x.b.forEach((v, j) => { add[j] = v; }); }
+  const r = {e, n: x ? sl.lv : n, stats: x?.s ? [0, 0, 0, 0, 0, 0, 0, 0] : e.b.slice(0, 8)};
   // stat bonuses: the item's own (1202, never halved) + its enhancement adds (halved, truncated, when broken)
   add.forEach((v, j) => { r.stats[j] += half ? Math.trunc(f32(v * 0.5)) : v; });
   if (e.s === 'w') {
@@ -80,11 +157,12 @@ function dcItem(sl) {
     r.atk = Math.trunc(f32((e.a[0] + atk) * (half ? 0.5 : 1)));
     r.mag = Math.trunc(f32((e.a[1] + mag) * (half ? 0.5 : 1)));
     r.hit = e.a[2];
-    r.crit = half ? f32(e.a[3] * 0.5) : e.a[3];      // vt176 0x3ef0ec
+    r.crit = f32((e.a[3] + (x ? x.c * 255 : 0)) * (half ? 0.5 : 1));      // vt176 0x3ef0ec: record ÷ 255 + instance +44
     // elements (vt180…vt192): an enhanced element = its levels + the weapon's own value; once any element is
     // enhanced, the weapon's other elements count 0
     const enh = [0, 0, 0, 0];
-    if (sl.el && elv) enh[DC_ELEM.indexOf(sl.el)] = el;
+    if (x) x.e.forEach((v, j) => { enh[j] = v; });
+    else if (sl.el && elv) enh[DC_ELEM.indexOf(sl.el)] = el;
     const any = enh.some(v => v);
     r.el = e.e.map((v, j) => enh[j] ? enh[j] + v : any ? 0 : v);
     r.kinds = e.k;
@@ -446,8 +524,10 @@ const dcFoeNames = () => Object.keys(D.calc?.foes || {}).filter(n => dcQuests(n)
 P.damage = () => {
   crumbs([['Tools', '#/'], ['Damage Calculator', '#/tools/damage']]);
   if (!DC) dcLoad();
+  dcInvLoad(); DCP = null;
   setTimeout(dcRender);
-  return page(`<h1>Damage Calculator${WEB ? ' <span class="pill">Beta</span>' : ''}</h1><p class="lead">Pick your equipment${WEB ? '' : ' (or read it from a screenshot)'}, give your level or stats and choose an enemy (by quest, or by monster and any level): the
+  if (!WEB) dcInvRead().then(() => { if (DCI.state === 'ok' && !DCP) { dcSave(); dcRender(); } });
+  return page(`<h1>Damage Calculator${WEB ? ' <span class="pill">Beta</span>' : ''}</h1><p class="lead">Pick your equipment${WEB ? '' : ' (your own copies from the running game, or any item)'}, give your level or stats and choose an enemy (by quest, or by monster and any level): the
     calculator shows your hit and critical chance and the damage of one weapon skill or spell, with your ATK, MAG and hit buffs. Every rule is read from
     the game code${WEB ? '' : ' (see <a href="#/tools/formulas">Game Formulas</a>)'}.</p><div id="dcalc"></div>`);
 };
@@ -481,30 +561,25 @@ function dcRender() {
     const sl = DC.slots[k], e = EQ(sl.id), ups = D.enhance?.[sl.id] || [];
     const it = c.its[k];
     let extra = '';
-    if (e && ups.length) {
+    if (sl.own) {
+      extra += `<span class="pill on" title="One of your copies, with the numbers it has in the game">Yours${sl.lv ? ` · +${sl.lv}` : ''}${sl.el ? ` (${sl.el} ${sl.elv})` : ''}${sl.own.x?.s ? ' · Appraised' : ''} · ${esc(sl.own.at)}</span>` +
+        (ups.length && !sl.own.x?.s ? `<a href="javascript:void 0" data-ded="${k}" title="Try another enhancement on this item (as an item of the game, not your copy)">Change Enhancement</a>` : '');
+    } else if (e && ups.length) {
       extra += `<label>Enhancement <select data-dlv="${k}">${Array.from({length: ups.length + 1}, (_, i) => `<option value="${i}"${i === it.n ? ' selected' : ''}>+${i}</option>`).join('')}</select></label>`;
       if (e.s === 'w' && it.n) extra += `<label>Element <select data-del="${k}"><option value="">None</option>${['Fire', 'Water', 'Wind', 'Earth'].map(n => `<option${sl.el === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` +
         (sl.el ? `<label>Element Levels <select data-delv="${k}">${Array.from({length: it.n}, (_, i) => i + 1).map(i => `<option value="${i}"${i === Math.max(1, Math.min(sl.elv, it.n)) ? ' selected' : ''}>${i}</option>`).join('')}</select></label>` : '');
     }
     if (e && 'du' in e && e.s === 'w') extra += `<label title="Durability 0: the weapon's ATK, MAG ATK, critical bonus and enhancement stat bonuses are halved (game code: weapon vt96 / vt168 / vt176)"><input type="checkbox" data-dbr="${k}"${sl.broken ? ' checked' : ''}> Broken (Durability 0)</label>`;
-    const sum = it ? [
-      it.atk ? `ATK ${it.atk}` : '', it.mag ? `MAG ATK ${it.mag}` : '',
-      ...BONUS_KEYS.slice(2).map((n, j) => it.stats[j + 2] ? `${n}${it.stats[j + 2] > 0 ? '+' : ''}${it.stats[j + 2]}` : ''),
-      it.hit ? `Hit ${it.hit > 0 ? '+' : ''}${it.hit}` : '', it.crit ? `Critical +${num(it.crit / 255 * 100, 2)}%` : '',
-      e.s === 'w' ? Object.entries({Slash: it.kinds[0], Strike: it.kinds[2], Thrust: it.kinds[1]}).filter(([, v]) => v).map(([n, v]) => `${n} ${v}`).join(' ') : '',
-      e.s === 'w' ? it.el.map((v, j) => v ? `${DC_ELEM[j]} +${v}` : '').filter(Boolean).join(' ') : '',
-      e.d ? `DEF ${e.d[0]}` : '',
-    ].filter(Boolean).join(' · ') : '';
+    const sum = dcSum(it);
     return `<div class="dcrow"><span class="dcl">${esc(label)}</span>
       ${k === 'sh' && !sl.id && DC.slots.w.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)
         ? `<span class="sub">Not with ${esc(D.items[DC.slots.w.id]?.t || 'this weapon')}: only a Sword, Cleaver, Shortsword or Spear takes a shield.</span>`
-        : `<input class="dcin" list="dl-${k}" data-dsl="${k}" value="${esc(sl.id ? iname(sl.id) : '')}" placeholder="Type or pick…">`}
+        : `<button class="dcin dcpb" data-dpk="${k}">${sl.id ? iimg(sl.id) + esc(iname(sl.id)) : '<span class="sub">Pick an item…</span>'}</button>`}
       ${sl.id ? `<a href="javascript:void 0" data-dclr="${k}" title="Remove">✕</a>` : ''}${extra}
-      ${sum ? `<div class="dcsum sub">${esc(sum)}${sl.id && !WEB ? ` · <a href="#/item/${sl.id}">Item Page</a>` : ''}</div>` : ''}</div>`;
+      ${sum ? `<div class="dcsum sub">${esc(sum)}${sl.id && !WEB ? ` · <a href="#/item/${sl.id}">Item Page</a>` : ''}</div>` : ''}${DCP?.k === k ? `<div class="dcph">${dcPickHtml(k)}</div>` : ''}</div>`;
   };
-  const lists = DC_SLOTS.map(([k]) => `<datalist id="dl-${k}">${dcChoices(k).map(([n, id]) => {
-    const e = EQ(id); const t = e.s === 'w' ? (D.items[id]?.t || '') + ' · ATK ' + e.a[0] : e.d ? 'DEF ' + e.d[0] : '';
-    return `<option value="${esc(n)}" label="${esc(t)}">`; }).join('')}</datalist>`).join('');
+  const wear = [...new Set((DCI?.items || []).filter(o => o.on).map(o => o.at))];
+  const wearHtml = WEB ? '' : `<div class="gcopt">${wear.length ? `<span>Use What a Character Wears:</span>${wear.map(n => `<button class="btn sm" data-dwear="${esc(n)}">${esc(n)}</button>`).join('')}` : `<span class="sub">${DCI?.state === 'ok' ? 'No character wears anything the calculator knows.' : 'With the game open in RPCS3, your characters\' gear can be loaded here.'}</span>`}</div>`;
 
   // ---- stats ----
   const lvMode = DC.mode === 'level' && c.lvb;
@@ -543,9 +618,9 @@ function dcRender() {
   const foeBox = foe ? `<div class="dcfoe sub">Lv. ${byMon ? DC.mlv : DC.lv} · HP ${fmtN(foe.HP)} · STR ${foe.STR} · VIT ${foe.VIT} · INT ${foe.INT} · SPR ${foe.SPR} · AGI ${foe.AGI} · DEX ${foe.DEX}</div>` : '';
   const slayN = KILLER_NAMES[c.slay];
 
-  el.innerHTML = lists + foeOpts + `
+  el.innerHTML = foeOpts + `
     ${sec('Equipment', '', 'var(--violet)')}
-    ${WEB ? '' : ocrHtml(c)}
+    ${wearHtml}${WEB ? '' : ocrHtml(c)}
     <div class="dcslots">${DC_SLOTS.map(slotRow).join('')}</div>
     <p class="note">A shield goes only with a Sword, Cleaver, Shortsword or Spear: with a shield on, the weapon list shows only those, and other
       weapons leave the shield slot closed (the game's rule as players see it; the check was not found in the game code). A shield only changes your stats here, not the damage.
@@ -575,13 +650,29 @@ function dcRender() {
 
   const q = (s, f) => el.querySelectorAll(s).forEach(f);
   const re = () => { dcSave(); dcRender(); };
-  q('[data-dsl]', i => i.onchange = () => {
-    const k = i.dataset.dsl, s = DC.slots[k];
-    const id = dcIdOf(k, i.value.trim());
-    // only what the slot's list offers (a shield only with a weapon that can take one, and the other way round)
-    s.id = id && dcChoices(k).some(([, x]) => x === id) ? id : ''; s.lv = 0; s.elv = 0; s.el = ''; s.broken = false;
-    re();
+  // the picker: typing only redraws the list, so the text box keeps the cursor
+  const wirePick = () => {
+    const h = el.querySelector('.dcph'); if (!h || !DCP) return;
+    const k = DCP.k, set = v => { DC.slots[k] = v; DCP = null; re(); };
+    h.querySelectorAll('[data-dpo]').forEach(a => a.onclick = () => { const o = DCI.items.find(y => dcOwnKey(y) === a.dataset.dpo); if (o) set(dcOwnSlot(o)); });
+    h.querySelectorAll('[data-dpi]').forEach(a => a.onclick = () => set({...dcEmpty(), id: a.dataset.dpi}));
+    h.querySelectorAll('[data-dpf]').forEach(b => b.onclick = () => { DCP.f = b.dataset.dpf; h.innerHTML = dcPickHtml(k); wirePick(); });
+    h.querySelector('[data-dpx]').onclick = () => { DCP = null; re(); };
+    const i = h.querySelector('[data-dpq]');
+    i.oninput = () => { DCP.q = i.value; const t = document.createElement('div'); t.innerHTML = dcPickHtml(k); h.querySelector('.dcpl').replaceWith(t.querySelector('.dcpl')); wirePick(); };
+    i.onkeydown = e => { if (e.key === 'Escape') { DCP = null; re(); } else if (e.key === 'Enter') h.querySelector('.dcpi')?.click(); };
+  };
+  q('[data-dpk]', b => b.onclick = () => {
+    const k = b.dataset.dpk;
+    if (DCP?.k === k) { DCP = null; re(); return; }
+    DCP = {k, q: '', f: DCP?.f || ''}; re();
+    el.querySelector('[data-dpq]')?.focus();
+    // your items as they are now, then the list again
+    dcInvRead().then(() => { if (DCP?.k === k && !DCP.q && document.contains(el)) { dcSave(); const f = document.activeElement?.matches?.('[data-dpq]'); dcRender(); if (f) el.querySelector('[data-dpq]')?.focus(); } });
   });
+  wirePick();
+  q('[data-ded]', a => a.onclick = () => { const x = {...DC.slots[a.dataset.ded]}; delete x.own; DC.slots[a.dataset.ded] = x; re(); });
+  q('[data-dwear]', b => b.onclick = () => { dcWear(b.dataset.dwear); DCP = null; re(); });
   q('[data-dclr]', a => a.onclick = () => { DC.slots[a.dataset.dclr] = {id: '', lv: 0, el: '', elv: 0, broken: false}; re(); });
   q('[data-dlv]', s => s.onchange = () => { const x = DC.slots[s.dataset.dlv]; x.lv = +s.value; x.elv = Math.max(1, Math.min(x.elv, x.lv)); if (!x.lv) { x.el = ''; x.elv = 0; } re(); });
   q('[data-del]', s => s.onchange = () => { const x = DC.slots[s.dataset.del]; x.el = s.value; x.elv = s.value ? x.lv : 0; re(); });

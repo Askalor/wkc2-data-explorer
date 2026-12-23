@@ -33,6 +33,20 @@ BAG_LISTS = ((0, 'Item Storage', 'table'), (36, 'Equipment Storage', 'obj'), (72
 # which id belongs to which name is not read from the code yet
 CHAR_NAMES = {0: 'Leonard', 1: 'Yulie', 2: 'Eldore', 3: 'Kara', 4: 'Caesar', 12: 'Avatar'}
 CHAR_LISTS = ((3884, ''), (3920, ' Artifacts'))
+# what a character wears: 11 item numbers (the +8 of the items in its +3884 list) from +272: weapon, five armor
+# pieces, shield (+296), two accessories (+300, +304)… (equip routine 0x3b6030; read back by 0x3b0fe0 → 0x3e5be4)
+CHAR_WORN = (272, 11)
+
+
+def _copy_stats(s):
+    """what this copy of a weapon, armor piece or shield adds, as the game keeps it in the item itself: enhancement and
+    appraisal together (vt168 0x3ef310, vt172, vt176, vt180…192, 0x3b0fe0 read these fields). Appraising writes them at
+    once (0x3f34a0) and sets +23: the item's own stat bonuses (row 1202) then do not count.
+    -> {b: [HP, MP, STR, VIT, INT, SPR, AGI, DEX], a: [ATK, MAG ATK], e: [Fire, Earth, Wind, Water], n: element levels,
+    k: element kind (2…5 = that order), s: 1 when appraised, d: durability, c: critical chance added}"""
+    return dict(b=list(struct.unpack('>8h', s[24:40])), a=list(struct.unpack('>2h', s[40:44])),
+                e=list(struct.unpack('>4h', s[48:56])), n=s[19], k=s[18], s=1 if s[23] else 0,
+                d=struct.unpack('>h', s[12:14])[0], c=round(struct.unpack('>f', s[44:48])[0], 6))
 
 if sys.platform == 'win32':
     from ctypes import wintypes as wt
@@ -506,8 +520,11 @@ class LiveReader:
             up = s[16] if cls in EQUIP_CLASSES and stride >= 20 else 0
             # sn: +8, the number the game gives the item in its list (new equipment: its slot + 1, 0x3e84c4);
             # with the place it tells one owned copy from another while it stays in that list
-            out.append(dict(id=str(iid), n=n, up=up, at=place, sn=struct.unpack('>I', s[8:12])[0],
-                            eq=1 if cls in EQUIP_CLASSES or cls == ACCESSORY_CLASS else 0))
+            r = dict(id=str(iid), n=n, up=up, at=place, sn=struct.unpack('>I', s[8:12])[0],
+                     eq=1 if cls in EQUIP_CLASSES or cls == ACCESSORY_CLASS else 0)
+            if cls in EQUIP_CLASSES and stride >= 56:
+                r['x'] = _copy_stats(s)
+            out.append(r)
         return True
 
     def read(self):
@@ -544,6 +561,12 @@ class LiveReader:
                         name = CHAR_NAMES.get(k, 'Character %d' % (k + 1)) + suffix
                         if self._list(chars + k * 4096 + off, 'obj', name, items) and len(items) > before:
                             places.append(name)
+                            if off == CHAR_LISTS[0][0]:
+                                worn = p.read(chars + k * 4096 + CHAR_WORN[0], 4 * CHAR_WORN[1])
+                                worn = set(struct.unpack('>%dI' % CHAR_WORN[1], worn)) - {0} if worn else set()
+                                for it in items[before:]:
+                                    if it['eq'] and it['sn'] in worn:
+                                        it['on'] = 1
             if not items:
                 return dict(state='no_save')
             return dict(state='ok', items=items, places=places)
