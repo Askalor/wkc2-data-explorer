@@ -1710,7 +1710,7 @@ P.aggro = () => {
   const df = (S.defend || [0, 0]).reduce((a, b) => a + b, 0);
   const acts = [
     ...(up.length ? [[up.map(r => skIco(r)).join(''), up.map(nm).join(', '), `<b class="hup">${sg(tot(up[0]))}</b>`, 'The fastest way to take the aggro']] : []),
-    ...(st.length ? [[st.map(r => skIco(r)).join(''), st.map(nm).join(', '), `<b class="hup" style="white-space:nowrap">Steals ${st[0].hs}%</b>`, 'Moves the hate of an ally to you, on the enemies near you']] : []),
+    ...(st.length ? [[st.map(r => skIco(r)).join(''), st.map(nm).join(', '), `<b class="hup" style="white-space:nowrap">Steals ${st[0].hs}%</b>`, `Moves the hate of an ally to you, on every enemy. The enemy only notices when it picks its next target ${PROV}: in a player's test it took 2 to 5 uses`]] : []),
     ...(df ? [['', 'Defend', `<b>${sg(df)}</b>`, 'Every time it activates, 0.5 s after the button. No need to block a hit, but it empties your turn gauge']] : []),
     ...(down.length ? [[down.map(r => skIco(r)).join(''), down.map(nm).join(', '), `<b class="hdn">${sg(tot(down[0]))}</b>`, 'Lowers the hate you have (the text of Uncanny Cry says the opposite)']] : [])];
   const span = (c, f) => { const x = l.filter(r => r.c === c && tot(r) >= 0 && tot(r) < 300 && f(r)).sort((a, b) => tot(a) - tot(b)); if (!x.length) return '<span class="sub">—</span>';
@@ -1736,7 +1736,8 @@ P.aggro = () => {
       <li><b>Uses add up in full</b>, up to 30,000 on each enemy. 10 Provokes give 3,000, less what falls meanwhile.</li>
       <li><b>To take the aggro</b> you need more hate than who has it: Provoke, Threaten, more damage, or Decoy to steal it.</li>
       <li><b>Heals, buffs and Defend</b> count on every enemy that already has hate for the one who receives them. The HP healed does not matter.</li>
-      <li><b>Area skills</b> count on each enemy they hit.</li></ul>
+      <li><b>Area skills</b> count on each enemy they hit.</li>
+      <li><b>The change is not instant.</b> An enemy looks at the hate once per action, right after deciding its attack, so the attack already chosen still goes to the old target.</li></ul>
     ${sec('Take or Lose the Aggro', '', 'var(--violet)')}
     ${tb(['Action', 'Hate', 'What It Does'], acts.map(([i, n, h, t]) => [`<span class="skn">${i}<b>${esc(n)}</b></span>`, h, t]))}
     <details class="fold"><summary>More About Defend</summary><ul class="hlist"><li>The hate comes 0.5 s after the button, together with the guard. The animation does not matter.</li>
