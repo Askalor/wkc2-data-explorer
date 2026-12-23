@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Item lists: the 3D pictures of weapons and armor are back. The game's shaders write 0 as transparency, so since the
+  viewer uses them every saved picture came out empty. Missing pictures are drawn again the first time a list shows them.
 - Enemies tab: spawn points that no enemy table of the map or quest uses are a separate kind, Unused Spawn Points,
   hidden at first (the game's spawner only picks points its tables list).
 - Maps with several parts: a click on a small part makes it the large one (pointing at it no longer does); a click on

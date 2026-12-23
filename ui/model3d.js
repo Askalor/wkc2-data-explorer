@@ -43,10 +43,12 @@ function viewModel(canvas, model) {
     const t = gl.createTexture(), img = new Image();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([190, 190, 195, 255]));
-    loads.push(new Promise(ok => { img.addEventListener('load', ok); img.addEventListener('error', ok); }));
+    let done;
+    loads.push(new Promise(ok => { done = ok; }));
+    img.onerror = () => done();
     img.onload = () => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT); draw(); };
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT); draw(); done(); };
     img.src = url; texs[name] = t;
   });
   // textures the game draws every frame from its texture animations (FORMATS "Texture animation"): each layer copies
@@ -272,8 +274,14 @@ function viewModel(canvas, model) {
     if (st.cull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
     // blending is on in the character pass (0x824c94: id 4 = 1); the factors are the material's blend mode
     gl.enable(gl.BLEND);
-    gl.blendEquationSeparate(GL_EQ[st.eq[0]] ?? gl.FUNC_ADD, GL_EQ[st.eq[1]] ?? gl.FUNC_ADD);
-    gl.blendFuncSeparate(GL_FACT[st.eq[2]], GL_FACT[st.eq[3]], GL_FACT[st.eq[4]], GL_FACT[st.eq[5]]);
+    // Colour as the game blends it. The alpha is ours: the game's usual mode writes 0 there (its screen has no use for
+    // it), but in the page it says how much the model covers, and with 0 every saved picture came out empty.
+    // Replace: covered; mixed by alpha: adds up; light added or taken away: covers nothing more
+    const [src, dst] = [st.eq[2], st.eq[3]];
+    gl.blendEquationSeparate(GL_EQ[st.eq[0]] ?? gl.FUNC_ADD, gl.FUNC_ADD);
+    gl.blendColor(0, 0, 0, 1);
+    gl.blendFuncSeparate(GL_FACT[src], GL_FACT[dst], ...(dst === 0 ? [gl.CONSTANT_ALPHA, gl.ZERO]
+      : dst === 5 ? [gl.ONE, gl.ONE_MINUS_SRC_ALPHA] : [gl.ZERO, gl.ONE]));
     for (let a = 0; a < 16; a++) gl.disableVertexAttribArray(a);
     const at = (l, b, n) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); };
     P.attributes.forEach(a => {
