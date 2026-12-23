@@ -687,7 +687,6 @@ function dcRender() {
     if (!sk) {
       res = `<p class="sub">Pick a weapon to choose one of its skills.</p>`;
     } else {
-      DC.sk = sk.key;
       res = sk.dm.mg ? dcMagicHtml(c, foe, pick, sk, sks) : dcPhysHtml(c, foe, pick, sk, sks);
     }
   }
@@ -765,7 +764,14 @@ function dcRender() {
   q('[data-dmlv]', i => i.onchange = () => { DC.mlv = Math.trunc(+i.value) || 0; re(); });
   q('[data-dlvl]', s => s.onchange = () => { DC.lv = +s.value; re(); });
   q('[data-dslay]', s => s.onchange = () => { DC.slayer = s.checked; re(); });
-  q('[data-dsk]', s => s.onchange = () => { DC.sk = s.value; re(); });
+  q('[data-dsk]', b => b.onclick = () => { DC.sk = b.dataset.dsk; re(); });
+  q('[data-dskt]', b => b.onclick = () => {
+    // the other tab opens on the skill last used there
+    const m = b.dataset.dskt === '1', l = dcSkills(c.wt).filter(x => !!x.dm.mg === m), last = m ? DC.skM : DC.skA;
+    DC[m ? 'skA' : 'skM'] = el.querySelector('[data-dsk].on')?.dataset.dsk || '';
+    const to = l.find(x => x.key === last) || l[0];
+    if (to) { DC.sk = to.key; re(); }
+  });
   q('[data-ocr]', b => b.onclick = () => ocrRun(b.dataset.ocr === 'clip'));
   q('[data-dund]', s => s.onchange = () => { DC.undead = s.checked; re(); });
   q('[data-dpas]', s => s.onchange = () => { DC.pas[s.dataset.dpas] = s.checked; re(); });
@@ -775,11 +781,21 @@ function dcRender() {
   q('[data-dhpl]', s => s.onchange = () => { const v = Math.trunc(+s.value); DC.hpc = s.value === '' || v >= +s.max ? null : Math.max(1, v || 1); re(); });
 }
 const dcNum = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en-US');
-// the skill picker: the weapon's skills, then the spells
+// the skill picker: a tab for attacks and one for magic; one row per kind (every weapon skill has exactly one of Slash,
+// Strike, Thrust) or per element, weakest first. The number is the skill's value of that kind, the small icon its element
+const DC_ROWS = [['Strike', 'ico_attr_a'], ['Thrust', 'ico_attr_t'], ['Slash', 'ico_attr_s']];
+const DC_MROWS = [['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e'], ['Holy', '']];
 function dcSkillSel(sks, sk) {
-  const opt = x => `<option value="${esc(x.key)}"${x === sk ? ' selected' : ''}>${esc(x.n)} (${esc(x.dm.v.map((y, j) => y ? DC_V[j] + ' ' + y : '').filter(Boolean).join(', '))}${x.dm.mg ? ', Power ' + x.dm.p : ''})</option>`;
-  const grp = (t, l) => l.length ? `<optgroup label="${esc(t)}">${l.map(opt).join('')}</optgroup>` : '';
-  return `<div class="gcopt"><label>Skill <select data-dsk>${grp('Weapon Skills', sks.filter(x => !x.dm.mg))}${grp('Elemental Magic', sks.filter(x => x.dm.mg && x.c === 7))}${grp('Divine Magic', sks.filter(x => x.dm.mg && x.c === 8))}</select></label></div>`;
+  const mg = !!sk.dm.mg, val = (x, k) => x.dm.v[DC_V.indexOf(k)] || 0, small = u => u ? `<img src="${u}" alt="">` : '';
+  const chip = (x, k) => {
+    const el = mg ? null : DC_MROWS.find(([e]) => val(x, e));
+    return `<button data-dsk="${esc(x.key)}"${x.key === sk.key ? ' class="on"' : ''} title="${esc(`${x.n} · ${x.dm.v.map((y, j) => y ? DC_V[j] + ' ' + y : '').filter(Boolean).join(' · ')}${mg ? ' · Power ' + x.dm.p : ''}${x.mp ? ' · MP ' + x.mp : ''}`)}">${skIco(x)}${esc(x.n)}<i>${mg ? x.dm.p : val(x, k)}</i>${el ? `<i class="el">${small(D.icons?.[el[1]])}${val(x, el[0])}</i>` : ''}</button>`;
+  };
+  const rows = (mg ? DC_MROWS : DC_ROWS).map(([k, ic]) => [k, ic, sks.filter(x => !!x.dm.mg === mg && val(x, k)).sort((x, y) => mg ? x.dm.p - y.dm.p : val(x, k) - val(y, k))]).filter(r => r[2].length);
+  const has = m => sks.some(x => !!x.dm.mg === m);
+  const tab = (m, n) => `<button data-dskt="${m ? 1 : 0}"${m === mg ? ' class="on"' : has(m) ? '' : ' disabled title="Pick a weapon first"'}>${n}</button>`;
+  return `<div class="gseg dctm">${tab(false, 'Attacks')}${tab(true, 'Magic')}</div>
+    <div class="dcsk">${rows.map(([k, ic, l]) => `<div><b>${small(D.icons?.[ic])}${k}</b><span>${l.map(x => chip(x, k)).join('')}</span></div>`).join('')}</div>`;
 }
 // ---- result: one physical skill ----
 // skills of several hits: the total for each number of hits that land (all … 1)
