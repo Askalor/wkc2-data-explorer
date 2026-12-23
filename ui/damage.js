@@ -782,20 +782,21 @@ function dcRender() {
 }
 const dcNum = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en-US');
 // the skill picker: a tab for attacks and one for magic; one row per kind (every weapon skill has exactly one of Slash,
-// Strike, Thrust) or per element, weakest first. The number is the skill's value of that kind, the small icon its element
+// Strike, Thrust) or per element, weakest first. Holy is called No Element in the game's skill texts
 const DC_ROWS = [['Strike', 'ico_attr_a'], ['Thrust', 'ico_attr_t'], ['Slash', 'ico_attr_s']];
 const DC_MROWS = [['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e'], ['Holy', '']];
 function dcSkillSel(sks, sk) {
   const mg = !!sk.dm.mg, val = (x, k) => x.dm.v[DC_V.indexOf(k)] || 0, small = u => u ? `<img src="${u}" alt="">` : '';
-  const chip = (x, k) => {
-    const el = mg ? null : DC_MROWS.find(([e]) => val(x, e));
-    return `<button data-dsk="${esc(x.key)}"${x.key === sk.key ? ' class="on"' : ''} title="${esc(`${x.n} · ${x.dm.v.map((y, j) => y ? DC_V[j] + ' ' + y : '').filter(Boolean).join(' · ')}${mg ? ' · Power ' + x.dm.p : ''}${x.mp ? ' · MP ' + x.mp : ''}`)}">${skIco(x)}${esc(x.n)}<i>${mg ? x.dm.p : val(x, k)}</i>${el ? `<i class="el">${small(D.icons?.[el[1]])}${val(x, el[0])}</i>` : ''}</button>`;
+  // as in the game's skill text: the icon of each kind and element with its value, "+2 / +3"
+  const chip = x => {
+    const v = [...DC_ROWS, ...DC_MROWS].filter(([k, ic]) => ic && val(x, k)).map(([k, ic]) => `<i>${small(D.icons?.[ic]) || k + ' '}+${val(x, k)}</i>`).join('<u>/</u>');
+    return `<button data-dsk="${esc(x.key)}"${x.key === sk.key ? ' class="on"' : ''} title="${esc(`${x.n} · ${x.dm.v.map((y, j) => y ? DC_V[j] + ' +' + y : '').filter(Boolean).join(' / ')}${mg ? ' · Power ' + x.dm.p : ''}${x.mp ? ' · MP ' + x.mp : ''}`)}">${skIco(x)}${esc(x.n)}${v}</button>`;
   };
   const rows = (mg ? DC_MROWS : DC_ROWS).map(([k, ic]) => [k, ic, sks.filter(x => !!x.dm.mg === mg && val(x, k)).sort((x, y) => mg ? x.dm.p - y.dm.p : val(x, k) - val(y, k))]).filter(r => r[2].length);
   const has = m => sks.some(x => !!x.dm.mg === m);
   const tab = (m, n) => `<button data-dskt="${m ? 1 : 0}"${m === mg ? ' class="on"' : has(m) ? '' : ' disabled title="Pick a weapon first"'}>${n}</button>`;
   return `<div class="gseg dctm">${tab(false, 'Attacks')}${tab(true, 'Magic')}</div>
-    <div class="dcsk">${rows.map(([k, ic, l]) => `<div><b>${small(D.icons?.[ic])}${k}</b><span>${l.map(x => chip(x, k)).join('')}</span></div>`).join('')}</div>`;
+    <div class="dcsk">${rows.map(([k, ic, l]) => `<div><b>${small(D.icons?.[ic])}${k === 'Holy' ? 'No Element' : k}</b><span>${l.map(chip).join('')}</span></div>`).join('')}</div>`;
 }
 // ---- result: one physical skill ----
 // skills of several hits: the total for each number of hits that land (all … 1)
