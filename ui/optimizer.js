@@ -188,7 +188,7 @@ const opTest = id => /^[?(]|^Debug /.test(iname(id)) || !iname(id);
 const opMax = id => D.enhance?.[id]?.length || 0;
 function opPiece(sl) {
   const it = dcItem(sl), e = it.e;
-  return {id: sl.id, sl, it, t: e.t, g: e.g || 0, y: e.y || 0, no: e.no || [], st: it.stats.slice(2, 8), atk: it.atk || 0, mag: it.mag || 0, hit: it.hit || 0, crit: it.crit || 0, d: (it.def || 0) + (it.res || 0), def: it.def || 0, res: it.res || 0, hp: it.stats[0] || 0,
+  return {id: sl.id, sl, it, t: e.t, g: e.g || 0, y: e.y || 0, no: e.no || [], st: it.stats.slice(2, 8), atk: it.atk || 0, mag: it.mag || 0, hit: it.hit || 0, crit: it.crit || 0, d: (it.def || 0) + (it.res || 0), def: it.def || 0, res: it.res || 0, hp: it.stats[0] || 0, mp: it.stats[1] || 0,
     A: e.s === 'w' ? [it.kinds[0], it.kinds[2], it.kinds[1], it.kinds[3], it.el[0], it.el[3], it.el[2], it.el[1]].map(v => Math.max(0, Math.min(255, v || 0))) : null, key: sl.own || sl.from ? dcOwnKey(sl.own || sl.from) : ''};
 }
 // one of the player's copies. Fully Upgraded: the same copy with the levels it still lacks. The levels it has stay, and so does its element (a copy
@@ -273,7 +273,7 @@ function opBase(wt) {
     const lv = dcLevelBase(), pas = dcPassives(wt).filter(r => DC.pas[r.key]);
     const less = k => pas.reduce((t, r) => { const m = (r.b.a || '').match(/^−(\d+)% (Elemental|Divine) Magic Casting Time/); return t + (m && m[2] === k ? +m[1] / 100 : 0); }, 0);
     const ct = ['Elemental', 'Divine'].map(k => (wt === 4 || wt === 20 ? 0.8 : 1) * Math.max(0, 1 - less(k)));
-    return {ct, st: DC_STATS.map(k => lv[k]), pAtk: pas.reduce((t, r) => t + (r.b.pw?.atk || 0), 0), pCrit: pas.reduce((t, r) => t + (r.b.pw?.crit || 0), 0), fs: pas.filter(r => r.b.hp?.k === 'atk').map(r => r.b.hp.v)};
+    return {ct, hp: lv.lvHP + lv.upHP, mp: lv.lvMP + lv.upMP, st: DC_STATS.map(k => lv[k]), pAtk: pas.reduce((t, r) => t + (r.b.pw?.atk || 0), 0), pCrit: pas.reduce((t, r) => t + (r.b.pw?.crit || 0), 0), fs: pas.filter(r => r.b.hp?.k === 'atk').map(r => r.b.hp.v)};
   });
 }
 function opBuild(B, w, set) {
@@ -568,12 +568,12 @@ function opAltHtml(V) {
   const seg = [1, 2, 5, 10].map(n => `<button data-opl="${n}"${OP.lose === n ? ' class="on"' : ''}>${n}%</button>`).join('');
   const B = opBase(V.cur.w.t), KS = DC_SLOTS.slice(1).map(x => x[0]), same = (a, b) => a?.id === b?.id && a?.key === b?.key;
   const row = (x, i) => {
-    const set = opShield(V.cur.w) ? x.set : {...x.set, sh: null}, b = opBuild(B, V.cur.w, set), l = Object.values(set).filter(Boolean), sum = k => l.reduce((t, p) => t + p[k], 0);
+    const set = opShield(V.cur.w) ? x.set : {...x.set, sh: null}, b = opBuild(B, V.cur.w, set), l = Object.values(set).filter(Boolean), sum = k => l.reduce((t, p) => t + p[k], 0), all = k => fmtN(Math.max(1, Math.trunc(B[k] + V.cur.w[k] + sum(k))));
     const diff = KS.filter(k => set[k] && !(k.startsWith('ac') ? ['ac1', 'ac2'].some(q => same(set[k], V.ref[q])) : same(set[k], V.ref[k])));
-    return `<tr data-opa="${i}"${i === OPR.alt ? ' class="on"' : ''}><td><b>${i ? '−' + dcNum((1 - x.d) * 100, 1) + '%' : 'Most Damage'}</b></td><td class="num">${fmtN(sum('def') + b.st[1])}</td><td class="num">${fmtN(sum('res') + b.st[3])}</td><td class="num">${sum('hp') ? '+' + fmtN(sum('hp')) : '–'}</td><td class="num">${b.st[0]}</td><td class="num">${b.st[5]}</td><td class="num">${dcNum(opHitC(b, OPR.full) * 100, 1)}%</td><td>${opBurden(b.g)}</td><td class="sub">${i ? diff.map(k => opName(set[k])).join(', ') || 'Same pieces' : 'The set found'}</td></tr>`;
+    return `<tr data-opa="${i}"${i === OPR.alt ? ' class="on"' : ''}><td><b>${i ? '−' + dcNum((1 - x.d) * 100, 1) + '%' : 'Most Damage'}</b></td><td class="num">${fmtN(sum('def') + b.st[1])}</td><td class="num">${fmtN(sum('res') + b.st[3])}</td><td class="num">${all('hp')}</td><td class="num">${all('mp')}</td><td class="num">${b.st[0]}</td><td class="num">${b.st[5]}</td><td class="num">${dcNum(opHitC(b, OPR.full) * 100, 1)}%</td><td>${opBurden(b.g)}</td><td class="sub">${i ? diff.map(k => opName(set[k])).join(', ') || 'Same pieces' : 'The set found'}</td></tr>`;
   };
   return `<div class="opalt"><div class="dch"><h3>Similar Builds</h3>${dcTip('Other armor and accessories for the same weapon that deal almost as much and protect more. Defence is DEF + VIT and Magic Defence RES + SPR, as the game adds them up. Click one to see it.')}<span class="sub">Damage you accept to lose</span><div class="gseg">${seg}</div></div>
-    <div class="opscroll"><table class="t"><thead><tr><th>Damage</th><th class="num">Defence</th><th class="num">Magic Def.</th><th class="num">HP</th><th class="num">STR</th><th class="num">DEX</th><th class="num">Hit</th><th>Burden</th><th>What Changes</th></tr></thead><tbody>${V.alts.map(row).join('')}</tbody></table></div>${V.alts.length < 2 ? '<p class="sub">Nothing protects more within this limit.</p>' : ''}</div>`;
+    <div class="opscroll"><table class="t"><thead><tr><th>Damage</th><th class="num">Defence</th><th class="num">Magic Def.</th><th class="num" title="Highest HP: level, passives and everything worn">Max HP</th><th class="num" title="Highest MP: level, passives and everything worn">Max MP</th><th class="num">STR</th><th class="num">DEX</th><th class="num">Hit</th><th>Burden</th><th>What Changes</th></tr></thead><tbody>${V.alts.map(row).join('')}</tbody></table></div>${V.alts.length < 2 ? '<p class="sub">Nothing protects more within this limit.</p>' : ''}</div>`;
 }
 // the best skill, weapon and upgrades for each weakness of a neutral enemy, with this armor
 function opWeakHtml(V) {
