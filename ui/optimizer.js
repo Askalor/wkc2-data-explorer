@@ -373,7 +373,14 @@ function opAlts(jobs, set0, full, rows) {
 }
 // the ones to show: within the damage the user accepts to lose, at most six, spread from the most damage to the most protection
 function opAltShow(l) {
-  const L = l.filter(x => x.d >= 1 - OP.lose / 100 - 1e-9), n = 6;
+  const all = l.filter(x => x.d >= 1 - OP.lose / 100 - 1e-9), L = all.slice(0, 1), n = 6;
+  // sets within 0.6% of damage of each other are the same in practice: only the one of them that protects the most is shown,
+  // and only when it protects at least 2% more than the one before it
+  for (let i = 1; i < all.length;) {
+    let j = i, best = all[i]; while (j < all.length && all[j].d >= all[i].d - 0.006) { if (all[j].t > best.t) best = all[j]; j++; }
+    if (best.t > L[L.length - 1].t * 1.02) L.push(best);
+    i = j;
+  }
   return L.length <= n ? L : Array.from({length: n}, (_, i) => L[Math.round(i * (L.length - 1) / (n - 1))]);
 }
 // element levels of a weapon of the game: n in all, e of them of an element
