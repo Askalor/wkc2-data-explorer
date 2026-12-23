@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **Damage Optimizer (Tools)**: finds the weapon, upgrades, armor and accessories that deal the most damage, against the real
+  enemies of a level range or one enemy. Uses only your items (as they are in your game) or every item fully upgraded, with
+  the best mix of normal and element levels. Pick several weapon classes to get one set of armor that suits all of them.
+  Compare by Damage per Use or Damage per Minute, which counts the turn gauge (Burden) and the length of each skill's
+  animation (likely). Shows the best builds, each skill's damage and time, the passives still worth learning, and opens
+  a build in the Damage Calculator.
 - Damage Calculator: new layout. Equipment, Stats, Skill, Buffs and Debuffs are tabs on the left; the target and the damage stay
   in view on the right and follow every change. Click a body part to see its damage in large figures. The long explanations
   are closed under Details and How It Is Worked Out.

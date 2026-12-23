@@ -275,6 +275,32 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
 - Combo: when ctx `+5460` is set, the result gets the step's value G `+1744 + 4(n−1)` (`0x5c3cb0` / `0x5c3c2c`); not in the calculator.
 - Magic skills have no weapon test in the skill check `0x3ae474` (wheels 7/8 branch to `0x3ae8a4` / `0x3aee94`: only `0x5cac88` and a unit flag, error −10).
 
+### Burden, turn gauge and skill time (read 2026-12-23)
+- **Weight** — Confirmed (game code): `1202[8]` = record byte `+44`, in hundredths of a second. The recalculation `0x3b0fe0` (loop `0x3b12bc`…`0x3b13dc`) adds
+  it for the 11 worn slots (character `+272…+312`: weapon, armor, shield, accessories) to the value without equipment and stores the turn time
+  at status `+104 + 2 × copy` (copy 0 without gear, 1 with gear, 2 in battle); `vt656` `0x3bf544` reads it ÷ 100. `0x3b5a94` gives the same sum by kind.
+  Weapons 100 / 150 / 250, armor 15 (Light) / 30 (Medium) / 45 (Heavy) a piece, Heavy shields 100, Light shields and accessories 0.
+  Value without equipment = `chara_btl_param 420` last value × 10: 0 for the avatars and Leonard (`c0001_prm0001`), 3.00 s for the knights (`k0001…k0006`).
+- **Burden label** — Confirmed (game code `0x5f92b4` + in game): turn time with gear − without: **≥ 3.3 s Heavy, ≤ 1.6 s Light, else Medium** (TOC+9444 / +9452; texts
+  `mm_wq_list_title_10` / `_08` / `_09`). So it goes by the total, not by how many pieces are heavy. Checked with a player's picture: Kara with Starmaker (150), Mithril Cuirass, Zore
+  Gauntlets, Archaeolith Cuisses and Boots (45 each), Sharp Earrings and Bai Hu Cloak (0) = exactly 3.30 s, shown as Heavy.
+- **Turn gauge** — Confirmed (game code `0x2a188c`, one slot per fighter, 5,648 bytes from battle `+272`): full after (turn time + the skill's extra) × speed factor (`0x55db84`), at least
+  0.1 s (`0x2a21ac`…`0x2a2248`). Using a skill (`0x292358`) sets the gauge to 0 and the extra to `battle_cmd 730` (byte `+26`, tenths of a second, −10…+10; 0 for every
+  attack skill of the player). `+28` = 2 s holds it only until the command starts. `0x29727c` keeps the gauge at 0 while the command waits to start (unit flags `+16`: bit 54 set, bit 27
+  clear) or during a combo (bit 48); `0x247b60` sets bit 27 when the motion begins, so the gauge **fills during the animation**.
+- **Animation of a skill** — Confirmed (files + game code): `battle_cmd 670` (entry `+0`) = crc32 of the motion's name (cp932, e.g. アビ06_07) in
+  `/data/character/editchara/mot/mot_type01_ws*.hpk` and `mot_btl_base00.hpk`, `.cfg` line `MOT_INFO_START "name", speed, blend, first frame, last frame` (handler `0x1eef1c`: speed `+68`, frames `+56`/`+58`).
+  Seconds = (last − first) ÷ (2 × speed × 30) (`0x271188`, `0x508f9c`; 30 = frame rate, `0x73c9c`; 25 on the other video mode). `MOT_EVENT` values are shares of that length: `HIT` = a hit
+  lands, `COMBO_START`, `KEY`, `CHANGE` (from here the stick can move the character, unit bit 32, `0x24bd54` / `0x29fec8`). Nightmare 130 frames at 0.55 = 3.94 s, hit at 2.17 s; Deathdriver 85 at
+  0.5 = 2.83 s, hits at 1.05 and 1.84 s. Names that `data/rc/action/editchara.sact` plays as a sequence (dashes, charges) and air skills (jump first, `PlayAbilityAir` in `editchara.nut`)
+  have no fixed length.
+- **When the next skill can start** — Likely: the action record is closed after its last hit (`0x26a4d4`), but the step that starts the next motion while the old one still plays
+  (`0x2603a8`) was not read to its end. Players report that Nightmare takes longer than the gauge at Medium Burden and Deathdriver does not, which fits the whole animation (an axe with light armor: 3.10 s).
+  The Damage Optimizer uses the longer of gauge and whole animation.
+- `battle_cmd 630[1]` of weapon skills: time added to the moment the result is due (`0x54f884`), not an extra wait of the gauge.
+- Skills with a rule of their own (row `250` effects): HPダメージ補正 by distance `0x0e2393a6` (Twin Charge, Streak Rush), HP left `0xe02df28a` (Twin Edge), hate `0x972ac21c` (Crowd Control);
+  命中率DOWN 50 with no time (Blind Swing). Their numbers were not worked out.
+
 ## 7. Gathering — Likely
 
 Per map: `map_XXX_sp` (points), `map_XXX_sp_type` (point type), `map_XXX_sp_item` (what it gives).

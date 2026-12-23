@@ -6,6 +6,7 @@ anything only "likely" is marked that way in the interface too.
 import os
 import re
 import struct
+import zlib
 from collections import Counter
 
 from .conditions import describe, grade_set, parse as cond_parse
@@ -194,7 +195,35 @@ def calc_equipment(eqraw, items):
                 e['p'] = z(1210, 1)[0]
         if 1209 in r:
             e['mx'], e['du'] = z(1209, 2)
+        if z(1202, 9)[8]:       # weight (record byte +44): hundredths of a second of the turn gauge (0x3b0fe0, 0x3b5a94)
+            e['g'] = z(1202, 9)[8]
         out[str(iid)] = e
+    return out
+
+
+def skill_motions(fs):
+    """length of the motion of each skill: crc32 of the motion's name (battle_cmd row 670) -> [seconds, last HIT in
+    seconds]. From the motion lists of the battle packages (MOT_INFO_START "name", speed, blend, first, last): the game
+    turns frames into time with (last - first) / (2 x speed x 30) (0x271188, 0x508f9c; 30 = frame rate, 0x73c9c). Left out:
+    names that data/rc/action/editchara.sact plays as a sequence (dashes and charges, whose time depends on the distance)"""
+    out = {}
+    packs = [p for p in fs.list('/data/character/editchara/mot/', '.hpk') if re.match(r'mot_(type01_ws\d+|btl_base00)\.hpk$', p.rsplit('/', 1)[-1])]
+    try:
+        seq = fs.read('/data/rc/action/editchara.sact').decode('cp932', 'replace') if packs else ''
+    except Exception:
+        seq = ''
+    seq = set(re.findall(r'^\s*ACT_SEQ_START\s*"([^"]+)"', seq, re.M))
+    for p in packs:
+        for nm, data in fs.hpk(p).items():
+            if not nm.endswith('.cfg'):
+                continue
+            for b in data.decode('cp932', 'replace').split('MOT_INFO_START')[1:]:
+                m = re.match(r'\s*"([^"]+)"\s*,\s*([\d.]+)\s*,[^,]*,\s*(\d+)\s*,\s*(\d+)', b)
+                if not m or m[1] in seq or not float(m[2]):
+                    continue
+                t = (int(m[4]) - int(m[3])) / (60 * float(m[2]))
+                hit = [float(h) for h in re.findall(r'MOT_EVENT\s*"HIT"\s*,\s*([\d.]+)', b.split('MOT_INFO_END')[0])]
+                out[zlib.crc32(m[1].encode('cp932')) & 0xffffffff] = [round(t, 3), round(t * max(hit), 3) if hit else 0]
     return out
 
 
@@ -523,7 +552,7 @@ def skills(fs):
                 first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
     # base MP cost: battle_cmd 261 [n] (command +14) -> entry n of the 610…620 table (TOC table +2900, 28 bytes each,
     # 0x4259a8), whose row 680 is the MP cost byte +25 (handler 0x42a024) read by 0x550710 / 0x55fb70
-    mp, ac, dmg, buffs = {}, {}, {}, {}
+    mp, ac, dmg, buffs, anim = {}, {}, {}, {}, {}
     if cdata:
         ent, e, c261, cur = [], None, {}, None
         for x in crow:
@@ -547,6 +576,10 @@ def skills(fs):
                     return 0 if f < 0 else int(struct.unpack('>f', struct.pack('>f', f * 100))[0])
                 pr = list(zip(x['types'], x['params'])) + [(1, 0), (1, 0)]
                 e[710] = [m100(*pr[0]), m100(*pr[1])]
+            elif x['id'] == 670 and e is not None and 670 not in e:   # crc32 of the motion's name -> entry +0 (0x42a074)
+                e[670] = x['params'][0] & 0xffffffff
+            elif x['id'] == 640 and e is not None and 640 not in e:   # [?, ?, 3 = used in the air]
+                e[640] = (x['params'] + [0] * 3)[2]
             elif x['id'] == 660 and e is not None:   # [AC cost, ?] -> nibbles of word +20 (handler 0x42a0c4)
                 e[660] = x['params'][0] & 0xf
             elif x['id'] == 210:      # command id = player_skill 110 [skill id]
@@ -560,6 +593,9 @@ def skills(fs):
         hits = {c: ent[n].get(650, 1) for c, n in c261.items() if 0 <= n < len(ent)}
         mult = {c: ent[n].get(710, [0, 0]) for c, n in c261.items() if 0 <= n < len(ent)}
         ac = {c: ent[n].get(660, 0) for c, n in c261.items() if 0 <= n < len(ent)}
+        # [seconds of the motion, last hit]; air skills start with a jump of no fixed length, so they have none
+        mot = skill_motions(fs)
+        anim = {c: mot[ent[n].get(670)] for c, n in c261.items() if 0 <= n < len(ent) and ent[n].get(670) in mot and ent[n].get(640) != 3}
         # damage of a skill: its HPダメージ effects (status 0x7e496729) — row 150 = the 9 attack values [Slash, Strike,
         # Thrust, Magic, Fire, Water, Wind, Earth, Holy] (command values C in 0x5abb74), row 180 = 4-bit stat weights
         # [STR, VIT, INT, SPR, AGI, DEX] (× 0.1, battle_base 0x9fdcef7b; 0x426abc → attack B76). No row 180: the default
@@ -585,6 +621,21 @@ def skills(fs):
                     pw = int(struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0]) if t == 2 else i32(v)
                 dmg[cur] = dict(v=(r[150] + [0] * 9)[:9], w=(r[180] + [0] * 6)[:6] if 180 in r else None, p=pw,
                                 mg=1 if cur in magic else 0, h=hits.get(cur, 1), x=mult.get(cur, [0, 0]))
+        # skills whose damage or hit chance follows an effect of their own, which the plain numbers do not hold: HPダメージ補正 by
+        # distance (Twin Charge, Streak Rush), HP left (Twin Edge) or hate (Crowd Control), and 命中率DOWN with no time (Blind Swing)
+        own, cur = set(), None
+        for x in crow:
+            if x['id'] == 210:
+                cur = x['params'][0] & 0xffffffff
+            elif x['id'] == 250 and cur in dmg:
+                for n in x['params']:
+                    if n < len(effs):
+                        st = crow[effs[n]]['params'][0] & 0xffffffff
+                        v = next((q['params'] for q in crow[effs[n] + 1:effs[n] + 8] if q['id'] == 160), [])
+                        if st in (0x0e2393a6, 0xe02df28a, 0x972ac21c) or st == 0x7b621d69 and len(v) > 3 and not v[3]:
+                            own.add(cur)
+        for c in own:
+            dmg[c]['o'] = 1
         # statuses a skill applies: every effect of its row 250 (one row can list several effects), values = row 160
         sdef = status_defs(fs.hpk(packs[-1]))
         cur = None
@@ -616,6 +667,8 @@ def skills(fs):
                         k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), dm=dmg.get(k[110][0]), d=desc.get(k[150][1], ''),
                         b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None,
                         bf=buffs.get(k[110][0]) if k.get(175, [0])[0] != 3 else None))
+        if k[110][0] in anim:
+            lst[-1]['an'] = anim[k[110][0]]
     # Shield Splitter (シェルアタック, skill id 0x9fe98e81): the attack of its hit is the attacker's own defence —
     # 0x4279d8 tests the skill id; when it matches, 0x58bedc / 0x56c9b0 copy block +84 into the attack +76, and
     # +84 = attacker DEF (+36) × the defence factor + VIT (+8), built next to the target's defence +80 in 0x5aabf8
