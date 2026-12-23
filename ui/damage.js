@@ -117,18 +117,30 @@ function dcSum(it) {
     e.s === 'w' ? it.el.map((v, j) => v ? `${DC_ELEM[j]} +${v}` : '').filter(Boolean).join(' ') : '',
   ].filter(Boolean).join(' · ');
 }
+// type filter of the picker: a weapon's class (the one its skills go by, DC_WCLASS: Axe holds Axes and Cudgels), the weight
+// of armor and shields, the kind of an accessory
+const DC_CLASS_IC = {1: 'ico_skil_swo', 2: 'ico_skil_bh_swo', 3: 'ico_skil_axe', 4: 'ico_skil_spr', 5: 'ico_skil_bow', 6: 'ico_skil_rod'};
+const dcKind = (k, id) => k === 'w' ? String(DC_WCLASS[EQ(id)?.t] || '') : (k.startsWith('ac') ? D.items[id]?.s : D.items[id]?.t) || '';
+function dcKinds(k) {
+  const have = new Set([...dcChoices(k).map(([, id]) => id), ...dcOwn(k).map(o => o.id)].map(id => dcKind(k, id)).filter(Boolean));
+  if (k !== 'w') { const o = ['Light', 'Medium', 'Heavy']; return [...have].sort((a, b) => o.indexOf(a) - o.indexOf(b) || a.localeCompare(b)).map(v => [v, v, '', '']); }
+  const types = c => [...new Set(Object.entries(D.calc?.eq || {}).filter(([, e]) => e.s === 'w' && String(DC_WCLASS[e.t]) === c).map(([id]) => D.items[id]?.t).filter(Boolean))].sort();
+  return [...have].sort().map(c => [c, D.skills?.classes?.find(x => String(x.id) === c)?.n || c, D.icons?.[DC_CLASS_IC[c]] || '', types(c).join(', ')]);
+}
 // the picker of a slot: one search over your copies and every item of the game, yours first
 function dcPickHtml(k) {
   const p = DCP, q = p.q.trim().toLowerCase(), hit = n => q.split(/\s+/).every(w => n.toLowerCase().includes(w));
   const other = k === 'ac1' ? 'ac2' : k === 'ac2' ? 'ac1' : null, used = other && DC.slots[other].own ? dcOwnKey(DC.slots[other].own) : '';
-  const mine = p.f === 'game' ? [] : dcOwn(k).filter(o => hit(iname(o.id) + ' ' + o.at) && dcOwnKey(o) !== used)
+  const mine = p.f === 'game' ? [] : dcOwn(k).filter(o => hit(iname(o.id) + ' ' + o.at) && dcOwnKey(o) !== used && (!p.c || dcKind(k, o.id) === p.c))
     .sort((a, b) => b.on - a.on || iname(a.id).localeCompare(iname(b.id)) || b.up - a.up);
-  const all = p.f === 'mine' ? [] : dcChoices(k).filter(([n]) => hit(n));
+  const all = p.f === 'mine' ? [] : dcChoices(k).filter(([n, id]) => hit(n) && (!p.c || dcKind(k, id) === p.c));
+  const kinds = dcKinds(k);
   const row = (id, attr, right, sl) => `<a class="dcpi" ${attr}>${iimg(id)}<span><b>${esc(iname(id))}${dcMark(sl)}</b>${right}<small>${esc(dcSum(dcItem(sl)))}</small></span></a>`;
-  const N = 80;
+  const N = 150;
   const st = DCI.state === 'ok' ? 'Read from the game now' : DCI.items.length ? `From the last reading, ${new Date(DCI.t).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short'})}` : 'Open the game in RPCS3 to see your items here';
   return `<div class="dcpk"><div class="dcpt"><input data-dpq placeholder="Search your items and the game's…" value="${esc(p.q)}">
       ${WEB ? '' : `<span class="gseg">${[['', 'All'], ['mine', 'Mine'], ['game', 'Game']].map(([v, l]) => `<button data-dpf="${v}"${p.f === v ? ' class="on"' : ''}>${l}</button>`).join('')}</span>`}<a href="javascript:void 0" data-dpx title="Close">✕</a></div>
+    ${kinds.length > 1 ? `<div class="dcpc">${[['', 'All Types', '', ''], ...kinds].map(([v, n, ic, t]) => `<button data-dpc="${esc(v)}"${(p.c || '') === v ? ' class="on"' : ''}${t ? ` title="${esc(t)}"` : ''}>${ic ? `<img src="${ic}" alt="">` : ''}${esc(n)}</button>`).join('')}</div>` : ''}
     <div class="dcpl">${WEB || p.f === 'game' ? '' : `<h4>Your Items <small>${esc(st)}</small></h4>` + (mine.slice(0, N).map(o => row(o.id, `data-dpo="${esc(dcOwnKey(o))}"`,
       `${o.on ? '<i class="pill on">Equipped</i>' : ''}${o.x?.s ? '<i class="pill ap" title="The stats this copy got when it was appraised">Appraised</i>' : ''}<em>${esc(o.at)}</em>`, dcOwnSlot(o))).join('') || '<p class="sub">None for this slot.</p>') +
         (mine.length > N ? `<p class="sub">${fmtN(mine.length - N)} more: type to narrow the list.</p>` : '')}
@@ -719,6 +731,7 @@ function dcRender() {
     h.querySelectorAll('[data-dpo]').forEach(a => a.onclick = () => { const o = DCI.items.find(y => dcOwnKey(y) === a.dataset.dpo); if (o) set(dcOwnSlot(o)); });
     h.querySelectorAll('[data-dpi]').forEach(a => a.onclick = () => set({...dcEmpty(), id: a.dataset.dpi}));
     h.querySelectorAll('[data-dpf]').forEach(b => b.onclick = () => { DCP.f = b.dataset.dpf; h.innerHTML = dcPickHtml(k); wirePick(); });
+    h.querySelectorAll('[data-dpc]').forEach(b => b.onclick = () => { DCP.c = b.dataset.dpc; h.innerHTML = dcPickHtml(k); wirePick(); });
     h.querySelector('[data-dpx]').onclick = () => { DCP = null; re(); };
     const i = h.querySelector('[data-dpq]');
     i.oninput = () => { DCP.q = i.value; const t = document.createElement('div'); t.innerHTML = dcPickHtml(k); h.querySelector('.dcpl').replaceWith(t.querySelector('.dcpl')); wirePick(); };

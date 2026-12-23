@@ -815,3 +815,5 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .dcmore{margin-top:12px}.dcmore summary{cursor:pointer;color:var(--mute);font-size:13px}.dcmore summary:hover{color:var(--text)}.dcmore .fbox{display:block;font-size:12px;padding:8px 11px;overflow-wrap:anywhere}.dcfew{display:flex;gap:20px;font-size:12.5px;margin-top:6px}
 @media(max-width:1060px){.dclay{grid-template-columns:1fr}.dcside{position:static;max-height:none}}
 @media(max-width:700px){.dctabs{grid-template-columns:repeat(3,1fr)}.dcmain .dcstats{grid-template-columns:repeat(2,1fr)}.dcsk>div{flex-direction:column;gap:4px}}
+.dcpc{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.dcpc button{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 10px;border-radius:14px;border:1px solid var(--line2);background:var(--bg);color:var(--mute);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.dcpc button img{width:18px;height:18px;margin-left:-4px}.dcpc button:hover{border-color:#3a4458;color:var(--text)}.dcpc button.on{border-color:var(--accent);background:#172a4d;color:#dbe8ff}
