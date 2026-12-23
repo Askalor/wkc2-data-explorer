@@ -316,7 +316,13 @@ def formulas(fs):
     # (lowest, × power), F+140 slot 132 (k of m), F+144 / F+148 slots 136 / 140 (m kept between), G +556 = spread
     mk = dict(f=0x1a30be83, hi=0xa8b841cb, lo=0xd294e5ec, k=0x340d52db, mhi=0x51e1ee46, mlo=0x3b947ff1, sp=0x6466e120)
     mg = {n: round(v[c], 6) for n, c in mk.items() if c in v}
-    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999), wt=wt,
+    # AC an attacker gains per use (0x591308): battle_base [0x586c8d77, weapon type, value] -> G +564 + 4 x type
+    # (0x5a5860); spells take G +816 (wheel 7) or +820 (wheel 8) instead; a hit taken gives G +792
+    ac = {r['params'][1]: round(struct.unpack('>f', struct.pack('>I', r['params'][2] & 0xffffffff))[0], 6)
+          for r in rows if r['id'] == 110 and len(r['params']) == 3 and r['params'][0] & 0xffffffff == 0x586c8d77
+          and r['types'][2] == 2}
+    ac = dict(w=ac, el=round(v.get(0x2e19add9, 0), 6), dv=round(v.get(0x0b668ef2, 0), 6), hit=round(v.get(0xd986da7d, 0), 6))
+    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999), wt=wt, ac=ac,
                 mg=mg if len(mg) == len(mk) else None)
 
 

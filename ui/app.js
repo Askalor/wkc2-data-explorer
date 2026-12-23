@@ -1733,6 +1733,14 @@ function skillFormula(r) {
 }
 // stagger level of a hit (battle_cmd row 690) and the reaction it gives a target of the same size (0x267f88…0x267fd8)
 const SK_STAG = ['', 'Small', 'Medium', 'Large', 'Largest'];
+// AC gained per use of a skill of each class (D.formulas.ac, 0x591308); the Sword class has two values
+function skillAc(c) {
+  const a = D.formulas?.ac, w = t => a?.w?.[t];
+  if (!a) return '';
+  const v = c === 7 ? a.el : c === 8 ? a.dv : w({1: 2, 2: 18, 3: 19, 4: 5, 5: 23, 6: 4}[c]);
+  const box = (n, x) => x ? `<div class="gcs" title="Given once per use, however many hits land (see the note below)"><span>${n}</span><b>${x}</b></div>` : '';
+  return box('AC per Use', v) + (c === 1 ? box('With a Shortsword', w(1)) : '');
+}
 // ---------------- Skills: the eight skill wheels ----------------
 P.skills = c => {
   const S = D.skills || {}, cls = (S.classes || []).find(x => x.id === c) || {n: '?', d: ''};
@@ -1746,7 +1754,7 @@ P.skills = c => {
   }).join('');
   const sp = rows.reduce((t, r) => t + r.sp, 0);
   return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
-    <div class="gcstats dctiles"><div class="gcs"><span>Skills in the File</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div></div>
+    <div class="gcstats dctiles"><div class="gcs"><span>Skills in the File</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div>${skillAc(c)}</div>
     <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs">AC Cost</th><th>Effect</th><th>Description</th><th title="What the hit's attack is made of (see the note below)">Damage Formula</th><th title="How strong the hit's stagger is, from 1 to 4 (see the note below)">Stagger</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
     ${skillHpTable(rows)}
     <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
@@ -1768,8 +1776,10 @@ P.skills = c => {
       (<code>0x55de24</code> picks the passives that work with the equipped weapon). Prowess ATK is added as is, critical and guard in %.
       “As HP drops”: the bonus × (100 − 100 × HP ÷ Max HP) ÷ 100 (kept between 1 and 100, <code>0x55d2d4</code>), so Final Stand at 10% HP left adds ATK × 50% × 90% = +45% ATK.
       When both Bolt skills trigger, the larger one counts. Marked “likely”: Adrenaline Rush shortens a countdown timer the game reloads after it runs out
-      (the game calls it Speed). AC: an attack that deals damage gives a fixed amount once per use, however many hits it has or lands
-      (Axe and Longsword 0.47, Sword and Spear 0.33, Bow and Staff 0.3); each hit taken gives 0.05 (<code>0x591308</code>). Focus raises the first, Guardian the second.</p>`);
+      (the game calls it Speed).</p>
+    ${D.formulas?.ac ? `<p class="note">AC per Use: how much of the AC gauge one use fills (<code>0x591308</code>, values from <code>battle_base</code>). It is given once per use:
+      the number of hits, targets and criticals does not count. A weapon attack must deal damage and depends on the weapon type; a spell gives ${D.formulas.ac.el} (Elemental)
+      or ${D.formulas.ac.dv} (Divine) whatever the weapon. Each hit taken that deals damage gives ${D.formulas.ac.hit}. Focus raises the AC of weapon attacks only, Guardian the AC of hits taken.</p>` : ''}`);
 };
 // Final Stand / Adrenaline Rush by HP left: stage = 100 − whole part of (100 × HP ÷ Max HP), kept between 1 and 100 (0x55d2d4)
 function skillHpTable(rows) {
