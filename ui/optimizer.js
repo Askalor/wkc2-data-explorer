@@ -421,8 +421,22 @@ function opSkillRows(c, w, set) {
   l.sort((p, q) => T ? (q.sec ? q.d / q.sec : 0) - (p.sec ? p.d / p.sec : 0) || q.d - p.d : q.d - p.d);
   const ok = new Set(opChosen(c).map(s => s.key)), on = opPicked(c) ? ok : new Set(l.filter(r => ok.has(r.x.key)).slice(0, 1).map(r => r.x.key));
   const time = l.some(r => r.s.an), cast = l.some(r => r.cast);
-  return {b, turn, html: `<table class="t opsk"><thead><tr><th>Skill</th><th class="num">Average Damage</th>${time ? `${cast ? '<th class="num">Cast</th>' : ''}<th class="num">Animation</th><th class="num">Time per Use</th><th class="num">Damage per Minute</th>` : ''}</tr></thead><tbody>
-    ${l.map(r => `<tr class="${on.has(r.x.key) ? '' : 'off'}"><td>${skIco(r.x)} ${esc(r.x.n.replace(/^\+/, ''))} ${dcVals(r.x)}</td><td class="num"><b>${fmtN(Math.round(r.d))}</b></td>${time ? (r.s.an ? `${cast ? `<td class="num">${r.cast ? r.cast.toFixed(2) + ' s' : '–'}</td>` : ''}<td class="num">${r.s.an.toFixed(2)} s</td><td class="num${r.s.an > r.wait ? ' opslow' : ''}"${r.s.an > r.wait ? ' title="The animation is longer than the turn gauge"' : ''}>${r.sec.toFixed(2)} s</td><td class="num"><b>${fmtN(Math.round(r.d * 60 / r.sec))}</b></td>` : `<td class="num sub" colspan="${cast ? 4 : 3}" title="A dash: its time depends on how far the enemy is">Not Worked Out</td>`) : ''}</tr>`).join('')}</tbody></table>`};
+  return {b, turn, top: l.find(r => on.has(r.x.key)), html: `<table class="t opsk"><thead><tr><th>Skill</th><th class="num">Average Damage</th>${time ? `${cast ? '<th class="num">Cast</th>' : ''}<th class="num">Animation</th><th class="num">Time per Use</th><th class="num">Damage per Minute</th>` : ''}</tr></thead><tbody>
+    ${l.map(r => `<tr class="${on.has(r.x.key) ? '' : 'off'}"><td>${skIco(r.x)} ${esc(r.x.n.replace(/^\+/, ''))} ${dcVals(r.x)}<small class="opw">${opScales(r.s)}</small></td><td class="num"><b>${fmtN(Math.round(r.d))}</b></td>${time ? (r.s.an ? `${cast ? `<td class="num">${r.cast ? r.cast.toFixed(2) + ' s' : '–'}</td>` : ''}<td class="num">${r.s.an.toFixed(2)} s</td><td class="num${r.s.an > r.wait ? ' opslow' : ''}"${r.s.an > r.wait ? ' title="The animation is longer than the turn gauge"' : ''}>${r.sec.toFixed(2)} s</td><td class="num"><b>${fmtN(Math.round(r.d * 60 / r.sec))}</b></td>` : `<td class="num sub" colspan="${cast ? 4 : 3}" title="A dash: its time depends on how far the enemy is">Not Worked Out</td>`) : ''}</tr>`).join('')}</tbody></table>`};
+}
+// what the build ends up with: the character's stats with everything worn, ATK, hit and critical chance, and what +10 of each stat would add
+const OP_ST = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'];
+const opHitC = (b, R) => { const e = 0.2 * b.st[4] + 0.8 * b.st[5]; let t = 0; for (let i = 0; i < R.n; i++) t += R.w[i] * Math.max(0, Math.min(1, 0.9 + 0.001 * (e - R.c[2][i]) + b.hitB)); return t; };
+const opScales = s => s.mg ? (s.holy ? '' : 'INT ×1 · MAG ATK') : s.w.map((v, j) => v > 0.001 ? `${OP_ST[j]} ×${dcNum(v, 1)}` : '').filter(Boolean).join(' · ');
+function opStatsHtml(t) {
+  const {b, top} = t; if (!top) return '';
+  const s = top.s, F = OPR.full, v0 = opDmg(b, s, F);
+  const up = OP_ST.map((n, j) => { const st = b.st.slice(); st[j] += 10; return [n, v0 ? opDmg({...b, st}, s, F) / v0 - 1 : 0, j]; });
+  const most = Math.max(...up.map(u => u[1]));
+  const tile = (n, v, x, c = '') => `<div class="${c}"><small>${n}</small><b>${v}</b>${x ? `<em>${x}</em>` : ''}</div>`;
+  return `<div class="dcbox"><div class="dch"><h3>Stats With This Build</h3>${dcTip(`Your stats with everything worn. The green figure is how much more ${top.x.n.replace(/^\+/, '')} would deal with 10 more points of that stat: the points of its own formula plus, for AGI and DEX, the hit chance. Hit Chance: 90% + 0.1% × (0.2 AGI + 0.8 DEX − enemy evasion) + the hit rate of the equipment, averaged over these enemies.`)}<span class="sub">For ${esc(top.x.n.replace(/^\+/, ''))}${opScales(s) ? `: ${opScales(s)}` : ''}</span></div>
+    <div class="opst">${tile('Hit Chance', dcNum(opHitC(b, F) * 100, 1) + '%', '', 'k')}${s.mg ? tile('MAG ATK', fmtN(Math.round(b.mag)), '', 'k') : tile('Critical Chance', dcNum(Math.min(1, b.crit) * 100, 1) + '%', '', 'k') + tile('ATK', fmtN(Math.round(b.atk)), '', 'k')}
+    ${up.map(([n, g, j]) => tile(n, fmtN(b.st[j]), g > 0.00005 ? `+${dcNum(g * 100, 2)}%` : '', g === most && g > 0 ? 'm' : '')).join('')}</div></div>`;
 }
 // passives not learned yet that would raise the score of this build
 function opLearn(r, w, set) {
@@ -445,7 +459,7 @@ function opResult() {
   if (r.shared) {
     const s = r.shared, cur = s.ws.find(x => x.c === r.cls) || s.ws[0], set = opShield(cur.w) ? s.set : {...s.set, sh: null}, t = opSkillRows(cur.c, cur.w, set);
     return `<div class="dcbox"><div class="dch"><h3>One Set of Armor for ${s.ws.length} Weapons</h3>${dcTip('Every weapon counts the same: the set is the one that keeps the highest share of what each weapon could do with armor of its own.')}<span class="sub">${dcNum(s.t * 100, 1)}% of the damage each would have with its own armor</span></div>
-      <div class="opws">${s.ws.map(x => `<button data-opw="${x.c}"${x === cur ? ' class="on"' : ''}>${iimg(x.w.id)}<span><b>${opName(x.w)}</b><small>${esc(opUp(x.w) || opClassName(x.c))}</small></span><em>${fmtN(Math.round(x.v))}<small>${dcNum(x.part * 100, 1)}%</small></em></button>`).join('')}</div>${opSetHtml(cur.w, set)}${info}</div>
+      <div class="opws">${s.ws.map(x => `<button data-opw="${x.c}"${x === cur ? ' class="on"' : ''}>${iimg(x.w.id)}<span><b>${opName(x.w)}</b><small>${esc(opUp(x.w) || opClassName(x.c))}</small></span><em>${fmtN(Math.round(x.v))}<small>${dcNum(x.part * 100, 1)}%</small></em></button>`).join('')}</div>${opSetHtml(cur.w, set)}${info}</div>${opStatsHtml(t)}
       <div class="dcbox"><div class="dch"><h3>${esc(opClassName(cur.c))} Skills</h3>${opBurdenHtml(t)}${opOpenBtn()}</div>${t.html}</div>${opLearn(r.res.find(x => x.c === cur.c), cur.w, set)}`;
   }
   const R0 = r.res[0], l = R0.list, x = l[r.pick] || l[0], t = opSkillRows(R0.c, x.w, x.set);
@@ -453,7 +467,7 @@ function opResult() {
   return `<div class="dcbox"><div class="dch"><h3>Best Builds</h3><span class="sub">${unit}</span></div>
       <div class="opws">${l.slice(0, 5).map((y, i) => `<button data-opi="${i}"${y === x ? ' class="on"' : ''}><i>${i + 1}</i>${iimg(y.w.id)}<span><b>${opName(y.w)}</b><small>${esc(opUp(y.w) || D.items[y.w.id]?.t || '')}</small></span><em>${fmtN(Math.round(y.v))}<small>${i ? '−' + dcNum((1 - y.v / l[0].v) * 100, 1) + '%' : 'Best'}</small></em></button>`).join('')}</div>
       ${now ? `<p class="opnow">${esc(r.who)} now: ${opName(now.w)}, ${fmtN(Math.round(now.v))}. ${gain > 0.0005 ? `This build: <b>+${dcNum(gain * 100, 1)}%</b>.` : 'Already the best with these choices.'}</p>` : ''}
-      ${opSetHtml(x.w, x.set)}${info}</div>
+      ${opSetHtml(x.w, x.set)}${info}</div>${opStatsHtml(t)}
     <div class="dcbox"><div class="dch"><h3>${esc(opClassName(R0.c))} Skills With This Build</h3>${opBurdenHtml(t)}${opOpenBtn()}</div>${t.html}</div>${opLearn(R0, x.w, x.set)}`;
 }
 const opBurdenHtml = t => `<span class="sub">Burden: <b>${opBurden(t.b.g)}</b> · Turn Gauge ${t.turn.toFixed(2)} s</span>`;
