@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Skills: new Stagger column, the strength of each skill's stagger (1 to 4).
 - Skills: how the AC gauge fills is confirmed in the game code (once per use, not per hit), so Guardian and Focus are no longer marked “likely”.
 - **Damage Optimizer (Tools)**: finds the weapon, upgrades, armor and accessories that deal the most damage, against the real
   enemies of a level range or one enemy. Uses every item of the game fully upgraded, or only your items (at their highest level or as they are today), with

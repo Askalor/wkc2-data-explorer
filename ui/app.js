@@ -1717,6 +1717,8 @@ function skillFormula(r) {
   const parts = w.map((n, j) => n ? `${SK_STATS[j]} ${+(wt[n] ?? n / 10).toFixed(2)}×` : '').filter(Boolean).join(' + ');
   return `ATK + ${parts}${dm.w ? '' : ' <span class="sub">(Default)</span>'}${vals ? `<div class="sub">${esc(vals)}</div>` : ''}`;
 }
+// stagger level of a hit (battle_cmd row 690) and the reaction it gives a target of the same size (0x267f88…0x267fd8)
+const SK_STAG = ['', 'Small', 'Medium', 'Large', 'Largest'];
 // ---------------- Skills: the eight skill wheels ----------------
 P.skills = c => {
   const S = D.skills || {}, cls = (S.classes || []).find(x => x.id === c) || {n: '?', d: ''};
@@ -1726,12 +1728,12 @@ P.skills = c => {
   const body = rows.map(r => {
     const [eff, ...rest] = String(r.d || '').split('\\n');
     return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td class="skn">${skIco(r)}<b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td><td class="num">${r.ac || '<span class="sub">—</span>'}</td>
-      <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillFormula(r)}</td><td>${skillBonus(r.b)}${skillBuffs(r.bf)}</td></tr>`;
+      <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillFormula(r)}</td><td>${SK_STAG[r.sg] ? `<b>${r.sg}</b> <span class="sub">${SK_STAG[r.sg]}</span>` : '<span class="sub">—</span>'}</td><td>${skillBonus(r.b)}${skillBuffs(r.bf)}</td></tr>`;
   }).join('');
   const sp = rows.reduce((t, r) => t + r.sp, 0);
   return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
     <div class="gcstats dctiles"><div class="gcs"><span>Skills in the File</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div></div>
-    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs">AC Cost</th><th>Effect</th><th>Description</th><th title="What the hit's attack is made of (see the note below)">Damage Formula</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs">AC Cost</th><th>Effect</th><th>Description</th><th title="What the hit's attack is made of (see the note below)">Damage Formula</th><th title="How strong the hit's stagger is, from 1 to 4 (see the note below)">Stagger</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
     ${skillHpTable(rows)}
     <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
       <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows fewer skills than the file has
@@ -1743,6 +1745,8 @@ P.skills = c => {
       with fewer it moves toward × 1 (one hit landed = × 1), and the damage line shows the sum. Spells — (MAG − enemy SPR) × 1.275 + the spell's power (row <code>170</code>), kept between
       1.2× and 1,000× the power, × (1 + m); stat weights do not count (<code>0x5aba94</code>). Kind and element values are the skill's row <code>150</code>.
       See <a href="#/tools/formulas">Game Formulas</a>.</p>
+    <p class="note">Stagger: how strongly a hit makes the target flinch, 1 (Small) to 4 (Largest) (<code>battle_cmd</code> row <code>690</code>, <code>0x5a59d8</code>). A critical adds 2 and a guarded hit takes 2 away.
+      Weapon skills lose 2 levels on a large enemy and 3 on the biggest bosses, so most of them cause none there; spells ignore size.</p>
     <p class="note">MP Cost: <code>battle_cmd</code> row <code>680</code> of the skill's entry (<code>0x550710</code> takes it, before MP-saving bonuses).
       AC Cost: row <code>660</code> value 1; to use the skill the game checks that the unit's <code>vt520</code> is at least this much (<code>0x3aee18</code>,
       a separate error from the MP check). That <code>vt520</code> is the AC gauge matches the game (Crowd Control 2 AC, Demon Wrath 1 AC); the getter itself was not read.</p>

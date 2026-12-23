@@ -584,7 +584,7 @@ def skills(fs):
                 first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
     # base MP cost: battle_cmd 261 [n] (command +14) -> entry n of the 610…620 table (TOC table +2900, 28 bytes each,
     # 0x4259a8), whose row 680 is the MP cost byte +25 (handler 0x42a024) read by 0x550710 / 0x55fb70
-    mp, ac, dmg, buffs, anim, cast = {}, {}, {}, {}, {}, {}
+    mp, ac, dmg, buffs, anim, cast, stag = {}, {}, {}, {}, {}, {}, {}
     if cdata:
         ent, e, c261, cur = [], None, {}, None
 
@@ -621,6 +621,8 @@ def skills(fs):
                 e[670] = x['params'][0] & 0xffffffff
             elif x['id'] == 640 and e is not None and 640 not in e:   # [?, ?, 3 = used in the air]
                 e[640] = (x['params'] + [0] * 3)[2]
+            elif x['id'] == 690 and e is not None:   # stagger level 0-4 -> top 3 bits of word +24 (handler 0x429fc4), read by 0x5a59d8
+                e[690] = x['params'][0] & 7
             elif x['id'] == 660 and e is not None:   # [AC cost, ?] -> nibbles of word +20 (handler 0x42a0c4)
                 e[660] = x['params'][0] & 0xf
             elif x['id'] == 210:      # command id = player_skill 110 [skill id]
@@ -634,6 +636,7 @@ def skills(fs):
         hits = {c: ent[n].get(650, 1) for c, n in c261.items() if 0 <= n < len(ent)}
         mult = {c: ent[n].get(710, [0, 0]) for c, n in c261.items() if 0 <= n < len(ent)}
         ac = {c: ent[n].get(660, 0) for c, n in c261.items() if 0 <= n < len(ent)}
+        stag = {c: ent[n].get(690, 0) for c, n in c261.items() if 0 <= n < len(ent)}
         # an = [seconds from the start of the motion to its end, last hit]; ct = [cast seconds, seconds added to the turn gauge]
         mot = skill_motions(fs)
         for c, n in c261.items():
@@ -717,7 +720,7 @@ def skills(fs):
         lst.append(dict(i=k[110][0], x=i32(k.get(132, [0xffffffff])[0]),   # x: number of its learned state in a character
                         c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
                         ic=k.get(195, [-1])[0],     # icon number (btico01 cell, core/icons.build_skill_icons)
-                        k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), dm=dmg.get(k[110][0]), d=desc.get(k[150][1], ''),
+                        k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), dm=dmg.get(k[110][0]), sg=stag.get(k[110][0], 0) if k[110][0] in dmg else 0, d=desc.get(k[150][1], ''),
                         b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None,
                         bf=buffs.get(k[110][0]) if k.get(175, [0])[0] != 3 else None))
         if k[110][0] in anim:
