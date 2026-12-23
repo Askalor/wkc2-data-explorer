@@ -79,7 +79,7 @@ def weight(v):
 WEAPON_ROWS = (1201, 1202, 1203, 1205, 1207, 1301)
 # Damage Calculator: equipment tables and rows (meanings in docs/FORMATS.md, section 6b)
 EQ_KEYS = ('item_weapon', 'item_armor_armor', 'item_armor_shield', 'item_accessory')
-EQ_ROWS = (1101, 1201, 1202, 1203, 1204, 1205, 1209, 1210, 1301, 1302, 1311)
+EQ_ROWS = (1101, 1201, 1202, 1203, 1204, 1205, 1209, 1210, 1211, 1301, 1302, 1311)
 
 
 SMALL_WORDS = {'of', 'the', 'and', 'a', 'an', 'to', 'in', 'on', 'for', 'at', 'by', 'with', 'from', 'de', 'du', 'la', 'le',
@@ -188,7 +188,9 @@ def calc_equipment(eqraw, items):
         if r['key'] == 'item_weapon':
             e.update(t=z(1101, 2)[1], a=z(1301, 5), sv=z(1302, 1)[0], k=z(1205, 4), e=z(1203, 4))
         elif r['key'] == 'item_accessory':
-            e.update(a=z(1301, 4), d=z(1311, 3), e=z(1204, 4))
+            # y = its type (1101[1], record +9: 2 costume, 4 helm, 5 glasses, 6 cloak, 7 ring, 9 earrings…), no = the types that
+            # cannot be worn with it (1211, record +94…+97): putting it on takes the other one off (0x3b74a0 → 0x3b7948)
+            e.update(a=z(1301, 4), d=z(1311, 3), e=z(1204, 4), y=z(1101, 2)[1], no=r.get(1211, [])[:4])
         else:
             e.update(d=z(1311, 4), e=z(1204, 4))
             if r['key'] == 'item_armor_armor':
@@ -204,26 +206,56 @@ def calc_equipment(eqraw, items):
 def skill_motions(fs):
     """length of the motion of each skill: crc32 of the motion's name (battle_cmd row 670) -> [seconds, last HIT in
     seconds]. From the motion lists of the battle packages (MOT_INFO_START "name", speed, blend, first, last): the game
-    turns frames into time with (last - first) / (2 x speed x 30) (0x271188, 0x508f9c; 30 = frame rate, 0x73c9c). Left out:
-    names that data/rc/action/editchara.sact plays as a sequence (dashes and charges, whose time depends on the distance)"""
-    out = {}
-    packs = [p for p in fs.list('/data/character/editchara/mot/', '.hpk') if re.match(r'mot_(type01_ws\d+|btl_base00)\.hpk$', p.rsplit('/', 1)[-1])]
+    turns frames into time with (last - first) / (2 x speed x 30) (0x271188, 0x508f9c; 30 = frame rate, 0x73c9c). The fighter
+    keeps the state until the motion reaches its last frame (0x207f20, 0x252700, 0x2605c0). Names that
+    data/rc/action/editchara.sact plays as a sequence: the sum of its motions, or nothing when a script moves the character
+    (dashes, whose time depends on the distance). Two more keys:
+    'air'   seconds an air skill (PlayAbilityAir, editchara.nut) spends before its own motion: the jump motion to its end and
+            the rise of at least 10 units at 150 units a second (3 frames of 1/30 s)
+    'magic' a spell once cast: state 54 plays its motion, then state 55 lasts 1,000 ms (0x24a15c, 0x251bb0)"""
+    out, spell = {}, {}
+    mots = fs.list('/data/character/editchara/mot/', '.hpk')
+    packs = [p for p in mots if re.match(r'mot_(type01_ws\d+|btl_base00)\.hpk$', p.rsplit('/', 1)[-1])]
     try:
-        seq = fs.read('/data/rc/action/editchara.sact').decode('cp932', 'replace') if packs else ''
+        act = fs.read('/data/rc/action/editchara.sact').decode('cp932', 'replace') if packs else ''
     except Exception:
-        seq = ''
-    seq = set(re.findall(r'^\s*ACT_SEQ_START\s*"([^"]+)"', seq, re.M))
+        act = ''
+    act = re.sub(r'//[^\n]*', '', act)
+    seq = dict(re.findall(r'^\s*ACT_SEQ_START\s*"([^"]+)";(.*?)ACT_SEQ_END', act, re.M | re.S))
     for p in packs:
         for nm, data in fs.hpk(p).items():
             if not nm.endswith('.cfg'):
                 continue
             for b in data.decode('cp932', 'replace').split('MOT_INFO_START')[1:]:
                 m = re.match(r'\s*"([^"]+)"\s*,\s*([\d.]+)\s*,[^,]*,\s*(\d+)\s*,\s*(\d+)', b)
-                if not m or m[1] in seq or not float(m[2]):
+                if not m or not float(m[2]):
                     continue
                 t = (int(m[4]) - int(m[3])) / (60 * float(m[2]))
                 hit = [float(h) for h in re.findall(r'MOT_EVENT\s*"HIT"\s*,\s*([\d.]+)', b.split('MOT_INFO_END')[0])]
-                out[zlib.crc32(m[1].encode('cp932')) & 0xffffffff] = [round(t, 3), round(t * max(hit), 3) if hit else 0]
+                spell[m[1]] = [t, t * max(hit) if hit else 0]
+    key = lambda n: zlib.crc32(n.encode('cp932')) & 0xffffffff
+    for n, (t, h) in spell.items():
+        if n not in seq:
+            out[key(n)] = [round(t, 3), round(h, 3)]
+    for n, body in seq.items():
+        l = re.findall(r'ACT_PLAY_MOT\s*"([^"]+)"', body)
+        if l and 'ACT_CALL_SCRIPT' not in body and all(x in spell for x in l):
+            t = h = 0
+            for x in l:
+                h = t + spell[x][1] if spell[x][1] else h
+                t += spell[x][0]
+            out[key(n)] = [round(t, 3), round(h, 3)]
+    if '攻撃魔法01発動' in spell:
+        t = spell['攻撃魔法01発動'][0]
+        out['magic'] = [round(t + 1, 3), round(t, 3)]
+    for p in (p for p in mots if p.endswith('/mot_edit_rig_base.hpk')):
+        fl = fs.hpk(p)
+        cfg = next((d.decode('cp932', 'replace') for n, d in fl.items() if n.endswith('.cfg')), '')
+        m = re.search(r'MOTION_FILE\s*"([^"]+)";\s*MOT_INFO_START\s*"ジャ発01"\s*,\s*([\d.]+)', cfg)
+        d = next((d for n, d in fl.items() if m and n.endswith(m[1])), None)
+        if d and float(m[2]):                       # one motion per file: first and last frame in the header (+0x28, +0x2c)
+            first, last = struct.unpack('>2I', d[0x28:0x30])
+            out['air'] = round((last - first) / (60 * float(m[2])) + 0.1, 3)
     return out
 
 
@@ -552,15 +584,24 @@ def skills(fs):
                 first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
     # base MP cost: battle_cmd 261 [n] (command +14) -> entry n of the 610…620 table (TOC table +2900, 28 bytes each,
     # 0x4259a8), whose row 680 is the MP cost byte +25 (handler 0x42a024) read by 0x550710 / 0x55fb70
-    mp, ac, dmg, buffs, anim = {}, {}, {}, {}, {}
+    mp, ac, dmg, buffs, anim, cast = {}, {}, {}, {}, {}, {}
     if cdata:
         ent, e, c261, cur = [], None, {}, None
+
+        def num(x, i):      # a value written as a float or as a whole number
+            if i >= len(x['params']):
+                return 0.0
+            v = x['params'][i]
+            return struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0] if x['types'][i] == 2 else float(i32(v))
         for x in crow:
             if x['id'] == 610:
                 e = {}
                 ent.append(e)
             elif x['id'] == 630 and e is not None and 630 not in e:   # [kind, cast time] -> kind = word +20 bits 19-21
                 e[630] = x['params'][0] & 7                               # (handler 0x42b064)
+                e['cast'] = round(num(x, 1), 2)
+            elif x['id'] == 730 and e is not None and 730 not in e:   # seconds added to the turn gauge -> byte +26, tenths,
+                e[730] = max(-10, min(10, round(num(x, 0), 1)))       # -10…+10 (0x42f938), used by 0x29254c
             elif x['id'] == 680 and e is not None:
                 e[680] = x['params'][0] & 0xff
             elif x['id'] == 650 and e is not None and 650 not in e:   # hits -> word +20 bits 9-11 (0x42a170)
@@ -593,9 +634,21 @@ def skills(fs):
         hits = {c: ent[n].get(650, 1) for c, n in c261.items() if 0 <= n < len(ent)}
         mult = {c: ent[n].get(710, [0, 0]) for c, n in c261.items() if 0 <= n < len(ent)}
         ac = {c: ent[n].get(660, 0) for c, n in c261.items() if 0 <= n < len(ent)}
-        # [seconds of the motion, last hit]; air skills start with a jump of no fixed length, so they have none
+        # an = [seconds from the start of the motion to its end, last hit]; ct = [cast seconds, seconds added to the turn gauge]
         mot = skill_motions(fs)
-        anim = {c: mot[ent[n].get(670)] for c, n in c261.items() if 0 <= n < len(ent) and ent[n].get(670) in mot and ent[n].get(640) != 3}
+        for c, n in c261.items():
+            if not 0 <= n < len(ent):
+                continue
+            e, m = ent[n], mot.get(ent[n].get(670))
+            if c in magic:
+                m = mot.get('magic')
+            elif e.get(640) == 3:                    # used in the air: it jumps first
+                m = [round(v + mot['air'], 3) for v in m] if m and 'air' in mot else None
+            if m:
+                anim[c] = m
+            w = [e.get('cast', 0) if e.get(630) in (1, 2) else 0, e.get(730, 0)]      # kind 0: no waiting pose, see FORMATS
+            if any(w):
+                cast[c] = w
         # damage of a skill: its HPダメージ effects (status 0x7e496729) — row 150 = the 9 attack values [Slash, Strike,
         # Thrust, Magic, Fire, Water, Wind, Earth, Holy] (command values C in 0x5abb74), row 180 = 4-bit stat weights
         # [STR, VIT, INT, SPR, AGI, DEX] (× 0.1, battle_base 0x9fdcef7b; 0x426abc → attack B76). No row 180: the default
@@ -669,6 +722,8 @@ def skills(fs):
                         bf=buffs.get(k[110][0]) if k.get(175, [0])[0] != 3 else None))
         if k[110][0] in anim:
             lst[-1]['an'] = anim[k[110][0]]
+        if k[110][0] in cast:
+            lst[-1]['ct'] = cast[k[110][0]]
     # Shield Splitter (シェルアタック, skill id 0x9fe98e81): the attack of its hit is the attacker's own defence —
     # 0x4279d8 tests the skill id; when it matches, 0x58bedc / 0x56c9b0 copy block +84 into the attack +76, and
     # +84 = attacker DEF (+36) × the defence factor + VIT (+8), built next to the target's defence +80 in 0x5aabf8
