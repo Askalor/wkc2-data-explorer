@@ -381,13 +381,15 @@ function dcBuffAdd(c, kind, val) {
 }
 // Twin Blades: its status value 1 (battle_cmd row 160, core.gamedata buff_text), when picked
 function dcTwinSkill() { return (D.skills?.list || []).find(r => r.bf?.some(b => b.j === '二刀流')); }
-function dcTwin() { const r = dcTwinSkill(); return DC.twin && r ? r.bf.find(b => b.j === '二刀流').v[0] : 0; }
+// it is a Sword skill: only a Sword, Cleaver or Shortsword can use it (skill class = weapon class, 0x3aeba0)
+const dcTwinOk = () => { const r = dcTwinSkill(); return !!r && DC_WCLASS[EQ(DC.slots.w.id)?.t] === r.c; };
+function dcTwin() { const r = dcTwinSkill(); return DC.twin && dcTwinOk() ? r.bf.find(b => b.j === '二刀流').v[0] : 0; }
 // one status: its icons, its name and the list of skills. Without a status icon in the game, the icon of its first skill
 function dcStRow(j, d, l, on, attr) {
   const own = (d.ic || '').split(' ').map(i => D.icons?.['st_' + i]).filter(Boolean).map(u => `<img src="${u}" alt="">`).join('');
   const sk = own ? null : (D.skills?.list || []).find(r => r.c + '|' + r.o === l[0]?.key);
   return `<label class="dcbf${l.some(x => x.key === on) ? ' on' : ''}"><span class="dcbi">${own || (sk ? skIco(sk) : '')}</span><b>${esc(d.l)}</b>
-    <select ${attr}="${esc(j)}"><option value="">None</option>${l.map(x => `<option value="${esc(x.key)}"${on === x.key ? ' selected' : ''}>${esc(x.n)} — ${esc(x.b.a)}</option>`).join('')}</select></label>`;
+    <select ${attr}="${esc(j)}" title="${esc(l.filter(x => x.key === on).map(x => x.n + ' — ' + x.b.a)[0] || '')}"><option value="">None</option>${l.map(x => `<option value="${esc(x.key)}"${on === x.key ? ' selected' : ''}>${esc(x.n)} — ${esc(x.b.a)}</option>`).join('')}</select></label>`;
 }
 function dcBuffHtml(c) {
   const g = dcBuffSkills();
@@ -395,7 +397,7 @@ function dcBuffHtml(c) {
   return `${sec('Buffs', '', 'var(--violet)')}
     <p class="sub">One skill per status: the same status does not stack (the stronger one stays), different statuses add up.
       Each % is taken from the value without buffs, then the flat value is added.</p>
-    <div class="dcbfs">${keys.map(j => dcStRow(j, DC_BUFF[j], g[j], DC.buf[j], 'data-dbuf')).join('')}${dcTwinSkill() ? `<label class="dcbf${DC.twin ? ' on' : ''}"><span class="dcbi">${skIco(dcTwinSkill())}</span><input type="checkbox" data-dtwin${DC.twin ? ' checked' : ''}> ${esc(dcTwinSkill().n)} <span class="sub">(${esc(dcTwinSkill().bf.find(b => b.j === '二刀流').a)}; ${esc(D.skills.classes.find(x => x.id === dcTwinSkill().c)?.n || '')} skill)</span></label>` : ''}</div>
+    <div class="dcbfs">${keys.map(j => dcStRow(j, DC_BUFF[j], g[j], DC.buf[j], 'data-dbuf')).join('')}${dcTwinSkill() ? `<label class="dcbf${!dcTwinOk() ? ' off' : DC.twin ? ' on' : ''}"${dcTwinOk() ? '' : ' title="Needs a Sword, Cleaver or Shortsword"'}><span class="dcbi">${skIco(dcTwinSkill())}</span><input type="checkbox" data-dtwin${!dcTwinOk() ? ' disabled' : DC.twin ? ' checked' : ''}> <b>${esc(dcTwinSkill().n)}</b> <span class="sub">(${esc(dcTwinSkill().bf.find(b => b.j === '二刀流').a)}; ${dcTwinOk() ? 'Sword Skill' : 'Needs a Sword, Cleaver or Shortsword'})</span></label>` : ''}</div>
     <p class="note">Only the buffs that change ATK, MAG, hit or critical. Game code: <code>0x565ce8</code> (which buffs stack),
       <code>0x59f620</code> / <code>0x59f4bc</code> (ATK), <code>0x59ef08</code> / <code>0x59ed8c</code> (MAG), <code>0x59ea94</code> / <code>0x59e9d0</code> (hit),
       <code>0x59e760</code> (critical), <code>0x58fa98</code> → <code>0x5a2048</code> (Twin Blades: + the whole part of 30% of each physical hit, normal or critical, added like Slayer).${WEB ? '' : ' See <a href="#/skills/buffs">Buffs</a>.'}</p>`;
