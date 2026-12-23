@@ -15,7 +15,7 @@ const OP_ATK_EL = ['Fire', 'Water', 'Wind', 'Earth'];
 function opLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(OP_KEY) || 'null'); } catch (e) { s = null; }
-  OP = Object.assign({who: '', sex: 0, lv: 80, gr: 0, pas: '', src: 'mine', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], wm: 'type', pc: 3, tg: 'neutral', size: 'large', wk: '', we: '', lose: 5, gap: 1}, s || {});
+  OP = Object.assign({who: '', sex: 0, lv: 80, gr: 0, pas: '', src: 'mine', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], wm: 'type', pc: 3, up: 'max', tg: 'neutral', size: 'large', wk: '', we: '', lose: 5, gap: 1}, s || {});
   if (!OP.v) { OP.time = true; OP.v = 2; }      // choices saved before damage per minute became the default
 }
 function opSave() { try { localStorage.setItem(OP_KEY, JSON.stringify(OP)); } catch (e) { /* storage not available */ } }
@@ -189,14 +189,29 @@ const opMax = id => D.enhance?.[id]?.length || 0;
 function opPiece(sl) {
   const it = dcItem(sl), e = it.e;
   return {id: sl.id, sl, it, t: e.t, g: e.g || 0, y: e.y || 0, no: e.no || [], st: it.stats.slice(2, 8), atk: it.atk || 0, mag: it.mag || 0, hit: it.hit || 0, crit: it.crit || 0, d: (it.def || 0) + (it.res || 0), def: it.def || 0, res: it.res || 0, hp: it.stats[0] || 0,
-    A: e.s === 'w' ? [it.kinds[0], it.kinds[2], it.kinds[1], it.kinds[3], it.el[0], it.el[3], it.el[2], it.el[1]].map(v => Math.max(0, Math.min(255, v || 0))) : null, key: sl.own ? dcOwnKey(sl.own) : ''};
+    A: e.s === 'w' ? [it.kinds[0], it.kinds[2], it.kinds[1], it.kinds[3], it.el[0], it.el[3], it.el[2], it.el[1]].map(v => Math.max(0, Math.min(255, v || 0))) : null, key: sl.own || sl.from ? dcOwnKey(sl.own || sl.from) : ''};
 }
+// one of the player's copies. Fully Upgraded: the same copy with the levels it still lacks. The levels it has stay, and so does its element (a copy
+// keeps one element kind, instance +18, 0x3f3874). Appraised copies stay as they are: whether they can go on was not read
+const opGrow = () => OP.src === 'mine' && OP.up !== 'now';
+function opOwnPiece(o) {
+  const n = opMax(o.id), x = o.x, lv = o.up || 0;
+  if (!opGrow() || x?.s || n <= lv) return opPiece(dcOwnSlot(o));
+  return opPiece({...dcEmpty(), id: o.id, lv: n, el: x?.n ? DC_ELEM[x.k - 2] || '' : '', elv: x?.n || 0, from: o});
+}
+// the same weapon (or copy) with e of its levels of an element; null when the copy cannot get there
+function opWith2(w, el, e) {
+  const o = w.sl.from, n = w.sl.lv;
+  if (o) { const x = o.x, has = x?.n || 0; if (e < has || e > has + n - (o.up || 0) || (has && e && el !== DC_ELEM[x.k - 2])) return null; }
+  return opPiece({...dcEmpty(), id: w.id, lv: n, el: e ? el : '', elv: e, ...(o ? {from: o} : {})});
+}
+const opFixed = w => OP.src === 'mine' && !w.sl.from;      // a copy taken as it is
 // clothes with no DEF, no RES and no stats (Traveler's Robe V, Field Pants…) weigh nothing, so by time alone they would win: left out
 const opBare = (p, slot) => slot.startsWith('ar') && !p.d && !p.st.some(x => x > 0);
 // every piece for a slot: your copies as they are, or every item of the game at its highest enhancement
 function opPieces(slot) {
   const fit = e => slot === 'w' ? e.s === 'w' : slot === 'sh' ? e.s === 'sh' : slot === 'ac' ? e.s === 'ac' : e.s === 'ar' && e.p === +slot.slice(2);
-  if (OP.src === 'mine') return DCI.items.filter(o => EQ(o.id) && fit(EQ(o.id)) && !opTest(o.id) && opCan(o.id)).map(o => opPiece(dcOwnSlot(o))).filter(p => !opBare(p, slot));
+  if (OP.src === 'mine') return DCI.items.filter(o => EQ(o.id) && fit(EQ(o.id)) && !opTest(o.id) && opCan(o.id)).map(opOwnPiece).filter(p => !opBare(p, slot));
   const seen = new Set(), out = [];
   for (const [id, e] of Object.entries(D.calc?.eq || {})) {
     if (!fit(e) || opTest(id) || !opCan(id)) continue;
@@ -347,9 +362,9 @@ function opAltShow(l) {
 }
 // element levels of a weapon of the game: n in all, e of them of an element
 function opSplits(w, step) {
-  if (OP.src === 'mine') return [w];
-  const n = opMax(w.id), out = [w];
-  if (n) for (const el of opEls()) for (let e = step; e <= n; e += step) out.push(opPiece({...dcEmpty(), id: w.id, lv: n, el, elv: e}));
+  if (opFixed(w)) return [w];
+  const n = w.sl.lv, out = [w];
+  if (n) for (const el of opEls()) for (let e = step; e <= n; e += step) { const x = opWith2(w, el, e); if (x) out.push(x); }
   return out;
 }
 const opSkillsOf = c => {
@@ -451,16 +466,17 @@ async function opRun() {
     }
   }
   if (!shared) res[0].list.sort((a, b) => b.v - a.v);
-  OPR = {res, shared, rowsAll: rows, jobsOf, alt: 0, lost: OP.lose, foes: foes.length, names: new Set(foes.map(f => f.n)).size, rows: rows.length, full, ms: Date.now() - t0, el: OP.tm === 'one' || opIsNeutral() ? '' : OP.el, size: OP.tm === 'one' ? 'all' : OP.size, weak: opIsNeutral() ? [OP.wk, OP.we].filter(Boolean).map(k => [k, -opWeakVal(foes, k)]) : null, real, foesOf: foes, who: OP.who, src: OP.src, time: OP.time, pick: 0, cls: 0, now: opNow(P, full, base)};
+  OPR = {res, shared, rowsAll: rows, jobsOf, alt: 0, lost: OP.lose, foes: foes.length, names: new Set(foes.map(f => f.n)).size, rows: rows.length, full, ms: Date.now() - t0, el: OP.tm === 'one' || opIsNeutral() ? '' : OP.el, size: OP.tm === 'one' ? 'all' : OP.size, weak: opIsNeutral() ? [OP.wk, OP.we].filter(Boolean).map(k => [k, -opWeakVal(foes, k)]) : null, real, foesOf: foes, who: OP.who, src: OP.src, up: OP.up, time: OP.time, pick: 0, cls: 0, now: opNow(P, full, base)};
   opRender();
 }
 // every element level around a weapon's choice
 function opFine(w, val, els = opEls()) {
-  if (OP.src === 'mine') return w;
-  const n = opMax(w.id); if (!n) return w;
+  if (opFixed(w)) return w;
+  const n = w.sl.lv; if (!n) return w;
   let best = w, bv = val(w);
-  for (const el of els) for (let e = 1; e <= n; e++) { const x = opPiece({...dcEmpty(), id: w.id, lv: n, el, elv: e}), v = val(x); if (v > bv + 1e-9) { bv = v; best = x; } }
-  const plain = opPiece({...dcEmpty(), id: w.id, lv: n}); if (val(plain) >= bv) best = plain;
+  const all = [...els, ...(w.sl.from?.x?.n ? [DC_ELEM[w.sl.from.x.k - 2]] : [])];
+  for (const el of new Set(all)) for (let e = 1; e <= n; e++) { const x = opWith2(w, el, e); if (!x) continue; const v = val(x); if (v > bv + 1e-9) { bv = v; best = x; } }
+  const plain = opWith2(w, '', 0); if (plain && val(plain) >= bv) best = plain;
   return best;
 }
 // what the character wears now, for the comparison
@@ -491,11 +507,11 @@ function opDefaults() {
   if (OP.tm === 'one') { const l = opFoeLevels(OP.foe); if (l.length && !l.includes(+OP.flv)) OP.flv = l[l.length - 1]; }
 }
 const opBurden = g => g / 100 >= 3.3 ? 'Heavy' : g / 100 <= 1.6 ? 'Light' : 'Medium';      // 0x5f92b4: 3.3 and 1.6 seconds
-const opName = p => esc(iname(p.id) + (p.sl.own ? dcMark(p.sl) : p.sl.lv ? `+${p.sl.lv}` : ''));
+const opName = p => esc(iname(p.id) + (p.sl.own ? dcMark(p.sl) : p.sl.lv ? `+${p.sl.lv}` : '')) + (p.sl.from && (p.sl.from.up || 0) < p.sl.lv ? ` <small class="opnowlv">now +${p.sl.from.up || 0}</small>` : '');
 const opUp = p => p.sl.own || !p.sl.lv ? '' : p.sl.el ? `${p.sl.elv} ${p.sl.el}${p.sl.lv - p.sl.elv ? ` + ${p.sl.lv - p.sl.elv} Normal` : ''}` : `${p.sl.lv} Normal`;
 function opPieceHtml(label, p) {
   if (!p) return `<div class="dceq none"><div class="dceq-h"><span>${label}</span></div><span class="sub">${OP.src === 'mine' ? 'None Among Your Items' : 'Nothing Adds Damage'}</span></div>`;
-  const u = EQ(p.id).u || [], up = opUp(p), where = p.sl.own && p.sl.own.at !== OP.who ? p.sl.own.at : '';
+  const u = EQ(p.id).u || [], up = opUp(p), of = p.sl.own || p.sl.from, where = of && of.at !== OP.who ? of.at : '';
   return `<div class="dceq"><div class="dceq-h"><span>${label}</span></div><a class="dcpb" href="#/item/${p.id}">${iimg(p.id)}<b>${opName(p)}</b></a>
     ${p.A && up ? `<div class="opup">${p.sl.el && D.icons?.[DC_ELEM_IC[p.sl.el]] ? `<img src="${D.icons[DC_ELEM_IC[p.sl.el]]}" alt="">` : ''}Upgrades: <b>${esc(up)}</b></div>` : ''}
     <div class="dcsum sub">${esc(dcSum(p.it))}</div>
@@ -568,7 +584,7 @@ function opWeakHtml(V) {
       const R = opCols(opNeutral(r.real, k ? [k] : [], r.foesOf)); let best = null;
       for (const x of ws) {
         const set = opShield(x.w) ? set0 : {...set0, sh: null}, B = r.jobsOf(x.k, x.w).B, sk = opChosen(x.c).map(q => [q, opSkill(q)]);
-        const plain = opMax(x.w.id) && r.src !== 'mine' ? opPiece({...dcEmpty(), id: x.w.id, lv: opMax(x.w.id)}) : x.w;
+        const plain = opFixed(x.w) ? x.w : opWith2(x.w, '', 0) || opWith2(x.w, DC_ELEM[x.w.sl.from?.x?.k - 2], x.w.sl.from?.x?.n || 0) || x.w;
         const top = w => { const b = opBuild(B, w, set); return sk.map(([q, s]) => ({q, w, v: opOne(b, s, R)})).sort((p, q) => q.v - p.v)[0]; };
         const w = opFine(plain, y => top(y).v, DC_ELEM.includes(k) ? [k] : []), t = top(w);
         if (!best || t.v > best.v) best = t;
@@ -612,7 +628,7 @@ function opRender() {
   const lvs = opFoeLevels(OP.foe), cls = OP_CLASSES.filter(c => opSkillsOf(c).length);
   const allW = opPieces('w');
   const useW = OP.wm === 'pick' ? OP.ws.map(id => allW.find(w => opWid(w) === id)).filter(Boolean) : [], useC = OP.wm === 'pick' ? [...new Set(useW.map(w => DC_WCLASS[w.t]))].sort() : OP.cls;
-  const wLab = w => `${opName(w)}${w.sl.own?.at ? ` <small>${esc(w.sl.own.at)}</small>` : ''}`;
+  const wLab = w => `${opName(w)}${(w.sl.own || w.sl.from)?.at ? ` <small>${esc((w.sl.own || w.sl.from).at)}</small>` : ''}`;
   const wList = () => { const l = allW.filter(w => DC_WCLASS[w.t] === OP.pc).sort((a, b) => b.atk + b.mag - a.atk - a.mag || iname(a.id).localeCompare(iname(b.id)));
     return `<div class="oppk">${useW.length ? useW.map(w => `<button class="on" data-opwx="${esc(opWid(w))}" title="Take it off the list">${iimg(w.id)}${wLab(w)} ✕</button>`).join('') : '<p class="sub">Click the weapons you use. One set of armor is found for all of them.</p>'}</div>
       <input class="opfind" data-opfind placeholder="Find a weapon" value="${esc(OPF)}"><div class="opwl">${l.map(w => `<button data-opwx="${esc(opWid(w))}" data-n="${esc(iname(w.id).toLowerCase())}"${OP.ws.includes(opWid(w)) ? ' class="on"' : ''}>${iimg(w.id)}<span>${wLab(w)}</span><em>ATK ${fmtN(w.atk)}</em></button>`).join('') || '<p class="sub">None that this character can equip.</p>'}</div>`; };
@@ -628,8 +644,8 @@ function opRender() {
       ${OP.who === 'Avatar' && g?.bi == null ? seg('sex', [[0, 'Male'], [1, 'Female']], OP.sex) : ''}
       <div class="opl"><span>Passives</span>${seg('pas', [['game', 'Learned', g?.sk ? 'The ones learned in your game' : 'Open the game to read them', !g?.sk], ['all', 'All'], ['none', 'None']], OP.pas)}</div>
       ${g ? '' : '<p class="sub">Not read from your game yet: the level table is used for the stats.</p>'}</div>
-    <div class="dcbox"><div class="dch"><h3>Items</h3></div>${seg('src', [['mine', 'My Items', DCI.items.length ? `${DCI.items.length} pieces, as they are now` : 'Open the game in RPCS3 to read your items', !DCI.items.length], ['all', 'Every Item', 'Every item of the game at its highest enhancement; fully upgraded']], OP.src)}
-      <p class="sub">${OP.src === 'mine' ? 'Your copies as they are, with their upgrades and appraisal, wherever they are kept.' : 'Fully upgraded. Appraisal is random, so it is not counted.'}</p></div>
+    <div class="dcbox"><div class="dch"><h3>Items</h3></div>${seg('src', [['mine', 'My Items', DCI.items.length ? `${DCI.items.length} pieces` : 'Open the game in RPCS3 to read your items', !DCI.items.length], ['all', 'Every Item', 'Every item of the game at its highest enhancement; fully upgraded']], OP.src)}
+      ${OP.src === 'mine' ? `<div class="opl"><span>Upgrades</span>${seg('up', [['max', 'Fully Upgraded', 'Which of your items is worth upgrading'], ['now', 'As They Are', 'What to wear today']], OP.up)}</div>` : ''}<p class="sub">${OP.src === 'mine' ? (OP.up === 'now' ? 'Your copies exactly as they are today.' : 'Your copies at their highest level, whatever level they have today. The element they already have and appraised copies stay as they are.') : 'Fully upgraded. Appraisal is random, so it is not counted.'}</p></div>
     <div class="dcbox"><div class="dch"><h3>Weapons</h3>${dcTip('Pick more than one to find one set of armor and accessories that suits all of them. Two accessories of the same type are never worn together, nor a ring with earrings: the game takes the other one off.')}</div>
       ${seg('wm', [['type', 'Find the Best', 'Search every weapon of a type'], ['pick', 'Choose Weapons', 'Mark the weapons you use']], OP.wm)}
       <div class="dcpc opcl">${cls.map(c => `<button data-opc="${c}"${(OP.wm === 'pick' ? OP.pc === c : OP.cls.includes(c)) ? ' class="on"' : ''}>${D.icons?.[DC_CLASS_IC[c]] ? `<img src="${D.icons[DC_CLASS_IC[c]]}" alt="">` : ''}${esc(opClassName(c))}</button>`).join('')}</div>

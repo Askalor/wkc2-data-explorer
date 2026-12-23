@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 - **Damage Optimizer (Tools)**: finds the weapon, upgrades, armor and accessories that deal the most damage, against the real
-  enemies of a level range or one enemy. Uses only your items (as they are in your game) or every item fully upgraded, with
+  enemies of a level range or one enemy. Uses only your items (at their highest level, or as they are today) or every item fully upgraded, with
   the best mix of normal and element levels. Pick several weapon classes to get one set of armor that suits all of them.
   The enemy is neutral by default; pick a weakness (Slash, Strike, Thrust, an element) or use the real enemies. Best Skill by
   Weakness shows which skill, weapon and upgrades to use against each one. Large enemies are counted by default.
