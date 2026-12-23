@@ -7,15 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 - **Damage Optimizer (Tools)**: finds the weapon, upgrades, armor and accessories that deal the most damage, against the real
-  enemies of a level range or one enemy. Uses only your items (at their highest level, or as they are today) or every item fully upgraded, with
+  enemies of a level range or one enemy. Uses every item of the game fully upgraded, or only your items (at their highest level or as they are today), with
   the best mix of normal and element levels. Pick several weapon classes to get one set of armor that suits all of them.
   The enemy is neutral by default; pick a weakness (Slash, Strike, Thrust, an element) or use the real enemies. Best Skill by
   Weakness shows which skill, weapon and upgrades to use against each one. Large enemies are counted by default.
   Damage per Minute (default) counts the cast, the turn gauge (Burden) and the length of each skill's animation; Damage per
   Use ignores time. Without a skill picked, the best skill is found too. Accessories that the game does not let you wear
   together (two rings, a ring and earrings, a helm and glasses…) are never paired.
-  Similar Builds lists other sets that deal almost the same (within 1, 2, 5 or 10%) and protect more. Let it find the best
-  weapon, or choose the ones you use (several of one type too) and get one set of armor for all of them. Pause Between Attacks (1 s) leaves time to move, get staggered or choose. Shows the best builds, the stats, hit and critical chance
+  Similar Builds lists other sets that deal almost the same (within 1, 2, 5 or 10%) and protect more. It finds the best
+  weapon by itself; Fixed Weapons (optional) gives one set of armor for the weapons you pick, several of one type too. Pause Between Attacks (1 s) leaves time to move, get staggered or choose. Shows the best builds, the stats, hit and critical chance
   they give, what 10 more points of each stat would add, the stats each skill uses, its damage and time, the passives still worth learning, and opens a build in the Damage Calculator.
 - Damage Calculator: new layout. Equipment, Stats, Skill, Buffs and Debuffs are tabs on the left; the target and the damage stay
   in view on the right and follow every change. Click a body part to see its damage in large figures. The long explanations

@@ -15,8 +15,8 @@ const OP_ATK_EL = ['Fire', 'Water', 'Wind', 'Earth'];
 function opLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(OP_KEY) || 'null'); } catch (e) { s = null; }
-  OP = Object.assign({who: '', sex: 0, lv: 80, gr: 0, pas: '', src: 'mine', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], wm: 'type', pc: 3, up: 'max', tg: 'neutral', size: 'large', wk: '', we: '', lose: 5, gap: 1}, s || {});
-  if (!OP.v) { OP.time = true; OP.v = 2; }      // choices saved before damage per minute became the default
+  OP = Object.assign({who: '', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', tg: 'neutral', size: 'large', wk: '', we: '', lose: 5, gap: 1}, s || {});
+  if (OP.v !== 3) Object.assign(OP, {v: 3, time: true, src: 'all', ws: []});      // choices saved before: every item of the game is the default
 }
 function opSave() { try { localStorage.setItem(OP_KEY, JSON.stringify(OP)); } catch (e) { /* storage not available */ } }
 
@@ -205,13 +205,13 @@ function opWith2(w, el, e) {
   if (o) { const x = o.x, has = x?.n || 0; if (e < has || e > has + n - (o.up || 0) || (has && e && el !== DC_ELEM[x.k - 2])) return null; }
   return opPiece({...dcEmpty(), id: w.id, lv: n, el: e ? el : '', elv: e, ...(o ? {from: o} : {})});
 }
-const opFixed = w => OP.src === 'mine' && !w.sl.from;      // a copy taken as it is
+const opFixed = w => !!w.sl.own;      // a copy taken as it is
 // clothes with no DEF, no RES and no stats (Traveler's Robe V, Field Pants…) weigh nothing, so by time alone they would win: left out
 const opBare = (p, slot) => slot.startsWith('ar') && !p.d && !p.st.some(x => x > 0);
 // every piece for a slot: your copies as they are, or every item of the game at its highest enhancement
-function opPieces(slot) {
+function opPieces(slot, src = OP.src) {
   const fit = e => slot === 'w' ? e.s === 'w' : slot === 'sh' ? e.s === 'sh' : slot === 'ac' ? e.s === 'ac' : e.s === 'ar' && e.p === +slot.slice(2);
-  if (OP.src === 'mine') return DCI.items.filter(o => EQ(o.id) && fit(EQ(o.id)) && !opTest(o.id) && opCan(o.id)).map(opOwnPiece).filter(p => !opBare(p, slot));
+  if (src === 'mine') return DCI.items.filter(o => EQ(o.id) && fit(EQ(o.id)) && !opTest(o.id) && opCan(o.id)).map(opOwnPiece).filter(p => !opBare(p, slot));
   const seen = new Set(), out = [];
   for (const [id, e] of Object.entries(D.calc?.eq || {})) {
     if (!fit(e) || opTest(id) || !opCan(id)) continue;
@@ -391,10 +391,10 @@ async function opRun() {
   const cls = OP.cls.filter(c => OP_CLASSES.includes(c));
   const fail = t => { OPR = {err: t}; opRender(); };
   if (!foes.length) return fail(!opIsNeutral() && DC_ELEM.includes(OP.el) && OP.tm !== 'one' ? `No enemy weak to ${OP.el} in these levels.` : 'No enemy of a quest in these levels.');
-  const weapons = opPieces('w'), P = [], picks = OP.wm === 'pick';
-  // one entry per weapon class (its best weapon is searched) or per weapon picked
-  const list = picks ? OP.ws.map(id => weapons.find(w => opWid(w) === id)).filter(Boolean).map(w => ({c: DC_WCLASS[w.t], W: [w]})) : cls.map(c => ({c, W: weapons.filter(w => DC_WCLASS[w.t] === c)}));
-  if (!list.length) return fail(picks ? 'Pick at least one weapon.' : 'Pick at least one weapon class.');
+  const weapons = opPieces('w'), P = [], fixed = OP.ws.length ? opPieces('w', 'all') : [], chosen = OP.ws.map(id => fixed.find(w => opWid(w) === id)).filter(Boolean), picks = chosen.length > 0;
+  // one entry per weapon class (its best weapon is searched), or per fixed weapon when the user picked some
+  const list = picks ? chosen.map(w => ({c: DC_WCLASS[w.t], W: [w]})) : cls.map(c => ({c, W: weapons.filter(w => DC_WCLASS[w.t] === c)}));
+  if (!list.length) return fail('Pick at least one weapon class.');
   for (const {c, W} of list) {
     const S = opGroup(opChosen(c), !opPicked(c)), name = opClassName(c);
     if (!S.length) return fail(OP.time ? `No ${name} skill picked has a known animation time.` : `Pick a ${name} skill.`);
@@ -466,7 +466,7 @@ async function opRun() {
     }
   }
   if (!shared) res[0].list.sort((a, b) => b.v - a.v);
-  OPR = {res, shared, rowsAll: rows, jobsOf, alt: 0, lost: OP.lose, foes: foes.length, names: new Set(foes.map(f => f.n)).size, rows: rows.length, full, ms: Date.now() - t0, el: OP.tm === 'one' || opIsNeutral() ? '' : OP.el, size: OP.tm === 'one' ? 'all' : OP.size, weak: opIsNeutral() ? [OP.wk, OP.we].filter(Boolean).map(k => [k, -opWeakVal(foes, k)]) : null, real, foesOf: foes, who: OP.who, src: OP.src, up: OP.up, time: OP.time, pick: 0, cls: 0, now: opNow(P, full, base)};
+  OPR = {res, shared, rowsAll: rows, jobsOf, alt: 0, lost: OP.lose, foes: foes.length, names: new Set(foes.map(f => f.n)).size, rows: rows.length, full, ms: Date.now() - t0, el: OP.tm === 'one' || opIsNeutral() ? '' : OP.el, size: OP.tm === 'one' ? 'all' : OP.size, weak: opIsNeutral() ? [OP.wk, OP.we].filter(Boolean).map(k => [k, -opWeakVal(foes, k)]) : null, real, foesOf: foes, who: OP.who, src: OP.src, up: OP.up, time: OP.time, pick: 0, cls: 0, now: OP.src === 'mine' ? opNow(P, full, base) : null};
   opRender();
 }
 // every element level around a weapon's choice
@@ -626,11 +626,11 @@ function opRender() {
   const g = opPerson(), seg = (k, l, v) => `<div class="gseg">${l.map(([x, n, t, off]) => `<button data-ops="${k}" data-v="${x}"${String(v) === String(x) ? ' class="on"' : ''}${t ? ` title="${esc(t)}"` : ''}${off ? ' disabled' : ''}>${n}</button>`).join('')}</div>`;
   const names = [...new Set(['Avatar', ...PARTY])], L = D.calc?.lv?.n || 90, haveAn = (D.skills?.list || []).some(s => s.an);
   const lvs = opFoeLevels(OP.foe), cls = OP_CLASSES.filter(c => opSkillsOf(c).length);
-  const allW = opPieces('w');
-  const useW = OP.wm === 'pick' ? OP.ws.map(id => allW.find(w => opWid(w) === id)).filter(Boolean) : [], useC = OP.wm === 'pick' ? [...new Set(useW.map(w => DC_WCLASS[w.t]))].sort() : OP.cls;
+  const allW = opPieces('w', 'all');
+  const useW = OP.ws.map(id => allW.find(w => opWid(w) === id)).filter(Boolean), useC = useW.length ? [...new Set(useW.map(w => DC_WCLASS[w.t]))].sort() : OP.cls;
   const wLab = w => `${opName(w)}${(w.sl.own || w.sl.from)?.at ? ` <small>${esc((w.sl.own || w.sl.from).at)}</small>` : ''}`;
-  const wList = () => { const l = allW.filter(w => DC_WCLASS[w.t] === OP.pc).sort((a, b) => b.atk + b.mag - a.atk - a.mag || iname(a.id).localeCompare(iname(b.id)));
-    return `<div class="oppk">${useW.length ? useW.map(w => `<button class="on" data-opwx="${esc(opWid(w))}" title="Take it off the list">${iimg(w.id)}${wLab(w)} ✕</button>`).join('') : '<p class="sub">Click the weapons you use. One set of armor is found for all of them.</p>'}</div>
+  const wList = () => { const l = allW.filter(w => OP.cls.includes(DC_WCLASS[w.t])).sort((a, b) => b.atk + b.mag - a.atk - a.mag || iname(a.id).localeCompare(iname(b.id)));
+    return `<div class="oppk">${useW.length ? useW.map(w => `<button class="on" data-opwx="${esc(opWid(w))}" title="Take it off the list">${iimg(w.id)}${wLab(w)} ✕</button>`).join('') : '<p class="sub">Leave it empty to search every weapon. Click two or more to find one set of armor for all of them.</p>'}</div>
       <input class="opfind" data-opfind placeholder="Find a weapon" value="${esc(OPF)}"><div class="opwl">${l.map(w => `<button data-opwx="${esc(opWid(w))}" data-n="${esc(iname(w.id).toLowerCase())}"${OP.ws.includes(opWid(w)) ? ' class="on"' : ''}>${iimg(w.id)}<span>${wLab(w)}</span><em>ATK ${fmtN(w.atk)}</em></button>`).join('') || '<p class="sub">None that this character can equip.</p>'}</div>`; };
   const skPick = c => { const on = new Set(OP.sk[c] || []); return `<details class="dcmore opskp" data-opd="${c}"${DCM['op' + c] ? ' open' : ''}><summary>${esc(opClassName(c))} Skills: ${on.size ? `${on.size} Picked` : 'Best One'}</summary>
     <div class="opsks">${opSkillsOf(c).map(s => `<button data-opk="${c}" data-v="${esc(s.key)}"${on.has(s.key) ? ' class="on"' : ''}${s.dm.o ? ` disabled title="${OP_OWN}"` : OP.time && !s.an ? ' disabled title="A dash: its time depends on how far the enemy is"' : ''}>${skIco(s)}${esc(s.n.replace(/^\+/, ''))}</button>`).join('')}${on.size ? `<button class="x" data-opkc="${c}">Clear</button>` : ''}</div></details>`; };
@@ -644,12 +644,10 @@ function opRender() {
       ${OP.who === 'Avatar' && g?.bi == null ? seg('sex', [[0, 'Male'], [1, 'Female']], OP.sex) : ''}
       <div class="opl"><span>Passives</span>${seg('pas', [['game', 'Learned', g?.sk ? 'The ones learned in your game' : 'Open the game to read them', !g?.sk], ['all', 'All'], ['none', 'None']], OP.pas)}</div>
       ${g ? '' : '<p class="sub">Not read from your game yet: the level table is used for the stats.</p>'}</div>
-    <div class="dcbox"><div class="dch"><h3>Items</h3></div>${seg('src', [['mine', 'My Items', DCI.items.length ? `${DCI.items.length} pieces` : 'Open the game in RPCS3 to read your items', !DCI.items.length], ['all', 'Every Item', 'Every item of the game at its highest enhancement; fully upgraded']], OP.src)}
-      ${OP.src === 'mine' ? `<div class="opl"><span>Upgrades</span>${seg('up', [['max', 'Fully Upgraded', 'Which of your items is worth upgrading'], ['now', 'As They Are', 'What to wear today']], OP.up)}</div>` : ''}<p class="sub">${OP.src === 'mine' ? (OP.up === 'now' ? 'Your copies exactly as they are today.' : 'Your copies at their highest level, whatever level they have today. The element they already have and appraised copies stay as they are.') : 'Fully upgraded. Appraisal is random, so it is not counted.'}</p></div>
-    <div class="dcbox"><div class="dch"><h3>Weapons</h3>${dcTip('Pick more than one to find one set of armor and accessories that suits all of them. Two accessories of the same type are never worn together, nor a ring with earrings: the game takes the other one off.')}</div>
-      ${seg('wm', [['type', 'Find the Best', 'Search every weapon of a type'], ['pick', 'Choose Weapons', 'Mark the weapons you use']], OP.wm)}
-      <div class="dcpc opcl">${cls.map(c => `<button data-opc="${c}"${(OP.wm === 'pick' ? OP.pc === c : OP.cls.includes(c)) ? ' class="on"' : ''}>${D.icons?.[DC_CLASS_IC[c]] ? `<img src="${D.icons[DC_CLASS_IC[c]]}" alt="">` : ''}${esc(opClassName(c))}</button>`).join('')}</div>
-      ${OP.wm === 'pick' ? wList() : ''}${useC.map(skPick).join('')}</div>
+    <div class="dcbox"><div class="dch"><h3>Weapons</h3>${dcTip('Pick more than one to find one set of armor and accessories that suits all of them. With a fixed weapon, only that one is used. Two accessories of the same type are never worn together, nor a ring with earrings: the game takes the other one off.')}</div>
+      <div class="dcpc opcl">${cls.map(c => `<button data-opc="${c}"${OP.cls.includes(c) ? ' class="on"' : ''}>${D.icons?.[DC_CLASS_IC[c]] ? `<img src="${D.icons[DC_CLASS_IC[c]]}" alt="">` : ''}${esc(opClassName(c))}</button>`).join('')}</div>
+      <p class="sub">${useW.length ? `Only the ${useW.length} fixed weapon${useW.length > 1 ? 's' : ''} below ${useW.length > 1 ? 'are' : 'is'} used.` : 'Every weapon of the game of these types is searched.'}</p>
+      <details class="dcmore opskp" data-opd="ws"${DCM.opws || useW.length ? ' open' : ''}><summary>Fixed Weapons (Optional)${useW.length ? `: ${useW.length}` : ''}</summary>${wList()}</details>${useC.map(skPick).join('')}</div>
     <div class="dcbox"><div class="dch"><h3>Enemies</h3></div>${seg('tm', [['range', 'Level Range'], ['one', 'One Enemy']], OP.tm)}
       ${OP.tm === 'range' ? `<div class="opl"><span>Size</span>${seg('size', [['large', 'Large', 'Bosses and the big enemies that take time to defeat'], ['small', 'Small'], ['all', 'All']], OP.size)}</div>` : ''}
       <div class="gcopt">${OP.tm === 'range' ? `<label>Level <input type="number" min="1" max="200" data-opv="lo" value="${OP.lo}"></label><label>to <input type="number" min="1" max="200" data-opv="hi" value="${OP.hi}"></label>`
@@ -661,6 +659,8 @@ function opRender() {
     <div class="dcbox"><div class="dch"><h3>Compare By</h3>${dcTip('Damage per Minute: what counts in a long fight. One use takes the cast (spells and charged skills) plus the turn gauge (the weight of everything worn, which the game shows as Burden) or the animation, whichever is longer, and then your own pause: moving, getting staggered, choosing what to do. Air skills count the jump from the ground. Damage per Use: what one use deals on average, misses and criticals counted. Every stat of the armor and accessories counts in both (STR, DEX, AGI and the others, hit rate, critical, ATK). Only DEF and RES are not weighed, because they do not change the damage you deal; clothes without any DEF are left out.')}</div>
       ${seg('time', [['true', 'Damage per Minute', haveAn ? '' : 'The animation lengths were not found in the loaded files', !haveAn], ['false', 'Damage per Use']], OP.time)}
       ${OP.time ? `<div class="opl opgap"><span>Pause Between Attacks</span>${seg('gap', [[0, '0 s', 'No pause at all'], [0.5, '0.5 s'], [1, '1 s'], [2, '2 s']], OP.gap)}</div>` : ''}</div>
+    <div class="dcbox"><div class="dch"><h3>Items</h3></div>${seg('src', [['all', 'Every Item', 'Every item of the game at its highest enhancement'], ['mine', 'My Items', DCI.items.length ? `${DCI.items.length} pieces` : 'Open the game in RPCS3 to read your items', !DCI.items.length]], OP.src)}
+      ${OP.src === 'mine' ? `<div class="opl"><span>Upgrades</span>${seg('up', [['max', 'Fully Upgraded', 'Which of your items is worth upgrading'], ['now', 'As They Are', 'What to wear today']], OP.up)}</div>` : ''}<p class="sub">${OP.src === 'mine' ? (OP.up === 'now' ? 'Your copies exactly as they are today.' : 'Your copies at their highest level, whatever level they have today. The element they already have and appraised copies stay as they are.') : 'Fully upgraded. Appraisal is random, so it is not counted.'}</p></div>
     <button class="btn opgo" data-opgo${OPR?.busy ? ' disabled' : ''}>Find the Best Build</button></aside><div class="opout">${out}</div></div>`;
   const q = (s, f) => el.querySelectorAll(s).forEach(f), num = new Set(['lv', 'gr', 'lo', 'hi', 'flv']);
   // a new choice makes the old result wrong, so it goes
@@ -669,7 +669,7 @@ function opRender() {
   q('[data-ops]', b => b.onclick = () => { const k = b.dataset.ops, v = b.dataset.v; OP[k] = k === 'time' ? v === 'true' : k === 'sex' || k === 'gap' ? +v : v; re(); });
   q('[data-opv]', i => i.onchange = () => { const k = i.dataset.opv; OP[k] = num.has(k) ? Math.max(0, Math.trunc(+i.value) || 0) : i.value; if (OP.hi < OP.lo) OP[k === 'lo' ? 'hi' : 'lo'] = OP[k]; re(); });
   q('[data-opfoe]', i => i.onchange = () => { if (D.calc?.foes?.[i.value.trim()]) { OP.foe = i.value.trim(); OP.flv = 0; } re(); });
-  q('[data-opc]', b => b.onclick = () => { const c = +b.dataset.opc; if (OP.wm === 'pick') { OP.pc = c; OPF = ''; opSave(); return opRender(); } OP.cls = OP.cls.includes(c) ? (OP.cls.length > 1 ? OP.cls.filter(x => x !== c) : OP.cls) : [...OP.cls, c].sort(); re(); });
+  q('[data-opc]', b => b.onclick = () => { const c = +b.dataset.opc; OP.cls = OP.cls.includes(c) ? (OP.cls.length > 1 ? OP.cls.filter(x => x !== c) : OP.cls) : [...OP.cls, c].sort(); re(); });
   q('[data-opk]', b => b.onclick = () => { const c = b.dataset.opk, l = OP.sk[c] || [], v = b.dataset.v; OP.sk[c] = l.includes(v) ? l.filter(x => x !== v) : [...l, v]; re(); });
   q('[data-opkc]', b => b.onclick = () => { delete OP.sk[b.dataset.opkc]; re(); });
   q('[data-opd]', d => d.ontoggle = () => { DCM['op' + d.dataset.opd] = d.open; });
