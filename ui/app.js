@@ -1123,14 +1123,18 @@ function loadMinimap(code, q = null, elId = 'minimap', title = 'Map', pin = null
       `</div>${ls.length > 1 ? `<figcaption>Part ${k + 1}</figcaption>` : ''}</figure>`).join('')}</div>`;
     el._tip = i => tip(PTS[i]);
     // several parts: one shown large (Part 1 first, as the game's map screen opens), the others small beside it;
-    // hovering a small part makes it the large one
+    // a click on a small part makes it the large one, a click on the large one opens the map viewer
     const figs = [...el.querySelectorAll('.mmap')];
-    if (figs.length > 1) {
+    const focus = figs.length > 1;
+    if (focus) {
       el.querySelector('.mmaps').classList.add('focus');
       figs[0].classList.add('act');
-      figs.forEach(f => f.addEventListener('mouseenter', () => mmFocus(f)));
     }
-    el.querySelectorAll('.mmap').forEach(f => f.addEventListener('click', e => { if (!e.target.classList.contains('mmpt')) mapView(f, el, title); }));
+    figs.forEach(f => f.addEventListener('click', e => {
+      if (e.target.classList.contains('mmpt')) return;
+      if (focus && !f.classList.contains('act')) mmFocus(f);
+      else mapView(f, el, title);
+    }));
     // tooltip drawn by the page (a point's items with their chance, or what spawns there)
     el.addEventListener('mouseover', e => { const t = e.target.closest('.mmpt'); if (t) mmTip(tip(PTS[+t.dataset.pi]), t); });
     el.addEventListener('mouseout', e => { if (e.target.closest('.mmpt')) mmTip(null); });
@@ -2147,7 +2151,7 @@ function mmFocus(f) {
   if (!f || f.classList.contains('act')) return;
   f.parentElement.querySelectorAll('.mmap').forEach(x => x.classList.toggle('act', x === f));
 }
-// the large part changes only when the mouse goes over another part (never from the lists beside the map)
+// the large part changes only by a click on another part (never from the lists beside the map)
 
 // Gathering tab: a card and its points on the map light up together (hover either one)
 document.addEventListener('mouseover', ev => {

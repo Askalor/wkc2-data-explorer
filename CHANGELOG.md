@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Maps with several parts: a click on a small part makes it the large one (pointing at it no longer does); a click on
+  the large part opens the map viewer.
 - Maps with several parts: points are put on the part that has drawn ground where they are. Parts often share the
   same floor box (Balastor Plain: both parts cover the whole map), so the box alone put every point on Part 1.
 - Skills pages and Buffs/Debuffs: each skill shows its icon from the game's skill menu (sheet btico01 of your game;
