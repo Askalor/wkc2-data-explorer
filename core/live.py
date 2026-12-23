@@ -51,9 +51,9 @@ def _copy_stats(s):
     appraisal together (vt168 0x3ef310, vt172, vt176, vt180…192, 0x3b0fe0 read these fields). Appraising writes them at
     once (0x3f34a0) and sets +23: the item's own stat bonuses (row 1202) then do not count.
     -> {b: [HP, MP, STR, VIT, INT, SPR, AGI, DEX], a: [ATK, MAG ATK], e: [Fire, Earth, Wind, Water], n: element levels,
-    k: element kind (2…5 = that order), s: 1 when appraised, d: durability, c: critical chance added}"""
+    k: element kind (2…5 = that order), s: 0, or the rank an appraised copy got (2 = U, 3 = G), d: durability, c: critical chance added}"""
     return dict(b=list(struct.unpack('>8h', s[24:40])), a=list(struct.unpack('>2h', s[40:44])),
-                e=list(struct.unpack('>4h', s[48:56])), n=s[19], k=s[18], s=1 if s[23] else 0,
+                e=list(struct.unpack('>4h', s[48:56])), n=s[19], k=s[18], s=s[23],
                 d=struct.unpack('>h', s[12:14])[0], c=round(struct.unpack('>f', s[44:48])[0], 6))
 
 if sys.platform == 'win32':

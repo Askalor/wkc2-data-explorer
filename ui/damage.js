@@ -61,6 +61,8 @@ function dcInvLoad() {
   try { DCI = JSON.parse(localStorage.getItem(DC_INV_KEY) || 'null'); } catch (e) { DCI = null; }
   DCI = DCI || {items: [], t: 0}; DCI.state = '';
 }
+// after the name, as the game shows it: the letter of an appraised copy, else its level
+const dcMark = sl => { const a = sl.own?.x?.s; return a ? ` ${{2: 'U', 3: 'G'}[a] || ''}`.trimEnd() : sl.lv ? `+${sl.lv}` : ''; };
 const dcOwnKey = o => o.at + '|' + o.sn;
 async function dcInvRead() {
   if (WEB || !API?.live_inventory) return;
@@ -110,7 +112,7 @@ function dcPickHtml(k) {
   const mine = p.f === 'game' ? [] : dcOwn(k).filter(o => hit(iname(o.id) + ' ' + o.at) && dcOwnKey(o) !== used)
     .sort((a, b) => b.on - a.on || iname(a.id).localeCompare(iname(b.id)) || b.up - a.up);
   const all = p.f === 'mine' ? [] : dcChoices(k).filter(([n]) => hit(n));
-  const row = (id, attr, right, sl) => `<a class="dcpi" ${attr}>${iimg(id)}<span><b>${esc(iname(id))}${sl.lv ? ` +${sl.lv}` : ''}</b>${right}<small>${esc(dcSum(dcItem(sl)))}</small></span></a>`;
+  const row = (id, attr, right, sl) => `<a class="dcpi" ${attr}>${iimg(id)}<span><b>${esc(iname(id))}${dcMark(sl)}</b>${right}<small>${esc(dcSum(dcItem(sl)))}</small></span></a>`;
   const N = 80;
   const st = DCI.state === 'ok' ? 'Read from the game now' : DCI.items.length ? `From the last reading, ${new Date(DCI.t).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short'})}` : 'Open the game in RPCS3 to see your items here';
   return `<div class="dcpk"><div class="dcpt"><input data-dpq placeholder="Search your items and the game's…" value="${esc(p.q)}">
@@ -576,7 +578,7 @@ function dcRender() {
     const it = c.its[k];
     let extra = '';
     if (sl.own) {
-      extra += `<span class="pill on" title="One of your copies, with the numbers it has in the game">Yours${sl.lv ? ` · +${sl.lv}` : ''}${sl.el ? ` (${sl.el} ${sl.elv})` : ''}${sl.own.x?.s ? ' · Appraised' : ''} · ${esc(sl.own.at)}</span>` +
+      extra += `<span class="pill on" title="One of your copies, with the numbers it has in the game">Yours${sl.lv && !sl.own.x?.s ? ` · +${sl.lv}` : ''}${sl.el ? ` (${sl.el} ${sl.elv})` : ''}${sl.own.x?.s ? ' · Appraised' : ''} · ${esc(sl.own.at)}</span>` +
         (ups.length && !sl.own.x?.s ? `<a href="javascript:void 0" data-ded="${k}" title="Try another enhancement on this item (as an item of the game, not your copy)">Change Enhancement</a>` : '');
     } else if (e && ups.length) {
       extra += `<label>Enhancement <select data-dlv="${k}">${Array.from({length: ups.length + 1}, (_, i) => `<option value="${i}"${i === it.n ? ' selected' : ''}>+${i}</option>`).join('')}</select></label>`;
@@ -588,7 +590,7 @@ function dcRender() {
     return `<div class="dcrow"><span class="dcl">${esc(label)}</span>
       ${k === 'sh' && !sl.id && DC.slots.w.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)
         ? `<span class="sub">Not with ${esc(D.items[DC.slots.w.id]?.t || 'this weapon')}: only a Sword, Cleaver, Shortsword or Spear takes a shield.</span>`
-        : `<button class="dcin dcpb" data-dpk="${k}">${sl.id ? iimg(sl.id) + esc(iname(sl.id)) : '<span class="sub">Pick an item…</span>'}</button>`}
+        : `<button class="dcin dcpb" data-dpk="${k}">${sl.id ? iimg(sl.id) + esc(iname(sl.id) + (sl.own ? dcMark(sl) : '')) : '<span class="sub">Pick an item…</span>'}</button>`}
       ${sl.id ? `<a href="javascript:void 0" data-dclr="${k}" title="Remove">✕</a>` : ''}${extra}
       ${sum ? `<div class="dcsum sub">${esc(sum)}${sl.id && !WEB ? ` · <a href="#/item/${sl.id}">Item Page</a>` : ''}</div>` : ''}${DCP?.k === k ? `<div class="dcph">${dcPickHtml(k)}</div>` : ''}</div>`;
   };

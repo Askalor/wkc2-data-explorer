@@ -590,7 +590,13 @@ Shop `210`, `combined_item 114`, `combined_jewel 113` and many other tables hold
 - Online store: `item_commerce` items (`cmc_*`). Packs named "Part (n)" give that Georama part.
 - `tradeitem_shop` (`gd_tradeitem_menu`): 78 lists and 730 `[item]` entries with rank ranges; its use is unknown and it is not shown.
 - Still without a source: story/errand items (keys, letters, quest ingredients), costume variants ending in " V" and " R", knight weapons and some test/unused items (`配信用…`, `ハリセン`).
-- Appraisal: `item_appraise` (package `gd_itemappraise_menu`): `320 [unappraised item, …]` followed by `370 [lot]`; lots are `220 [lot, …]` followed by `240 [result, weight]` — Likely.
+- Appraisal: `item_appraise` (package `gd_itemappraise_menu`): `320 [unappraised item, …]` followed by `370 [lot]`; lots are `220 [lot, …]`
+  followed by `240 [result, weight]`. After each `370`: `350 [rank, stats, element chance of 255, weight, ?]` and `340` = 14 numbers of ranges in
+  `120 [number, min, max]`, in the order ATK or DEF, MAG ATK or RES, HP, MP, STR, VIT, INT, SPR, AGI, DEX and four elements (`0x4249ec`: rolls the
+  rank by weight, always the first two, then `stats` of the eight picked at random, one element by chance, each between min and max).
+  Checked in game (user, 2026-12-22): Mithril Cuirass G = DEF 79 + 18 (14–25), VIT 14, INT 12, DEX 14 (11–14), Fire 5 (1–5); Blue Ogre
+  Vambraces G = DEF 75 + 28 (22–32), RES 8 + 12 (10–18), HP 44 (40–48), MP 28 (24–29), VIT 13, Earth 7 (4–8): all in the ranges of rank 3 (= G), and
+  the items' own `1202` bonuses (STR 5, DEX 5) and Earth 4 do not count. Rank 2 = U — Likely.
 
 The game's equipment lists are ordered by level, then GR; the app uses the same default order, then the item index `1101[2]`.
 
