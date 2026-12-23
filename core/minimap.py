@@ -206,19 +206,15 @@ def minimap(fs, code, quest=None, images=True):
     for pt in pts:
         spots = [(k, where(b, pt)) for k, b in enumerate(built)]
         spots = [(k, xy) for k, xy in spots if xy]
-        # the floor the game shows for this position (in_box), else a layer with a drawn tile there
-        # The game's layer test does not look at what is drawn, so a point just past the drawn tiles of its layer
-        # (outside our cropped picture) still belongs there: it is kept on that layer, at the picture's edge.
-        box = next((k for k, b in enumerate(built) if in_box(b['ly'], pt['x'], pt['y'], pt['z'])), None)
-        if box is not None and not any(k == box for k, _ in spots):
-            b, ly = built[box], built[box]['ly']
-            px = (pt['x'] + ly['ox']) / ly['scale'] - b['x0']
-            py = (pt['z'] + ly['oz']) / ly['scale'] - b['y0']
-            spots.insert(0, (box, (min(max(px, 0), b['W'] - 1), min(max(py, 0), b['H'] - 1))))
-        hit = next(((k, xy) for k, xy in spots if k == box), None) \
-            or next(((k, xy) for k, xy in spots if drawn(built[k], xy)), None) \
-            or next(((k, xy) for r in (24, 64) for k, xy in spots if drawn(built[k], xy, r)), None) \
-            or (spots[0] if spots else None)
+        # Which part shows a point. The layers' boxes (in_box, the game's floor test) only tell floors apart when
+        # they differ: in f02 both parts have the same box (the whole map), so the box alone would always pick
+        # Part 1. So: the parts whose box holds the point (all parts if none does), then the one with drawn ground
+        # at the point, then the nearest drawn ground, then the first one.
+        inb = [(k, xy) for k, xy in spots if in_box(built[k]['ly'], pt['x'], pt['y'], pt['z'])]
+        cand = inb or spots
+        hit = next(((k, xy) for k, xy in cand if drawn(built[k], xy)), None) \
+            or next(((k, xy) for r in (24, 64) for k, xy in cand if drawn(built[k], xy, r)), None) \
+            or (cand[0] if cand else None)
         if hit:
             k, (px, py) = hit
             b = built[k]

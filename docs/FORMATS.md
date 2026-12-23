@@ -431,6 +431,11 @@ Icon sheets found so far:
 
 `ft_gaku` (`/data/font/ft_gaku.*`, 2048×1024 A4R4G4B4) is the Japanese text font, with glyphs packed in the four color channels.
 
+**Map parts and points (2026-12-22):** the layer boxes (`in_box`, header `+108…+128`) often do not tell parts apart:
+in `f02` both layers have the same box (−3500…30000, −250…250, −2000…30000). The app keeps the parts whose box holds
+the point (all if none), then takes the one with drawn ground at the point, then the nearest drawn ground. How the
+game's map screen picks the layer to show when the boxes are the same was not read.
+
 ## 10. Inline icons (`[ico_…]`) — Confirmed
 
 - The EBOOT holds icon tables with 28-byte records: `namePtr(u32) texturePtr(u32) code(u16) x(u16) y(u16) width(u16) height(u16) pad(u16) flags(u32) 0(u32)`.

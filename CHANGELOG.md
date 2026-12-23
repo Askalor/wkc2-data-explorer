@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Maps with several parts: points are put on the part that has drawn ground where they are. Parts often share the
+  same floor box (Balastor Plain: both parts cover the whole map), so the box alone put every point on Part 1.
 - Skills pages and Buffs/Debuffs: each skill shows its icon from the game's skill menu (sheet btico01 of your game;
   icon number = player_skill row 195).
 - Skills: Shield Splitter's damage formula is DEF + VIT (your defence, not ATK), as the game code does (it is not in the
