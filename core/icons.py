@@ -1,7 +1,7 @@
 """Builds the inline icon images for the interface from the game textures."""
 import base64
 
-from .icon_map import ICONS, TEXTURES
+from .icon_map import ICONS, STATUS_ICONS, TEXTURES
 from .item_icon_map import ITEM_ICONS, SHEET
 from .textures import TextureSet, crop, png
 
@@ -26,7 +26,7 @@ def build_icons(fs, lang='en', progress=lambda m: None):
     """-> {icon name: 'data:image/png;base64,…'} for every icon whose texture is in the game folder"""
     progress('Reading icons…')
     sets, textures, out = {}, {}, {}
-    for name, (tex, x, y, w, h) in ICONS.items():
+    for name, (tex, x, y, w, h) in {**ICONS, **STATUS_ICONS}.items():
         if tex not in textures:
             textures[tex] = _texture(fs, tex, lang, sets)
         img = textures[tex]

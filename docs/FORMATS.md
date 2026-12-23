@@ -190,6 +190,10 @@ All routines read to their end this session; constants from `battle_base.cfg.bin
 
 **Buffs and Debuffs — Confirmed (game code + files, 2026-12-10).** The app's Buffs and Debuffs pages (`core/gamedata.py` `status_text`).
 - A skill can list several effects in one row `250 [n, n, …]` (e.g. Arm Breaker: HPダメージ + 物理攻撃力DOWN). Before 2026-12-10 the app read only the first.
+- Status icons: `btico02` (256 × 320, 32 × 32 cells), last four rows (y = 192 element defence, 224 element attack, 256 sword / shield / staff / hexagons, 288 clock /
+  target / boots; up and down arrows). Which status draws which cell is Likely: read from the pictures, the routine that draws them was not found, and
+  `battle_status_effect` has no icon field. Confirmed: table `0x1417018` (30 pairs) and `0x1417108` (66 records of 16 bytes: status, 0, 64-bit flags; loaded by
+  `0x268d78`) gives each status its flags, and a double status sets two: ATK Up = 0x800000, DEF Down = 0x80, "ATK Up, DEF Down" = 0x800080.
 - Kind = `battle_status_effect` row `150` (`0x433750` reads def `+14`): 1 instant, 2 ailment, 3 seal/other, 4 stance/passive, 5 lowers, 6 raises, 7 posture, 8 counter, 9 shield, 10 cure, 11/12/13 other, 14 Incorruptus aura. Own time = row `160`.
 - Time (`0x434f1c`, effect 31 `0x58ce14`): kinds 5, 6 and 9 (and 感情値リセット, シンナイトダウン, 底力) use value 4 when it is not 0 (below 0 → no limit); otherwise the status's own time. Expiry: elapsed `+12` ≥ time `+18` (tick `0x5a3aa8`). For kind 6, byte `+20` = value 5 + 1 when value 5 is not 0 (`0x59c80c` → `0x5a389c`); the tick handles `+20` = 255 apart (`0x5a3b4c` → `0x59bd74`, not read). Where `+20` is counted down was not found (Open) — it is the "(Next Skill)" of Terra Firma, Full Brace, Angelic Voice, Aim.
 - Action wait time (`0x55db84`): factor = 1 − Σ クロックUP + Σ クロックDOWN (+ the best passive value when asked), at least 0; the gauge time × factor (`0x2a2218`, minimum 0.1). クロックUP = v1 + v2 × (1 − HP ÷ Max HP) (`0x5a29f8`); クロックUP(瀕死時) = v1; クロックDOWN = v1 (`0x5a2958`; カーズ v4). All ÷ 100.

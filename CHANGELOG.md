@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Damage Calculator: Your Stats is one simple block, without the four ways to fill it in. Choosing a character loads its
   level and learned passives from the game; without the game, pick a level and passives. Each stat shows Level, Passives
   and Gear, and ✓ Same as the Game compares level and gear with the game's own numbers. All passives are in one list.
+- Damage Calculator: buffs and debuffs have English names (ATK Up, DEF Down…) and the game's own status icons.
 - Damage Calculator: Max HP and Max MP are worked out too (level, gear, passives), and Final Stand asks for the HP you have
   left, as the game shows it (HP Left 300 / 850), not a percentage.
 - Tools → 3D Maps (Test): any map with 3D files in your game folder, built from the game's own models, textures and

@@ -340,15 +340,17 @@ const DC_V = ['Slash', 'Strike', 'Thrust', 'Magic', 'Fire', 'Water', 'Wind', 'Ea
 // untouched block): ATK 0x59f620 / 0x59f4bc (physical block +76), MAG 0x59ef08 / 0x59ed8c (magic block +36), hit
 // bonus +16 ± value ÷ 100 (0x59ea94 / 0x59e9d0, added to the chance by 0x5ab034), critical + value ÷ 100 (0x59e760).
 // The same status never stacks (0x565ce8), so one skill per status.
+// l: our English name of the status (the key is the game's own, Japanese); ic: its icons (core/icon_map STATUS_ICONS). A
+// status that raises one thing and lowers another sets both flags in the game (table 0x1417018), so it has two icons
 const DC_BUFF = {
-  '物理攻撃力UP': {atk: [1, 0, 1]},
-  '物理攻撃力UP、物理防御力DOWN': {atk: [1, 0, 2]},
-  '物理防御力UP、物理攻撃力DOWN': {atk: [-1, 0, 2]},
-  '魔法力UP、魔法防御力DOWN': {mag: [1, 0, 2]},
-  '魔法防御力UP、魔法力DOWN': {mag: [-1, 1, 2]},
-  '命中率UP、回避率DOWN': {hit: [1, 0]},
-  '回避率UP、命中率DOWN': {hit: [-1, 1]},
-  'クリティカル率UP': {crit: [1, 0]},
+  '物理攻撃力UP': {l: 'ATK Up', ic: 'atk_up', atk: [1, 0, 1]},
+  '物理攻撃力UP、物理防御力DOWN': {l: 'ATK Up, DEF Down', ic: 'atk_up def_down', atk: [1, 0, 2]},
+  '物理防御力UP、物理攻撃力DOWN': {l: 'DEF Up, ATK Down', ic: 'def_up atk_down', atk: [-1, 0, 2]},
+  '魔法力UP、魔法防御力DOWN': {l: 'MAG Up, MAG DEF Down', ic: 'mag_up mdef_down', mag: [1, 0, 2]},
+  '魔法防御力UP、魔法力DOWN': {l: 'MAG DEF Up, MAG Down', ic: 'mdef_up mag_down', mag: [-1, 1, 2]},
+  '命中率UP、回避率DOWN': {l: 'Hit Up, Evasion Down', ic: 'hit_up eva_down', hit: [1, 0]},
+  '回避率UP、命中率DOWN': {l: 'Evasion Up, Hit Down', ic: 'eva_up hit_down', hit: [-1, 1]},
+  'クリティカル率UP': {l: 'Critical Up', ic: '', crit: [1, 0]},
 };
 // the skills that apply each status, strongest first, one entry per name
 function dcBuffSkills() {
@@ -380,16 +382,20 @@ function dcBuffAdd(c, kind, val) {
 // Twin Blades: its status value 1 (battle_cmd row 160, core.gamedata buff_text), when picked
 function dcTwinSkill() { return (D.skills?.list || []).find(r => r.bf?.some(b => b.j === '二刀流')); }
 function dcTwin() { const r = dcTwinSkill(); return DC.twin && r ? r.bf.find(b => b.j === '二刀流').v[0] : 0; }
+// one status: its icons, its name and the list of skills. Without a status icon in the game, the icon of its first skill
+function dcStRow(j, d, l, on, attr) {
+  const own = (d.ic || '').split(' ').map(i => D.icons?.['st_' + i]).filter(Boolean).map(u => `<img src="${u}" alt="">`).join('');
+  const sk = own ? null : (D.skills?.list || []).find(r => r.c + '|' + r.o === l[0]?.key);
+  return `<label class="dcbf${l.some(x => x.key === on) ? ' on' : ''}"><span class="dcbi">${own || (sk ? skIco(sk) : '')}</span><b>${esc(d.l)}</b>
+    <select ${attr}="${esc(j)}"><option value="">None</option>${l.map(x => `<option value="${esc(x.key)}"${on === x.key ? ' selected' : ''}>${esc(x.n)} — ${esc(x.b.a)}</option>`).join('')}</select></label>`;
+}
 function dcBuffHtml(c) {
   const g = dcBuffSkills();
-  const lab = {atk: 'ATK', mag: 'MAG', hit: 'Hit', crit: 'Critical'};
-  const row = j => `<label>${esc(j)} <span class="sub">(${Object.keys(DC_BUFF[j]).map(k => lab[k]).join(', ')})</span>
-    <select data-dbuf="${esc(j)}"><option value="">None</option>${(g[j] || []).map(x => `<option value="${esc(x.key)}"${DC.buf[j] === x.key ? ' selected' : ''}>${esc(x.n)} — ${esc(x.b.a)}</option>`).join('')}</select></label>`;
   const keys = Object.keys(DC_BUFF).filter(j => g[j]);
   return `${sec('Buffs', '', 'var(--violet)')}
     <p class="sub">One skill per status: the same status does not stack (the stronger one stays), different statuses add up.
       Each % is taken from the value without buffs, then the flat value is added.</p>
-    <div class="gcopt dcpas">${keys.map(row).join('<br>')}${dcTwinSkill() ? `<br><label><input type="checkbox" data-dtwin${DC.twin ? ' checked' : ''}> ${esc(dcTwinSkill().n)} <span class="sub">(${esc(dcTwinSkill().bf.find(b => b.j === '二刀流').a)}; ${esc(D.skills.classes.find(x => x.id === dcTwinSkill().c)?.n || '')} skill)</span></label>` : ''}</div>
+    <div class="dcbfs">${keys.map(j => dcStRow(j, DC_BUFF[j], g[j], DC.buf[j], 'data-dbuf')).join('')}${dcTwinSkill() ? `<label class="dcbf${DC.twin ? ' on' : ''}"><span class="dcbi">${skIco(dcTwinSkill())}</span><input type="checkbox" data-dtwin${DC.twin ? ' checked' : ''}> ${esc(dcTwinSkill().n)} <span class="sub">(${esc(dcTwinSkill().bf.find(b => b.j === '二刀流').a)}; ${esc(D.skills.classes.find(x => x.id === dcTwinSkill().c)?.n || '')} skill)</span></label>` : ''}</div>
     <p class="note">Only the buffs that change ATK, MAG, hit or critical. Game code: <code>0x565ce8</code> (which buffs stack),
       <code>0x59f620</code> / <code>0x59f4bc</code> (ATK), <code>0x59ef08</code> / <code>0x59ed8c</code> (MAG), <code>0x59ea94</code> / <code>0x59e9d0</code> (hit),
       <code>0x59e760</code> (critical), <code>0x58fa98</code> → <code>0x5a2048</code> (Twin Blades: + the whole part of 30% of each physical hit, normal or critical, added like Slayer).${WEB ? '' : ' See <a href="#/skills/buffs">Buffs</a>.'}</p>`;
@@ -400,12 +406,12 @@ function dcBuffHtml(c) {
 // +276 Water, +280 Wind, +284 Earth) − whole part of (|value| × value 2 % + value 1) (0x5a0508 …, the callback
 // 0x5a0a08); monsters have 0 there, so − value 1. The damage formulas subtract it (D[elem]): + 0.01 per point to m.
 const DC_DEBUFF = {
-  '物理防御力DOWN': {k: 'def', l: 'Target DEF'},
-  '魔法防御力DOWN': {k: 'mdef', l: 'Target MAG DEF'},
-  '炎属性耐性DOWN': {k: 'el', e: 'Fire', l: 'Target Fire Defence'},
-  '水属性耐性DOWN': {k: 'el', e: 'Water', l: 'Target Water Defence'},
-  '風属性耐性DOWN': {k: 'el', e: 'Wind', l: 'Target Wind Defence'},
-  '土属性耐性DOWN': {k: 'el', e: 'Earth', l: 'Target Earth Defence'},
+  '物理防御力DOWN': {k: 'def', l: 'DEF Down', ic: 'def_down'},
+  '魔法防御力DOWN': {k: 'mdef', l: 'MAG DEF Down', ic: 'mdef_down'},
+  '炎属性耐性DOWN': {k: 'el', e: 'Fire', l: 'Fire Defence Down', ic: 'firedef_down'},
+  '水属性耐性DOWN': {k: 'el', e: 'Water', l: 'Water Defence Down', ic: 'waterdef_down'},
+  '風属性耐性DOWN': {k: 'el', e: 'Wind', l: 'Wind Defence Down', ic: 'winddef_down'},
+  '土属性耐性DOWN': {k: 'el', e: 'Earth', l: 'Earth Defence Down', ic: 'earthdef_down'},
 };
 function dcDebuffSkills() {
   const g = {};
@@ -435,13 +441,11 @@ const dcElemDown = e => !e ? 0 : dcDebuffOn().reduce((t, x) => x.d.k === 'el' &&
   ? t + Math.trunc(f32(f32(0 * f32(x.b.v[1] / 100)) + x.b.v[0])) : t, 0);
 function dcDebuffHtml() {
   const g = dcDebuffSkills();
-  const row = j => `<label>${esc(DC_DEBUFF[j].l)} <span class="sub">(${esc(j)})</span>
-    <select data-ddbf="${esc(j)}"><option value="">None</option>${(g[j] || []).map(x => `<option value="${esc(x.key)}"${DC.dbf[j] === x.key ? ' selected' : ''}>${esc(x.n)} — ${esc(x.b.a)}</option>`).join('')}</select></label>`;
   const keys = Object.keys(DC_DEBUFF).filter(j => g[j]);
   return `${sec('Debuffs on the Target', '', 'var(--violet)')}
     <p class="sub">One skill per status, as in the game; different statuses add up. DEF is the target's DEF + VIT (monsters have DEF 0), MAG DEF its MAG DEF + SPR;
       each % is taken from the value without debuffs, then the flat value is subtracted. Each point of element defence taken off adds 1% (m) to hits of that element.</p>
-    <div class="gcopt dcpas">${keys.map(row).join('<br>')}</div>
+    <div class="dcbfs">${keys.map(j => dcStRow(j, DC_DEBUFF[j], g[j], DC.dbf[j], 'data-ddbf')).join('')}</div>
     <p class="note">Game code: <code>0x59f2f4</code> (the target's statuses), <code>0x59f06c</code> (DEF), <code>0x59eb1c</code> (MAG DEF), <code>0x5a0a08</code> → <code>0x5a0508</code> … (element defence),
       <code>0x5abb74</code> / <code>0x5aaea8</code> (m). Not included: Holy Light's Undead debuff (the Undead damage cut is not in the calculator).${WEB ? '' : ' See <a href="#/skills/debuffs">Debuffs</a>.'}</p>`;
 }

@@ -171,6 +171,16 @@ MM_ICON_SPRITE = {0: 2, 1: 3, 2: 4, 3: 5, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 14, 
 for _n, _s in MM_ICON_SPRITE.items():
     ICONS['mm_icon%02d' % _n] = ('mmapicon',) + MM_SPRITES[_s]
 
+# Status icons with an arrow, bottom rows of the battle sheet `btico02`. They have no name in the game's tables: the names
+# here are ours, by what each picture shows (sword ATK, shield DEF, staff MAG, hexagons MAG DEF, clock wait time,
+# target hit, boots evasion; shield with an element = element defence, element alone = element attack).
+STATUS_ICONS = {'st_%s_%s' % (n, a): ('btico02', 32 * (i * 2 + j), y, 32, 32)
+                for y, names in ((256, ('atk', 'def', 'mag', 'mdef')), (288, ('clock', 'hit', 'eva')))
+                for i, n in enumerate(names) for j, a in enumerate(('up', 'down'))}
+STATUS_ICONS.update({'st_%s%s_%s' % (n, k, a): ('btico02', 32 * (i + 4 * j), y, 32, 32)
+                     for y, k in ((192, 'def'), (224, 'atk'))
+                     for j, a in enumerate(('up', 'down')) for i, n in enumerate(('fire', 'water', 'wind', 'earth'))})
+
 TEXTURES = {
     'CM_top_01': ('/data/menu/pack/chmake_menu_03_<LG>.hpk', 'chmake07_<LG>.p3img'),
     'btico02': ('/data/menu/pack/battle_menu_03_<LG>.hpk', 'battle14_<LG>.p3img'),
