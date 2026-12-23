@@ -435,9 +435,32 @@ Icon sheets found so far:
 `ft_gaku` (`/data/font/ft_gaku.*`, 2048×1024 A4R4G4B4) is the Japanese text font, with glyphs packed in the four color channels.
 
 **Map parts and points (2026-12-22):** the layer boxes (`in_box`, header `+108…+128`) often do not tell parts apart:
-in `f02` both layers have the same box (−3500…30000, −250…250, −2000…30000). The app keeps the parts whose box holds
-the point (all if none), then takes the one with drawn ground at the point, then the nearest drawn ground. How the
-game's map screen picks the layer to show when the boxes are the same was not read.
+in `f02` both layers have the same box (−3500…30000, −250…250, −2000…30000). The box alone cannot
+tell them apart.
+**How the game picks the layer — Confirmed (game code and files, 2026-12-22):** by the map *block* the player is in.
+- Position → block: `0x326d80` → `0x2c2218` tests every block box of `data/map/<map>/pack/<map>.m3area` (oriented boxes;
+  inside = distance 0) and the picker `0x2cef84` keeps the one with the smallest volume. `0x2bee08` → `0x2be1ec` turns the
+  block's name crc into its number.
+- Block → layer: `CScene_Game` vt92 `0x323c9c` (from vt96 `0x321b68` / vt104 `0x32705c`) gets the block's record with
+  `0x481a10` and stores it at scene `+180`. Records come from `gd_map_<map>` → `map_<map>_block.cfg.bin`:
+  `110 [number, block name, name crc, light zone crc]`, `113 [layer name, crc]` (left out: no layer).
+- Layer → map screen: `0x301e14` returns `+180`; `0x5d0f3c` passes its `+16` (the layer name, e.g. `f02_01`) to `0x5d0e20` →
+  `0x5df294`, which queues the name; `0x5dfa80` finds the layer (`0x5e3214`) and requests it (`0x5e2cb4`, `+34`). A block
+  without a layer name changes nothing.
+- The layer's own box is a second way: `0x5df498` keeps the current layer while the position is inside its box and
+  otherwise queues the first layer whose box holds it.
+- `.m3area` ("M3XAREA", big endian): u32 `0x10` = sizes table (`+8` block entry size 0xdc, `+12` box entry size 8), u32 `0x18` =
+  block entries, u16 `0x1c` = how many. Block entry: `+0` name crc, `+8` box entries, `+16` how many (u8). Box entry: `+0` offset
+  of the box, `+4` kind (only 0 is tested). Box: centre x, y, z, 3 × 3 axes, half sizes (15 floats). Checked on f22 and
+  g01: every block name matches the block table.
+- The app does the same (`layer_at`); a point outside every block box falls back to the drawn ground of the parts.
+**Ground zones (not the map layer):** bits 11–13 of the ground's attribute (`0x40000` × 1…7; material names `…e02-` = 2) pick a
+row of `map_<map>_env.cfg.bin` `801 [bits, zone crc, ?]` (`0x480750`). The zones (rows 220–224) carry the light files
+(`.vsc`): 屋外 outdoors, 屋内 indoors… (an earlier note took them for the map layer's source: wrong).
+**Map blocks (`*_m3main.mpk`), collision — Likely (2 maps, no index out of range, not drawn):** section "M3XCOLLI" (offset
+at 0x30 of the block): u32 `+24` = how many, from `+0x40` entries of 20 bytes `[mesh count, mesh, name crc, 0, 0]`; mesh = `[vertices, vertex
+count, shape, crc]`; vertices are 3 floats; shape = `[materials, u16 count, …]`; material = 24 bytes `[0, attribute, name, name
+crc, triangles, index count]` (u16 indices). Attribute bits are named in `map_col_attr.cfg.bin` (401).
 
 ## 10. Inline icons (`[ico_…]`) — Confirmed
 

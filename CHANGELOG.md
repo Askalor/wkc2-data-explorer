@@ -10,8 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hidden at first (the game's spawner only picks points its tables list).
 - Maps with several parts: a click on a small part makes it the large one (pointing at it no longer does); a click on
   the large part opens the map viewer.
-- Maps with several parts: points are put on the part that has drawn ground where they are. Parts often share the
-  same floor box (Balastor Plain: both parts cover the whole map), so the box alone put every point on Part 1.
+- Maps with several parts: each point is put on the part the game itself shows there. The game splits a map in blocks
+  and links each block to a part (map_<map>_block.cfg.bin, block boxes in <map>.m3area), so points on floors above and
+  below each other go to the right part. A point outside every block goes to the part with drawn ground there.
 - Skills pages and Buffs/Debuffs: each skill shows its icon from the game's skill menu (sheet btico01 of your game;
   icon number = player_skill row 195).
 - Skills: Shield Splitter's damage formula is DEF + VIT (your defence, not ATK), as the game code does (it is not in the

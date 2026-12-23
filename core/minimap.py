@@ -206,13 +206,14 @@ def minimap(fs, code, quest=None, images=True):
     for pt in pts:
         spots = [(k, where(b, pt)) for k, b in enumerate(built)]
         spots = [(k, xy) for k, xy in spots if xy]
-        # Which part shows a point. The layers' boxes (in_box, the game's floor test) only tell floors apart when
-        # they differ: in f02 both parts have the same box (the whole map), so the box alone would always pick
-        # Part 1. So: the parts whose box holds the point (all parts if none does), then the one with drawn ground
-        # at the point, then the nearest drawn ground, then the first one.
+        # Which part shows a point: the game's own rule, the layer of the block the point is in (layer_at).
+        # Only when no block box holds the point: the parts whose box holds it (all parts if none does), then the
+        # one with drawn ground at the point, then the nearest drawn ground, then the first one.
+        name = layer_at(fs, code, pt['x'], pt['y'], pt['z'])
+        own = next(((k, xy) for k, xy in spots if built[k]['ly']['name'] == name), None) if name else None
         inb = [(k, xy) for k, xy in spots if in_box(built[k]['ly'], pt['x'], pt['y'], pt['z'])]
         cand = inb or spots
-        hit = next(((k, xy) for k, xy in cand if drawn(built[k], xy)), None) \
+        hit = own or next(((k, xy) for k, xy in cand if drawn(built[k], xy)), None) \
             or next(((k, xy) for r in (24, 64) for k, xy in cand if drawn(built[k], xy, r)), None) \
             or (cand[0] if cand else None)
         if hit:
@@ -231,6 +232,68 @@ def minimap(fs, code, quest=None, images=True):
     return out
 
 
+def block_boxes(d):
+    """.m3area ("M3XAREA") -> [(block name crc, volume, centre, three axes, half sizes)], one per box, in file order.
+    u32 at 0x10 = sizes table (+8 block entry size, +12 box entry size), u32 at 0x18 = block entries, u16 at 0x1c = how
+    many. Block entry: +0 crc of the block's name, +8 its box entries, +16 how many (u8). Box entry: +0 where the box
+    is, +4 kind (u8; the game only tests kind 0). Box: centre x, y, z, 3 × 3 axes, half sizes (0x2c2218)"""
+    if d[:7] != b'M3XAREA':
+        return []
+    u = lambda o: struct.unpack_from('>I', d, o)[0]
+    size, first, n = u(0x10), u(0x18), struct.unpack_from('>H', d, 0x1c)[0]
+    bs, vs = u(size + 8), u(size + 12)
+    out = []
+    for k in range(n):
+        o = first + k * bs
+        for j in range(d[o + 16]):
+            q = u(o + 8) + j * vs
+            if d[q + 4] == 0:
+                f = struct.unpack_from('>15f', d, u(q))
+                out.append((u(o), f[12] * f[13] * f[14], f[:3], (f[3:6], f[6:9], f[9:12]), f[12:15]))
+    return out
+
+
+def block_at(boxes, x, y, z):
+    """the block a position is in: of the boxes that hold it, the smallest one (0x2c2218, picker 0x2cef84). None: no box"""
+    best = None
+    for crc, vol, c, axes, half in boxes:
+        dx, dy, dz = x - c[0], y - c[1], z - c[2]
+        if (best is None or vol < best[1]) and \
+                all(abs(dx * a[0] + dy * a[1] + dz * a[2]) <= h for a, h in zip(axes, half)):
+            best = (crc, vol)
+    return best and best[0]
+
+
+_BLOCKS = {}
+
+
+def map_blocks(fs, code):
+    """(the map's block boxes, {block name crc: name of the map screen layer that shows the block})
+    — map_<map>_block.cfg.bin: 110 [number, name, crc, …], then 113 [layer name, crc] (left out: no layer)"""
+    key = (id(fs), code)
+    if key not in _BLOCKS:
+        path = '/data/map/%s/pack/%s.m3area' % (code, code)
+        t = _hpk_of(fs, '/data/rc/pack/', r'/gd_map_%s_[^/]*$' % re.escape(code)).get('map_%s_block.cfg.bin' % code)
+        boxes, part, cur = [], {}, None
+        if t and fs.exists(path):
+            boxes = block_boxes(fs.read(path))
+            s, rows = cfg_parse(t)
+            for r in rows:
+                q = r['params']
+                if r['id'] == 110 and len(q) > 2:
+                    cur = q[2] & 0xffffffff
+                elif r['id'] == 113 and q and cur is not None:
+                    part[cur] = s.get(q[0], '')
+        _BLOCKS[key] = (boxes, part)
+    return _BLOCKS[key]
+
+
+def layer_at(fs, code, x, y, z):
+    """name of the map screen layer the game shows at a position (its block's layer), or None"""
+    boxes, part = map_blocks(fs, code)
+    return part.get(block_at(boxes, x, y, z))
+
+
 def in_box(ly, x, y, z):
     """the game's test for which layer (floor) of the map screen shows a position: the layer's box, two corners
     x, y, z at header +108…+128, each axis between the smaller and the larger corner (0x5df514: min/max per axis,
@@ -241,11 +304,12 @@ def in_box(ly, x, y, z):
 
 def locate(fs, code, x, z, y=None):
     """where a world position falls on the map picture: (grid square e.g. D4, layer index, px, py in the layer's
-    full grid) or None. With the height y, the layer (floor) is the one the game picks (in_box)"""
+    full grid) or None. With the height y, the layer (floor) is the one the game picks (layer_at, else in_box)"""
     pics = pictures(fs, code) or []
     order = list(enumerate(pics))
     if y is not None:
-        order.sort(key=lambda kb: not in_box(kb[1]['ly'], x, y, z))
+        name = layer_at(fs, code, x, y, z)
+        order.sort(key=lambda kb: (kb[1]['ly']['name'] != name, not in_box(kb[1]['ly'], x, y, z)))
     for k, b in order:
         ly = b['ly']
         px, py = (x + ly['ox']) / ly['scale'], (z + ly['oz']) / ly['scale']
