@@ -430,10 +430,13 @@ Entry (48 bytes): `nameOffset(u32) dataOffset(u32) dataSize(u32) 0(u32)`, then a
 
 Icon sheets found so far:
 
+The EBOOT names only `main_menu_n_08_`; `main_menu_06_` (`mmenu26`) is an older copy left in the files, with other pictures in the same cells (the party's
+faces, letters, Artifact icons). Seen by the user in Kara's face, 2026-12-23. Row y = 224 of `mmico01` = avatar, Leonard, Yulie, Eldore, Kara, Caesar, Scardigne.
+
 | Texture | Where | Contents |
 |---|---|---|
 | `ft_gaiji` | `/data/font/ft_gaiji.p3img` (d00h) | Controller buttons, shop types, difficulty, misc. UI symbols |
-| `mmico01` | `main_menu_06_<LG>.hpk / mmenu26_<LG>.p3img` | **Item type icons** (12×12 grid of 32×32: swords, axes, bows, armor pieces, potions, ores, …) |
+| `mmico01` | `main_menu_n_08_<LG>.hpk / mmenu33n_<LG>.p3img` | **Item type icons** (12×12 grid of 32×32: swords, axes, bows, armor pieces, potions, ores, …) |
 | `mmico03` | same | Attributes, status ailments, buff/debuff arrows |
 | `btico02` | `battle_menu_03_<LG>.hpk / battle14_<LG>.p3img` | Battle status icons |
 | `btico01` | same | **Skill icons** (skill menu and battle palette): 30×30 cells, 25 per row; a skill's number is `player_skill` row `195` (record `+20`, handler `0x42a810`), cell = (n mod 25, n div 25). The routine that picks the cell was not found; the grid matches the game's Axe Skills menu (Tackle 1, Jawbreaker/Catapult 52, Bull Charge/Corkscrew 50, Sky Strike 77, Sky Gasher 75, Full Impact/Cannonball 102, Mighty Chop 100) — confirmed in game, code Likely |

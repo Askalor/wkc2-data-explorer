@@ -7,7 +7,7 @@ type = item_* row 1101[0], subtype = row 1101[1], body part = item_armor_armor r
 (armor only, 0 otherwise). Only coordinates are stored; pixels come from the user's game files.
 """
 
-SHEET = ('/data/menu/pack/main_menu_06_<LG>.hpk', 'mmenu26_<LG>.p3img', 'mmico01')
+SHEET = ('/data/menu/pack/main_menu_n_08_<LG>.hpk', 'mmenu33n_<LG>.p3img', 'mmico01')
 
 ITEM_ICONS = {
     (16, 1, 0): (128, 32),

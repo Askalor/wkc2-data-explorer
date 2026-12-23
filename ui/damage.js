@@ -21,7 +21,7 @@ function dcLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
   DC = Object.assign({slots: {}, plv: 80, sup: {},
-    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', mlv: 0, slayer: false, undead: false, pas: {}, hpc: null, buf: {}, dbf: {}, twin: false}, s || {});
+    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', mlv: 0, slayer: false, undead: false, pas: {}, hpc: null, tab: 'eq', part: 0, buf: {}, dbf: {}, twin: false}, s || {});
   delete DC.hpl; delete DC.mode; delete DC.base;          // older saves: the stats were chosen among four ways
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
   // an older save may hold a shield with a weapon that cannot take one
@@ -56,7 +56,7 @@ function dcChoices(slot) {
 // The last reading is kept, so the calculator still has your items when the game is closed. Each copy comes with what
 // it really adds (x: enhancement and appraisal, see _copy_stats), so appraised items are exact.
 const DC_INV_KEY = 'wkc2.damage.inv';
-let DCI = null, DCP = null, DCPO = false;      // DCPO: the list of passives is open
+let DCI = null, DCP = null;
 function dcInvLoad() {
   if (DCI) return;
   try { DCI = JSON.parse(localStorage.getItem(DC_INV_KEY) || 'null'); } catch (e) { DCI = null; }
@@ -87,6 +87,10 @@ async function dcInvRead() {
     if (o) DC.slots[k] = dcOwnSlot(o);
   }
 }
+// the small ? with an explanation, and a closed block for the long ones
+const dcTip = t => `<span class="gtip" tabindex="0" aria-label="${esc(t)}">?<span>${esc(t)}</span></span>`;
+const dcMore = (h, t = 'Details') => `<details class="dcmore"${DCM[t] ? ' open' : ''} data-dmore="${t}"><summary>${t}</summary>${h}</details>`;
+const DCM = {};
 const dcEmpty = () => ({id: '', lv: 0, el: '', elv: 0, broken: false});
 // a slot that holds one of your copies. lv, el, elv: the same as an item of the game would have (used by Edit)
 function dcOwnSlot(o) {
@@ -131,8 +135,8 @@ function dcPickHtml(k) {
       ${p.f === 'mine' ? '' : `${WEB ? '' : '<h4>All Items in the Game</h4>'}` + (all.slice(0, N).map(([, id]) => row(id, `data-dpi="${id}"`, `<em>${esc(D.items[id]?.t || '')}</em>`, {...dcEmpty(), id})).join('') || '<p class="sub">No item with this name.</p>') +
         (all.length > N ? `<p class="sub">${fmtN(all.length - N)} more: type to narrow the list.</p>` : '')}</div></div>`;
 }
-// the game's small face of a character (icons ico_cn_00…06 of its icon table: a silhouette, the five of the party, "?";
-// Scardigne takes the "?" because he is the sixth in the game's order)
+// the game's small face of a character (icons ico_cn_00…06 of its icon table: a silhouette for the avatar, the five of the
+// party, and the sixth, a blue hawk helmet, for Scardigne)
 const DC_FACES = ['Avatar', 'Leonard', 'Yulie', 'Eldore', 'Kara', 'Caesar', 'Scardigne'];
 function dcFace(n) {
   const i = DC_FACES.indexOf(n), u = D.icons?.['ico_cn_0' + (i < 0 ? 6 : i)];
@@ -394,13 +398,11 @@ function dcStRow(j, d, l, on, attr) {
 function dcBuffHtml(c) {
   const g = dcBuffSkills();
   const keys = Object.keys(DC_BUFF).filter(j => g[j]);
-  return `${sec('Buffs', '', 'var(--violet)')}
-    <p class="sub">One skill per status: the same status does not stack (the stronger one stays), different statuses add up.
-      Each % is taken from the value without buffs, then the flat value is added.</p>
+  return `<div class="dch"><h3>Buffs on You</h3>${dcTip('One skill per status: the same status does not stack (the stronger one stays), different statuses add up. Each % is taken from the value without buffs, then the flat value is added.')}</div>
     <div class="dcbfs">${keys.map(j => dcStRow(j, DC_BUFF[j], g[j], DC.buf[j], 'data-dbuf')).join('')}${dcTwinSkill() ? `<label class="dcbf${!dcTwinOk() ? ' off' : DC.twin ? ' on' : ''}"${dcTwinOk() ? '' : ' title="Needs a Sword, Cleaver or Shortsword"'}><span class="dcbi">${skIco(dcTwinSkill())}</span><input type="checkbox" data-dtwin${!dcTwinOk() ? ' disabled' : DC.twin ? ' checked' : ''}> <b>${esc(dcTwinSkill().n)}</b> <span class="sub">(${esc(dcTwinSkill().bf.find(b => b.j === '二刀流').a)}; ${dcTwinOk() ? 'Sword Skill' : 'Needs a Sword, Cleaver or Shortsword'})</span></label>` : ''}</div>
-    <p class="note">Only the buffs that change ATK, MAG, hit or critical. Game code: <code>0x565ce8</code> (which buffs stack),
+    ${dcMore(`<p class="note">Only the buffs that change ATK, MAG, hit or critical. Game code: <code>0x565ce8</code> (which buffs stack),
       <code>0x59f620</code> / <code>0x59f4bc</code> (ATK), <code>0x59ef08</code> / <code>0x59ed8c</code> (MAG), <code>0x59ea94</code> / <code>0x59e9d0</code> (hit),
-      <code>0x59e760</code> (critical), <code>0x58fa98</code> → <code>0x5a2048</code> (Twin Blades: + the whole part of 30% of each physical hit, normal or critical, added like Slayer).${WEB ? '' : ' See <a href="#/skills/buffs">Buffs</a>.'}</p>`;
+      <code>0x59e760</code> (critical), <code>0x58fa98</code> → <code>0x5a2048</code> (Twin Blades: + the whole part of 30% of each physical hit, normal or critical, added like Slayer).${WEB ? '' : ' See <a href="#/skills/buffs">Buffs</a>.'}</p>`)}`;
 }
 // debuffs on the target (core.gamedata status_text, d = 1). The target's callback 0x59f2f4 lowers its defence B80
 // (DEF + VIT; monsters have DEF 0) by 0x59f06c and its magic defence M40 (MAG DEF + SPR) by 0x59eb1c: each amount =
@@ -444,12 +446,10 @@ const dcElemDown = e => !e ? 0 : dcDebuffOn().reduce((t, x) => x.d.k === 'el' &&
 function dcDebuffHtml() {
   const g = dcDebuffSkills();
   const keys = Object.keys(DC_DEBUFF).filter(j => g[j]);
-  return `${sec('Debuffs on the Target', '', 'var(--violet)')}
-    <p class="sub">One skill per status, as in the game; different statuses add up. DEF is the target's DEF + VIT (monsters have DEF 0), MAG DEF its MAG DEF + SPR;
-      each % is taken from the value without debuffs, then the flat value is subtracted. Each point of element defence taken off adds 1% (m) to hits of that element.</p>
+  return `<div class="dch"><h3>Debuffs on the Target</h3>${dcTip("One skill per status, as in the game; different statuses add up. DEF is the target's DEF + VIT (monsters have DEF 0), MAG DEF its MAG DEF + SPR; each % is taken from the value without debuffs, then the flat value is subtracted. Each point of element defence taken off adds 1% to hits of that element.")}</div>
     <div class="dcbfs">${keys.map(j => dcStRow(j, DC_DEBUFF[j], g[j], DC.dbf[j], 'data-ddbf')).join('')}</div>
-    <p class="note">Game code: <code>0x59f2f4</code> (the target's statuses), <code>0x59f06c</code> (DEF), <code>0x59eb1c</code> (MAG DEF), <code>0x5a0a08</code> → <code>0x5a0508</code> … (element defence),
-      <code>0x5abb74</code> / <code>0x5aaea8</code> (m). Not included: Holy Light's Undead debuff (the Undead damage cut is not in the calculator).${WEB ? '' : ' See <a href="#/skills/debuffs">Debuffs</a>.'}</p>`;
+    ${dcMore(`<p class="note">Game code: <code>0x59f2f4</code> (the target's statuses), <code>0x59f06c</code> (DEF), <code>0x59eb1c</code> (MAG DEF), <code>0x5a0a08</code> → <code>0x5a0508</code> … (element defence),
+      <code>0x5abb74</code> / <code>0x5aaea8</code> (m). Not included: Holy Light's Undead debuff (the Undead damage cut is not in the calculator).${WEB ? '' : ' See <a href="#/skills/debuffs">Debuffs</a>.'}</p>`)}`;
 }
 // HP left (empty = full) and the step of Final Stand: 100 − the whole part of 100 × HP ÷ Max HP, kept 1…100 (0x55d2d4)
 const dcHpLeft = c => DC.hpc == null ? c.hpMax : Math.max(1, Math.min(c.hpMax, DC.hpc));
@@ -604,9 +604,7 @@ P.damage = () => {
   dcInvLoad(); DCP = null;
   setTimeout(dcRender);
   if (!WEB) dcInvRead().then(() => { if (DCI.state === 'ok' && !DCP) { dcSave(); dcRender(); } });
-  return page(`<h1>Damage Calculator${WEB ? ' <span class="pill">Beta</span>' : ''}</h1><p class="lead">Pick your equipment${WEB ? '' : ' (your own copies from the running game, or any item)'}, give your level or stats and choose an enemy (by quest, or by monster and any level): the
-    calculator shows your hit and critical chance and the damage of one weapon skill or spell, with your ATK, MAG and hit buffs. Every rule is read from
-    the game code${WEB ? '' : ' (see <a href="#/tools/formulas">Game Formulas</a>)'}.</p><div id="dcalc"></div>`);
+  return page(`<h1>Damage Calculator${WEB ? ' <span class="pill">Beta</span>' : ''}</h1><p class="lead">Set up your character on the left; the damage on the right follows every change. Every rule is read from the game code${WEB ? '' : ' (see <a href="#/tools/formulas">Game Formulas</a>)'}.</p><div id="dcalc"></div>`);
 };
 
 function dcRender() {
@@ -639,7 +637,7 @@ function dcRender() {
     const it = c.its[k];
     let extra = '';
     if (sl.own) {
-      extra += `<span class="pill on" title="One of your copies, with the numbers it has in the game">Yours${sl.lv && !sl.own.x?.s ? ` · +${sl.lv}` : ''}${sl.el ? ` (${sl.el} ${sl.elv})` : ''}${sl.own.x?.s ? ' · Appraised' : ''} · ${esc(sl.own.at)}</span>` +
+      extra += `<span class="pill on" title="One of your copies (${esc(sl.own.at)}), with the numbers it has in the game">Yours${sl.el ? ` · ${sl.el} ${sl.elv}` : ''}${sl.own.x?.s ? ' · Appraised' : ''}</span>` +
         (ups.length && !sl.own.x?.s ? `<a href="javascript:void 0" data-ded="${k}" title="Try another enhancement on this item (as an item of the game, not your copy)">Change Enhancement</a>` : '');
     } else if (e && ups.length) {
       extra += `<label>Enhancement <select data-dlv="${k}">${Array.from({length: ups.length + 1}, (_, i) => `<option value="${i}"${i === it.n ? ' selected' : ''}>+${i}</option>`).join('')}</select></label>`;
@@ -648,16 +646,15 @@ function dcRender() {
     }
     if (e && 'du' in e && e.s === 'w') extra += `<label title="Durability 0: the weapon's ATK, MAG ATK, critical bonus and enhancement stat bonuses are halved (game code: weapon vt96 / vt168 / vt176)"><input type="checkbox" data-dbr="${k}"${sl.broken ? ' checked' : ''}> Broken (Durability 0)</label>`;
     const sum = dcSum(it);
-    return `<div class="dcrow"><span class="dcl">${esc(label)}</span>
-      ${k === 'sh' && !sl.id && DC.slots.w.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)
-        ? `<span class="sub">Not with ${esc(D.items[DC.slots.w.id]?.t || 'this weapon')}: only a Sword, Cleaver, Shortsword or Spear takes a shield.</span>`
-        : `<button class="dcin dcpb" data-dpk="${k}">${sl.id ? iimg(sl.id) + esc(iname(sl.id) + (sl.own ? dcMark(sl) : '')) : '<span class="sub">Pick an item…</span>'}</button>`}
-      ${sl.id ? `<a href="javascript:void 0" data-dclr="${k}" title="Remove">✕</a>` : ''}${extra}
-      ${sum ? `<div class="dcsum sub">${esc(sum)}${sl.id && !WEB ? ` · <a href="#/item/${sl.id}">Item Page</a>` : ''}</div>` : ''}${DCP?.k === k ? `<div class="dcph">${dcPickHtml(k)}</div>` : ''}</div>`;
+    const shut = k === 'sh' && !sl.id && DC.slots.w.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t);
+    return `<div class="dceq${sl.id ? '' : ' none'}${DCP?.k === k ? ' on' : ''}"><div class="dceq-h"><span>${esc(label)}</span>${sl.id ? `<a href="javascript:void 0" data-dclr="${k}" title="Remove">✕</a>` : ''}</div>
+      ${shut ? `<span class="sub">Not with ${/^[AEIOU]/.test(D.items[DC.slots.w.id]?.t || '') ? 'an' : 'a'} ${esc(D.items[DC.slots.w.id]?.t || 'weapon of this type')}</span>`
+        : `<button class="dcpb" data-dpk="${k}">${sl.id ? iimg(sl.id) + `<b>${esc(iname(sl.id) + (sl.own ? dcMark(sl) : ''))}</b>` : '<span class="sub">+ Pick an Item</span>'}</button>`}
+      ${sum ? `<div class="dcsum sub">${esc(sum)}${WEB ? '' : ` · <a href="#/item/${sl.id}">Item Page</a>`}</div>` : ''}${extra ? `<div class="dceq-x">${extra}</div>` : ''}</div>${DCP?.k === k ? `<div class="dcph">${dcPickHtml(k)}</div>` : ''}`;
   };
   // the avatar first, then the game's own order
   const wear = [...new Set((DCI?.items || []).filter(o => o.on).map(o => o.at))].sort((a, b) => (b === 'Avatar') - (a === 'Avatar'));
-  const wearHtml = WEB ? '' : `<div class="gcopt">${wear.length ? `<span>Use What a Character Wears:</span>${wear.map(n => `<button class="btn sm" data-dwear="${esc(n)}">${dcFace(n)}${esc(n)}</button>`).join('')}` : `<span class="sub">${DCI?.state === 'ok' ? 'No character wears anything the calculator knows.' : 'With the game open in RPCS3, your characters\' gear can be loaded here.'}</span>`}</div>`;
+  const wearHtml = WEB ? '' : `<div class="dcchars">${wear.length ? `${wear.map(n => `<button class="btn sm${DC.game?.at === n ? ' on' : ''}" data-dwear="${esc(n)}" title="Load what ${esc(n)} wears now, with level and passives">${dcFace(n)}${esc(n)}</button>`).join('')}` : `<span class="sub">${DCI?.state === 'ok' ? 'No character wears anything the calculator knows.' : 'With the game open in RPCS3, your characters\' gear can be loaded here.'}</span>`}</div>`;
 
   // ---- stats ----
   const chk = dcCheck(c), bad = (chk || []).filter(([, a, b]) => a !== b);
@@ -669,7 +666,7 @@ function dcRender() {
   const L = D.calc?.lv, g = DC.game;
   const who = DC.shot ? `<span class="pill on">From Your Screenshot</span><a href="javascript:void 0" data-dshot title="Use level and passives instead">✕</a>`
     : g ? `<span class="dcwho">${dcFace(g.at)}${esc(g.at)}</span>` : '';
-  const statHead = `<div class="gcopt">${who}${L && !DC.shot ? `<label>Level <select data-dplv>${Array.from({length: L.n}, (_, i) => `<option${i + 1 === +DC.plv ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}
+  const statHead = `<div class="gcopt dcsh">${who}${L && !DC.shot ? `<label>Level <select data-dplv>${Array.from({length: L.n}, (_, i) => `<option${i + 1 === +DC.plv ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}
     ${chkHtml && !bad.length ? chkHtml : ''}${g && !dcAsGame() ? `<a href="javascript:void 0" data-dback>Back to the Game's Level and Passives</a>` : ''}</div>${bad.length ? chkHtml : ''}
     ${g && !g.sk ? '<p class="sub">The passives of this character were not read yet: with the game open, choose the character again.</p>' : ''}`;
 
@@ -678,44 +675,40 @@ function dcRender() {
   const qOpts = qs.map(x => `<option value="${esc(x.q + '|' + x.sk)}"${x === qpick ? ' selected' : ''}>${esc(x.Q.t || x.q)}${x.Q.gr ? ` · GR ${x.Q.gr}+` : ''} · Lv. ${x.lvs.join(', ')}</option>`).join('');
   const lvOpts = qpick ? qpick.lvs.map(l => `<option${l === +DC.lv ? ' selected' : ''}>${l}</option>`).join('') : '';
 
-  let res = '';
-  if (!foe) {
-    res = `<p class="sub">${byMon ? (mv ? 'No stats for this level.' : 'Pick an enemy.') : qs.length ? 'No stats for this level.' : 'This enemy is in no quest. Pick another enemy.'}</p>`;
-  } else {
-    const sks = dcSkills(c.wt);
-    const sk = sks.find(x => x.key === DC.sk) || sks[0];
-    if (!sk) {
-      res = `<p class="sub">Pick a weapon to choose one of its skills.</p>`;
-    } else {
-      res = sk.dm.mg ? dcMagicHtml(c, foe, pick, sk, sks) : dcPhysHtml(c, foe, pick, sk, sks);
-    }
-  }
-  const foeBox = foe ? `<div class="dcfoe sub">Lv. ${byMon ? DC.mlv : DC.lv} · HP ${fmtN(foe.HP)} · STR ${foe.STR} · VIT ${foe.VIT} · INT ${foe.INT} · SPR ${foe.SPR} · AGI ${foe.AGI} · DEX ${foe.DEX}</div>` : '';
+  const sks = dcSkills(c.wt), sk = sks.find(x => x.key === DC.sk) || sks[0];
+  const why = !foe ? (byMon ? (mv ? 'No stats for this level.' : 'Pick an enemy.') : qs.length ? 'No stats for this level.' : 'This enemy is in no quest. Pick another enemy.')
+    : !sk ? 'Pick a weapon to choose one of its skills.' : '';
+  const res = why ? null : sk.dm.mg ? dcMagicRes(c, foe, pick, sk) : dcPhysRes(c, foe, pick, sk);
+  const foeBox = foe ? `<div class="dcfoe">${['HP', ...DC_STATS].map(k => `<span>${k}<b>${fmtN(foe[k])}</b></span>`).join('')}</div>` : '';
   const slayN = KILLER_NAMES[c.slay];
 
-  el.innerHTML = foeOpts + `
-    ${sec('Equipment', '', 'var(--violet)')}
-    ${wearHtml}${WEB ? '' : ocrHtml(c)}
-    <div class="dcslots">${DC_SLOTS.map(slotRow).join('')}</div>
-    <p class="note">A shield goes only with a Sword, Cleaver, Shortsword or Spear: with a shield on, the weapon list shows only those, and other
-      weapons leave the shield slot closed (the game's rule as players see it; the check was not found in the game code). A shield only changes your stats here, not the damage.
-      Unnamed test items (“? ? ?”) are not listed.</p>
-    ${sec('Your Stats', '', 'var(--violet)')}
-    ${statHead}
-    <div class="dcstats">${statIn}</div>
-    ${dcPassHtml(c)}
-    ${dcBuffHtml(c)}
-    ${dcDebuffHtml()}
-    ${sec('Target', '', 'var(--violet)')}
-    <div class="gseg dctm"><button data-dtm="q"${byMon ? '' : ' class="on"'}>By Quest</button><button data-dtm="m"${byMon ? ' class="on"' : ''}>By Monster</button></div>
-    <div class="gcopt">${byMon ? `<label>Enemy <input class="dcin" list="dl-mon" data-dmon value="${esc(DC.mfoe)}" placeholder="Type or pick…"></label>
-      ${mvs.length ? `<label>Level <input class="dcin dcnum" type="number" min="${mlo}" max="${mhi}" data-dmlv value="${DC.mlv}"></label>` : ''}`
-      : `<label>Enemy <input class="dcin" list="dl-foe" data-dfoe value="${esc(DC.foe)}" placeholder="Type or pick…"></label>
-      ${qs.length ? `<label>Quest <select data-dq>${qOpts}</select></label><label>Level <select data-dlvl>${lvOpts}</select></label>` : ''}`}
-      ${slayN ? `<label title="Slayer weapons deal 10% more to their family (game code: 0x5aa4fc). Which family each enemy belongs to is not mapped yet."><input type="checkbox" data-dslay${DC.slayer ? ' checked' : ''}> Enemy is a ${esc(slayN)} (Slayer +10%)</label>` : ''}</div>
-    ${foeBox}
-    ${sec('Result', '', 'var(--violet)')}${res}
-    <p class="note">Not included: combo bonus, buffs and statuses, passive skills other than the ones above, Slayer (unless checked), extra effects of skills, Magic Damage Up statuses (no player skill gives them). The enemy's level in each quest is read from the quest's enemy table (<code>ene_grp</code> row 521, 4th value) — confirmed in the game code (spawn <code>0x23e964</code> → <code>0x23d884</code> → member <code>+18</code> → set level <code>0x3a41a4</code>).</p>`;
+  // ---- the page: tabs on the left, target and damage always in view on the right ----
+  const nEq = DC_SLOTS.filter(([k]) => DC.slots[k].id).length, nB = dcBuffOn().length + (dcTwin() ? 1 : 0), nD = dcDebuffOn().length;
+  const tabs = [['eq', 'Equipment', `${nEq} of ${DC_SLOTS.length}`], ['st', 'Stats', `Lv. ${DC.shot ? 'Screenshot' : DC.plv}`], ['sk', 'Skill', sk ? sk.n : '—'],
+    ['bf', 'Buffs', nB ? `${nB} Active` : 'None'], ['db', 'Debuffs', nD ? `${nD} Active` : 'None']];
+  const tab = tabs.some(t => t[0] === DC.tab) ? DC.tab : 'eq';
+  const body = {
+    eq: () => `<div class="dch"><h3>Equipment</h3>${dcTip('A shield goes only with a Sword, Cleaver, Shortsword or Spear: with a shield on, the weapon list shows only those (the game\'s rule as players see it; the check was not found in the game code). A shield changes your stats here, not the damage. Unnamed test items (“? ? ?”) are not listed.')}</div>
+      <div class="dceqs">${DC_SLOTS.map(slotRow).join('')}</div>${WEB ? '' : ocrHtml(c)}`,
+    st: () => `<div class="dch"><h3>Your Stats</h3></div>${statHead}<div class="dcstats">${statIn}</div>${dcPassHtml(c)}`,
+    sk: () => sk ? `<div class="dch"><h3>Skill</h3></div>${dcSkillSel(sks, sk)}` : `<p class="sub">Pick a weapon to choose one of its skills.</p>`,
+    bf: () => dcBuffHtml(c), db: () => dcDebuffHtml(),
+  }[tab]();
+  const oldTop = el.querySelector('.dcpl')?.scrollTop;
+  el.innerHTML = foeOpts + wearHtml + `<div class="dclay"><div class="dcmain">
+      <div class="dctabs" role="tablist">${tabs.map(([k, n, i]) => `<button role="tab" aria-selected="${k === tab}" data-dtab="${k}"${k === tab ? ' class="on"' : ''}><b>${n}</b><small>${esc(i)}</small></button>`).join('')}</div>
+      <div class="dcbox">${body}</div></div>
+    <aside class="dcside">
+      <div class="dcbox"><div class="dch"><h3>Target</h3><div class="gseg"><button data-dtm="q"${byMon ? '' : ' class="on"'}>By Quest</button><button data-dtm="m"${byMon ? ' class="on"' : ''}>By Monster</button></div></div>
+        <div class="dctg">${byMon ? `<label><span>Enemy</span><input list="dl-mon" data-dmon value="${esc(DC.mfoe)}" placeholder="Type or pick…"></label>
+          ${mvs.length ? `<label class="s"><span>Level</span><input type="number" min="${mlo}" max="${mhi}" data-dmlv value="${DC.mlv}"></label>` : ''}`
+          : `<label><span>Enemy</span><input list="dl-foe" data-dfoe value="${esc(DC.foe)}" placeholder="Type or pick…"></label>
+          ${qs.length ? `<label class="s"><span>Level</span><select data-dlvl>${lvOpts}</select></label><label class="w"><span>Quest</span><select data-dq>${qOpts}</select></label>` : ''}`}</div>
+        ${foeBox}
+        ${slayN ? `<label class="dcchk" title="Slayer weapons deal 10% more to their family (game code: 0x5aa4fc). Which family each enemy belongs to is not mapped yet."><input type="checkbox" data-dslay${DC.slayer ? ' checked' : ''}> Enemy is ${/^[AEIOU]/.test(slayN) ? 'an' : 'a'} ${esc(slayN)} (Slayer +10%)</label>` : ''}</div>
+      <div class="dcbox">${why ? `<div class="dch"><h3>Damage</h3></div><p class="sub">${why}</p>` : dcResHtml(c, res, sk)}</div>
+    </aside></div>`;
+  if (oldTop && el.querySelector('.dcpl')) el.querySelector('.dcpl').scrollTop = oldTop;
 
   const q = (s, f) => el.querySelectorAll(s).forEach(f);
   const re = () => { dcSave(); dcRender(); };
@@ -756,7 +749,9 @@ function dcRender() {
   });
   q('[data-dback]', a => a.onclick = () => { dcFromGame(); re(); });
   q('[data-dshot]', a => a.onclick = () => { DC.shot = null; re(); });
-  q('.dcpd', d => d.ontoggle = () => { DCPO = d.open; });
+  q('.dcmore', d => d.ontoggle = () => { DCM[d.dataset.dmore] = d.open; });
+  q('[data-dtab]', b => b.onclick = () => { DC.tab = b.dataset.dtab; DCP = null; re(); });
+  q('[data-dpart]', b => b.onclick = () => { DC.part = +b.dataset.dpart; re(); });
   q('[data-dfoe]', i => i.onchange = () => { if (D.calc?.foes?.[i.value.trim()]) { DC.foe = i.value.trim(); DC.q = ''; DC.lv = 0; } re(); });
   q('[data-dq]', s => s.onchange = () => { DC.q = s.value; DC.lv = 0; re(); });
   q('[data-dtm]', b => b.onclick = () => { DC.tmode = b.dataset.dtm; re(); });
@@ -785,11 +780,13 @@ const dcNum = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('
 // Strike, Thrust) or per element, in the order of the game's skill list (player_skill row 131, as on the Skills page). Holy is called No Element in the game's skill texts
 const DC_ROWS = [['Strike', 'ico_attr_a'], ['Thrust', 'ico_attr_t'], ['Slash', 'ico_attr_s']];
 const DC_MROWS = [['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e'], ['Holy', '']];
+// as in the game's skill text: the icon of each kind and element with its value, "+2 / +3"
+const dcVals = x => [...DC_ROWS, ...DC_MROWS].filter(([k, ic]) => ic && x.dm.v[DC_V.indexOf(k)]).map(([k, ic]) =>
+  `<i>${D.icons?.[ic] ? `<img src="${D.icons[ic]}" alt="">` : k + ' '}+${x.dm.v[DC_V.indexOf(k)]}</i>`).join('<u>/</u>');
 function dcSkillSel(sks, sk) {
   const mg = !!sk.dm.mg, val = (x, k) => x.dm.v[DC_V.indexOf(k)] || 0, small = u => u ? `<img src="${u}" alt="">` : '';
-  // as in the game's skill text: the icon of each kind and element with its value, "+2 / +3"
   const chip = x => {
-    const v = [...DC_ROWS, ...DC_MROWS].filter(([k, ic]) => ic && val(x, k)).map(([k, ic]) => `<i>${small(D.icons?.[ic]) || k + ' '}+${val(x, k)}</i>`).join('<u>/</u>');
+    const v = dcVals(x);
     return `<button data-dsk="${esc(x.key)}"${x.key === sk.key ? ' class="on"' : ''} title="${esc(`${x.n} · ${x.dm.v.map((y, j) => y ? DC_V[j] + ' +' + y : '').filter(Boolean).join(' / ')}${mg ? ' · Power ' + x.dm.p : ''}${x.mp ? ' · MP ' + x.mp : ''}`)}">${skIco(x)}${esc(x.n)}${v}</button>`;
   };
   const rows = (mg ? DC_MROWS : DC_ROWS).map(([k, ic]) => [k, ic, sks.filter(x => !!x.dm.mg === mg && val(x, k))]).filter(r => r[2].length);
@@ -801,52 +798,42 @@ function dcSkillSel(sks, sk) {
 // ---- result: one physical skill ----
 // skills of several hits: the total for each number of hits that land (all … 1)
 const byLHtml = (rows, w) => rows.map(([L, a, b], i) => `<div${i ? ' class="sub"' : ''}>${L} ${w}${L > 1 && w === 'hit' ? 's' : ''}: ${a === b ? fmtN(b) : fmtN(a) + '–' + fmtN(b)}</div>`).join('');
-function dcPhysHtml(c, foe, pick, sk, sks) {
+// what a result holds: tiles [label, value], parts {n name, r resistances, m bonus, a normal, b critical, l lines for fewer
+// hits}, line (what the skill uses), det (how it is worked out), extra (a choice that belongs to the spell)
+function dcPhysRes(c, foe, pick, sk) {
   const num = dcNum;
   const pct = x => num(x * 100, 2) + '%';
   const A = dcAtk(c, sk);
   const ws = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'].map((k, j) => A.w[j] ? `${num(A.w[j], 1)} × ${k} ${c.st[k]}` : '').filter(Boolean).join(' + ');
-  const vtxt = sk.dm.v.map((x, j) => x ? `${DC_V[j]} ${x > 0 ? '+' : ''}${x}` : '').filter(Boolean).join(' · ');
   const hitC = Math.max(0, Math.min(1, f32(0.9 + f32(0.001 * f32(c.hit - foe.eva)) + c.hitB)));
-  const head = `${dcSkillSel(sks, sk)}
-    <p class="sub">${esc(sk.n)}: ${esc(vtxt)} · Stat Weights ${sk.dm.w ? esc(ws) : esc(ws) + ' (Default)'}</p>
-    <div class="gcstats dctiles">
-    <div class="gcs"><span>Hit Chance</span><b>${pct(hitC)}</b></div>
-    <div class="gcs"><span>Critical Chance</span><b>${pct(c.critP)}</b></div>
-    <div class="gcs"><span>ATK (Status Screen)</span><b>${fmtN(c.menuAtk)}</b></div>
-    <div class="gcs"><span>ATK of This Skill</span><b>${num(A.atk)}</b></div>
-    <div class="gcs"><span>Your Hit Value</span><b>${num(c.hit)}</b></div>
-    <div class="gcs"><span>Enemy Evasion</span><b>${num(foe.eva)}</b></div></div>`;
+  const tiles = [['Hit Chance', pct(hitC), `Your hit value ${num(c.hit)}, enemy evasion ${num(foe.eva)}`], ['Critical Chance', pct(c.critP)], ['ATK of This Skill', num(A.atk), `ATK on the Status screen: ${fmtN(c.menuAtk)}`]];
   let e0 = null;
   const rows = foe.parts.map((p, i) => {
     const h = dcHit(c, foe, p, sk, A.atk);
     if (!e0) e0 = h;
     const rtxt = ['Slash', 'Strike', 'Thrust', 'Fire', 'Water', 'Wind', 'Earth'].filter(k => p[k]).map(k => `${k} ${p[k] > 0 ? '+' : ''}${p[k]}`).join(' · ');
     const pn = D.calc?.pn?.[pick.sk]?.[i];
-    return `<tr><td>${pn ? esc(pn) : i === 0 ? 'Whole Body' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No resistances')}</div></td>
-      <td class="num">${num(h.m * 100, 0)}%</td>
-      <td class="num">${h.h > 1 ? byLHtml(h.byL, 'hit') : h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}</td>
-      <td class="num sub">${h.h > 1 ? byLHtml(h.byLc, 'critical') : h.loc === h.nc ? fmtN(h.nc) : fmtN(h.loc) + '–' + fmtN(h.nc)}</td></tr>`;
-  }).join('');
-  return head + `<h3>Damage per Hit</h3>
-    <p class="sub">One hit of ${esc(sk.n)}, outside a combo, with the buffs above and no other statuses. Each hit lands on one body part; its values change the damage.
+    const rg = (a, b) => a === b ? fmtN(b) : fmtN(a) + '–' + fmtN(b);
+    return {n: pn || (i === 0 ? 'Whole Body' : 'Part ' + (i + 1)), r: rtxt, m: h.m, h: h.h,
+      a: h.h > 1 ? rg(h.byL[0][1], h.byL[0][2]) : rg(h.lo, h.n), b: h.h > 1 ? rg(h.byLc[0][1], h.byLc[0][2]) : rg(h.loc, h.nc),
+      l: h.h > 1 ? [byLHtml(h.byL, 'hit'), byLHtml(h.byLc, 'critical')] : null};
+  });
+  return {tiles, parts: rows, line: `${sk.dm.w ? ws : ws + ' (Default)'}`, det: `<p class="sub">One hit of ${esc(sk.n)}, outside a combo, with the buffs you chose and no other statuses. Each hit lands on one body part; its values change the damage.
     Part names: the game's lock-on targets that hold each part (<code>.cfp</code> TARGET_FP); a target with two parts shows (1) and (2) —
     the first is used while its condition holds (for example before the head is broken, or while the enemy charges an attack).
     Kind: <b>${e0.kind}</b>${e0.elem ? ` · Element: <b>${e0.elem}</b>${sk.dm.v[DC_V.indexOf(e0.elem)] ? '' : ' (your weapon\'s, because the skill has none)'}` : ''}.</p>
-    <div class="tbl dctbl"><table><thead><tr><th>Body Part</th><th title="m: kept between −50% and +100%">Bonus (m)</th><th>Normal</th><th>Critical</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="fbox"><div>ATK of this skill = stored ATK ${fmtN(c.atk)} + ${esc(ws)} = ${num(A.b)}${c.pAtk ? ` + ${fmtN(c.pAtk)} (Prowess)` : ''}${A.fsAdd ? ` + ${fmtN(A.fsAdd)} (Final Stand)` : ''}${A.bAdd ? ` ${A.bAdd > 0 ? '+' : '−'} ${fmtN(Math.abs(A.bAdd))} (Buffs)` : ''} = ${num(A.atk)}</div>
       <div>Base = ${num(A.atk)} − 0.5 × ${foe.B80 !== foe.VIT ? `(VIT ${foe.VIT} − ${foe.VIT - foe.B80} Debuffs)` : `VIT ${foe.VIT}`} = ${num(e0.base)}</div>
       <div>m = 0.01 × (your ${e0.kind} + the skill's ${e0.kind}${e0.elem ? ` + your ${e0.elem} + the skill's ${e0.elem}` : ''} − the part's values for both${dcElemDown(e0.elem) ? ` + ${dcElemDown(e0.elem)} (${e0.elem} Defence Debuff)` : ''}), kept between −0.5 and +1</div>
       <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div>${dcTwin() ? `
       <div>Then + the whole part of ${dcTwin()}% of it (Twin Blades)${DC.slayer ? ' and + 10% (Slayer)' : ''}</div>` : ''}
       <div>Then the skill's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div>${(sk.dm.h || 1) > 1 ? `
-      <div>Each hit rolls its own critical: a critical hit counts as landed and gets the same multiplier, so with some critical and some normal hits the total is the sum of each hit's own value</div>` : ''}</div>`;
+      <div>Each hit rolls its own critical: a critical hit counts as landed and gets the same multiplier, so with some critical and some normal hits the total is the sum of each hit's own value</div>` : ''}</div>`};
 }
 // ---- result: one spell ----
-function dcMagicHtml(c, foe, pick, sk, sks) {
+function dcMagicRes(c, foe, pick, sk) {
   const num = dcNum;
-  if (!D.formulas?.mg) return dcSkillSel(sks, sk) + '<p class="sub">The magic constants were not found in battle_base.</p>';
-  const vtxt = sk.dm.v.map((x, j) => x ? `${DC_V[j]} ${x > 0 ? '+' : ''}${x}` : '').filter(Boolean).join(' · ');
+  if (!D.formulas?.mg) return {tiles: [], parts: [], line: '', det: '<p class="sub">The magic constants were not found in battle_base.</p>'};
   const G = D.formulas.mg;
   let e0 = null;
   const rows = foe.parts.map((p, i) => {
@@ -854,31 +841,34 @@ function dcMagicHtml(c, foe, pick, sk, sks) {
     if (!e0) e0 = h;
     const rtxt = ['Fire', 'Water', 'Wind', 'Earth'].filter(k => p[k]).map(k => `${k} ${p[k] > 0 ? '+' : ''}${p[k]}`).join(' · ');
     const pn = D.calc?.pn?.[pick.sk]?.[i];
-    return `<tr><td>${pn ? esc(pn) : i === 0 ? 'Whole Body' : 'Part ' + (i + 1)}<div class="sub">${esc(rtxt || 'No element resistances')}</div></td>
-      <td class="num">${num(h.m * 100, 0)}%</td>
-      <td class="num">${h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n)}</td></tr>`;
-  }).join('');
-  const holyBox = e0.holy ? `<div class="gcopt"><label title="Holy Light uses the full formula only on targets of type 9 (Undead, the same family number as Slayer weapons); on any other target it deals its power × (1 + m). Game code: 0x58f3e8 / 0x5ab9f8"><input type="checkbox" data-dund${DC.undead ? ' checked' : ''}> Enemy is Undead</label></div>` : '';
+    return {n: pn || (i === 0 ? 'Whole Body' : 'Part ' + (i + 1)), r: rtxt, m: h.m, h: 1, a: h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n), b: null};
+  });
+  const holyBox = e0.holy ? `<label class="dcchk" title="Holy Light uses the full formula only on targets of type 9 (Undead, the same family number as Slayer weapons); on any other target it deals its power × (1 + m). Game code: 0x58f3e8 / 0x5ab9f8"><input type="checkbox" data-dund${DC.undead ? ' checked' : ''}> Enemy is Undead</label>` : '';
   const formula = e0.holy && !DC.undead
     ? `<div>Holy Light on a target that is not Undead: Damage = Power ${sk.dm.p} × (1 + m) = ${num(e0.base * (1 + e0.m))} (your MAG does not count)</div>`
     : `<div>Base = (MAG ${fmtN(c.magB)} − enemy SPR ${foe.SPR}${foe.M40 !== foe.SPR ? ` + ${foe.SPR - foe.M40} (Debuffs)` : ''}) × ${G.f} + Power ${sk.dm.p}, kept between ${G.lo} × Power and ${fmtN(G.hi)} × Power = ${num(e0.base)}</div>
       <div>Damage = Base × (1 + m), at most 9,999</div>`;
-  return dcSkillSel(sks, sk) + `<p class="sub">${esc(sk.n)}: ${esc(vtxt)} · Power ${sk.dm.p} · MP ${sk.mp}</p>
-    <div class="gcstats dctiles">
-    <div class="gcs"><span>MAG (Status Screen)</span><b>${fmtN(c.menuMag)}</b></div>
-    ${c.magB !== c.menuMag ? `<div class="gcs"><span>MAG With Buffs</span><b>${fmtN(c.magB)}</b></div>` : ''}
-    <div class="gcs"><span>Power of This Spell</span><b>${sk.dm.p}</b></div>
-    <div class="gcs"><span>Enemy SPR</span><b>${foe.SPR}${foe.M40 !== foe.SPR ? ` → ${foe.M40}` : ''}</b></div>
-    <div class="gcs"><span>Multiplier</span><b>${esc(dcMultTxt(sk).replace(' (random)', ''))}</b></div>
-    <div class="gcs"><span>Element</span><b>${e0.elem}</b></div></div>${holyBox}
-    <h3>Damage per Hit</h3>
-    <p class="sub">One hit of ${esc(sk.n)}, with the buffs above and no other statuses. Spells cannot be critical hits or be blocked
+  const tiles = [['Power', sk.dm.p], ['Your MAG', fmtN(c.magB), c.magB !== c.menuMag ? `MAG on the Status screen: ${fmtN(c.menuMag)}` : ''],
+    ['Enemy SPR', `${foe.SPR}${foe.M40 !== foe.SPR ? ` → ${foe.M40}` : ''}`]];
+  return {tiles, parts: rows, extra: holyBox, line: `Multiplier ${dcMultTxt(sk).replace(' (random)', '')} · MP ${sk.mp}`, det: `<p class="sub">One hit of ${esc(sk.n)}, with the buffs you chose and no other statuses. Spells cannot be critical hits or be blocked
       (game code: runtime effects 12, 19 and 20 are queued, not 13 or 14 — <code>0x58da64</code>); effect 19 (<code>0x58a508</code>) rolls the same hit chance as weapons. The body part's element value changes the damage.</p>
-    <div class="tbl dctbl"><table><thead><tr><th>Body Part</th><th title="m: kept between ${G.mlo * 100}% and +${G.mhi * 100}%">Bonus (m)</th><th>Damage</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="fbox"><div>MAG = MAG ATK ${fmtN(c.mag)} (weapon and accessories) + INT ${c.st.INT} = ${fmtN(c.menuMag)}${c.magB !== c.menuMag ? ` · With Buffs ${fmtN(c.magB)}` : ''}</div>${formula}
       <div>m = ${G.k} × (your Magic + the spell's Magic + your ${e0.elem} + the spell's ${e0.elem} − the part's values for both${dcElemDown(e0.elem) ? ` + ${dcElemDown(e0.elem)} (${e0.elem} Defence Debuff)` : ''}), kept between ${G.mlo} and +${G.mhi}</div>
       <div>Then up to ${G.sp * 100}% less, at random (whole part of a random number below Damage × ${G.sp})</div>
-      <div>Then the spell's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div></div>`;
+      <div>Then the spell's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div></div>`};
+}
+// the damage panel: the picked body part in large figures, every part under it (a click picks it)
+function dcResHtml(c, r, sk) {
+  const P = r.parts, i = P[DC.part] ? DC.part : 0, p = P[i];
+  const fsr = sk.dm.mg ? [] : dcPassives(c.wt).filter(x => DC.pas[x.key] && x.b.hp?.k === 'atk');
+  const hp = fsr.map(x => `<label class="dchp">${esc(x.n)}: HP Left <input type="number" min="1" max="${c.hpMax}" value="${dcHpLeft(c)}" data-dhpl> / ${c.hpMax}<span class="sub">+${fmtN(dcAtk(c, sk).fsAdd)} ATK</span></label>`).join('');
+  return `<div class="dch"><h3>Damage</h3><button class="dcskb" data-dtab="sk" title="Choose another skill">${skIco(sk)}${esc(sk.n)}${dcVals(sk)}</button></div>
+    ${p ? `<div class="dcbig"><div><span>${esc(p.n)}${p.h > 1 ? ` · ${p.h} Hits` : ''}</span><b>${p.a}</b></div>${p.b ? `<div class="cr"><span>Critical</span><b>${p.b}</b></div>` : ''}</div>
+      ${p.l ? dcMore(`<div class="dcfew"><div>${p.l[0]}</div><div>${p.l[1]}</div></div>`, 'If Fewer Hits Land') : ''}` : ''}
+    <div class="dct3">${r.tiles.map(([n, v, t]) => `<div${t ? ` title="${esc(t)}"` : ''}><span>${n}</span><b>${v}</b></div>`).join('')}</div>
+    ${hp}${r.extra || ''}
+    ${P.length > 1 ? `<div class="dcparts">${P.map((x, j) => `<button data-dpart="${j}"${j === i ? ' class="on"' : ''} title="${esc(x.r || 'No resistances')}"><span>${esc(x.n)}</span><em class="${x.m > 0 ? 'weak' : x.m < 0 ? 'strong' : ''}">${x.m > 0 ? '+' : ''}${dcNum(x.m * 100, 0)}%</em><b>${x.a}</b></button>`).join('')}</div>` : ''}
+    ${dcMore(`<p class="sub">Uses: ${esc(r.line)}</p>${r.det}<p class="note">Not included: combo bonus, statuses and passives other than the ones chosen here, Slayer (unless checked), extra effects of skills, Magic Damage Up statuses (no player skill gives them). The enemy's level in each quest is read from the quest's enemy table (<code>ene_grp</code> row 521, 4th value; game code <code>0x23e964</code> → <code>0x23d884</code> → <code>0x3a41a4</code>).</p>`, 'How It Is Worked Out')}`;
 }
 // the passives in one line; the list to change them opens under it
 function dcPassHtml(c) {
@@ -892,16 +882,10 @@ function dcPassHtml(c) {
   const groups = [...pools, ...(DC.shot ? [] : DC_STATS.map(k => [k, ups.filter(r => r.st === k).map(r => `<label><input type="checkbox" data-dsup="${esc(r.key)}"${DC.sup[r.key] ? ' checked' : ''}> ${esc(cls[r.c] || '')} ${lvl(r)} <span class="sub">+${r.v}</span></label>`)])),
     ['Weapon', ps.map(r => `<label><input type="checkbox" data-dpas="${esc(r.key)}"${DC.pas[r.key] ? ' checked' : ''}> ${esc(r.n)} <span class="sub">${esc(r.b.a)}</span></label>`)]].filter(([, l]) => l.length);
   if (!groups.length) return '';
-  // Final Stand is a share of the attack of the skill used (stored ATK + stats × the skill's weights, block +76), so the
-  // number shown is for the skill chosen in Result; spells have no such attack
-  const sks = dcSkills(c.wt), sk = sks.find(x => x.key === DC.sk) || sks[0];
-  const hp = on.filter(r => r.b.hp?.k === 'atk').map(r => `<div class="gcopt"><label>${esc(r.n)}: HP Left <input type="number" min="1" max="${c.hpMax}" value="${dcHpLeft(c)}" data-dhpl> / ${c.hpMax}</label>
-    <span class="sub">${!sk ? '' : sk.dm.mg ? `Does not change ${esc(sk.n)} (a spell)` : `+${fmtN(dcAtk(c, sk).fsAdd)} ATK with ${esc(sk.n)}`}</span></div>`).join('');
-  return `<details class="dcpd"${DCPO ? ' open' : ''}><summary><b>Passives</b> <span class="sub">${sum.length ? esc(sum.join(' · ')) : 'None'}</span></summary>
-    <div class="gcopt"><button class="btn sm" data-dpall="1">All</button><button class="btn sm" data-dpall="0">None</button></div>
-    <div class="dcsup">${groups.map(([k, l]) => `<div><b>${k}</b> ${l.join(' ')}</div>`).join('')}</div>
-    <p class="note">A learned passive always counts, and all of them add up. The ones for a weapon work only with that weapon and do not show on the
-      Status screen.</p></details>${hp}`;
+  // (Final Stand's own field, HP Left, is in the damage panel: its bonus is a share of the attack of the skill used)
+  return `<div class="dch dcpdh"><h3>Passives</h3>${dcTip('A learned passive always counts, and all of them add up. The ones for a weapon work only with that weapon and do not show on the Status screen.')}<span class="sub">${sum.length ? esc(sum.join(' · ')) : 'None'}</span>
+      <span class="r"><button class="btn sm" data-dpall="1">All</button><button class="btn sm" data-dpall="0">None</button></span></div>
+    <div class="dcsup">${groups.map(([k, l]) => `<div><b>${k}</b><span>${l.join('')}</span></div>`).join('')}</div>`;
 }
 const KILLER_NAMES = {1: 'Human', 2: 'Beast', 3: 'Insect', 4: 'Plant', 5: 'Troll', 6: 'Golem', 7: 'Dragon', 8: 'Elemental',
   9: 'Undead', 10: 'Daemos', 11: 'Lizard', 12: 'Gigas', 13: 'Incorruptus'};
@@ -1077,8 +1061,6 @@ function ocrHtml(c) {
     msg = `Read: ${o.n} item${o.n === 1 ? '' : 's'}${o.level ? ` · Lv. ${o.level}` : ''} · ${DC_STATS.length - o.missing.length} of 6 stats${o.missing.length ? ` (not read: ${o.missing.join(', ')})` : ''}${chk('ATK', c.menuAtk)}${chk('MAG', c.menuMag)}.
       ${o.notes.map(esc).join(' · ')}${ok ? ' Everything matches.' + elem : ' Check the list below and fix what was misread.' + elem}`;
   }
-  return `<div class="gcopt"><button class="btn" data-ocr="file">Read a Screenshot…</button><button class="btn" data-ocr="clip">Paste a Screenshot</button>
-    <span class="sub" id="dcocrst">${msg}</span></div>
-    <p class="note">A picture of the Status screen (the equipment list and Stats, as in the game): the calculator fills in your equipment with its +levels
-      and your stats. The text is read by Windows' own text recognition, on this computer.</p>`;
+ return `<div class="gcopt dcocr"><button class="btn sm" data-ocr="file">Read a Screenshot…</button><button class="btn sm" data-ocr="clip">Paste a Screenshot</button>
+    ${dcTip("A picture of the Status screen (the equipment list and Stats, as in the game): the calculator fills in your equipment with its +levels and your stats. The text is read by Windows' own text recognition, on this computer.")}<span class="sub" id="dcocrst">${msg}</span></div>`;
 }
