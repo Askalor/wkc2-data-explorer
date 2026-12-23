@@ -863,7 +863,9 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   form: level `+34` (`0x38def4`, set by the level up at `0x3c5df4`), HP…DEX `+56 + 16 × copy` (`0x38f2cc`; copy 0 without equipment, copy 1 with
   it), ATK and MAG ATK `+152 + 4 × copy` (`0x391490`). `vt560`'s note above (`+48`) leaves out the 8 added in the store.
   Neither copy holds the Stat Up passives: Eldore's copy 0 at Lv. 80 is exactly the level table (108 109 93 94 78 76).
-- **Learned skills in memory — Confirmed (game code, 2026-12-22; not yet checked on a running game):** character object `+3112`, 192 bytes = 768
+- **Max HP / MP — Confirmed (game code and game screen, 2026-12-22):** copy with equipment + HP Up / MP Up passives (`0x5b9710`, `0x559754`); Final Stand divides
+  by it (`0x55a3cc`). Corazza Lv. 80: 760 + 50 (Serpent Cuisses Ⅱ +8) + 40 = 850, 254 + 30 (Archmage Raiment) + 100 = 384, as on his Combat Setup screen.
+- **Learned skills in memory — Confirmed (game code, and on a running game: Corazza's six stats with passives equal his Combat Setup screen, user, 2026-12-22):** character object `+3112`, 192 bytes = 768
   skills × 2 bits; skill n (`player_skill` row `132`, record `+12`, `0x42faf4`; the values ≥ 0 are unique in the file) is at bits `2 × ((n & 15) ^ 15)` of the word
   `+3112 + 4 × (n >> 4)`. 2 = learned (written by `0x3becb8`, cleared by `0x3c074c`); 1 = set for skills whose needed skills are all learned (`0x3bf09c`).
   While the unit is an Incorruptus (`vt1100(3)`, top bit of `+3784`) the readers skip them.

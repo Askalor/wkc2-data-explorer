@@ -21,8 +21,8 @@ function dcLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
   DC = Object.assign({slots: {}, plv: 80, sup: {},
-    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', mlv: 0, slayer: false, undead: false, pas: {}, hpl: 100, buf: {}, dbf: {}, twin: false}, s || {});
-  delete DC.mode; delete DC.base;          // older saves: the stats were chosen among four ways
+    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', mlv: 0, slayer: false, undead: false, pas: {}, hpc: null, buf: {}, dbf: {}, twin: false}, s || {});
+  delete DC.hpl; delete DC.mode; delete DC.base;          // older saves: the stats were chosen among four ways
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
   // an older save may hold a shield with a weapon that cannot take one
   if (DC.slots.w.id && DC.slots.sh.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) DC.slots.sh = {id: '', lv: 0, el: '', elv: 0, broken: false};
@@ -172,7 +172,7 @@ function dcCheck(c) {
   const here = DC_SLOTS.map(([k]) => DC.slots[k].own).filter(Boolean).map(dcOwnKey).sort().join();
   if (worn !== here || DC_SLOTS.some(([k]) => DC.slots[k].id && !DC.slots[k].own)) return null;
   // the numbers the game keeps with the equipment on; it adds the passives later, so they are left out here too
-  return [...DC_STATS.map((k, j) => [k, Math.max(0, c.lvb['lv' + k] + c.gear[j]), g.full[j + 2]]), ['ATK', c.atk, g.atk], ['MAG ATK', c.mag, g.mag]];
+  return [['HP', c.lvb.lvHP + c.pg[0], g.full[0]], ['MP', c.lvb.lvMP + c.pg[1], g.full[1]], ...DC_STATS.map((k, j) => [k, Math.max(0, c.lvb['lv' + k] + c.gear[j]), g.full[j + 2]]), ['ATK', c.atk, g.atk], ['MAG ATK', c.mag, g.mag]];
 }
 
 // one piece of equipment: what it adds, as the recalculation 0x3b0fe0 sums it
@@ -233,10 +233,18 @@ function dcStatUps() {
   return (D.skills?.list || []).filter(r => r.k === 3 && DC_STAT_UP.test(r.b?.a || ''))
     .map(r => { const m = r.b.a.match(DC_STAT_UP); return {...r, key: r.c + '|' + r.o, st: m[2], v: +m[1]}; });
 }
+// Max HP and Max MP passives: [HP, MP]
+const dcPoolUp = () => ['HP', 'MP'].map(k => (D.skills?.list || []).reduce((t, r) => {
+  const m = r.k === 3 && DC.sup[r.c + '|' + r.o] && (r.b?.a || '').match(/^\+(\d+) Max (HP|MP)$/);
+  return t + (m && m[2] === k ? +m[1] : 0);
+}, 0));
 function dcLevelBase() {
   const L = D.calc?.lv, out = {}, up = {}, g = DC.game;
   const at = (n, j) => { let v = L ? L.b[j + 2] : 0; for (let i = 0; L && i < Math.max(1, Math.min(L.n, n || 1)); i++) v += L.g[i][j + 2]; return v; };
   for (const r of dcStatUps()) if (DC.sup[r.key]) up[r.st] = (up[r.st] || 0) + r.v;
+  // HP and MP work the same way (kinds 1 and 2 of the same list)
+  const pool = dcPoolUp();
+  ['HP', 'MP'].forEach((k, i) => { out['lv' + k] = at(+DC.plv, i - 2) + (g ? g.base[i] - at(g.lv, i - 2) : 0); out['up' + k] = pool[i]; });
   DC_STATS.forEach((k, j) => {
     // a character of the game: its own stats, moved along the level table when another level is tried
     const v = at(+DC.plv, j) + (g ? g.base[j + 2] - at(g.lv, j) : 0);
@@ -258,6 +266,9 @@ function dcChar() {
     st[k] = Math.max(0, Math.min(65535, base + gear[j]));
     st['base' + k] = base;
   });
+  // Max HP / MP in battle: with the equipment + the HP Up / MP Up passives (0x5b9710)
+  const pg = [0, 1].map(i => Object.values(its).reduce((t, it) => t + (it ? it.stats[i] : 0), 0));
+  const hpMax = Math.max(1, lvb.lvHP + pg[0] + lvb.upHP), mpMax = Math.max(0, lvb.lvMP + pg[1] + lvb.upMP);
   const w = its.w, acc = [its.ac1, its.ac2].filter(Boolean);
   const atk = Math.max(0, (w?.atk || 0) + acc.reduce((s, a) => s + a.atk, 0));
   const mag = Math.max(0, (w?.mag || 0) + acc.reduce((s, a) => s + a.mag, 0));     // stored MAG ATK (vt832)
@@ -282,7 +293,7 @@ function dcChar() {
   const bf = dcBuffOn();
   const bHit = bf.reduce((t, x) => x.d.hit ? f32(t + x.d.hit[0] * f32(x.b.v[x.d.hit[1]] / 100)) : t, 0);
   const bCrit = bf.reduce((t, x) => x.d.crit ? f32(t + f32(x.b.v[x.d.crit[1]] / 100)) : t, 0);
-  const r = {its, st, gear, lvb, atk, mag, menuMag: mag + st.INT, menuAtk, pAtk, fs, hitB: f32(hitB + bHit), bHit, bf,
+  const r = {its, st, gear, lvb, pg, hpMax, mpMax, atk, mag, menuMag: mag + st.INT, menuAtk, pAtk, fs, hitB: f32(hitB + bHit), bHit, bf,
     critP: f32(f32(critP + f32(pCrit / 100)) + bCrit), bCrit, pCrit, A,
     hit: f32(f32(0.2 * st.AGI) + f32(0.8 * st.DEX)), wt: w?.e.t, slay: w?.slay || 0};
   r.magB = r.menuMag + dcBuffAdd(r, 'mag', r.menuMag);     // MAG with the buffs (magic block +36)
@@ -301,7 +312,7 @@ function dcAtk(c, sk) {
   let f = f32(s[2] * w[2]);
   f = f32(s[0] * w[0] + f); f = f32(s[4] * w[4] + f); f = f32(s[5] * w[5] + f); f = f32(s[1] * w[1] + f); f = f32(s[3] * w[3] + f);
   const b = f32(c.atk + f);
-  const fsAdd = c.fs.reduce((t, v) => t + Math.trunc(f32(f32(Math.trunc(b) * f32(v / 100)) * f32(dcStage() / 100))), 0);
+  const fsAdd = c.fs.reduce((t, v) => t + Math.trunc(f32(f32(Math.trunc(b) * f32(v / 100)) * f32(dcStage(c) / 100))), 0);
   const bAdd = dcBuffAdd(c, 'atk', b);
   return {b, w, fsAdd, bAdd, atk: f32(b + c.pAtk + fsAdd + bAdd)};
 }
@@ -427,7 +438,9 @@ function dcDebuffHtml() {
     <p class="note">Game code: <code>0x59f2f4</code> (the target's statuses), <code>0x59f06c</code> (DEF), <code>0x59eb1c</code> (MAG DEF), <code>0x5a0a08</code> → <code>0x5a0508</code> … (element defence),
       <code>0x5abb74</code> / <code>0x5aaea8</code> (m). Not included: Holy Light's Undead debuff (the Undead damage cut is not in the calculator).${WEB ? '' : ' See <a href="#/skills/debuffs">Debuffs</a>.'}</p>`;
 }
-const dcStage = () => Math.min(100, Math.max(1, 100 - Math.floor(+DC.hpl || 0)));
+// HP left (empty = full) and the step of Final Stand: 100 − the whole part of 100 × HP ÷ Max HP, kept 1…100 (0x55d2d4)
+const dcHpLeft = c => DC.hpc == null ? c.hpMax : Math.max(1, Math.min(c.hpMax, DC.hpc));
+const dcStage = c => Math.min(100, Math.max(1, 100 - Math.floor(100 * dcHpLeft(c) / c.hpMax)));
 // passive skills of D.skills that work with this weapon type and change physical damage or critical
 function dcPassives(wt) {
   if (!wt) return [];
@@ -637,7 +650,7 @@ function dcRender() {
   const chkHtml = !chk ? '' : bad.length ? `<p class="dcbad">Not the same as the game: ${bad.map(([n, a, b]) => `${n} ${a}, in the game ${b}`).join(' · ')}</p>`
     : `<span class="dcok" title="Level and equipment give the same numbers the game keeps: ${chk.map(([n, a]) => `${n} ${a}`).join(' · ')}">✓ Same as the Game</span>`;
   const sg = v => `${v > 0 ? '+' : '−'}${Math.abs(v)}`;
-  const statIn = DC_STATS.map((k, j) => `<div class="dcst"><span>${k}</span><b>${c.st[k]}</b><small class="sub">${DC.shot && k in DC.shot ? `Without Gear ${c.lvb[k]}`
+  const statIn = [['HP', c.hpMax, c.pg[0]], ['MP', c.mpMax, c.pg[1]]].map(([k, v, gr]) => `<div class="dcst"><span>${k}</span><b>${v}</b><small class="sub">Level ${c.lvb['lv' + k]}${c.lvb['up' + k] ? ` · Passives +${c.lvb['up' + k]}` : ''}${gr ? ` · Gear ${sg(gr)}` : ''}</small></div>`).join('') + DC_STATS.map((k, j) => `<div class="dcst"><span>${k}</span><b>${c.st[k]}</b><small class="sub">${DC.shot && k in DC.shot ? `Without Gear ${c.lvb[k]}`
     : `Level ${c.lvb['lv' + k]}${c.lvb['up' + k] ? ` · Passives +${c.lvb['up' + k]}` : ''}`}${c.gear[j] ? ` · Gear ${sg(c.gear[j])}` : ''}</small></div>`).join('');
   const L = D.calc?.lv, g = DC.game;
   const who = DC.shot ? `<span class="pill on">From Your Screenshot</span><a href="javascript:void 0" data-dshot title="Use level and passives instead">✕</a>`
@@ -745,7 +758,7 @@ function dcRender() {
   q('[data-dtwin]', s => s.onchange = () => { DC.twin = s.checked; re(); });
   q('[data-dbuf]', s => s.onchange = () => { if (s.value) DC.buf[s.dataset.dbuf] = s.value; else delete DC.buf[s.dataset.dbuf]; re(); });
   q('[data-ddbf]', s => s.onchange = () => { DC.dbf = DC.dbf || {}; if (s.value) DC.dbf[s.dataset.ddbf] = s.value; else delete DC.dbf[s.dataset.ddbf]; re(); });
-  q('[data-dhpl]', s => s.onchange = () => { DC.hpl = Math.max(0, Math.min(100, +s.value || 0)); re(); });
+  q('[data-dhpl]', s => s.onchange = () => { const v = Math.trunc(+s.value); DC.hpc = s.value === '' || v >= +s.max ? null : Math.max(1, v || 1); re(); });
 }
 const dcNum = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en-US');
 // the skill picker: the weapon's skills, then the spells
@@ -841,13 +854,15 @@ function dcPassHtml(c) {
   const cls = Object.fromEntries((D.skills?.classes || []).map(x => [x.id, x.n]));
   const ups = dcStatUps(), ps = dcPassives(c.wt), on = ps.filter(r => DC.pas[r.key]);
   const lvl = r => (r.n.match(/(\d+)\)?$/) || [0, 1])[1];
-  const sum = [...(DC.shot ? [] : DC_STATS.filter(k => c.lvb['up' + k]).map(k => `${k} +${c.lvb['up' + k]}`)),
+  const sum = [...['HP', 'MP'].filter(k => c.lvb['up' + k]).map(k => `${k} +${c.lvb['up' + k]}`), ...(DC.shot ? [] : DC_STATS.filter(k => c.lvb['up' + k]).map(k => `${k} +${c.lvb['up' + k]}`)),
     c.pAtk ? `ATK +${c.pAtk}` : '', c.pCrit ? `Critical +${c.pCrit}%` : '', ...on.filter(r => r.b.hp).map(r => r.n)].filter(Boolean);
-  const groups = [...(DC.shot ? [] : DC_STATS.map(k => [k, ups.filter(r => r.st === k).map(r => `<label><input type="checkbox" data-dsup="${esc(r.key)}"${DC.sup[r.key] ? ' checked' : ''}> ${esc(cls[r.c] || '')} ${lvl(r)} <span class="sub">+${r.v}</span></label>`)])),
+  const pools = ['HP', 'MP'].map(k => [k, (D.skills?.list || []).filter(r => r.k === 3 && new RegExp(`^\\+\\d+ Max ${k}$`).test(r.b?.a || ''))
+    .map(r => { const key = r.c + '|' + r.o; return `<label><input type="checkbox" data-dsup="${esc(key)}"${DC.sup[key] ? ' checked' : ''}> ${esc(cls[r.c] || '')} ${lvl(r)} <span class="sub">${esc(r.b.a.split(' ')[0])}</span></label>`; })]);
+  const groups = [...pools, ...(DC.shot ? [] : DC_STATS.map(k => [k, ups.filter(r => r.st === k).map(r => `<label><input type="checkbox" data-dsup="${esc(r.key)}"${DC.sup[r.key] ? ' checked' : ''}> ${esc(cls[r.c] || '')} ${lvl(r)} <span class="sub">+${r.v}</span></label>`)])),
     ['Weapon', ps.map(r => `<label><input type="checkbox" data-dpas="${esc(r.key)}"${DC.pas[r.key] ? ' checked' : ''}> ${esc(r.n)} <span class="sub">${esc(r.b.a)}</span></label>`)]].filter(([, l]) => l.length);
   if (!groups.length) return '';
-  const hp = on.filter(r => r.b.hp?.k === 'atk').map(r => `<div class="gcopt"><label>${esc(r.n)}: HP Left <input type="number" min="0" max="100" value="${+DC.hpl}" data-dhpl>%</label>
-    <span class="sub">+${fmtN(Math.trunc(f32(f32(c.menuAtk * f32(r.b.hp.v / 100)) * f32(dcStage() / 100))))} ATK</span></div>`).join('');
+  const hp = on.filter(r => r.b.hp?.k === 'atk').map(r => `<div class="gcopt"><label>${esc(r.n)}: HP Left <input type="number" min="1" max="${c.hpMax}" value="${dcHpLeft(c)}" data-dhpl> / ${c.hpMax}</label>
+    <span class="sub">+${fmtN(Math.trunc(f32(f32(c.menuAtk * f32(r.b.hp.v / 100)) * f32(dcStage(c) / 100))))} ATK</span></div>`).join('');
   return `<details class="dcpd"${DCPO ? ' open' : ''}><summary><b>Passives</b> <span class="sub">${sum.length ? esc(sum.join(' · ')) : 'None'}</span></summary>
     <div class="gcopt"><button class="btn sm" data-dpall="1">All</button><button class="btn sm" data-dpall="0">None</button></div>
     <div class="dcsup">${groups.map(([k, l]) => `<div><b>${k}</b> ${l.join(' ')}</div>`).join('')}</div>
