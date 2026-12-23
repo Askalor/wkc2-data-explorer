@@ -1728,17 +1728,38 @@ P.aggro = () => {
     ...(down.length ? [[down.map(r => skIco(r)).join(''), down.map(nm).join(', '), `<b class="hdn">${sg(tot(down[0]))}</b>`, 'Lowers the hate you have (the text of Uncanny Cry says the opposite)']] : [])];
   const span = (c, f) => { const x = l.filter(r => r.c === c && tot(r) >= 0 && tot(r) < 300 && f(r)).sort((a, b) => tot(a) - tot(b)); if (!x.length) return '<span class="sub">—</span>';
     const a = x[0], b = x[x.length - 1]; return tot(a) === tot(b) ? `<b>${tot(a)}</b>` : `<b>${tot(a)}</b> <span class="sub">${esc(nm(a))}</span> to <b>${tot(b)}</b> <span class="sub">${esc(nm(b))}</span>`; };
+  // the general picture: skills by kind, and how long some examples last
+  const pos = l.filter(r => tot(r) >= 0 && tot(r) < 300), w = r => r.dm && r.c < 7;
+  const kinds = [['Weapon Attacks', r => w(r) && !r.ht[1] && tot(r), 'All slow'], ['Weapon Attacks With an Extra Effect', r => w(r) && r.ht[1], 'A third slow, the rest fast'],
+    ['Attack Spells', r => r.dm && r.c > 6, 'A third slow, the rest fast'], ['Heals, Buffs and Other Support', r => !r.dm && tot(r) && !r.hs, 'A third slow, the rest fast']]
+    .map(([n, f, t]) => { const x = pos.filter(f).sort((a, b) => tot(a) - tot(b)); return x.length ? [n, x[0], x[x.length - 1], t] : null; }).filter(Boolean);
+  const by = n => l.find(r => r.n === n)?.ht, last = (a, b) => { const t = Math.max(a / H.fall[0], b / H.fall[1]); return t < 90 ? `${Math.round(t)} s` : `${(t / 60).toFixed(1)} min`; };
+  const pv = by('Provoke'), dd = by('Deathdriver'), he = by('Heal'), ex = [
+    ...(pv ? [['One Provoke', pv[0], pv[1]], ['10 Provokes in a Row', pv[0] * 10, pv[1] * 10]] : []),
+    ...(dd ? [['Deathdriver That Deals 5,000', dd[0], dd[1] + 5000 * H.dmg], ['Deathdriver That Deals 2,000', dd[0], dd[1] + 2000 * H.dmg]] : []),
+    ...(he ? [['One Heal', he[0], he[1]]] : []), ...(df ? [['One Defend', S.defend[0], S.defend[1]]] : [])];
+  const tb = (h, rows) => `<div class="tbl"><table><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   return page(`<h1>Aggro</h1><p class="lead">Every enemy keeps a hate value for each of you and attacks whoever has the most.</p>
     <div class="fbox"><div>Hate per Use = Hate of the Skill + ${pct}% of the Damage</div></div>
-    <ul class="hlist"><li><b>Damage counts the most.</b> A hit of 5,000 adds ${fmtN(5000 * H.dmg)} by itself.</li>
+    <ul class="hlist"><li><b>Damage counts the most.</b> A hit of 5,000 adds ${fmtN(5000 * H.dmg)} by itself, more than almost any skill.</li>
+      <li><b>Uses add up in full</b>, up to 30,000 on each enemy. 10 Provokes give 3,000, less what falls meanwhile.</li>
+      <li><b>To take the aggro</b> you need more hate than who has it: Provoke, Threaten, more damage, or Decoy to steal it.</li>
       <li><b>Heals, buffs and Defend</b> count on every enemy that already has hate for the one who receives them. The HP healed does not matter.</li>
-      <li><b>Area skills</b> count on each enemy they hit.</li>
-      <li><b>Hate has two parts that add up.</b> The slow part loses ${H.fall[0]} per second and the fast part ${H.fall[1]} per second. Hate from damage goes to the fast part.</li>
-      <li><b>The limit is 30,000</b>: 10,000 in the slow part and 20,000 in the fast one. Uses in a row simply add up.</li></ul>
+      <li><b>Area skills</b> count on each enemy they hit.</li></ul>
     ${sec('Take or Lose the Aggro', '', 'var(--violet)')}
-    <div class="tbl"><table><thead><tr><th>Action</th><th>Hate</th><th>What It Does</th></tr></thead><tbody>${acts.map(([i, n, h, t]) => `<tr><td class="skn">${i}<b>${esc(n)}</b></td><td>${h}</td><td>${t}</td></tr>`).join('')}</tbody></table></div>
-    ${sec('Hate by Class', '', 'var(--violet)')}
-    <div class="tbl"><table><thead><tr><th>Class</th><th>Attacks</th><th>Support</th></tr></thead><tbody>${cls.map(c => `<tr><td><b>${esc(c.n)}</b></td><td>${span(c.id, r => r.dm)}</td><td>${span(c.id, r => !r.dm && tot(r))}</td></tr>`).join('')}</tbody></table></div>
+    ${tb(['Action', 'Hate', 'What It Does'], acts.map(([i, n, h, t]) => [`<span class="skn">${i}<b>${esc(n)}</b></span>`, h, t]))}
+    <details class="fold"><summary>More About Defend</summary><ul class="hlist"><li>The hate comes 0.5 s after the button, together with the guard. The animation does not matter.</li>
+      <li>It only counts on enemies that already have hate for you, so it cannot pull a new one.</li>
+      <li>It does not need a full turn gauge, but it empties it, and the gauge does not fill while you defend.</li>
+      <li>Turning it on and off adds hate each time it activates, but one Provoke is worth ${df ? Math.round(300 / df) : '–'} of them.</li>
+      <li>Not found yet: whether a Defend cancelled before the 0.5 s still counts.</li></ul></details>
+    ${sec('Hate by Kind of Skill', '', 'var(--violet)')}
+    ${tb(['Kind', 'Lowest', 'Highest', 'Where It Goes'], kinds.map(([n, a, b, t]) => [`<b>${n}</b>`, ...[a, b].map(r => `<b>${tot(r)}</b> <span class="sub">${esc(nm(r))}</span>`), t]))}
+    <details class="fold"><summary>By Class</summary>${tb(['Class', 'Attacks', 'Support'], cls.map(c => [`<b>${esc(c.n)}</b>`, span(c.id, r => r.dm), span(c.id, r => !r.dm && tot(r))]))}</details>
+    ${sec('How Hate Falls', '', 'var(--violet)')}
+    <p class="sub">Hate has two parts that add up. They fall at the same speed for every skill, however much hate you have.</p>
+    ${tb(['Part', 'Falls per Second', 'Limit', 'What Goes There'], [['<b>Slow</b>', H.fall[0], '10,000', 'Weapon attacks, Defend, half of Provoke and Threaten'], ['<b>Fast</b>', H.fall[1], '20,000', `The ${pct}% of the damage, the other half of Provoke and Threaten, most of spells, heals and buffs`]])}
+    <div style="margin-top:12px">${tb(['Example', 'Hate', 'Gone After'], ex.map(([n, a, b]) => [n, `<b>${fmtN(a + b)}</b>`, last(a, b)]))}</div>
     ${sec('Every Skill', '', 'var(--violet)')}
     ${table('aggro', [
       {l: 'Skill', cls: 'skn', v: nm, s: nm, h: r => `${skIco(r)}<b>${esc(nm(r))}</b>`},
