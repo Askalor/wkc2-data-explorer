@@ -59,6 +59,36 @@ def placements(d):
     return out
 
 
+def blocks_player(attr):
+    """collision that stops a player character, by the names in map_col_attr.cfg.bin (row 401): chr_atari_s (1),
+    s_only (3), s_not_enemy (5), or a small-character shape sp_col_s / s_only (0x1000000, 0x2000000). Not: chr_atari_m
+    (2), s_enemy (4), and surfaces only the camera or the feet use (cam_atari, ik). The names, not read in the code"""
+    return attr & 7 in (1, 3, 5) or bool(attr & 0x3000000)
+
+
+def collision(d):
+    """_m3main -> the triangles that stop a player, 9 floats each, in world coordinates. Section "M3XCOLLI" (offset at
+    0x30): u32 +0x18 count, from +0x40 entries [meshes, offset, name crc, 0, 0]; mesh [vertices, vertex count, shape,
+    crc]; shape [materials, u16 count, …]; material (0x18 bytes) [0, attribute, name, name crc, triangles, index count].
+    Offsets from the section's start"""
+    b = U32(d, 0x30)[0] if d[:8] == b'M3XBLOCK' else 0
+    if not b or d[b:b + 8] != b'M3XCOLLI':
+        return []
+    out = []
+    for k in range(U32(d, b + 0x18)[0]):
+        cnt, off = struct.unpack_from('>II', d, b + 0x40 + 20 * k)
+        for j in range(cnt):
+            vo, nv, so = struct.unpack_from('>III', d, b + off + 16 * j)
+            v = struct.unpack_from('>%df' % (3 * nv), d, b + vo)
+            mo, nm = struct.unpack_from('>IH', d, b + so)
+            for m in range(nm):
+                _, attr, _, _, io, ic = struct.unpack_from('>6I', d, b + mo + 24 * m)
+                if blocks_player(attr):
+                    for i in struct.unpack_from('>%dH' % ic, d, b + io):
+                        out += v[3 * i:3 * i + 3]
+    return out
+
+
 def models(p, g):
     """_p3main, _p3gpul -> ({model name: hpk-like pack for core.model.load}, [(texture table, its pixel data)])"""
     S = _sections(p)
@@ -283,5 +313,10 @@ def scene(fs, code):
                 place[key] = len(out['models'])
                 out['models'].append(dict(name=n, parts=parts))
             uses.setdefault(place[key], []).extend(m)
-        out['blocks'].append(dict(name=blk, uses=[[k, len(v) // 12, _b64('f', v)] for k, v in uses.items()]))
+        try:
+            col = _b64('f', collision(fs.read(f)))
+        except Exception as e:
+            out['skipped'].append('%s collision: %r' % (blk, e))
+            col = ''
+        out['blocks'].append(dict(name=blk, col=col, uses=[[k, len(v) // 12, _b64('f', v)] for k, v in uses.items()]))
     return out

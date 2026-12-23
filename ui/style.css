@@ -722,3 +722,12 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .map3d summary{cursor:pointer;font-size:13px}
 .map3d .m3blk{position:absolute;top:44px;left:0;max-height:340px;overflow:auto;background:rgba(12,16,24,.92);padding:8px 12px;border-radius:8px;display:grid;gap:3px;font-size:12px;white-space:nowrap}
 .map3d .m3skip{position:absolute;top:10px;right:10px;font-size:12px;background:rgba(60,30,10,.85);padding:5px 10px;border-radius:8px}
+.map3d .m3bar{flex-wrap:wrap;max-width:calc(100% - 260px);z-index:3}
+.map3d .m3bar label{display:flex;gap:5px;align-items:center;font-size:13px;white-space:nowrap}
+.map3d .m3mini{position:absolute;top:10px;right:10px;width:220px;background:rgba(12,16,24,.82);border-radius:10px;padding:5px;z-index:2}
+.map3d .m3mini[hidden]{display:none}
+.map3d .m3mini canvas{position:static;display:block;width:100%;height:200px;border-radius:7px;cursor:zoom-in}
+.map3d .m3mini.big{width:min(560px,60%)}
+.map3d .m3mini.big canvas{height:min(480px,52vh);cursor:zoom-out}
+.map3d .m3mini small{display:block;padding:4px 4px 0;font-size:11px;color:#b9c3d6;text-align:center}
+.map3d .m3skip{top:auto;bottom:10px}

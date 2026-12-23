@@ -1425,19 +1425,27 @@ P.map3d = code => {
     // a map folder can hold several skies: the ones its block list names, else the first
     const all = n => !sky(n) || (mine.length ? mine.includes(n) : n === skies[0]);
     const areas = cfg?.areas || [['All', all]];
+    const mini = await API.map3d_minimap?.(code).catch(() => null);
+    if (!here()) return;
+    const KEYS = ['Drag to Look · W A S D to Move · Q / E Down and Up · Shift Faster · Wheel Forward and Back', 'Drag to Look · W A S D to Walk · Shift Faster'];
     box.innerHTML = '<canvas></canvas><div class="m3bar">' +
       (areas.length > 1 ? `<label>${cfg.l} <select>${areas.map((a, k) => `<option value="${k}">${a[0]}</option>`).join('')}</select></label>` : '') +
-      `<button class="btn sm">Reset View</button><details><summary>Blocks</summary><div class="m3blk">${names.map(n => `<label><input type="checkbox" data-b="${esc(n)}"> ${esc(n)}</label>`).join('')}</div></details></div>` +
-      '<div class="m3keys">Drag to Look · W A S D to Move · Q / E Down and Up · Shift Faster · Wheel Forward and Back</div>' +
+      `<button class="btn sm">Reset View</button><label title="On: walk on the ground and stop at walls. Off: fly through everything"><input type="checkbox" class="m3col"> Collision</label><label title="Draw the collision surfaces: floors green, walls orange"><input type="checkbox" class="m3see"> Show Collision</label>${mini ? '<label><input type="checkbox" class="m3map" checked> Minimap</label>' : ''}<details><summary>Blocks</summary><div class="m3blk">${names.map(n => `<label><input type="checkbox" data-b="${esc(n)}"> ${esc(n)}</label>`).join('')}</div></details></div>` +
+      (mini ? '<div class="m3mini"><canvas title="Click to Enlarge · Scroll to Zoom"></canvas><small></small></div>' : '') +
+      `<div class="m3keys">${KEYS[0]}</div>` +
       (sc.skipped.length ? `<div class="m3skip" title="${esc(sc.skipped.slice(0, 20).join('\n'))}">${count(sc.skipped.length, 'piece', 'pieces')} could not be read</div>` : '');
-    const v = MAP3D = viewMap(box.querySelector('canvas'), sc);
+    const mm = mini ? miniMap(box.querySelector('.m3mini'), mini) : null;
+    const v = MAP3D = viewMap(box.querySelector('canvas'), sc, st => mm?.draw(st));
     if (!v) return say('This view needs WebGL.');
-    const sel = box.querySelector('.m3bar select'), ck = [...box.querySelectorAll('[data-b]')], area = () => areas[sel ? +sel.value : 0];
+    const sel = box.querySelector('.m3bar select'), ck = [...box.querySelectorAll('[data-b]')], wk = box.querySelector('.m3col'), sc2 = box.querySelector('.m3see'), mc = box.querySelector('.m3map'), area = () => areas[sel ? +sel.value : 0];
     const show = () => v.show(ck.filter(c => c.checked).map(c => c.dataset.b));
     const set = () => { ck.forEach(c => { c.checked = !!area()[1](c.dataset.b); }); show(); };
     // the game's own entry point, at eye height; from above when the map has none
     const start = () => (area()[2] ? v.at(...area()[2]) : sc.start && code !== 'g01' ? v.at([sc.start[0], sc.start[1] + 20, sc.start[2]], sc.start[3] + Math.PI, 0.05) : v.home());
     set(); start();
+    wk.onchange = () => { v.walk(wk.checked); box.querySelector('.m3keys').textContent = KEYS[+wk.checked]; wk.blur(); };
+    sc2.onchange = () => { v.showCol(sc2.checked); sc2.blur(); };
+    if (mc) mc.onchange = () => { box.querySelector('.m3mini').hidden = !mc.checked; mm.again(); mc.blur(); };
     ck.forEach(c => { c.onchange = () => { show(); c.blur(); }; });
     if (sel) sel.onchange = () => { set(); start(); sel.blur(); };
     box.querySelector('button').onclick = e => { start(); e.target.blur(); };

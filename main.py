@@ -24,7 +24,7 @@ from core.map_images import map_image, quest_image  # noqa: E402
 from core import model as model3d             # noqa: E402
 from core import rsx                            # noqa: E402
 from core import anim                           # noqa: E402
-from core.minimap import minimap
+from core.minimap import minimap, pictures, map_blocks
 from core import mapmodel                      # noqa: E402
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir       # noqa: E402
@@ -606,6 +606,22 @@ class Api:
             size += len(v['d']) if kind == 'textures' else sum(len(q[c]) for q in v['parts'] for c in 'pitc')
             at += 1
         return [at, out]
+
+    def map3d_minimap(self, code):
+        """the map screen for the 3D viewer: {layers: [{name, url, W, H, x0, y0, ox, oz, scale, box}], boxes: [[layer
+        name, volume, centre, axes, half sizes]]} (the game's rule: the smallest block box that holds the place)"""
+        try:
+            pics, urls = pictures(self._fs, code), self.minimap(code)
+            boxes, part = map_blocks(self._fs, code)
+        except Exception:
+            traceback.print_exc()
+            return None
+        if not pics or len(pics) != len(urls):
+            return None
+        return dict(layers=[dict(name=b['ly']['name'], url=u['url'], W=b['W'], H=b['H'], x0=b['x0'], y0=b['y0'],
+                                 ox=b['ly']['ox'], oz=b['ly']['oz'], scale=b['ly']['scale'], box=list(b['ly']['box']))
+                            for b, u in zip(pics, urls)],
+                    boxes=[[part.get(c, ''), v, ctr, ax, half] for c, v, ctr, ax, half in boxes])
 
     def map3d_list(self):
         """codes of the maps with 3D files"""

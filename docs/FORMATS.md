@@ -483,10 +483,13 @@ was not read).** Reader `core/mapmodel.py`, viewer `ui/map3d.js`. Big endian. On
   gate, f01's coming from t01 at the west edge faces east) — Likely.
 - Joints named `__a00-…` are collision, `shadow` shadow casters, `high`/`mid`/`low` near and far versions (by name; the switch
   was not read). `map_nrm_bump2_tb2` mixes texture 0 and 2 by the vertex alpha (read in its fragment program).
-**Map blocks (`*_m3main.mpk`), collision — Likely (2 maps, no index out of range, not drawn):** section "M3XCOLLI" (offset
+**Map blocks (`*_m3main.mpk`), collision — Likely (2 maps, no index out of range):** section "M3XCOLLI" (offset
 at 0x30 of the block): u32 `+24` = how many, from `+0x40` entries of 20 bytes `[mesh count, mesh, name crc, 0, 0]`; mesh = `[vertices, vertex
 count, shape, crc]`; vertices are 3 floats; shape = `[materials, u16 count, …]`; material = 24 bytes `[0, attribute, name, name
-crc, triangles, index count]` (u16 indices). Attribute bits are named in `map_col_attr.cfg.bin` (401).
+crc, triangles, index count]` (u16 indices). Attribute bits are named in `map_col_attr.cfg.bin` (401). Vertices are in world coordinates (nodes with
+the same name crc are not applied again). What stops a player is taken from those names: `chr_atari_s` 1, `s_only` 3,
+`s_not_enemy` 5 (not `m` 2, `s_enemy` 4) and `sp_col_s` / `s_only` 0x1000000 / 0x2000000; `cam_atari` only stops the camera. Read from
+the names, not in the code. Drawn and walked on f22 and g01: floors and walls match the models, f22's corridor its map screen.
 
 ## 10. Inline icons (`[ico_…]`) — Confirmed
 
