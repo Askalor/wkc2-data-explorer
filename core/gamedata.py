@@ -645,8 +645,9 @@ def skills(fs):
                           for t, v in zip(x['types'], x['params'])][:2]
             elif x['id'] == 690 and e is not None:   # stagger level 0-4 -> top 3 bits of word +24 (handler 0x429fc4), read by 0x5a59d8
                 e[690] = x['params'][0] & 7
-            elif x['id'] == 660 and e is not None:   # [AC cost, ?] -> nibbles of word +20 (handler 0x42a0c4)
+            elif x['id'] == 660 and e is not None:   # [AC cost, AC cost in a combo] -> nibbles of word +20 (handler 0x42a0c4)
                 e[660] = x['params'][0] & 0xf
+                e['cc'] = (x['params'] + [0])[1] & 0xf     # the AC it costs inside a combo (0x58ba2c)
             elif x['id'] == 210:      # command id = player_skill 110 [skill id]
                 cur = x['params'][0] & 0xffffffff
             elif x['id'] == 261 and cur is not None and cur not in c261:
@@ -657,6 +658,7 @@ def skills(fs):
         magic = {c for c, n in c261.items() if 0 <= n < len(ent) and ent[n].get(630) == 2 and ent[n].get(680)}
         hits = {c: ent[n].get(650, 1) for c, n in c261.items() if 0 <= n < len(ent)}
         mult = {c: ent[n].get(710, [0, 0]) for c, n in c261.items() if 0 <= n < len(ent)}
+        cc = {c: ent[n].get('cc', 0) for c, n in c261.items() if 0 <= n < len(ent)}
         ac = {c: ent[n].get(660, 0) for c, n in c261.items() if 0 <= n < len(ent)}
         stag = {c: ent[n].get(690, 0) for c, n in c261.items() if 0 <= n < len(ent)}
         hate = {c: ent[n].get(720, [0, 0]) for c, n in c261.items() if 0 <= n < len(ent)}
@@ -770,6 +772,8 @@ def skills(fs):
                         k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), dm=dmg.get(k[110][0]), sg=stag.get(k[110][0], 0) if k[110][0] in dmg else 0, d=desc.get(k[150][1], ''),
                         b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None,
                         bf=buffs.get(k[110][0]) if k.get(175, [0])[0] != 3 else None))
+        if cc.get(k[110][0]):       # combos: AC and the groups (row 130[1], g) that may come next, bit g - 1 (0x5f6b40)
+            lst[-1].update(cc=cc[k[110][0]], cm=k.get(170, [0])[0])
         if k[110][0] in anim:
             lst[-1]['an'] = anim[k[110][0]]
         if k[110][0] in cast:

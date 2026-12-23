@@ -284,7 +284,7 @@ const NAV = [
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer'], ['Combos', '#/tools/combos'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
@@ -344,6 +344,7 @@ P.home = () => {
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama Stats Planner')}
     ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
     ${card('#/tools/optimizer', icon('tool'), 'Damage Optimizer', 'The Best Weapon, Upgrades and Armor for a Skill')}
+    ${card('#/tools/combos', icon('tool'), 'Combos', 'The Best Combo of Each Weapon for the AC You Want to Spend')}
     ${card('#/tools/aggro', icon('table'), 'Aggro', 'Who the Enemy Attacks and the Hate of Every Skill')}
     ${card('#/tools/print', icon('tool'), '3D Print', 'An Enemy in Any Pose, for 3D Printers')}
     ${card('#/tools/export', icon('file'), 'Model Export', 'Enemy Models for Blender and Other 3D Programs')}
@@ -1684,7 +1685,7 @@ P.formulas = () => {
   return page(`<h1>Game Formulas</h1><p class="lead">How the game works out damage, step by step. To see it with your own equipment, use the
     <a href="#/tools/damage">Damage Calculator</a>. For who the enemies attack, see <a href="#/tools/aggro">Aggro</a>.</p>
     ${sec('Weapon Damage', '', 'var(--violet)')}${fPhysical(F)}
-    ${sec('Combos', '', 'var(--violet)')}${fCombo(F)}
+    ${sec('Combos', '', 'var(--violet)')}<p>Each skill of a combo gets a bonus by its position, combos never miss, and a final hit can come at the end. The numbers, the rules and an optimizer are on the <a href="#/tools/combos">Combos</a> page.</p>
     ${sec('Magic Damage', '', 'var(--violet)')}${fMagic(F)}
     ${sec('Hit Chance', '', 'var(--violet)')}${fHit()}
     ${sec('Critical Hits', '', 'var(--violet)')}${fCrit()}
@@ -2215,6 +2216,7 @@ function route() {
       : a === 'skills' && b === 'buffs' ? P.buffs()
       : a === 'skills' && b === 'debuffs' ? P.debuffs()
       : a === 'skills' ? P.skills(+b || 1)
+      : a === 'tools' && b === 'combos' ? P.combos()
       : a === 'tools' && b === 'aggro' ? P.aggro()
       : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()
