@@ -1750,8 +1750,8 @@ P.skills = c => {
       (<code>0x55de24</code> picks the passives that work with the equipped weapon). Prowess ATK is added as is, critical and guard in %.
       “As HP drops”: the bonus × (100 − 100 × HP ÷ Max HP) ÷ 100 (kept between 1 and 100, <code>0x55d2d4</code>), so Final Stand at 10% HP left adds ATK × 50% × 90% = +45% ATK.
       When both Bolt skills trigger, the larger one counts. Marked “likely”: Adrenaline Rush shortens a countdown timer the game reloads after it runs out
-      (the game calls it Speed); Guardian and Focus raise the AC gain of two different AC sources, and which one is hits taken and which one is attacks
-      is from the game's own descriptions.</p>`);
+      (the game calls it Speed). AC: an attack that deals damage gives a fixed amount once per use, however many hits it has or lands
+      (Axe and Longsword 0.47, Sword and Spear 0.33, Bow and Staff 0.3); each hit taken gives 0.05 (<code>0x591308</code>). Focus raises the first, Guardian the second.</p>`);
 };
 // Final Stand / Adrenaline Rush by HP left: stage = 100 − whole part of (100 × HP ÷ Max HP), kept between 1 and 100 (0x55d2d4)
 function skillHpTable(rows) {

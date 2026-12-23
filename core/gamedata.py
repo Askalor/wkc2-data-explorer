@@ -396,7 +396,7 @@ def passive_bonus(skill, status, v):
     elif status == 0x69cb82cc:    # 倍撃: chance v2, damage × v1 (0x58fc08)
         a = f'{v[1]}% Chance of Damage ×{v[0] / 100:g}'
     elif status == 0x3c719de1:    # ACチャージUP: kind 1 / 2 (0x5a2e4c, 0x592124 / 0x5925d0)
-        a, l = f'+{v[0]}% AC Gained ' + ('When Hit' if v[1] == 1 else 'by Attacking'), True
+        a = f'+{v[0]}% AC Gained ' + ('When Hit' if v[1] == 1 else 'by Attacking')
     elif status == 0x42e6d10f:
         a = f'+{v[0]}% HP Recovered by Items'
     elif status == 0xdbef80b5:
