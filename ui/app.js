@@ -1708,11 +1708,12 @@ P.aggro = () => {
   if (!H || !l.some(tot)) return page('<h1>Aggro</h1><p class="sub">The hate values were not found in the game files.</p>');
   const up = l.filter(r => !r.dm && tot(r) >= 300), down = l.filter(r => tot(r) < 0), st = l.filter(r => r.hs);
   const df = (S.defend || [0, 0]).reduce((a, b) => a + b, 0);
+  const skn = l => l.map(r => `<span class="cbsk" style="margin:2px 16px 2px 0">${skIco(r)}${esc(nm(r))}</span>`).join('');
   const acts = [
-    ...(up.length ? [[up.map(r => skIco(r)).join(''), up.map(nm).join(', '), `<b class="hup">${sg(tot(up[0]))}</b>`, 'The fastest way to take the aggro']] : []),
-    ...(st.length ? [[st.map(r => skIco(r)).join(''), st.map(nm).join(', '), `<b class="hup" style="white-space:nowrap">Steals ${st[0].hs}%</b>`, `Moves the hate of an ally to you, on every enemy. The enemy only notices when it picks its next target ${PROV}: in a player's test it took 2 to 5 uses`]] : []),
-    ...(df ? [['', 'Defend', `<b>${sg(df)}</b>`, 'Every time it activates, 0.5 s after the button. No need to block a hit, but it empties your turn gauge']] : []),
-    ...(down.length ? [[down.map(r => skIco(r)).join(''), down.map(nm).join(', '), `<b class="hdn">${sg(tot(down[0]))}</b>`, 'Lowers the hate you have (the text of Uncanny Cry says the opposite)']] : [])];
+    ...(up.length ? [[skn(up), `<b class="hup">${sg(tot(up[0]))}</b>`, 'The fastest way to take the aggro']] : []),
+    ...(st.length ? [[skn(st), `<b class="hup" style="white-space:nowrap">Steals ${st[0].hs}%</b>`, `Moves the hate of an ally to you, on every enemy. One use is enough in the game's code, but the attack the enemy is already preparing still goes to the old target. In a player's test it took 2 to 5 uses, and why is not known yet`]] : []),
+    ...(df ? [['<b>Defend</b>', `<b>${sg(df)}</b>`, 'Every time it activates, 0.5 s after the button. No need to block a hit, but it empties your turn gauge']] : []),
+    ...(down.length ? [[skn(down), `<b class="hdn">${sg(tot(down[0]))}</b>`, 'Lowers the hate you have (the text of Uncanny Cry says the opposite)']] : [])];
   const span = (c, f) => { const x = l.filter(r => r.c === c && tot(r) >= 0 && tot(r) < 300 && f(r)).sort((a, b) => tot(a) - tot(b)); if (!x.length) return '<span class="sub">—</span>';
     const a = x[0], b = x[x.length - 1]; return tot(a) === tot(b) ? `<b>${tot(a)}</b>` : `<b>${tot(a)}</b> <span class="sub">${esc(nm(a))}</span> to <b>${tot(b)}</b> <span class="sub">${esc(nm(b))}</span>`; };
   // the general picture: skills by kind, and how long some examples last
@@ -1737,9 +1738,9 @@ P.aggro = () => {
       <li><b>To take the aggro</b> you need more hate than who has it: Provoke, Threaten, more damage, or Decoy to steal it.</li>
       <li><b>Heals, buffs and Defend</b> count on every enemy that already has hate for the one who receives them. The HP healed does not matter.</li>
       <li><b>Area skills</b> count on each enemy they hit.</li>
-      <li><b>The change is not instant.</b> An enemy looks at the hate once per action, right after deciding its attack, so the attack already chosen still goes to the old target.</li></ul>
+      <li><b>The change is not instant.</b> An enemy picks its target first, waits a moment, and only then attacks. If the hate changes after it picked, that attack still goes to the old target; the next one follows the new hate.</li></ul>
     ${sec('Take or Lose the Aggro', '', 'var(--violet)')}
-    ${tb(['Action', 'Hate', 'What It Does'], acts.map(([i, n, h, t]) => [`<span class="skn">${i}<b>${esc(n)}</b></span>`, h, t]))}
+    ${tb(['Action', 'Hate', 'What It Does'], acts)}
     <details class="fold"><summary>More About Defend</summary><ul class="hlist"><li>The hate comes 0.5 s after the button, together with the guard. The animation does not matter.</li>
       <li>It only counts on enemies that already have hate for you, so it cannot pull a new one.</li>
       <li>It does not need a full turn gauge, but it empties it, and the gauge does not fill while you defend.</li>
