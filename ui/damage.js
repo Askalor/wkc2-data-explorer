@@ -875,8 +875,11 @@ function dcPassHtml(c) {
   const groups = [...pools, ...(DC.shot ? [] : DC_STATS.map(k => [k, ups.filter(r => r.st === k).map(r => `<label><input type="checkbox" data-dsup="${esc(r.key)}"${DC.sup[r.key] ? ' checked' : ''}> ${esc(cls[r.c] || '')} ${lvl(r)} <span class="sub">+${r.v}</span></label>`)])),
     ['Weapon', ps.map(r => `<label><input type="checkbox" data-dpas="${esc(r.key)}"${DC.pas[r.key] ? ' checked' : ''}> ${esc(r.n)} <span class="sub">${esc(r.b.a)}</span></label>`)]].filter(([, l]) => l.length);
   if (!groups.length) return '';
+  // Final Stand is a share of the attack of the skill used (stored ATK + stats × the skill's weights, block +76), so the
+  // number shown is for the skill chosen in Result; spells have no such attack
+  const sks = dcSkills(c.wt), sk = sks.find(x => x.key === DC.sk) || sks[0];
   const hp = on.filter(r => r.b.hp?.k === 'atk').map(r => `<div class="gcopt"><label>${esc(r.n)}: HP Left <input type="number" min="1" max="${c.hpMax}" value="${dcHpLeft(c)}" data-dhpl> / ${c.hpMax}</label>
-    <span class="sub">+${fmtN(Math.trunc(f32(f32(c.menuAtk * f32(r.b.hp.v / 100)) * f32(dcStage(c) / 100))))} ATK</span></div>`).join('');
+    <span class="sub">${!sk ? '' : sk.dm.mg ? `Does not change ${esc(sk.n)} (a spell)` : `+${fmtN(dcAtk(c, sk).fsAdd)} ATK with ${esc(sk.n)}`}</span></div>`).join('');
   return `<details class="dcpd"${DCPO ? ' open' : ''}><summary><b>Passives</b> <span class="sub">${sum.length ? esc(sum.join(' · ')) : 'None'}</span></summary>
     <div class="gcopt"><button class="btn sm" data-dpall="1">All</button><button class="btn sm" data-dpall="0">None</button></div>
     <div class="dcsup">${groups.map(([k, l]) => `<div><b>${k}</b> ${l.join(' ')}</div>`).join('')}</div>

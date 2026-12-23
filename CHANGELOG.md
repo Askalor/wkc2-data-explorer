@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Damage Calculator: buffs and debuffs have English names (ATK Up, DEF Down…) and the game's own status icons.
   Twin Blades is greyed out unless the weapon is a Sword, Cleaver or Shortsword.
 - Damage Calculator: Max HP and Max MP are worked out too (level, gear, passives), and Final Stand asks for the HP you have
-  left, as the game shows it (HP Left 300 / 850), not a percentage.
+  left, as the game shows it (HP Left 300 / 850), not a percentage. Its bonus is shown for the chosen skill, as the game
+  works it out.
 - Tools → 3D Maps (Test): any map with 3D files in your game folder, built from the game's own models, textures and
   positions, starting at the map's entry point. Fly with drag + W A S D; Blocks shows or hides pieces of the map.
   Guild HomeTown has its building stages (1–10); Gido Hollow (f22, not in the released game) its laboratory and boss map.
