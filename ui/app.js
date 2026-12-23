@@ -1739,7 +1739,7 @@ function skillAc(c) {
   if (!a) return '';
   const v = c === 7 ? a.el : c === 8 ? a.dv : w({1: 2, 2: 18, 3: 19, 4: 5, 5: 23, 6: 4}[c]);
   const box = (n, x) => x ? `<div class="gcs" title="Given once per use, however many hits land (see the note below)"><span>${n}</span><b>${x}</b></div>` : '';
-  return box('AC per Use', v) + (c === 1 ? box('With a Shortsword', w(1)) : '');
+  return box('AC Gain per Use', v) + (c === 1 ? box('With a Shortsword', w(1)) : '');
 }
 // ---------------- Skills: the eight skill wheels ----------------
 P.skills = c => {
@@ -1777,7 +1777,7 @@ P.skills = c => {
       “As HP drops”: the bonus × (100 − 100 × HP ÷ Max HP) ÷ 100 (kept between 1 and 100, <code>0x55d2d4</code>), so Final Stand at 10% HP left adds ATK × 50% × 90% = +45% ATK.
       When both Bolt skills trigger, the larger one counts. Marked “likely”: Adrenaline Rush shortens a countdown timer the game reloads after it runs out
       (the game calls it Speed).</p>
-    ${D.formulas?.ac ? `<p class="note">AC per Use: how much of the AC gauge one use fills (<code>0x591308</code>, values from <code>battle_base</code>). It is given once per use:
+    ${D.formulas?.ac ? `<p class="note">AC Gain per Use: how much of the AC gauge one use fills (<code>0x591308</code>, values from <code>battle_base</code>). It is given once per use:
       the number of hits, targets and criticals does not count. A weapon attack must deal damage and depends on the weapon type; a spell gives ${D.formulas.ac.el} (Elemental)
       or ${D.formulas.ac.dv} (Divine) whatever the weapon. Each hit taken that deals damage gives ${D.formulas.ac.hit}. Focus raises the AC of weapon attacks only, Guardian the AC of hits taken.</p>` : ''}`);
 };
