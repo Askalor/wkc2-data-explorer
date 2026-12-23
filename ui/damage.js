@@ -69,8 +69,9 @@ async function dcInvRead() {
   DCI.state = v?.state || 'error';
   if (v?.state !== 'ok') return;
   DCI.items = v.items.filter(o => o.eq && EQ(o.id)).map(o => ({id: o.id, up: o.up, at: o.at, sn: o.sn, on: o.on || 0, x: o.x || null}));
-  DCI.t = Date.now();
-  try { localStorage.setItem(DC_INV_KEY, JSON.stringify({items: DCI.items, t: DCI.t})); } catch (e) { /* storage not available */ }
+  DCI.t = Date.now(); DCI.people = v.people || {};
+  if (DC.game && DCI.people[DC.game.at]) DC.game = {at: DC.game.at, ...DCI.people[DC.game.at]};
+  try { localStorage.setItem(DC_INV_KEY, JSON.stringify({items: DCI.items, people: DCI.people, t: DCI.t})); } catch (e) { /* storage not available */ }
   // copies already picked: take their numbers of now
   for (const [k] of DC_SLOTS) {
     const sl = DC.slots[k], o = sl.own && DCI.items.find(y => dcOwnKey(y) === dcOwnKey(sl.own) && y.id === sl.id);
@@ -127,7 +128,20 @@ function dcWear(at) {
     const e = EQ(o.id), k = e.s === 'w' ? 'w' : e.s === 'sh' ? 'sh' : e.s === 'ac' ? (out.ac1 ? 'ac2' : 'ac1') : 'ar' + e.p;
     if (DC.slots[k] && !out[k]) out[k] = dcOwnSlot(o);
   }
-  if (Object.keys(out).length) for (const [k] of DC_SLOTS) DC.slots[k] = out[k] || dcEmpty();
+  if (!Object.keys(out).length) return;
+  for (const [k] of DC_SLOTS) DC.slots[k] = out[k] || dcEmpty();
+  // the character's own numbers without equipment, as the game keeps them (level, growth and learned Stat Up passives)
+  const g = DCI.people?.[at];
+  if (g) { DC.game = {at, ...g}; DC.mode = 'game'; DC.plv = g.lv; }
+}
+// is the calculator holding exactly what the character wears? Then its sums must be the game's own
+function dcCheck(c) {
+  const g = DC.game;
+  if (DC.mode !== 'game' || !g) return null;
+  const worn = (DCI?.items || []).filter(o => o.at === g.at && o.on).map(dcOwnKey).sort().join();
+  const here = DC_SLOTS.map(([k]) => DC.slots[k].own).filter(Boolean).map(dcOwnKey).sort().join();
+  if (worn !== here || DC_SLOTS.some(([k]) => DC.slots[k].id && !DC.slots[k].own)) return null;
+  return [...DC_STATS.map((k, j) => [k, c.st[k], g.full[j + 2]]), ['ATK', c.atk, g.atk], ['MAG ATK', c.mag, g.mag]];
 }
 
 // one piece of equipment: what it adds, as the recalculation 0x3b0fe0 sums it
@@ -203,7 +217,7 @@ function dcChar() {
   const st = {}, lvb = dcLevelBase();
   DC_STATS.forEach((k, j) => {
     const typed = +DC.base[k] || 0;
-    const base = DC.mode === 'level' && lvb ? lvb[k] : DC.mode === 'screen' ? typed - gear[j] : typed;
+    const base = DC.mode === 'game' && DC.game ? DC.game.base[j + 2] : DC.mode === 'level' && lvb ? lvb[k] : DC.mode === 'screen' ? typed - gear[j] : typed;
     st[k] = Math.max(0, Math.min(65535, base + gear[j]));
     st['base' + k] = base;
   });
@@ -582,8 +596,14 @@ function dcRender() {
   const wearHtml = WEB ? '' : `<div class="gcopt">${wear.length ? `<span>Use What a Character Wears:</span>${wear.map(n => `<button class="btn sm" data-dwear="${esc(n)}">${esc(n)}</button>`).join('')}` : `<span class="sub">${DCI?.state === 'ok' ? 'No character wears anything the calculator knows.' : 'With the game open in RPCS3, your characters\' gear can be loaded here.'}</span>`}</div>`;
 
   // ---- stats ----
-  const lvMode = DC.mode === 'level' && c.lvb;
-  const statIn = lvMode
+  const lvMode = DC.mode === 'level' && c.lvb, gMode = DC.mode === 'game' && DC.game;
+  const chk = dcCheck(c), bad = (chk || []).filter(([, a, b]) => a !== b);
+  const chkHtml = !gMode ? '' : !chk ? `<p class="sub">Stats without equipment read from ${esc(DC.game.at)} (Lv. ${DC.game.lv}); the equipment above is added to them.</p>`
+    : bad.length ? `<p class="dcbad">The calculator and the game do not agree: ${bad.map(([n, a, b]) => `${n} ${a}, in the game ${b}`).join(' · ')}</p>`
+    : `<p class="dcok">✓ Same as the game: ${chk.map(([n, a]) => `${n} ${a}`).join(' · ')}</p>`;
+  const statIn = gMode
+    ? DC_STATS.map((k, j) => `<div class="dcst"><span>${k}</span><b>${c.st[k]}</b><small class="sub">Without Gear ${c.st['base' + k]}${c.gear[j] ? ` · Gear ${c.gear[j] > 0 ? '+' : ''}${c.gear[j]}` : ''}</small></div>`).join('')
+    : lvMode
     ? DC_STATS.map((k, j) => `<div class="dcst"><span>${k}</span><b>${c.st[k]}</b>
       <small class="sub">Level ${c.lvb['lv' + k]}${c.lvb[k] !== c.lvb['lv' + k] ? ` · Passives +${c.lvb[k] - c.lvb['lv' + k]}` : ''}${c.gear[j] ? ` · Gear ${c.gear[j] > 0 ? '+' : ''}${c.gear[j]}` : ''}</small></div>`).join('')
     : DC_STATS.map((k, j) => `<label class="dcst"><span>${k}</span><input type="number" min="0" max="9999" value="${+DC.base[k] || 0}" data-dst="${k}">
@@ -626,14 +646,15 @@ function dcRender() {
       weapons leave the shield slot closed (the game's rule as players see it; the check was not found in the game code). A shield only changes your stats here, not the damage.
       Unnamed test items (“? ? ?”) are not listed.</p>
     ${sec('Your Stats', '', 'var(--violet)')}
-    <div class="gcopt">${D.calc?.lv ? `<label><input type="radio" name="dcm" value="level"${DC.mode === 'level' ? ' checked' : ''}> From my level and passives</label>` : ''}
+    <div class="gcopt">${DC.game ? `<label><input type="radio" name="dcm" value="game"${gMode ? ' checked' : ''}> From the game: ${esc(DC.game.at)}, Lv. ${DC.game.lv}</label>` : ''}
+      ${D.calc?.lv ? `<label><input type="radio" name="dcm" value="level"${DC.mode === 'level' ? ' checked' : ''}> From my level and passives</label>` : ''}
       <label><input type="radio" name="dcm" value="base"${DC.mode === 'base' ? ' checked' : ''}> I type them, without equipment</label>
       <label><input type="radio" name="dcm" value="screen"${DC.mode === 'screen' ? ' checked' : ''}> I type them from the Status screen, with the equipment above</label></div>
-    ${lvBox}
+    ${lvBox}${chkHtml}
     <div class="dcstats">${statIn}</div>
     <p class="note">${lvMode ? `Stats by level are read from the game: start values (<code>chara_btl_param</code> row 420) plus the gain of every level up to yours
       (<code>chara_levelup</code> row 520, the same for every race and gender). Game code: level-up <code>0x3c5b4c</code>, start values <code>0x38e780</code>.
-      Levels go to ${D.calc.lv.n}: the table has no gains above that.` : 'Passive skills that raise a stat (STR Up…) are already in the Status screen: use those numbers with the last option.'}</p>
+      Levels go to ${D.calc.lv.n}: the table has no gains above that.` : gMode ? 'The game keeps these numbers in the character: level, growth and learned Stat Up passives included.' : 'Passive skills that raise a stat (STR Up…) are already in the Status screen: use those numbers with the last option.'}</p>
     ${dcPassHtml(c)}
     ${dcBuffHtml(c)}
     ${dcDebuffHtml()}
@@ -683,7 +704,7 @@ function dcRender() {
     // keep the same character: turn the numbers into the other kind
     const cc = dcChar();
     DC.mode = r.value;
-    if (r.value !== 'level') DC_STATS.forEach(k => { DC.base[k] = r.value === 'screen' ? cc.st[k] : cc.st['base' + k]; });
+    if (r.value !== 'level' && r.value !== 'game') DC_STATS.forEach(k => { DC.base[k] = r.value === 'screen' ? cc.st[k] : cc.st['base' + k]; });
     re();
   });
   q('[data-dplv]', s => s.onchange = () => { DC.plv = +s.value; re(); });

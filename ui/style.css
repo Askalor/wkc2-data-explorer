@@ -752,3 +752,4 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .dcrow .pill.on{color:#7fd6a2;border-color:#2c5a41}
 .dcpi .pill.on{color:#7fd6a2;border-color:#2c5a41}
 .dcpt .gseg button{width:auto;min-width:48px;padding:0 11px;white-space:nowrap}
+.dcok{color:#7fd6a2;font-size:13px;margin:6px 0}.dcbad{color:#ffb27a;font-size:13px;margin:6px 0}

@@ -38,6 +38,14 @@ CHAR_LISTS = ((3884, ''), (3920, ' Artifacts'))
 CHAR_WORN = (272, 11)
 
 
+def _char_stats(c):
+    """the numbers the game keeps for a character (its first 176 bytes): lv level (+34), base: HP … DEX without
+    equipment (copy 0, +56), full: with it (copy 1, +72, written by the recalculation 0x3b0fe0), atk / mag: ATK and
+    MAG ATK of the equipment (copy 1, +156). Offsets: stats 0x38f2cc / 0x38f138, ATK 0x391490, level 0x38def4"""
+    return dict(lv=c[34], base=list(struct.unpack('>8H', c[56:72])), full=list(struct.unpack('>8H', c[72:88])),
+                atk=struct.unpack('>h', c[156:158])[0], mag=struct.unpack('>h', c[158:160])[0])
+
+
 def _copy_stats(s):
     """what this copy of a weapon, armor piece or shield adds, as the game keeps it in the item itself: enhancement and
     appraisal together (vt168 0x3ef310, vt172, vt176, vt180…192, 0x3b0fe0 read these fields). Appraising writes them at
@@ -548,7 +556,7 @@ class LiveReader:
             hdr = p.read(bag, 36)
             if not hdr or struct.unpack('>I', hdr[32:36])[0] != 3 or struct.unpack('>H', hdr[10:12])[0] != 4096:
                 return dict(state='no_save')
-            items, places = [], []
+            items, places, people = [], [], {}
             for off, name, how in BAG_LISTS:
                 if self._list(bag + off, how, name, items):
                     places.append(name)
@@ -567,8 +575,11 @@ class LiveReader:
                                 for it in items[before:]:
                                     if it['eq'] and it['sn'] in worn:
                                         it['on'] = 1
+                                c = p.read(chars + k * 4096, 176)
+                                if c:
+                                    people[name] = _char_stats(c)
             if not items:
                 return dict(state='no_save')
-            return dict(state='ok', items=items, places=places)
+            return dict(state='ok', items=items, places=places, people=people)
         except (OSError, struct.error, TypeError):
             return dict(state='no_save')
