@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   level and learned passives from the game; without the game, pick a level and passives. Each stat shows Level, Passives
   and Gear, and ✓ Same as the Game compares level and gear with the game's own numbers. All passives are in one list.
 - Damage Calculator: the skill is picked from two tabs, Attacks and Magic, with a row for Strike, Thrust and Slash or for
-  each element, instead of one long list.
+  each element in the order of the game's skill list, instead of one long list.
 - Damage Calculator: buffs and debuffs have English names (ATK Up, DEF Down…) and the game's own status icons.
   Twin Blades is greyed out unless the weapon is a Sword, Cleaver or Shortsword.
 - Damage Calculator: Max HP and Max MP are worked out too (level, gear, passives), and Final Stand asks for the HP you have

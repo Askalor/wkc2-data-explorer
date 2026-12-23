@@ -782,7 +782,7 @@ function dcRender() {
 }
 const dcNum = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en-US');
 // the skill picker: a tab for attacks and one for magic; one row per kind (every weapon skill has exactly one of Slash,
-// Strike, Thrust) or per element, weakest first. Holy is called No Element in the game's skill texts
+// Strike, Thrust) or per element, in the order of the game's skill list (player_skill row 131, as on the Skills page). Holy is called No Element in the game's skill texts
 const DC_ROWS = [['Strike', 'ico_attr_a'], ['Thrust', 'ico_attr_t'], ['Slash', 'ico_attr_s']];
 const DC_MROWS = [['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e'], ['Holy', '']];
 function dcSkillSel(sks, sk) {
@@ -792,7 +792,7 @@ function dcSkillSel(sks, sk) {
     const v = [...DC_ROWS, ...DC_MROWS].filter(([k, ic]) => ic && val(x, k)).map(([k, ic]) => `<i>${small(D.icons?.[ic]) || k + ' '}+${val(x, k)}</i>`).join('<u>/</u>');
     return `<button data-dsk="${esc(x.key)}"${x.key === sk.key ? ' class="on"' : ''} title="${esc(`${x.n} · ${x.dm.v.map((y, j) => y ? DC_V[j] + ' +' + y : '').filter(Boolean).join(' / ')}${mg ? ' · Power ' + x.dm.p : ''}${x.mp ? ' · MP ' + x.mp : ''}`)}">${skIco(x)}${esc(x.n)}${v}</button>`;
   };
-  const rows = (mg ? DC_MROWS : DC_ROWS).map(([k, ic]) => [k, ic, sks.filter(x => !!x.dm.mg === mg && val(x, k)).sort((x, y) => mg ? x.dm.p - y.dm.p : val(x, k) - val(y, k))]).filter(r => r[2].length);
+  const rows = (mg ? DC_MROWS : DC_ROWS).map(([k, ic]) => [k, ic, sks.filter(x => !!x.dm.mg === mg && val(x, k))]).filter(r => r[2].length);
   const has = m => sks.some(x => !!x.dm.mg === m);
   const tab = (m, n) => `<button data-dskt="${m ? 1 : 0}"${m === mg ? ' class="on"' : has(m) ? '' : ' disabled title="Pick a weapon first"'}>${n}</button>`;
   return `<div class="gseg dctm">${tab(false, 'Attacks')}${tab(true, 'Magic')}</div>
