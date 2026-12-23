@@ -326,13 +326,16 @@ def formulas(fs):
     num = lambda t, x: round(struct.unpack('>f', struct.pack('>I', x & 0xffffffff))[0], 4) if t == 2 else float(x)
     cb = {r['params'][1]: [num(t, x) for t, x in zip(r['types'][2:], r['params'][2:])]
           for r in rows if r['id'] == 110 and len(r['params']) == 9 and r['params'][0] & 0xffffffff == 0x9f07f95d}
+    # the same for spells, one row for every weapon (0x58f61c: 0x5ed9cf59 [k1 ... k7] -> G +1744)
+    cbm = next(([num(t, x) for t, x in zip(r['types'][1:], r['params'][1:])] for r in rows
+                if r['id'] == 110 and len(r['params']) == 8 and r['params'][0] & 0xffffffff == 0x5ed9cf59), None)
     # hate: [share of the damage, change with time] of the two parts of a hate entry (+12: 0x9caebd87, +16: 0x38927d21;
     # added at 0x590d40, taken off at 0x570380)
     hb = {r['params'][0] & 0xffffffff: [round(struct.unpack('>f', struct.pack('>I', x & 0xffffffff))[0], 6) if t == 2 else i32(x)
                                         for t, x in zip(r['types'][1:3], r['params'][1:3])]
           for r in rows if r['id'] == 110 and len(r['params']) == 3 and r['params'][0] & 0xffffffff in (0x9caebd87, 0x38927d21)}
     hate = dict(dmg=round(sum(x[0] for x in hb.values()), 6), fall=[-hb[0x9caebd87][1], -hb[0x38927d21][1]]) if len(hb) == 2 else None
-    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999), wt=wt, cb=cb, ac=ac, hate=hate,
+    return dict(dmg=dict(k=round(k, 6), hi=round(hi, 6), lo=round(lo, 6), cap=9999), wt=wt, cb=cb, cbm=cbm, ac=ac, hate=hate,
                 mg=mg if len(mg) == len(mk) else None)
 
 

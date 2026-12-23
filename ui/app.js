@@ -1987,9 +1987,14 @@ function fCombo(F) {
   const CB = [['Shortsword, Sword, Cleaver, Spear', 2], ['Longsword, Katana, Bow, Staff', 18], ['Axe, Cudgel', 19]].filter(x => F.cb?.[x[1]]);
   const ax = F.cb?.[19], sp = ax?.map((k, n) => n ? k - 0.2 : k);      // the first skill has no presses before it
   return `<p>The damage <b>goes up</b> along the combo. Each skill gets a bonus by its position:</p>
-    ${CB.length ? fTb(['Weapon', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th'], CB.map(([n, t]) => [`<b>${n}</b>`, ...F.cb[t].map(k => k > 1 ? `+${Math.round((k - 1) * 100)}%` : '—')])) : ''}
+    ${CB.length ? fTb(['Weapon', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th'], [...CB.map(([n, t]) => [n, F.cb[t]]), ...(F.cbm ? [['Spells, Any Weapon', F.cbm]] : [])].map(([n, t]) => [`<b>${n}</b>`, ...t.map(k => k > 1 ? `+${Math.round((k - 1) * 100)}%` : '—')])) : ''}
+    <p>No skill gets stronger just for being in a combo: only the position counts. The strongest ones (Nightmare, Deathdriver) can only be the last.</p>
     <ul class="flist"><li><b>Hits in a combo never miss and are never blocked.</b> They can still be critical.</li>
       <li><b>The bonus multiplies with the skill</b>, so the strongest skill is worth more at the end.</li></ul>
+    <h3>Final Hit (Combo Complete)</h3>
+    <div class="fbox"><div>Final Hit = Total Damage of the Combo ÷ Number of Skills</div></div>
+    <ul class="flist"><li>It needs <b>at least 4 skills</b> and <b>10 points of one kind or element</b>, adding your weapon's value and the value of every skill (Strike +3, Fire +4…).</li>
+      <li>It is worth one more average hit: +25% of the whole combo with 4 skills, +14% with 7.</li></ul>
     <h3>Do Not Spam the Button</h3>
     <p>The game counts how many times you press the button between one skill and the next. With 2 presses or more, the next skill loses 20 points of its bonus.</p>
     ${ax ? fTb(['Axe, Hits of 1,000', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th'], [['<b>One Press per Skill</b>', ...ax.map(k => fmtN(Math.round(1000 * k)))], ['<b>Spamming the Button</b>', ...sp.map(k => fmtN(Math.round(1000 * k)))]]) : ''}
@@ -2056,7 +2061,7 @@ function fCode() {
     ['Weapon damage', '<code>0x5abb74</code>, <code>0x567e1c</code>, <code>0x5630f8</code>; attack values and resistances <code>0x5aac48</code>, <code>0x5a7944</code>; enemy stats <code>0x3a932c</code>'],
     ['Skill multiplier', '<code>battle_cmd</code> row 710; <code>0x425a14</code>, <code>0x593898</code>, several hits <code>0x593a1c</code>'],
     ['Extra bonuses', '<code>0x58f760</code>; Twin Blades <code>0x5a2048</code>; Slayer <code>0x5aa4fc</code>; Crowd Control <code>0x433b10</code>'],
-    ['Combos', 'Bonus <code>0x58f9f4</code> and <code>battle_base</code> 0x9f07f95d; never miss <code>0x58aed8</code>; extra presses <code>0x698e30</code>, <code>0x58fa28</code>; window: motion event KEY <code>0x24bd24</code>'],
+    ['Combos', 'Bonus <code>0x58f9f4</code> and <code>battle_base</code> 0x9f07f95d; never miss <code>0x58aed8</code>; extra presses <code>0x698e30</code>, <code>0x58fa28</code>; window: motion event KEY <code>0x24bd24</code>; spells <code>0x58f61c</code>; final hit <code>0x55e430</code>, <code>0x5883f0</code>, <code>0x58a408</code>'],
     ['Buffs and debuffs', '<code>0x59f808</code> (yours), <code>0x59f2f4</code> (the target\'s), stacking <code>0x565ce8</code>'],
     ['Magic damage', '<code>0x58f254</code>, <code>0x5aadd0</code>, <code>0x5aaea8</code>, <code>0x5aba94</code>, Holy Light <code>0x5ab9f8</code>, spread <code>0x5631b0</code>'],
     ['Hit chance', '<code>0x58ae14</code>, <code>0x563020</code>, <code>0x5ab034</code>'],
