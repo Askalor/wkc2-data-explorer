@@ -98,11 +98,12 @@ function dcSum(it) {
   const e = it.e;
   return [
     it.atk ? `ATK ${it.atk}` : '', it.mag ? `MAG ATK ${it.mag}` : '',
-    ...BONUS_KEYS.slice(2).map((n, j) => it.stats[j + 2] ? `${n}${it.stats[j + 2] > 0 ? '+' : ''}${it.stats[j + 2]}` : ''),
+    it.def ? `DEF ${it.def}` : '', it.res ? `RES ${it.res}` : '',
+    (it.eld || []).map((v, j) => v ? `${DC_ELEM[j]} ${v > 0 ? '+' : ''}${v}` : '').filter(Boolean).join(' '),
+    ...BONUS_KEYS.map((n, j) => it.stats[j] ? `${n}${it.stats[j] > 0 ? '+' : ''}${it.stats[j]}` : ''),
     it.hit ? `Hit ${it.hit > 0 ? '+' : ''}${it.hit}` : '', it.crit ? `Critical +${dcNum(it.crit / 255 * 100, 2)}%` : '',
     e.s === 'w' ? Object.entries({Slash: it.kinds[0], Strike: it.kinds[2], Thrust: it.kinds[1]}).filter(([, v]) => v).map(([n, v]) => `${n} ${v}`).join(' ') : '',
     e.s === 'w' ? it.el.map((v, j) => v ? `${DC_ELEM[j]} +${v}` : '').filter(Boolean).join(' ') : '',
-    e.d ? `DEF ${e.d[0]}` : '',
   ].filter(Boolean).join(' · ');
 }
 // the picker of a slot: one search over your copies and every item of the game, yours first
@@ -185,6 +186,13 @@ function dcItem(sl) {
     r.slay = e.a[4];
   } else if (e.s === 'ac') {
     r.atk = e.a[0]; r.mag = e.a[1]; r.hit = e.a[2]; r.crit = e.a[3];
+  }
+  // DEF and RES: the item's own value + enhancement or appraisal, in the same two places as a weapon's ATK and MAG ATK
+  // (armor and shield vt168 0x3ee36c / vt172 0x3ee248, instance +40 / +42); element defence as a weapon's elements
+  if (e.d) {
+    const gear = e.s !== 'ac';
+    r.def = e.d[0] + (gear ? atk : 0); r.res = (e.d[1] || 0) + (gear ? mag : 0);
+    if (gear) { const enh = x ? x.e : [0, 0, 0, 0], any = enh.some(v => v); r.eld = (e.e || [0, 0, 0, 0]).map((v, j) => enh[j] ? enh[j] + v : any ? 0 : v); }
   }
   return r;
 }

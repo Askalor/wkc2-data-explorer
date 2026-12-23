@@ -858,7 +858,7 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   occur with `+17` = 10). The "E" (equipped) mark
   is not in the item: the character object holds the numbers (item `+8`) of what it wears, 11 words from `+272`: weapon, five armor
   pieces, shield `+296`, accessories `+300` / `+304`, two more not looked at (set by `0x3b6030`, read by `0x3b0fe0`, which finds the item in the
-  `+3884` list with `0x3e5be4`) — Confirmed in the code, 2026-12-22; not yet checked on a running game.
+  `+3884` list with `0x3e5be4`) — Confirmed in the code and on a running game (Eldore's eight items, user, 2026-12-22).
 - **A character's numbers in memory — Confirmed (game code, 2026-12-22; not yet checked on a running game):** in the character object, normal
   form: level `+34` (`0x38def4`, set by the level up at `0x3c5df4`), HP…DEX `+56 + 16 × copy` (`0x38f2cc`; copy 0 without equipment, copy 1 with
   it), ATK and MAG ATK `+152 + 4 × copy` (`0x391490`). `vt560`'s note above (`+48`) leaves out the 8 added in the store.

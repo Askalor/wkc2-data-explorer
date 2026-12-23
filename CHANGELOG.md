@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the game in the same search; mix them freely. Your copies use the numbers they really have, so appraised items with
   their own stats are exact. Use What a Character Wears loads a character's equipment in one click. Your last reading is
   kept for when the game is closed.
+- Damage Calculator: each item shows all it adds, as the game does: DEF and RES with enhancement or appraisal, element
+  defence, HP and MP.
 - Damage Calculator: From the Game uses the character's own stats without equipment (level, growth and Stat Up passives),
   and with the gear the character wears it compares its sums with the game's, stat by stat.
 - Tools → 3D Maps (Test): any map with 3D files in your game folder, built from the game's own models, textures and
