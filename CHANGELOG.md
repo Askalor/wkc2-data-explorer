@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Wishlist: Path → Mixed (Per Level) for upgrades that mix paths (e.g. Normal +1–+10, Fire +11, Normal +12–+20):
+  one box per level; pick a path and click or drag over the levels. The materials of each level follow its path.
 - Wishlist: with several copies, each copy can start from its own owned copy (Copy 1 From, Copy 2 From…; one choice
   per copy you own, the others are new). A copy chosen for one copy is greyed out for the others.
 - Overlay: new setting Amounts — Up to Need (20 / 20, as before) or All You Have (100 / 20).

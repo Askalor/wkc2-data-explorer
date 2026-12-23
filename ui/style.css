@@ -698,3 +698,11 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 ::-webkit-scrollbar-thumb:active{background:var(--accent);background-clip:padding-box;border:2px solid transparent}
 ::-webkit-scrollbar-corner{background:transparent}
 ::-webkit-scrollbar-button{display:none;width:0;height:0}
+
+/* Wishlist: mixed upgrade path, one box per level */
+.pstrip{flex-basis:100%;display:flex;flex-direction:column;gap:5px;margin-top:2px}
+.pbr{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.pb{background:#0b0e14;border:1px solid #2d3546;border-left:4px solid var(--pc);color:inherit;border-radius:5px;font:inherit;font-size:12px;padding:2px 8px;cursor:pointer}
+.pb.on{border-color:var(--pc);background:#1a202c;color:#fff}
+.pcells{display:flex;flex-wrap:wrap;gap:3px;user-select:none}
+.pc{width:22px;height:22px;border-radius:4px;background:var(--pc);color:#0b0e14;font-size:10.5px;font-weight:700;display:grid;place-items:center;cursor:crosshair}

@@ -126,6 +126,8 @@ class _Plan:
         steps = {s[0]: s for s in self.enh.get(iid, [])}
         armor = 'def' in (self.items.get(iid, {}).get('st') or {})
         for lv in range(frm + 1, to + 1):
+            # path: one for every level, or a list with the path of each level (+1 first) for a mixed upgrade
+            pth = (path[lv - 1] if lv - 1 < len(path) else path[-1]) if isinstance(path, list) else path
             s = steps.get(lv)
             if not s:
                 self.warn.add('maxlevel')
@@ -134,7 +136,7 @@ class _Plan:
                 self.add(str(m), q)
             t = self.tiers.get(str(s[6]))
             if s[5] and t:
-                gi = ELEM_INDEX.get(path) or (1 if armor else 0)
+                gi = ELEM_INDEX.get(pth) or (1 if armor else 0)
                 if gi < len(t) and t[gi]:
                     self.add(str(t[gi]), s[5])
 
@@ -187,10 +189,13 @@ class _Plan:
         (w['_froms'][k], its level) or is a new one"""
         iid = str(w['id'])
         froms = w.get('_froms') or []
+        path = w.get('paths') if w.get('path') == 'mixed' and w.get('paths') else (w.get('path') or 'base')
+        if path == 'mixed':
+            path = 'base'
         if self.equip(iid):
             for k in range(first, first + copies):
                 start = froms[k] if k < len(froms) else None
-                self.one(iid, int(w.get('lv') or 0), w.get('path') or 'base', new=True, start=start)
+                self.one(iid, int(w.get('lv') or 0), path, new=True, start=start)
         elif self.made.get(iid) and w.get('craft'):
             r = self.made[iid]
             times = -(-copies // max(1, r.get('qty') or 1))
@@ -357,6 +362,7 @@ def view(data, wishes, live, order=None):
             tree = dict(src={}, mats=root['mats'], kids=_merge(root['kids']))
         steps = data.get('enhance', {}).get(iid) or []
         rows.append(dict(id=iid, name=name(iid), icon=icon(iid), n=n, lv=int(w.get('lv') or 0), path=w.get('path') or 'base',
+                         paths=w.get('paths') or [],
                          craft=bool(w.get('craft')), canCraft=iid in total.made, eq=eq,
                          maxlv=max([s[0] for s in steps] or [0]), ready=ready, tree=tree,
                          have=counts0.get(iid, 0) if not eq else len(pool0.get(iid, [])),

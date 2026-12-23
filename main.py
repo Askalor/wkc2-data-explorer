@@ -218,6 +218,11 @@ class Api:
         for w in wishes:
             d = dict(id=str(w['id']), n=max(1, min(999, int(w.get('n') or 1))), lv=max(0, min(30, int(w.get('lv') or 0))),
                      path=str(w.get('path') or 'base'), craft=bool(w.get('craft')))
+            if d['path'] == 'mixed':
+                # a mixed upgrade: the path of each level, +1 first
+                ok = ('base', 'Fire', 'Water', 'Wind', 'Earth')
+                ps = [p if p in ok else 'base' for p in (w.get('paths') or [])][:30]
+                d['paths'] = (ps + [ps[-1] if ps else 'base'] * 30)[:max(1, d['lv'])]
             bs = w.get('bases') if isinstance(w.get('bases'), list) else ([w['base']] if w.get('base') else [])
             bs = [base(b) for b in bs[:d['n']]]
             while bs and bs[-1] is None:

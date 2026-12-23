@@ -5,6 +5,41 @@
 // ======================================================================
 const WL = {list: [], ids: null, timer: null, hide: false, last: null, open: new Set()};
 const WL_PATHS = [['base', 'Normal'], ['Fire', 'Fire'], ['Water', 'Water'], ['Wind', 'Wind'], ['Earth', 'Earth']];
+const PATHS_ = WL_PATHS;
+// a mixed upgrade: one box per level, painted with a path (pick one, then click or drag over the levels)
+const PCOL = {base: '#6b7385', Fire: '#e0644f', Water: '#4f8fe0', Wind: '#4fbf7a', Earth: '#c99a4a'};
+let BRUSH = 'Fire', PAINT = null;
+function pathStrip(w, attrs) {
+  if (w.path !== 'mixed' || !w.lv) return '';
+  const ps = w.paths || [];
+  const runs = [];
+  for (let l = 1; l <= w.lv; l++) {
+    const p = ps[l - 1] || 'base', r = runs[runs.length - 1];
+    if (r && r[0] === p) r[2] = l; else runs.push([p, l, l]);
+  }
+  const lab = p => (PATHS_.find(x => x[0] === p) || [p, p])[1];
+  return `<div class="pstrip" ${attrs}><div class="pbr">${PATHS_.map(([k, l]) => `<button class="pb${k === BRUSH ? ' on' : ''}" data-brush="${k}" style="--pc:${PCOL[k]}">${l}</button>`).join('')}<span class="sub">Pick one, then click or drag over the levels</span></div>` +
+    `<div class="pcells">${Array.from({length: w.lv}, (_, i) => `<span class="pc" data-lv="${i + 1}" style="--pc:${PCOL[ps[i] || 'base']}" title="+${i + 1}: ${lab(ps[i] || 'base')}">${i + 1}</span>`).join('')}</div>` +
+    `<div class="sub">${runs.map(([p, a, b]) => `${lab(p)} +${a}${b > a ? '–+' + b : ''}`).join(' · ')}</div></div>`;
+}
+function stripDown(e, list, save) {
+  const br = e.target.closest('[data-brush]');
+  if (br) { BRUSH = br.dataset.brush; br.parentElement.querySelectorAll('[data-brush]').forEach(b => b.classList.toggle('on', b === br)); e.preventDefault(); return true; }
+  const c = e.target.closest('.pc');
+  if (!c) return false;
+  const st = c.closest('.pstrip'), w = list[+st.dataset.i];
+  if (!w) return false;
+  e.preventDefault();
+  PAINT = {w, save};
+  const paint = cell => { const l = +cell.dataset.lv; w.paths = w.paths || []; while (w.paths.length < w.lv) w.paths.push('base'); w.paths[l - 1] = BRUSH; cell.style.setProperty('--pc', PCOL[BRUSH]); };
+  paint(c);
+  const over = ev => { const x = ev.target.closest('.pc'); if (x && x.closest('.pstrip') === st) paint(x); };
+  const up = () => { document.removeEventListener('mouseover', over); document.removeEventListener('mouseup', up); PAINT = null; save(); };
+  document.addEventListener('mouseover', over);
+  document.addEventListener('mouseup', up);
+  return true;
+}
+
 const LIVE_TXT = {
   off: ['off', 'Live Is Off', 'Turn Live on (top bar) to count what you own from the running game.'],
   no_rpcs3: ['off', 'RPCS3 Is Not Running', 'Owned counts appear when the game runs in RPCS3.'],
@@ -67,11 +102,16 @@ function wlFromSel(w, attrs) {
   return h;
 }
 
+document.addEventListener('mousedown', e => {
+  if (!e.target.closest('#wlrows .pstrip')) return;
+  stripDown(e, WL.list, () => { $('#wlrows').dataset.sig = ''; wlSave(); });
+});
+
 function wlRows(v) {
   if (!WL.list.length) return '<p class="sub">Nothing here yet. Search for an item above, or use “Add to Wishlist” on an item page.</p>';
   return `<div class="wlrows">${v.wishes.map((w, i) => {
     const lvSel = w.maxlv ? `<label>Upgrade <select data-wl="${i}" data-k="lv">${Array.from({length: w.maxlv + 1}, (_, l) => `<option value="${l}"${l === w.lv ? ' selected' : ''}>+${l}</option>`).join('')}</select></label>
-      <label>Path <select data-wl="${i}" data-k="path">${WL_PATHS.map(([k, l]) => `<option value="${k}"${k === w.path ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : '';
+      <label>Path <select data-wl="${i}" data-k="path">${WL_PATHS.map(([k, l]) => `<option value="${k}"${k === w.path ? ' selected' : ''}>${l}</option>`).join('')}<option value="mixed"${w.path === 'mixed' ? ' selected' : ''}>Mixed (Per Level)</option></select></label>${pathStrip(w, `data-i="${i}"`)}` : '';
     const craft = w.canCraft && !w.eq ? `<label title="Count the materials to craft it instead of the item itself"><input type="checkbox" data-wl="${i}" data-k="craft"${w.craft ? ' checked' : ''}> Craft</label>` : '';
     return `<div class="wlrow" data-dg="wishes" data-dk="${i}"><div class="wln"><button class="wltog${WL.open.has(String(i)) ? ' on' : ''}" data-wltog="${i}" title="Show what it needs">${icon('chev', 'currentColor')}</button>${ilink(w.id)}${w.lv ? plus(w.lv) : ''}</div>
       <div class="wlc"><label>${w.eq || w.craft ? 'Copies' : 'Goal'} <input type="number" min="1" max="999" value="${w.n}" data-wl="${i}" data-k="n"></label>${lvSel}${wlFromSel(w, `data-wl="${i}"`)}${craft}</div>
@@ -209,6 +249,8 @@ document.addEventListener('change', ev => {
   if (t.dataset.wl === undefined) return;
   const w = WL.list[+t.dataset.wl], k = t.dataset.k;
   if (!w) return;
+  if (k === 'path' && t.value === 'mixed' && w.path !== 'mixed') w.paths = Array(w.lv || 1).fill(w.path || 'base');
+  if (k === 'lv' && w.path === 'mixed') { const ps = w.paths || []; w.paths = Array.from({length: Math.max(1, +t.value || 0)}, (_, i) => ps[i] || ps[ps.length - 1] || 'base'); }
   if (k === 'base') {
     const bs = w.bases ? [...w.bases] : w.base ? [w.base] : [], j = +t.dataset.j || 0;
     while (bs.length <= j) bs.push(null);
