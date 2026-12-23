@@ -817,3 +817,6 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 @media(max-width:700px){.dctabs{grid-template-columns:repeat(3,1fr)}.dcmain .dcstats{grid-template-columns:repeat(2,1fr)}.dcsk>div{flex-direction:column;gap:4px}}
 .dcpc{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.dcpc button{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 10px;border-radius:14px;border:1px solid var(--line2);background:var(--bg);color:var(--mute);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .dcpc button img{width:18px;height:18px;margin-left:-4px}.dcpc button:hover{border-color:#3a4458;color:var(--text)}.dcpc button.on{border-color:var(--accent);background:#172a4d;color:#dbe8ff}
+.dcmain .dcsup>div{padding:5px 0}.dcmain .dcsup>div+div{border-top:1px solid var(--line)}
+.dcmain .dcsup button{display:flex;align-items:center;gap:7px;width:142px;flex:none;height:28px;padding:0;border:0;background:none;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}.dcmain .dcsup button:hover{color:#8ab4ff}.dcmain .dcsup button img{width:22px;height:22px}
+.dcmain .dcsup label b{width:auto;font-weight:600}

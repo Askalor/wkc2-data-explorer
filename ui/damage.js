@@ -119,7 +119,8 @@ function dcSum(it) {
 }
 // type filter of the picker: a weapon's class (the one its skills go by, DC_WCLASS: Axe holds Axes and Cudgels), the weight
 // of armor and shields, the kind of an accessory
-const DC_CLASS_IC = {1: 'ico_skil_swo', 2: 'ico_skil_bh_swo', 3: 'ico_skil_axe', 4: 'ico_skil_spr', 5: 'ico_skil_bow', 6: 'ico_skil_rod'};
+const DC_CLASS_IC = {1: 'ico_skil_swo', 2: 'ico_skil_bh_swo', 3: 'ico_skil_axe', 4: 'ico_skil_spr', 5: 'ico_skil_bow', 6: 'ico_skil_rod',
+  7: 'ico_skil_elm', 8: 'ico_skil_div'};
 const dcKind = (k, id) => k === 'w' ? String(DC_WCLASS[EQ(id)?.t] || '') : (k.startsWith('ac') ? D.items[id]?.s : D.items[id]?.t) || '';
 function dcKinds(k) {
   const have = new Set([...dcChoices(k).map(([, id]) => id), ...dcOwn(k).map(o => o.id)].map(id => dcKind(k, id)).filter(Boolean));
@@ -760,6 +761,12 @@ function dcRender() {
     for (const r of D.skills?.list || []) if (r.k === 3) DC.sup[r.c + '|' + r.o] = DC.pas[r.c + '|' + r.o] = on;
     re();
   });
+  q('[data-dpcl]', b => b.onclick = () => {
+    // every passive shown in this class: all on, or all off when they already are
+    const l = [...b.parentNode.querySelectorAll('[data-dsup]')], on = !l.every(x => x.checked);
+    for (const x of l) DC.sup[x.dataset.dsup] = DC.pas[x.dataset.dsup] = on;
+    re();
+  });
   q('[data-dback]', a => a.onclick = () => { dcFromGame(); re(); });
   q('[data-dshot]', a => a.onclick = () => { DC.shot = null; re(); });
   q('.dcmore', d => d.ontoggle = () => { DCM[d.dataset.dmore] = d.open; });
@@ -782,7 +789,6 @@ function dcRender() {
   });
   q('[data-ocr]', b => b.onclick = () => ocrRun(b.dataset.ocr === 'clip'));
   q('[data-dund]', s => s.onchange = () => { DC.undead = s.checked; re(); });
-  q('[data-dpas]', s => s.onchange = () => { DC.pas[s.dataset.dpas] = s.checked; re(); });
   q('[data-dtwin]', s => s.onchange = () => { DC.twin = s.checked; re(); });
   q('[data-dbuf]', s => s.onchange = () => { if (s.value) DC.buf[s.dataset.dbuf] = s.value; else delete DC.buf[s.dataset.dbuf]; re(); });
   q('[data-ddbf]', s => s.onchange = () => { DC.dbf = DC.dbf || {}; if (s.value) DC.dbf[s.dataset.ddbf] = s.value; else delete DC.dbf[s.dataset.ddbf]; re(); });
@@ -885,20 +891,21 @@ function dcResHtml(c, r, sk) {
 }
 // the passives in one line; the list to change them opens under it
 function dcPassHtml(c) {
-  const cls = Object.fromEntries((D.skills?.classes || []).map(x => [x.id, x.n]));
-  const ups = dcStatUps(), ps = dcPassives(c.wt), on = ps.filter(r => DC.pas[r.key]);
-  const lvl = r => (r.n.match(/(\d+)\)?$/) || [0, 1])[1];
+  const ps = dcPassives(c.wt), on = ps.filter(r => DC.pas[r.key]), now = new Set(ps.map(r => r.key));
   const sum = [...['HP', 'MP'].filter(k => c.lvb['up' + k]).map(k => `${k} +${c.lvb['up' + k]}`), ...(DC.shot ? [] : DC_STATS.filter(k => c.lvb['up' + k]).map(k => `${k} +${c.lvb['up' + k]}`)),
     c.pAtk ? `ATK +${c.pAtk}` : '', c.pCrit ? `Critical +${c.pCrit}%` : '', ...on.filter(r => r.b.hp).map(r => r.n)].filter(Boolean);
-  const pools = ['HP', 'MP'].map(k => [k, (D.skills?.list || []).filter(r => r.k === 3 && new RegExp(`^\\+\\d+ Max ${k}$`).test(r.b?.a || ''))
-    .map(r => { const key = r.c + '|' + r.o; return `<label><input type="checkbox" data-dsup="${esc(key)}"${DC.sup[key] ? ' checked' : ''}> ${esc(cls[r.c] || '')} ${lvl(r)} <span class="sub">${esc(r.b.a.split(' ')[0])}</span></label>`; })]);
-  const groups = [...pools, ...(DC.shot ? [] : DC_STATS.map(k => [k, ups.filter(r => r.st === k).map(r => `<label><input type="checkbox" data-dsup="${esc(r.key)}"${DC.sup[r.key] ? ' checked' : ''}> ${esc(cls[r.c] || '')} ${lvl(r)} <span class="sub">+${r.v}</span></label>`)])),
-    ['Weapon', ps.map(r => `<label><input type="checkbox" data-dpas="${esc(r.key)}"${DC.pas[r.key] ? ' checked' : ''}> ${esc(r.n)} <span class="sub">${esc(r.b.a)}</span></label>`)]].filter(([, l]) => l.length);
-  if (!groups.length) return '';
+  // one row per skill class, in the order of its list in the game: HP, MP and stats, and what the weapon in hand
+  // can use (Prowess, Final Stand); those of other weapons do nothing now, so they are left out
+  const use = r => r.k === 3 && r.b && r.n !== 'reserve' && (/^\+\d+ Max (HP|MP)$/.test(r.b.a || '') || (!DC.shot && DC_STAT_UP.test(r.b.a || '')) || now.has(r.c + '|' + r.o));
+  const groups = (D.skills?.classes || []).map(k => [k, (D.skills?.list || []).filter(r => r.c === k.id && use(r)).map(r => ({...r, key: r.c + '|' + r.o}))]).filter(([, l]) => l.length);
+  const pill = r => {
+    return `<label${r.b.c ? ` title="${esc(r.b.c)}"` : ''}><input type="checkbox" data-dsup="${esc(r.key)}"${DC.sup[r.key] || DC.pas[r.key] ? ' checked' : ''}><b>${esc(r.n.replace(/\(Lv\. (\d+)\)/, '$1'))}</b> ${esc(now.has(r.key) ? r.b.a : r.b.a.split(' ')[0])}</label>`;
+  };
+  const full = l => l.every(r => DC.sup[r.key] || DC.pas[r.key]);
   // (Final Stand's own field, HP Left, is in the damage panel: its bonus is a share of the attack of the skill used)
-  return `<div class="dch dcpdh"><h3>Passives</h3>${dcTip('A learned passive always counts, and all of them add up. The ones for a weapon work only with that weapon and do not show on the Status screen.')}<span class="sub">${sum.length ? esc(sum.join(' · ')) : 'None'}</span>
+  return `<div class="dch dcpdh"><h3>Passives</h3>${dcTip('A learned passive always counts, and all of them add up. The ones for a weapon (Prowess, Final Stand) work only with that weapon, are listed only while you hold it, and do not show on the Status screen. Click a class to check all of it.')}<span class="sub">${sum.length ? esc(sum.join(' · ')) : 'None'}</span>
       <span class="r"><button class="btn sm" data-dpall="1">All</button><button class="btn sm" data-dpall="0">None</button></span></div>
-    <div class="dcsup">${groups.map(([k, l]) => `<div><b>${k}</b><span>${l.join('')}</span></div>`).join('')}</div>`;
+    <div class="dcsup">${groups.map(([k, l]) => `<div><button data-dpcl="${k.id}" title="${full(l) ? 'Clear' : 'Check'} all of ${esc(k.n)}">${D.icons?.[DC_CLASS_IC[k.id]] ? `<img src="${D.icons[DC_CLASS_IC[k.id]]}" alt="">` : ''}${esc(k.n)}</button><span>${l.map(pill).join('')}</span></div>`).join('')}</div>`;
 }
 const KILLER_NAMES = {1: 'Human', 2: 'Beast', 3: 'Insect', 4: 'Plant', 5: 'Troll', 6: 'Golem', 7: 'Dragon', 8: 'Elemental',
   9: 'Undead', 10: 'Daemos', 11: 'Lizard', 12: 'Gigas', 13: 'Incorruptus'};
