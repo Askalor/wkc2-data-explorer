@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tools → 3D Maps (Test): any map with 3D files in your game folder, built from the game's own models, textures and
   positions, starting at the map's entry point. Fly with drag + W A S D; Blocks shows or hides pieces of the map.
   Guild HomeTown has its building stages (1–10); Gido Hollow (f22, not in the released game) its laboratory and boss map.
-  Collision (on / off) walks on the ground and stops at walls with the game's own collision; Show Collision draws it.
+  Collision (on / off): the camera stops at walls and floors, from the game's own collision; Show Collision draws it.
   Minimap: the game's map in a corner follows the camera and changes part by itself (click to enlarge, scroll to zoom).
   Checked on those two maps only. The light is an approximation; shadows, water, fire and moving parts are not shown yet.
 - Item lists: the 3D pictures of weapons and armor are back. The game's shaders write 0 as transparency, so since the

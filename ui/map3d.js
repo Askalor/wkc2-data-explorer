@@ -171,10 +171,10 @@ function viewMap(canvas, scene, on) {
     if (seeCol && T3?.length) drawCol(V);
     on?.({eye, yaw, pitch, stats});
   }
-  // collision (core.mapmodel.collision of the blocks shown): walking like a character instead of flying. Sizes and
-  // speeds are ours (likely): eye 17 above the feet, body 4 wide on each side, steps up to 7
-  const EYE = 17, RAD = 4, STEP = 7, CELL = 64;
-  let walk = false, seeCol = false, T3 = null, grid = null, fall = 0, still = 0, cbuf = null, cn = 0;
+  // collision (core.mapmodel.collision of the blocks shown): the camera flies as always, but as a ball of this radius
+  // that stops at every surface
+  const RAD = 4, CELL = 64;
+  let solid = false, seeCol = false, T3 = null, grid = null, cbuf = null, cn = 0;
   function buildCol() {
     const parts = blocks.filter(b => b.on && b.col).map(b => b.col), n = parts.reduce((a, p) => a + p.length, 0);
     T3 = new Float32Array(n); let at = 0; parts.forEach(p => { T3.set(p, at); at += p.length; });
@@ -192,19 +192,6 @@ function viewMap(canvas, scene, on) {
     for (let a = Math.floor((x - r) / CELL); a <= Math.floor((x + r) / CELL); a++) for (let b = Math.floor((z - r) / CELL); b <= Math.floor((z + r) / CELL); b++) (grid.get(a * 100003 + b) || []).forEach(t => s.add(t));
     return s;
   };
-  // the highest floor at x, z not above y (null: none)
-  function floorAt(x, z, y) {
-    let best = null;
-    for (const t of near(x, z, 0)) {
-      const ax = T3[t], az = T3[t + 2], bx = T3[t + 3], bz = T3[t + 5], cx = T3[t + 6], cz = T3[t + 8];
-      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-6) continue;
-      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
-      if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
-      const h = u * T3[t + 1] + v * T3[t + 4] + (1 - u - v) * T3[t + 7];
-      if (h <= y && (best === null || h > best)) best = h;
-    }
-    return best;
-  }
   function closest(p, t) {                        // closest point of a triangle to p
     const A = [T3[t], T3[t + 1], T3[t + 2]], B = [T3[t + 3], T3[t + 4], T3[t + 5]], C = [T3[t + 6], T3[t + 7], T3[t + 8]];
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], mix = (a, d, s) => [a[0] + d[0] * s, a[1] + d[1] * s, a[2] + d[2] * s];
@@ -216,40 +203,27 @@ function viewMap(canvas, scene, on) {
     const va = d3 * d6 - d5 * d4; if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return mix(B, sub(C, B), (d4 - d3) / ((d4 - d3) + (d5 - d6) || 1));
     const q = 1 / (va + vb + vc || 1); return mix(mix(A, ab, vb * q), ac, vc * q);
   }
-  // pushed out of walls: two balls, over the step height and at the head
   function pushOut(e) {
-    for (let it = 0; it < 4; it++) {
+    for (let it = 0; it < 5; it++) {
       let hit = false;
-      for (const t of near(e[0], e[2], RAD)) for (const h of [STEP + RAD - EYE, -1]) {
-        const p = [e[0], e[1] + h, e[2]], c = closest(p, t), dx = p[0] - c[0], dy = p[1] - c[1], dz = p[2] - c[2], d = Math.hypot(dx, dy, dz);
-        if (d >= RAD || d < 1e-5) continue;
-        const l = Math.hypot(dx, dz); if (l < 0.35 * d) continue;       // floor or ceiling, not a wall
-        const k = Math.sqrt(Math.max(0, RAD * RAD - dy * dy)) - l; if (k <= 1e-3) continue;
-        e[0] += dx / l * k; e[2] += dz / l * k; hit = true;
+      for (const t of near(e[0], e[2], RAD)) {
+        const c = closest(e, t), d = Math.hypot(e[0] - c[0], e[1] - c[1], e[2] - c[2]);
+        if (d >= RAD - 1e-3 || d < 1e-5) continue;
+        const x = e[0] - c[0], y = e[1] - c[1], z = e[2] - c[2], l = Math.hypot(x, z);
+        if (l > 0.5 * d) {                        // a wall: pushed back sideways only, so the camera does not climb it
+          const k = Math.sqrt(RAD * RAD - y * y) / l; e[0] = c[0] + x * k; e[2] = c[2] + z * k;
+        } else e[1] = c[1] + Math.sign(y) * Math.sqrt(RAD * RAD - l * l);     // floor or ceiling: up or down
+        hit = true;
       }
-      if (!hit) break;
+      if (!hit) return true;
     }
+    return false;                                 // squeezed between surfaces
   }
-  function walkBy(dx, dz, dt) {
-    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (RAD * 0.5)));
-    for (let k = 0; k < n; k++) {
-      const e = [eye[0] + dx / n, eye[1], eye[2] + dz / n]; pushOut(e);
-      const feet = e[1] - EYE, g = floorAt(e[0], e[2], feet + STEP);
-      if (g === null && floorAt(eye[0], eye[2], eye[1] - EYE + STEP) !== null) break;      // no floor there: the edge of the map
-      if (g !== null && g >= feet - 3 && fall <= 0) { e[1] = g + EYE; fall = 0; }
-      eye = e;
-    }
-    const feet = eye[1] - EYE, g = floorAt(eye[0], eye[2], feet + STEP);
-    if (g === null || Math.abs(g - feet) < 0.01) { fall = 0; return false; }
-    fall += 500 * dt; const y = Math.max(g, feet - fall * dt); eye[1] = y + EYE; if (y === g) fall = 0;
-    return y !== g;
-  }
-  function setWalk(v) {
-    walk = v; fall = 0;
-    if (!walk) return;
-    // started inside the ground or under it: up to the lowest floor above
-    if (floorAt(eye[0], eye[2], eye[1] - EYE + STEP) === null) { let y = null; for (let h = eye[1]; h < eye[1] + 3000; h += 25) { y = floorAt(eye[0], eye[2], h); if (y !== null) break; } if (y !== null) eye[1] = y + EYE; }
-    go();
+  // moves the camera; with collision in steps shorter than the ball, sliding along what it touches
+  function move(d) {
+    if (!solid || !T3?.length) { eye = eye.map((x, i) => x + d[i]); return; }
+    const n = Math.max(1, Math.ceil(Math.hypot(...d) / (RAD * 0.5)));
+    for (let k = 0; k < n; k++) { const e = eye.map((x, i) => x + d[i] / n); if (!pushOut(e)) return; eye = e; }
   }
   // controls
   const keys = new Set(); let drag = null, run = false, last = 0;
@@ -260,13 +234,10 @@ function viewMap(canvas, scene, on) {
   const up = e => keys.delete(e.code), blur = () => keys.clear();
   let fast = false; const shift = e => { fast = e.shiftKey; };
   function tick(now) {
-    if ((!keys.size && !walk) || !document.body.contains(canvas)) { run = false; return; }
+    if (!keys.size || !document.body.contains(canvas)) { run = false; return; }
     const dt = Math.max(0, Math.min((now - last) / 1000, 0.1)), v = dt * (fast ? 900 : 260), k = c => +keys.has(c); last = now;
     const f = fwd(), r = [Math.cos(yaw), 0, -Math.sin(yaw)], a = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), b = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft'), c = k('KeyE') - k('KeyQ');
-    if (walk) {
-      const s = dt * (fast ? 260 : 90) / (Math.hypot(a, b) || 1), falling = walkBy((-Math.sin(yaw) * a + r[0] * b) * s, (-Math.cos(yaw) * a + r[2] * b) * s, dt);
-      if (!falling && !keys.size) { run = false; draw(); return; }
-    } else eye = eye.map((x, i) => x + v * (f[i] * a + r[i] * b + (i === 1 ? c : 0)));
+    move([0, 1, 2].map(i => v * (f[i] * a + r[i] * b + (i === 1 ? c : 0))));
     draw(); requestAnimationFrame(tick);
   }
   window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
@@ -275,15 +246,15 @@ function viewMap(canvas, scene, on) {
   canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', e => { if (!drag) return; yaw += (e.clientX - drag[0]) * 0.004; pitch = Math.max(-1.55, Math.min(1.55, pitch + (e.clientY - drag[1]) * 0.004)); drag = [e.clientX, e.clientY]; redraw(); });
   canvas.addEventListener('pointerup', () => { drag = null; });
-  canvas.addEventListener('wheel', e => { e.preventDefault(); if (walk) return; const f = fwd(), v = -Math.sign(e.deltaY) * (fast ? 200 : 60); eye = eye.map((x, i) => x + f[i] * v); redraw(); }, {passive: false});
+  canvas.addEventListener('wheel', e => { e.preventDefault(); const f = fwd(), v = -Math.sign(e.deltaY) * (fast ? 200 : 60); move(f.map(x => x * v)); redraw(); }, {passive: false});
   const ro = new ResizeObserver(() => draw()); ro.observe(canvas);
   function dispose() {
     ro.disconnect(); ['keydown', 'keyup'].forEach(t => { window.removeEventListener(t, down); window.removeEventListener(t, up); window.removeEventListener(t, shift); }); window.removeEventListener('blur', blur);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   return {show: names => { blocks.forEach(b => { b.on = names.includes(b.name); }); bounds(); far = Math.max(9000, hi[0] - lo[0], hi[2] - lo[2]); buildCol(); draw(); },
-    walk: setWalk, showCol: v => { seeCol = v; draw(); }, hasCol: () => !!T3?.length, home, dispose, draw,
-    at: (e, y, p) => { eye = [...e]; yaw = y; pitch = p; draw(); if (walk) setWalk(true); }, step: walkBy, eye: () => eye, stats: () => stats, blocks: blocks.map(b => b.name), dxt: !!dxt};
+    collide: v => { solid = v; }, showCol: v => { seeCol = v; draw(); }, hasCol: () => !!T3?.length, home, dispose, draw,
+    at: (e, y, p) => { eye = [...e]; yaw = y; pitch = p; draw(); }, move, eye: () => eye, stats: () => stats, blocks: blocks.map(b => b.name), dxt: !!dxt};
 }
 
 // the map screen in a corner of the 3D view: follows the camera, north up. The part shown is the game's choice: the

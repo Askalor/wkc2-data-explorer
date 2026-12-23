@@ -59,15 +59,15 @@ def placements(d):
     return out
 
 
-def blocks_player(attr):
-    """collision that stops a player character, by the names in map_col_attr.cfg.bin (row 401): chr_atari_s (1),
-    s_only (3), s_not_enemy (5), or a small-character shape sp_col_s / s_only (0x1000000, 0x2000000). Not: chr_atari_m
-    (2), s_enemy (4), and surfaces only the camera or the feet use (cam_atari, ik). The names, not read in the code"""
-    return attr & 7 in (1, 3, 5) or bool(attr & 0x3000000)
+def solid(attr):
+    """collision that stops the viewer's camera, by the names in map_col_attr.cfg.bin (row 401): what stops a player,
+    chr_atari_s (1), s_only (3), s_not_enemy (5), sp_col_s / s_only (0x1000000, 0x2000000), and what stops the game's
+    camera, cam_atari (0xc0). Not: chr_atari_m (2), s_enemy (4), ik. From the names, not read in the code"""
+    return attr & 7 in (1, 3, 5) or bool(attr & 0x30000c0)
 
 
 def collision(d):
-    """_m3main -> the triangles that stop a player, 9 floats each, in world coordinates. Section "M3XCOLLI" (offset at
+    """_m3main -> the solid triangles, 9 floats each, in world coordinates. Section "M3XCOLLI" (offset at
     0x30): u32 +0x18 count, from +0x40 entries [meshes, offset, name crc, 0, 0]; mesh [vertices, vertex count, shape,
     crc]; shape [materials, u16 count, …]; material (0x18 bytes) [0, attribute, name, name crc, triangles, index count].
     Offsets from the section's start"""
@@ -83,7 +83,7 @@ def collision(d):
             mo, nm = struct.unpack_from('>IH', d, b + so)
             for m in range(nm):
                 _, attr, _, _, io, ic = struct.unpack_from('>6I', d, b + mo + 24 * m)
-                if blocks_player(attr):
+                if solid(attr):
                     for i in struct.unpack_from('>%dH' % ic, d, b + io):
                         out += v[3 * i:3 * i + 3]
     return out

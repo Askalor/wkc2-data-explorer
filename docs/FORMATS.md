@@ -488,8 +488,8 @@ at 0x30 of the block): u32 `+24` = how many, from `+0x40` entries of 20 bytes `[
 count, shape, crc]`; vertices are 3 floats; shape = `[materials, u16 count, …]`; material = 24 bytes `[0, attribute, name, name
 crc, triangles, index count]` (u16 indices). Attribute bits are named in `map_col_attr.cfg.bin` (401). Vertices are in world coordinates (nodes with
 the same name crc are not applied again). What stops a player is taken from those names: `chr_atari_s` 1, `s_only` 3,
-`s_not_enemy` 5 (not `m` 2, `s_enemy` 4) and `sp_col_s` / `s_only` 0x1000000 / 0x2000000; `cam_atari` only stops the camera. Read from
-the names, not in the code. Drawn and walked on f22 and g01: floors and walls match the models, f22's corridor its map screen.
+`s_not_enemy` 5 (not `m` 2, `s_enemy` 4) and `sp_col_s` / `s_only` 0x1000000 / 0x2000000; `cam_atari` stops the camera (the 3D
+viewer uses both). Read from the names, not in the code. Drawn on f22 and g01: floors and walls match the models, f22's corridor its map screen.
 
 ## 10. Inline icons (`[ico_…]`) — Confirmed
 
