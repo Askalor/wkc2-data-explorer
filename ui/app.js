@@ -1760,7 +1760,7 @@ P.skills = c => {
       1.2× and 1,000× the power, × (1 + m); stat weights do not count (<code>0x5aba94</code>). Kind and element values are the skill's row <code>150</code>.
       See <a href="#/tools/formulas">Game Formulas</a>.</p>
     <p class="note">Stagger: how strongly a hit makes the target flinch, 1 (Small) to 4 (Largest) (<code>battle_cmd</code> row <code>690</code>, <code>0x5a59d8</code>). A critical adds 2 and a guarded hit takes 2 away.
-      Weapon skills lose 2 levels on a large enemy and 3 on the biggest bosses, so most of them cause none there; spells ignore size.</p>
+      On a large enemy the hit loses 2 levels and on the biggest bosses 3, with 2 as the highest, so only level 3 or 4 skills and criticals do anything there.</p>
     <p class="note">MP Cost: <code>battle_cmd</code> row <code>680</code> of the skill's entry (<code>0x550710</code> takes it, before MP-saving bonuses).
       AC Cost: row <code>660</code> value 1; to use the skill the game checks that the unit's <code>vt520</code> is at least this much (<code>0x3aee18</code>,
       a separate error from the MP check). That <code>vt520</code> is the AC gauge matches the game (Crowd Control 2 AC, Demon Wrath 1 AC); the getter itself was not read.</p>

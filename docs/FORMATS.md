@@ -287,12 +287,13 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
 ### Stagger (hit reactions) — read 2026-12-23
 - **Level** (`0x5a59d8`, Confirmed): 0–4 = `battle_cmd` 610-table row `690` (handler `0x429fc4`, top 3 bits of word `+24`) + size table [attacker][target] (`0x11b34c0 + 135`: small [0, −2, −3], large [2, 0, 0],
   biggest [3, 2, 0]; size = `chara_visual 330`), + 2 when critical (result bit 2, `0x5c25b0(r, 2)`), − 2 when guarded (state 3). Highest level by the same pair (`+144`): small attacker [4, 2, 2], large [4, 4, 2],
-  biggest 4. Spells (`0x425b2c`) use no size (both 0, `0x591f78`).
+  biggest 4. The level is worked out twice: for the reaction (`0x26767c` → `0x54f0dc`, critical = log record bit 6, sizes always) and for the statuses below (`0x591fa4`, where spells use no size, `0x591f78`).
 - **Resist chance** (`0x5a6ad0` → `0x5a69b0`, Confirmed): (armor weight + 0.2 × shield weight − 1.2) × 1.2, at least 0; weights = `1202[8]` ÷ 100 summed by `0x3b5a8c` (shield = type 82 subtype 1; weapons left out).
   Rolled per landed hit (`0x591f14`…`0x5923cc`, `0x5a5958`); success sets result byte `+2` bit 32 → no reaction (`0x267ae8`). 4 heavy 72 %, + heavy shield 96 %, 4 medium 0 %.
   One bit of the character (`+297` bit 1) makes the log builder ignore the resist (`0x267aec`); its meaning was not read.
 - **Reaction** (`0x26767c`, pose names at `0x13f5450`): level 1 DAMAGE_S, 2 DAMAGE_M, 3 DAMAGE_L, 4 DAMAGE_BIG (small targets only, else DAMAGE_L). Played by `0x25afac`: a weaker reaction does not replace a stronger one.
-  Levels 3 and 4 also add a status (`0x8f97f5af` / `0xf890c539`, `0x591fd0`), names and use not read. Open: exactly which actions each reaction cancels.
+  Levels 3 and 4 also add a status (`0x8f97f5af` / `0xf890c539`, `0x591fd0`), named ノックバック (Knockback) and ダウン (Down); their use was not read.
+  On a large target a small flinch is not played during another damage or guard pose (pose flag `0x400`, table `0x11b1804`, `0x260094`). Open: exactly which actions each reaction cancels.
 - **Open — enemy attacks:** enemies' commands have the same row `690`, but which command belongs to which enemy was not found (not in the common tables; Likely in their AI scripts).
   Also open: whether and when enemies stagger in game (the user does not see it); large ones lose 2–3 levels, small ones were not followed (flags NOT_DMG_REACTION / NOT_REACTION_IN_ACTION, `0x13f4cd0`).
 
