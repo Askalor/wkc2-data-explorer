@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Skills: Shield Splitter's damage formula is DEF + VIT (your defence, not ATK), as the game code does (it is not in the
   Damage Calculator yet, which does not compute your DEF).
 - Wishlist: Path → Mixed (Per Level) for upgrades that mix paths (e.g. Normal +1–+10, Fire +11, Normal +12–+20):
-  one box per level; pick a path and click or drag over the levels. The materials of each level follow its path.
+  one box per level; pick a path and click or drag over the levels (clicking a level that already has that path sets
+  it back to Normal). The materials of each level follow its path.
 - Wishlist: with several copies, each copy can start from its own owned copy (Copy 1 From, Copy 2 From…; one choice
   per copy you own, the others are new). A copy chosen for one copy is greyed out for the others.
 - Overlay: new setting Amounts — Up to Need (20 / 20, as before) or All You Have (100 / 20).

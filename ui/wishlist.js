@@ -18,7 +18,7 @@ function pathStrip(w, attrs) {
     if (r && r[0] === p) r[2] = l; else runs.push([p, l, l]);
   }
   const lab = p => (PATHS_.find(x => x[0] === p) || [p, p])[1];
-  return `<div class="pstrip" ${attrs}><div class="pbr">${PATHS_.map(([k, l]) => `<button class="pb${k === BRUSH ? ' on' : ''}" data-brush="${k}" style="--pc:${PCOL[k]}">${l}</button>`).join('')}<span class="sub">Pick one, then click or drag over the levels</span></div>` +
+  return `<div class="pstrip" ${attrs}><div class="pbr">${PATHS_.map(([k, l]) => `<button class="pb${k === BRUSH ? ' on' : ''}" data-brush="${k}" style="--pc:${PCOL[k]}">${l}</button>`).join('')}<span class="sub">Pick one, then click or drag over the levels (click a level again to set it back to Normal)</span></div>` +
     `<div class="pcells">${Array.from({length: w.lv}, (_, i) => `<span class="pc" data-lv="${i + 1}" style="--pc:${PCOL[ps[i] || 'base']}" title="+${i + 1}: ${lab(ps[i] || 'base')}">${i + 1}</span>`).join('')}</div>` +
     `<div class="sub">${runs.map(([p, a, b]) => `${lab(p)} +${a}${b > a ? '–+' + b : ''}`).join(' · ')}</div></div>`;
 }
@@ -31,7 +31,11 @@ function stripDown(e, list, save) {
   if (!w) return false;
   e.preventDefault();
   PAINT = {w, save};
-  const paint = cell => { const l = +cell.dataset.lv; w.paths = w.paths || []; while (w.paths.length < w.lv) w.paths.push('base'); w.paths[l - 1] = BRUSH; cell.style.setProperty('--pc', PCOL[BRUSH]); };
+  w.paths = w.paths || [];
+  while (w.paths.length < w.lv) w.paths.push('base');
+  // a level that already has the picked path goes back to Normal (and so does the rest of that drag)
+  const put = BRUSH !== 'base' && w.paths[+c.dataset.lv - 1] === BRUSH ? 'base' : BRUSH;
+  const paint = cell => { const l = +cell.dataset.lv; w.paths[l - 1] = put; cell.style.setProperty('--pc', PCOL[put]); cell.title = '+' + l + ': ' + (PATHS_.find(x => x[0] === put) || [put, put])[1]; };
   paint(c);
   const over = ev => { const x = ev.target.closest('.pc'); if (x && x.closest('.pstrip') === st) paint(x); };
   const up = () => { document.removeEventListener('mouseover', over); document.removeEventListener('mouseup', up); PAINT = null; save(); };
