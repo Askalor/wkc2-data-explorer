@@ -29,9 +29,9 @@ ACCESSORY_CLASS = 0x0135b1e8                      # accessories (one object per 
 COUNTED_CLASS = 0x0135b580                        # key items, and consumables kept by characters (count at +12)
 BAG_LISTS = ((0, 'Item Storage', 'table'), (36, 'Equipment Storage', 'obj'), (72, 'Key Items', 'obj'),
              (108, 'Georama Parts', 'table'), (144, 'Artifacts', 'obj'), (180, 'Gems', 'table'))
-# character objects matched item by item with the game's Items menu (user's save, 2026-12-16);
-# which id belongs to which name is not read from the code yet
-CHAR_NAMES = {0: 'Leonard', 1: 'Yulie', 2: 'Eldore', 3: 'Kara', 4: 'Caesar', 12: 'Avatar'}
+# character objects matched item by item with the game's Items menu (user's save, 2026-12-16). 5 is not in that menu:
+# it wears exactly the starting equipment of Scardigne (chara_visual row 320), who follows Caesar in chara_base too
+CHAR_NAMES = {0: 'Leonard', 1: 'Yulie', 2: 'Eldore', 3: 'Kara', 4: 'Caesar', 5: 'Scardigne', 12: 'Avatar'}
 CHAR_LISTS = ((3884, ''), (3920, ' Artifacts'))
 # what a character wears: 11 item numbers (the +8 of the items in its +3884 list) from +272: weapon, five armor
 # pieces, shield (+296), two accessories (+300, +304)… (equip routine 0x3b6030; read back by 0x3b0fe0 → 0x3e5be4)

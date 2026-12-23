@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Damage Calculator: one item picker for each slot, with your own copies (read from the running game) and every item of
   the game in the same search; mix them freely. Your copies use the numbers they really have, so appraised items with
   their own stats are exact. Use What a Character Wears loads a character's equipment in one click. Your last reading is
-  kept for when the game is closed. Characters show the game's own small faces, the avatar first.
+  kept for when the game is closed. Characters show the game's own small faces, the avatar first;
+  Scardigne (shown before as Character 6) has his name.
 - Damage Calculator: each item shows all it adds, as the game does: DEF and RES with enhancement or appraisal, element
   defence, HP and MP.
 - Damage Calculator: Your Stats is one simple block, without the four ways to fill it in. Choosing a character loads its

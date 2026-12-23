@@ -131,8 +131,9 @@ function dcPickHtml(k) {
       ${p.f === 'mine' ? '' : `${WEB ? '' : '<h4>All Items in the Game</h4>'}` + (all.slice(0, N).map(([, id]) => row(id, `data-dpi="${id}"`, `<em>${esc(D.items[id]?.t || '')}</em>`, {...dcEmpty(), id})).join('') || '<p class="sub">No item with this name.</p>') +
         (all.length > N ? `<p class="sub">${fmtN(all.length - N)} more: type to narrow the list.</p>` : '')}</div></div>`;
 }
-// the game's small face of a character (icons ico_cn_00…06 of its icon table: a silhouette, the five of the party, "?")
-const DC_FACES = ['Avatar', 'Leonard', 'Yulie', 'Eldore', 'Kara', 'Caesar'];
+// the game's small face of a character (icons ico_cn_00…06 of its icon table: a silhouette, the five of the party, "?";
+// Scardigne takes the "?" because he is the sixth in the game's order)
+const DC_FACES = ['Avatar', 'Leonard', 'Yulie', 'Eldore', 'Kara', 'Caesar', 'Scardigne'];
 function dcFace(n) {
   const i = DC_FACES.indexOf(n), u = D.icons?.['ico_cn_0' + (i < 0 ? 6 : i)];
   return u ? `<img class="dcface" src="${u}" alt="">` : '';

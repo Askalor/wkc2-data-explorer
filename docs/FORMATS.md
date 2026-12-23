@@ -847,8 +847,10 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   0 → `+3884`, 1 → `+3920`), same 36-byte header as the bag (class `0x135b048`): `+3884` equipment and items
   (kind 1, capacity 20, stride 60), `+3920` Artifacts (kind 2, capacity 10, stride 16). Read live and matched item
   by item with the in-game Items menu (user's screenshots, 2026-12-16): object 0 = Leonard, 1 = Yulie, 2 = Eldore,
-  3 = Kara, 4 = Caesar, 12 = the avatar (Corazza); object 5 (Azulhawk set, Silver Sabretooth) is not in the menu
-  (who it is: not read). Artifact lists (`+3920`) hold items only for Leonard (Falcyos, Argent Shield…),
+  3 = Kara, 4 = Caesar, 12 = the avatar (Corazza); object 5 (Azulhawk set, Silver Sabretooth) is not in the menu:
+  Scardigne. `chara_visual` (gd_common) gives each character `320 [key, name id, ?]`, `332` weapon, `333` shield, `334` armor, `335` accessories = starting
+  equipment; his is Silver Sabretooth + the six Azulhawk pieces, all that object 5 holds, and `chara_base` `210` lists Avatar, Leonard, Yulie, Eldore,
+  Kara, Caesar, Scardigne: after the Avatar (object 12), the order of objects 0–5 (files + user's save, 2026-12-22). The object's id `+4` was not compared. Artifact lists (`+3920`) hold items only for Leonard (Falcyos, Argent Shield…),
   Yulie (Arslese), Caesar (Fiendslayer…) and the avatar (Ishtaris, Power Gem Ⅳ, Spina Ⅱ set); Eldore's and Kara's
   are empty, as in game (user, 2026-12-16). Each list matched, item for item, the Ark's equipped Artifacts in
   Combat Setup (White Knight = Leonard, Moon Maiden = Yulie, Dragon Knight = Caesar, the avatar's own Ark); the
