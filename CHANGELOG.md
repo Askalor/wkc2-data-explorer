@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Damage Optimizer (Tools)**: finds the weapon, upgrades, armor and accessories that deal the most damage, against the real
   enemies of a level range or one enemy. Uses every item of the game fully upgraded, or only your items (at their highest level or as they are today), with
   the best mix of normal and element levels. Pick several weapon classes to get one set of armor that suits all of them.
-  The set found suits every weakness together by default; or pick one (Slash, Strike, Thrust, an element) or use the
-  real enemies. Best Skill by
-  Weakness shows which skill, weapon and upgrades to use against each one. Large enemies are counted by default.
+  Items Only (default) compares the items by their own stats, with a plain hit and no skill; Items + Skills lets the skills
+  decide too, for every weakness together, for one (Slash, Strike, Thrust, an element) or for the real enemies. Best Skill by
+  Weakness shows which skill, weapon and upgrades to use against each one. Large enemies are counted by default. Every section
+  opens and closes, and the page remembers it. Its damage is exactly the Damage Calculator's, rounding included.
   Damage per Minute (default) counts the cast, the turn gauge (Burden) and the length of each skill's animation; Damage per
   Use ignores time. Without a skill picked, the best skill is found too. Accessories that the game does not let you wear
   together (two rings, a ring and earrings, a helm and glasses…) are never paired.
