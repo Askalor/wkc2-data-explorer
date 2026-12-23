@@ -1684,10 +1684,11 @@ P.formulas = () => {
   return page(`<h1>Game Formulas</h1><p class="lead">How the game works out damage, step by step. To see it with your own equipment, use the
     <a href="#/tools/damage">Damage Calculator</a>. For who the enemies attack, see <a href="#/tools/aggro">Aggro</a>.</p>
     ${sec('Weapon Damage', '', 'var(--violet)')}${fPhysical(F)}
+    ${sec('Combos', '', 'var(--violet)')}${fCombo(F)}
     ${sec('Magic Damage', '', 'var(--violet)')}${fMagic(F)}
     ${sec('Hit Chance', '', 'var(--violet)')}${fHit()}
     ${sec('Critical Hits', '', 'var(--violet)')}${fCrit()}
-    ${sec('Blocking With a Shield', '', 'var(--violet)')}${fGuard()}
+    ${sec('Blocking', '', 'var(--violet)')}${fGuard()}
     ${sec('More Details', '', 'var(--violet)')}
     ${fFold('Critical, Hit and Guard of Every Weapon and Shield', fClasses())}
     ${fFold('Durability', fDurability())}
@@ -1944,7 +1945,6 @@ function fPhysical(F) {
   const f = F.dmg, S = D.skills?.list || [], by = n => S.find(r => r.n === n && r.dm);
   const mult = r => `${r.dm.h > 1 ? r.dm.h + ' hits of ' : ''}× ${Math.max(...r.dm.x) / 100}`;
   const ms = ['Shatter', 'Armor Shatter', 'Nightmare', 'Deathdriver'].map(by).filter(r => r?.dm.x).map(r => `${esc(r.n)} ${mult(r)}`).join(', ');
-  const CB = [['Shortsword, Sword, Cleaver, Spear', 2], ['Longsword, Katana, Bow, Staff', 18], ['Axe, Cudgel', 19]].filter(x => F.cb?.[x[1]]);
   return `<div class="fbox"><div>Damage = (Attack − Half of the Enemy's VIT) × Weakness × Critical × Skill Multiplier</div></div>
     ${fTb(['Step', 'What It Is', 'How to Get It'], [
       ['<b>1. Attack</b>', 'How strong your hit is', 'Weapon ATK + accessories\' ATK + your stats × the skill\'s weights, then ATK buffs and passives'],
@@ -1979,10 +1979,18 @@ function fPhysical(F) {
     ${fFold('Step 5: Skills With Several Hits', `<ul class="flist"><li>Each hit does its own damage and can be a critical by itself. The game shows the sum.</li>
       <li>The full multiplier needs <b>every hit to land</b>. With fewer hits it gets closer to × 1, and with only one hit it is × 1.</li>
       <li>The limit of ${fmtN(f.cap)} is for each hit, not for the sum.</li></ul>`)}
-    ${fFold('Extra Bonuses: Combo, Twin Blades, Slayer, Crowd Control', `<p class="sub">Each one adds a % of the hit, before the skill multiplier. Together they add up; they do not multiply each other.</p>
+    ${fFold('Extra Bonuses: Twin Blades, Slayer, Crowd Control', `<p class="sub">Each one adds a % of the hit, before the skill multiplier. Together, and with the combo bonus, they add up; they do not multiply each other.</p>
       ${fTb(['Bonus', 'Adds'], [['Twin Blades', '30%'], ['Slayer weapon against its enemy family', '10%'], ['Curse Mark', '20% each'], ['Crowd Control', 'Up to 300%, by the hate the target has for you (full at 300 hate)']], 700)}
-      ${CB.length ? `<p><b>Combo bonus</b> by position in the combo:</p>${fTb(['Weapon', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th'], CB.map(([n, t]) => [n, ...F.cb[t].map(k => k > 1 ? `+${Math.round((k - 1) * 100)}%` : '—')]))}
-      <p class="sub">In some cases the game lowers the combo bonus. When exactly was not worked out yet, so the calculator does not include combos.</p>` : ''}`)}`;
+`)}`;
+}
+function fCombo(F) {
+  const CB = [['Shortsword, Sword, Cleaver, Spear', 2], ['Longsword, Katana, Bow, Staff', 18], ['Axe, Cudgel', 19]].filter(x => F.cb?.[x[1]]);
+  return `<p>Each skill in a combo adds a bonus by its position:</p>
+    ${CB.length ? fTb(['Weapon', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th'], CB.map(([n, t]) => [`<b>${n}</b>`, ...F.cb[t].map(k => k > 1 ? `+${Math.round((k - 1) * 100)}%` : '—')])) : ''}
+    <ul class="flist"><li><b>Hits in a combo never miss and are never blocked.</b> They can still be critical.</li>
+      <li><b>Press the button only once per skill.</b> If you press it more than once before the next skill comes out, that skill loses 20 points: +40% becomes +20%, and +0% becomes −20%.</li>
+      <li>The press counts from a point in the animation of the skill, usually just before it hits. Pressing earlier does nothing but count as an extra press.</li>
+      <li>Allies controlled by the game never lose these 20 points.</li></ul>`;
 }
 function fMagic(F) {
   const m = F.mg || {}, sp = ['Fireball', 'Flame Lance', 'Dragonfire', 'Conflagration', 'Eclipse Gate'].map(n => (D.skills?.list || []).find(r => r.n === n && r.dm?.mg)).filter(Boolean);
@@ -2004,6 +2012,7 @@ function fHit() {
     <ul class="flist"><li><b>DEX is what counts</b>: 12.5 DEX give 1%. At 100% more DEX no longer helps to hit.</li>
       <li>Hit and evasion buffs and debuffs are added straight to the chance.</li>
       <li><b>Fallen enemies</b>: about a third of the enemies lose all their evasion while they are down (10 or 15 seconds), so every attack hits.</li>
+      <li><b>Combos</b> never miss.</li>
       <li>The first hit on a sleeping, stunned or paralysed enemy always lands.</li></ul>`;
 }
 function fCrit() {
@@ -2023,23 +2032,30 @@ function fGuard() {
   }
   const seen = new Set(), rows = Object.entries(g).sort((a, b) => b[1] - a[1]).map(x => x[0].split('|')).filter(([w]) => !seen.has(w) && seen.add(w))
     .map(([w, c, r]) => [`<b>${esc(w)}</b>`, `+${c}%`, `${40 + +r}% less damage`]);
-  return `<p>Only for players with a shield, and only against weapon damage. Damage Blocked = 40% + the shield's own value.</p>
+  const base = d => { const v = 100 * 0.05 ** (1 - d / 200); return `${v < 10 ? v.toFixed(1) : Math.round(v)}%`; };
+  return `<div class="fbox"><div>Block Chance = Base Chance + Shield + Armor + Accessories</div><div>Blocked Damage = Damage × (1 − 40% − Shield's Reduction)</div></div>
     ${fTb(['Most Shields', 'Block Chance', 'When It Blocks'], rows, 560)}
-    <ul class="flist"><li>Armor adds 0 to 3% of block chance per piece, and some accessories 3%.</li>
-      <li>You also get a small base chance that grows with your evasion over the attacker's hit: 0.05 ^ (1 − (Your Evasion − Its Hit) ÷ 200), 5% when they are equal ${PROV}.</li>
-      <li>Defend always blocks. Turn Break skills use only the shield's chance.</li></ul>`;
+    <ul class="flist"><li>Armor adds 0 to 3% per piece, and some accessories 3%.</li>
+      <li><b>You can block without a shield</b>, with the base chance and 40% less damage.</li>
+      <li><b>Enemies can block too</b>, only with the base chance. Your hit then does 40% less.</li>
+      <li><b>Never blocked</b>: critical hits, hits in a combo, spells, and the first hit on a target that is asleep, stunned or paralysed.</li>
+      <li><b>Defend</b> blocks every hit that can be blocked. While a counter is ready (Counter Sword, Faultless Defense…), you do not block.</li></ul>
+    ${fFold('Base Chance', `<div class="fbox"><div>Base Chance = 0.05 ^ (1 − (Evasion − Hit) ÷ 200)</div></div>
+      <p>Evasion is of who is attacked, and Hit is of who attacks, as in Hit Chance.</p>
+      ${fTb(['Evasion − Hit', ...[-100, -50, 0, 50, 100].map(d => String(d).replace('-', '−'))], [['<b>Base Chance</b>', ...[-100, -50, 0, 50, 100].map(base)]], 620)}`)}`;
 }
 function fCode() {
   return fTb(['Rule', 'Routines and Data'], [
     ['Attack of a hit', '<code>0x5aaab8</code>, weights <code>0x426abc</code> and <code>battle_base</code> 0x9fdcef7b; ATK from equipment <code>0x3b0fe0</code>; Shield Splitter <code>0x4279d8</code>'],
     ['Weapon damage', '<code>0x5abb74</code>, <code>0x567e1c</code>, <code>0x5630f8</code>; attack values and resistances <code>0x5aac48</code>, <code>0x5a7944</code>; enemy stats <code>0x3a932c</code>'],
     ['Skill multiplier', '<code>battle_cmd</code> row 710; <code>0x425a14</code>, <code>0x593898</code>, several hits <code>0x593a1c</code>'],
-    ['Extra bonuses', '<code>0x58f760</code>; combo <code>0x58f9f4</code> and <code>battle_base</code> 0x9f07f95d; Twin Blades <code>0x5a2048</code>; Slayer <code>0x5aa4fc</code>; Crowd Control <code>0x433b10</code>'],
+    ['Extra bonuses', '<code>0x58f760</code>; Twin Blades <code>0x5a2048</code>; Slayer <code>0x5aa4fc</code>; Crowd Control <code>0x433b10</code>'],
+    ['Combos', 'Bonus <code>0x58f9f4</code> and <code>battle_base</code> 0x9f07f95d; never miss <code>0x58aed8</code>; extra presses <code>0x698e30</code>, <code>0x58fa28</code>; window: motion event KEY <code>0x24bd24</code>'],
     ['Buffs and debuffs', '<code>0x59f808</code> (yours), <code>0x59f2f4</code> (the target\'s), stacking <code>0x565ce8</code>'],
     ['Magic damage', '<code>0x58f254</code>, <code>0x5aadd0</code>, <code>0x5aaea8</code>, <code>0x5aba94</code>, Holy Light <code>0x5ab9f8</code>, spread <code>0x5631b0</code>'],
     ['Hit chance', '<code>0x58ae14</code>, <code>0x563020</code>, <code>0x5ab034</code>'],
     ['Critical', '<code>0x58a63c</code>, <code>0x562f48</code>, <code>0x5ab134</code>; weapon value <code>0x3ef0ec</code>'],
-    ['Block', '<code>0x59032c</code>, <code>0x562e70</code>, <code>0x5abe1c</code>; the power function <code>0xa75590</code> is Likely'],
+    ['Block', '<code>0x59032c</code>, <code>0x562e70</code>, <code>0x5abe1c</code>; power function <code>0xa75590</code>; hits of a combo skip it (<code>0x5887f8</code>, <code>0x58d8bc</code>)'],
   ]) + '<p class="note">The constants come from <code>battle_base.cfg.bin</code>.</p>';
 }
 function fClasses() {
