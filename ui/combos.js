@@ -89,6 +89,7 @@ P.combos = () => {
       ['Finisher', 'Costs 3 AC', ['Nightmare', 'Deathdriver'], 'Nothing: always the last'], ['Spell', 'The simple ones only', ['Fireball', 'Icebolt'], 'Nothing: always the last']]
       .map(([n, t, ex, nx]) => [`<b>${n}</b><div class="sub">${t}</div>`, ex.map(e => { const r = (D.skills.list || []).find(x => x.n === e && x.cc); return r ? `<span class="cbsk" style="margin-right:14px">${skIco(r)}${esc(e)}</span>` : esc(e); }).join(''), nx]))}
     <ul class="flist"><li>The same skill cannot be used twice in one combo.</li>
+      <li><b>To add a spell</b>, pick a weapon skill first. After that, the buttons that change the tab go between your weapon and Elemental Magic only, and the spell can go in the last place. Only 8 spells work: ${esc((D.skills.list || []).filter(r => r.cc && r.g === 7).map(r => r.n).join(', '))}.</li>
       <li>A combo costs 1 to 3 AC per skill and <b>no MP</b>, even with skills that cost MP outside it.</li>
       <li>It has 2 skills at first. The Master skills of each weapon raise the limit up to 7.</li>
       <li>Skills with an extra effect (Arm Breaker, Blind Swing, Crowd Control…) and area skills cannot be used in combos.</li></ul>
