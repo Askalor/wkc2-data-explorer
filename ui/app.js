@@ -1985,12 +1985,18 @@ function fPhysical(F) {
 }
 function fCombo(F) {
   const CB = [['Shortsword, Sword, Cleaver, Spear', 2], ['Longsword, Katana, Bow, Staff', 18], ['Axe, Cudgel', 19]].filter(x => F.cb?.[x[1]]);
-  return `<p>Each skill in a combo adds a bonus by its position:</p>
+  const ax = F.cb?.[19], sp = ax?.map((k, n) => n ? k - 0.2 : k);      // the first skill has no presses before it
+  return `<p>The damage <b>goes up</b> along the combo. Each skill gets a bonus by its position:</p>
     ${CB.length ? fTb(['Weapon', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th'], CB.map(([n, t]) => [`<b>${n}</b>`, ...F.cb[t].map(k => k > 1 ? `+${Math.round((k - 1) * 100)}%` : '—')])) : ''}
     <ul class="flist"><li><b>Hits in a combo never miss and are never blocked.</b> They can still be critical.</li>
-      <li><b>Press the button only once per skill.</b> If you press it more than once before the next skill comes out, that skill loses 20 points: +40% becomes +20%, and +0% becomes −20%.</li>
-      <li>The press counts from a point in the animation of the skill, usually just before it hits. Pressing earlier does nothing but count as an extra press.</li>
-      <li>Allies controlled by the game never lose these 20 points.</li></ul>`;
+      <li><b>The bonus multiplies with the skill</b>, so the strongest skill is worth more at the end.</li></ul>
+    <h3>Do Not Spam the Button</h3>
+    <p>The game counts how many times you press the button between one skill and the next. With 2 presses or more, the next skill loses 20 points of its bonus.</p>
+    ${ax ? fTb(['Axe, Hits of 1,000', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th'], [['<b>One Press per Skill</b>', ...ax.map(k => fmtN(Math.round(1000 * k)))], ['<b>Spamming the Button</b>', ...sp.map(k => fmtN(Math.round(1000 * k)))]]) : ''}
+    <ul class="flist"><li>Spamming does not break the combo. Not pressing in time does.</li>
+      <li>The loss is the same for 2 presses or 10, and the count starts again at each skill.</li>
+      <li>A press only works from a point in the animation, usually just before the last hit. Earlier presses only count as extra ones.</li>
+      <li>Allies controlled by the game never lose these points.</li></ul>`;
 }
 function fMagic(F) {
   const m = F.mg || {}, sp = ['Fireball', 'Flame Lance', 'Dragonfire', 'Conflagration', 'Eclipse Gate'].map(n => (D.skills?.list || []).find(r => r.n === n && r.dm?.mg)).filter(Boolean);
