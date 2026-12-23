@@ -613,6 +613,19 @@ function attachModel(list, note = '') {
     show(list[0][1], true);
   });
 }
+// attack items (runtime effect 21, 0x58ef7c): the spell formula with your MAG and the enemy's SPR set to 0 (block +36 / +40), so the base is
+// always the lowest one, power × 1.2; then × (1 + m) and up to 5% less (0x5631b0). The queue has no hit roll, critical or guard (0x58d89c)
+function itemDamage(it) {
+  const a = it.ad, G = D.formulas?.mg; if (!a || !G) return '';
+  const E = ['Fire', 'Water', 'Wind', 'Earth', 'Holy'], ei = Math.max(0, a.v.slice(4).findIndex(x => x > 0)), el = E[ei], c = a.v[3] + a.v[4 + ei];
+  const f = Math.fround, base = f(a.p * f(G.lo));
+  const dm = res => { const m = Math.max(G.mlo, Math.min(G.mhi, f((c - res) * f(G.k)))), n = Math.trunc(Math.min(9999, f(f(base * m) + base))), x = f(n * f(G.sp)), lo = n - Math.max(0, Math.ceil(n >= 3 && x < 1 ? 2 : x) - 1); return lo === n ? fmtN(n) : `${fmtN(lo)}–${fmtN(n)}`; };
+  return `<h3>Damage</h3><div class="gcstats dctiles"><div class="gcs"><span>Normal Enemy</span><b>${dm(0)}</b></div><div class="gcs"><span>Weak to ${el} (50%)</span><b>${dm(-50)}</b></div><div class="gcs"><span>Resists ${el} (50%)</span><b>${dm(50)}</b></div></div>
+    <div class="fbox">Damage = ${a.p} × ${G.lo} × (1 + m)<br>m = ${G.k} × (${c} + Your ${el} Attack + Your Magic Attack − Enemy's ${el} and Magic Resistance)</div>
+    <p class="note">${a.p} is the item's power. Your level, ATK, MAG and stats do not count, nor do the enemy's defences; only the ${el} and Magic values of your weapon and accessories do (0 in the figures above).
+      It never misses, is never critical, and the result varies by up to ${G.sp * 100}%. Explosive Expertise (with a bow) adds 50%.${a.u ? ` It also takes away an undead's resistance to damage for ${a.u} seconds.` : ''}
+      Game code: <code>0x58ef7c</code>, <code>0x5aba94</code>.</p>`;
+}
 P.item = id => {
   const it = I(id);
   if (!it) return page('<h1>Item Not Found</h1>');
@@ -626,6 +639,7 @@ P.item = id => {
   if (it.d && (!it.st || it.g === 'Artifacts')) h += `<div class="box">${nl(it.d)}</div>`;   // Artifacts: the description is the effect
   h += statBox(it.st, id) || (usedBy(id) ? `<p class="uline">Used by ${usedBy(id)}</p>` : '');
   h += enhanceBox(id, it.st);
+  h += itemDamage(it);
   if (it.base) h += `<div class="note">Quest-specific item: it only exists in ${it.qs.map(qlink).join(', ')}. The game stores it in the generic slot ${ilink(it.base)} and gives it this name inside the quest.</div>`;
   if (it.qv) h += `<div class="note">Generic quest item slot. The game's item list calls it “${esc(it.slot_name)}”, but that is only a placeholder: each quest gives it its own name.</div>` +
     `<h3>Names in Quests</h3>` + table('islot', [

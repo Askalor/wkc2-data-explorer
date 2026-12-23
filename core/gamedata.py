@@ -584,7 +584,7 @@ def skills(fs):
                 first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
     # base MP cost: battle_cmd 261 [n] (command +14) -> entry n of the 610…620 table (TOC table +2900, 28 bytes each,
     # 0x4259a8), whose row 680 is the MP cost byte +25 (handler 0x42a024) read by 0x550710 / 0x55fb70
-    mp, ac, dmg, buffs, anim, cast, stag = {}, {}, {}, {}, {}, {}, {}
+    mp, ac, dmg, buffs, anim, cast, stag, cmd_dmg = {}, {}, {}, {}, {}, {}, {}, {}
     if cdata:
         ent, e, c261, cur = [], None, {}, None
 
@@ -677,6 +677,14 @@ def skills(fs):
                     pw = int(struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0]) if t == 2 else i32(v)
                 dmg[cur] = dict(v=(r[150] + [0] * 9)[:9], w=(r[180] + [0] * 6)[:6] if 180 in r else None, p=pw,
                                 mg=1 if cur in magic else 0, h=hits.get(cur, 1), x=mult.get(cur, [0, 0]))
+        # commands that lower an undead's resistance (アンデッド弱体, 0x334e4fb7: Holy Water, Hierobomb), seconds = the status's own time
+        und, cur, sd = {}, None, status_defs(fs.hpk(packs[-1])).get(0x334e4fb7, ('', 0, 0))
+        for x in crow:
+            if x['id'] == 210:
+                cur = x['params'][0] & 0xffffffff
+            elif x['id'] == 250 and any(n < len(effs) and crow[effs[n]]['params'][0] & 0xffffffff == 0x334e4fb7 for n in x['params']):
+                und[cur] = sd[2]
+        cmd_dmg = {c: dict(p=v['p'], v=v['v'], **({'u': und[c]} if c in und else {})) for c, v in dmg.items()}
         # skills whose damage or hit chance follows an effect of their own, which the plain numbers do not hold: HPダメージ補正 by
         # distance (Twin Charge, Streak Rush), HP left (Twin Edge) or hate (Crowd Control), and 命中率DOWN with no time (Blind Swing)
         own, cur = set(), None
@@ -793,7 +801,7 @@ def skills(fs):
                     info[m.group(1)] = m.group(2)
         if info:
             break
-    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, knight=knight)
+    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, knight=knight, cmd_dmg=cmd_dmg)
 
 
 def build(fs, progress=lambda m: None):
@@ -2111,6 +2119,10 @@ def build(fs, progress=lambda m: None):
                 it['n'] += ' (Lv. %d)' % it['st']['lv']
 
     sk_all = skills(fs)
+    # attack items: the item's id is its battle command (HPダメージ effect: power and the 9 attack values)
+    for c, v in (sk_all.pop('cmd_dmg', None) or {}).items():
+        if items.get(c, {}).get('g') == 'Consumables':
+            items[c]['ad'] = v
     return dict(
         icons=icons, item_icons=item_icons, sub_order=sub_order,
         type_order=list(WEAPON_TYPE.values()) + ['Light', 'Medium', 'Heavy'],
