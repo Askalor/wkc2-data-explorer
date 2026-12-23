@@ -182,7 +182,8 @@ const DC_WCLASS = {1: 1, 2: 1, 3: 1, 6: 2, 18: 2, 22: 2, 19: 3, 26: 3, 5: 4, 21:
 // Magic (wheels 7 and 8): the skill check 0x3ae474 has no weapon test for them, so every damage spell is listed
 function dcSkills(wt) {
   const cl = DC_WCLASS[wt];
-  return (D.skills?.list || []).filter(r => r.dm && r.k !== 3 && r.n !== 'reserve' && (r.dm.mg ? r.c === 7 || r.c === 8 : r.c === cl))
+  // Shield Splitter (dm.df) hits with your DEF + VIT, which the calculator does not compute yet: not listed
+  return (D.skills?.list || []).filter(r => r.dm && !r.dm.df && r.k !== 3 && r.n !== 'reserve' && (r.dm.mg ? r.c === 7 || r.c === 8 : r.c === cl))
     .map(r => ({...r, key: r.c + '|' + r.o}));
 }
 const DC_V = ['Slash', 'Strike', 'Thrust', 'Magic', 'Fire', 'Water', 'Wind', 'Earth', 'Holy'];

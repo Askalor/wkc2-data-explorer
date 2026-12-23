@@ -606,6 +606,12 @@ def skills(fs):
                         k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), dm=dmg.get(k[110][0]), d=desc.get(k[150][1], ''),
                         b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None,
                         bf=buffs.get(k[110][0]) if k.get(175, [0])[0] != 3 else None))
+    # Shield Splitter (シェルアタック, skill id 0x9fe98e81): the attack of its hit is the attacker's own defence —
+    # 0x4279d8 tests the skill id; when it matches, 0x58bedc / 0x56c9b0 copy block +84 into the attack +76, and
+    # +84 = attacker DEF (+36) × the defence factor + VIT (+8), built next to the target's defence +80 in 0x5aabf8
+    for r in lst:
+        if r['i'] == 0x9fe98e81 and r['dm']:
+            r['dm'] = dict(r['dm'], df=1)
     lst.sort(key=lambda r: (r['c'], r['o']))
     # Incorruptus (Knight) skills, wheel 10. Where they come from (files): player_skill rows outside the skill entries,
     # 210 [weapon artifact, count] + 230 [skill] (the skills an Artifact weapon gives); an Artifact accessory's item id

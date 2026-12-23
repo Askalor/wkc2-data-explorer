@@ -1606,6 +1606,8 @@ function skillFormula(r) {
     const holy = r.i === 0xfdd256c2 || r.i === 0x64db0778;
     return `(MAG − SPR) × ${D.formulas?.mg?.f ?? 1.275} + Power ${dm.p}${holy ? '<div class="sub">Not Undead: Power × (1 + m) only</div>' : ''}${vals ? `<div class="sub">${esc(vals)}</div>` : ''}`;
   }
+  // Shield Splitter: the attack is your own defence (DEF + VIT) instead of ATK (0x4279d8, block +84 → +76)
+  if (dm.df) return `DEF + VIT <span class="sub">(Your Defense, not ATK)</span>${vals ? `<div class="sub">${esc(vals)}</div>` : ''}`;
   const wt = D.formulas?.wt || [];
   const w = dm.w || [10, 0, 0, 0, 0, 0];
   const parts = w.map((n, j) => n ? `${SK_STATS[j]} ${+(wt[n] ?? n / 10).toFixed(2)}×` : '').filter(Boolean).join(' + ');
