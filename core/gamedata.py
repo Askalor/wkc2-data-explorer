@@ -12,7 +12,7 @@ from .conditions import describe, grade_set, parse as cond_parse
 from . import minimap
 from .minimap import npc_path
 from .cfg import cfg_parse, crc, val
-from .icons import build_icons, build_item_icons, item_icon_key
+from .icons import build_icons, build_item_icons, build_skill_icons, item_icon_key
 from .subcategories import ORDER as SUB_ORDER, subcategory
 
 TXT = '/data/rc/pack/text/gd_common_text_en_0_29g.hpk'
@@ -603,6 +603,7 @@ def skills(fs):
             continue
         g = k[130][1]
         lst.append(dict(i=k[110][0], c=k[130][0], o=k.get(131, [0])[0], n=name.get(k[150][0]) or '?', sp=k.get(160, [0])[0],
+                        ic=k.get(195, [-1])[0],     # icon number (btico01 cell, core/icons.build_skill_icons)
                         k=k.get(175, [0])[0], g=g if g < 255 else 0, mp=mp.get(k[110][0], 0), ac=ac.get(k[110][0], 0), dm=dmg.get(k[110][0]), d=desc.get(k[150][1], ''),
                         b=passive_bonus(k[110][0], *first[k[150][0]]) if k.get(175, [0])[0] == 3 and k[150][0] in first else None,
                         bf=buffs.get(k[110][0]) if k.get(175, [0])[0] != 3 else None))
@@ -1989,6 +1990,7 @@ def build(fs, progress=lambda m: None):
             if it['n'].startswith('? ? ?') and (it.get('st') or {}).get('lv'):
                 it['n'] += ' (Lv. %d)' % it['st']['lv']
 
+    sk_all = skills(fs)
     return dict(
         icons=icons, item_icons=item_icons, sub_order=sub_order,
         type_order=list(WEAPON_TYPE.values()) + ['Light', 'Medium', 'Heavy'],
@@ -2005,7 +2007,8 @@ def build(fs, progress=lambda m: None):
         packs={str(k): [str(i) for i in v] for k, v in packs.items()},
         pack_max={str(k): v for k, v in pack_max.items()}, unlocks={str(k): v for k, v in unlocks.items()},
         formulas=formulas(fs),
-        skills=skills(fs),
+        skills=sk_all,
+        skill_icons=build_skill_icons(fs, {r['ic'] for r in sk_all.get('list', []) if r.get('ic', -1) >= 0}),
         calc=dict(eq=calc_equipment(eqraw, items), st=calc_st, pn=calc_pn, lv=player_levels(fs),
                   foes={n: {q: {k: sorted(v) for k, v in d.items()} for q, d in qs.items()} for n, qs in calc_foes.items()},
                   mons={n: {k: {p: sorted(v) for p, v in d.items()} for k, d in ks.items()} for n, ks in calc_mons.items()}),

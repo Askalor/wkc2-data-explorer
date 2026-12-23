@@ -63,3 +63,31 @@ def build_item_icons(fs, keys, lang='en'):
             continue   # empty cell in the sheet (the game points a few unused subtypes at blank cells)
         out[k] = 'data:image/png;base64,' + base64.b64encode(png(32, 32, cell)).decode()
     return out
+
+
+# Skill icons: sheet `btico01` (battle palette), 30×30 cells, 25 per row. A skill's icon number is player_skill row
+# 195 (record +20, handler 0x42a810); cell = (n mod 25, n div 25). The routine that turns the number into the cell was
+# not found in the EBOOT; the grid matches the game's skill menu (user's screenshot, 2026-12-22: Tackle 1, Jawbreaker
+# 52, Bull Charge 50, Sky Strike 77, Sky Gasher 75, Full Impact 102, Mighty Chop 100) — Likely, confirmed in game.
+SKILL_SHEET = ('/data/menu/pack/battle_menu_03_<LG>.hpk', 'battle14_<LG>.p3img', 'btico01')
+
+
+def build_skill_icons(fs, numbers, lang='en'):
+    """-> {icon number: data URL} cropped from the `btico01` sheet of the user's game"""
+    path, inner, tex = SKILL_SHEET
+    path, inner = path.replace('<LG>', lang), inner.replace('<LG>', lang)
+    try:
+        pack = fs.hpk(path)
+        tw, th, rgba = TextureSet(pack[inner], pack[inner[:-3] + 'igg']).rgba(tex)
+    except (KeyError, ValueError, OSError):
+        return {}
+    out = {}
+    for n in numbers:
+        x, y = (n % 25) * 30, (n // 25) * 30
+        if n < 0 or x + 30 > tw or y + 30 > th:
+            continue
+        cell = crop(tw, rgba, x, y, 30, 30)
+        if len({cell[i:i + 4] for i in range(0, len(cell), 4)}) < 4:
+            continue   # empty cell
+        out[str(n)] = 'data:image/png;base64,' + base64.b64encode(png(30, 30, cell)).decode()
+    return out

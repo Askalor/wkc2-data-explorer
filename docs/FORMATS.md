@@ -426,6 +426,7 @@ Icon sheets found so far:
 | `mmico01` | `main_menu_06_<LG>.hpk / mmenu26_<LG>.p3img` | **Item type icons** (12×12 grid of 32×32: swords, axes, bows, armor pieces, potions, ores, …) |
 | `mmico03` | same | Attributes, status ailments, buff/debuff arrows |
 | `btico02` | `battle_menu_03_<LG>.hpk / battle14_<LG>.p3img` | Battle status icons |
+| `btico01` | same | **Skill icons** (skill menu and battle palette): 30×30 cells, 25 per row; a skill's number is `player_skill` row `195` (record `+20`, handler `0x42a810`), cell = (n mod 25, n div 25). The routine that picks the cell was not found; the grid matches the game's Axe Skills menu (Tackle 1, Jawbreaker/Catapult 52, Bull Charge/Corkscrew 50, Sky Strike 77, Sky Gasher 75, Full Impact/Cannonball 102, Mighty Chop 100) — confirmed in game, code Likely |
 | `dioico01` | `target_menu_02_<LG>.hpk / tg18_<LG>.p3img` | `ico_dsta*` effect icons |
 
 `ft_gaku` (`/data/font/ft_gaku.*`, 2048×1024 A4R4G4B4) is the Japanese text font, with glyphs packed in the four color channels.

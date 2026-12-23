@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Skills pages and Buffs/Debuffs: each skill shows its icon from the game's skill menu (sheet btico01 of your game;
+  icon number = player_skill row 195).
 - Skills: Shield Splitter's damage formula is DEF + VIT (your defence, not ATK), as the game code does (it is not in the
   Damage Calculator yet, which does not compute your DEF).
 - Wishlist: Path → Mixed (Per Level) for upgrades that mix paths (e.g. Normal +1–+10, Fire +11, Normal +12–+20):

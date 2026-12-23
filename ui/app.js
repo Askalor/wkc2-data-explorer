@@ -1595,6 +1595,8 @@ const fPct = (x, d = 2) => (Math.round(x * 100 * 10 ** d) / 10 ** d) + '%';
 // damage formula of a skill (its HPダメージ effect): stat weights (row 180, × battle_base 0x9fdcef7b) or, for a spell,
 // the magic formula with its power (row 170)
 const SK_STATS = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'], SK_V = ['Slash', 'Strike', 'Thrust', 'Magic', 'Fire', 'Water', 'Wind', 'Earth', 'Holy'];
+// the skill's icon in the game's skill menu and battle palette (sheet btico01, core/icons.build_skill_icons)
+const skIco = r => { const u = D.skill_icons?.[r.ic]; return u ? `<img class="skico" src="${u}" alt="">` : ''; };
 function skillFormula(r) {
   const dm = r.dm;
   if (!dm || r.k === 3) return '<span class="sub">—</span>';
@@ -1621,7 +1623,7 @@ P.skills = c => {
   const chips = skillChips(c);
   const body = rows.map(r => {
     const [eff, ...rest] = String(r.d || '').split('\\n');
-    return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td><b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td><td class="num">${r.ac || '<span class="sub">—</span>'}</td>
+    return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td class="skn">${skIco(r)}<b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td><td class="num">${r.ac || '<span class="sub">—</span>'}</td>
       <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillFormula(r)}</td><td>${skillBonus(r.b)}${skillBuffs(r.bf)}</td></tr>`;
   }).join('');
   const sp = rows.reduce((t, r) => t + r.sp, 0);
@@ -1715,7 +1717,7 @@ function buffPage(d) {
     const top = rows[0][1].v[0];
     return `<h2>${esc(k)}</h2><div class="tbl"><table><thead><tr><th>Skill</th><th>From</th><th>Effect</th><th>Time</th>
       <th title="Value 1 of the status: a new cast of the same status replaces the active one only when this is equal or higher">Strength</th></tr></thead><tbody>
-      ${rows.map(([r, b]) => `<tr><td>${r.kn ? `<b title="${esc(r.d)}">${esc(r.n)}</b>` : `<a href="#/skills/${r.c}"><b>${esc(r.n)}</b></a>`}</td><td>${buffFrom(r, cls)}</td>
+      ${rows.map(([r, b]) => `<tr><td>${r.kn ? `<b title="${esc(r.d)}">${esc(r.n)}</b>` : `<a href="#/skills/${r.c}" class="skn">${skIco(r)}<b>${esc(r.n)}</b></a>`}</td><td>${buffFrom(r, cls)}</td>
         <td>${esc(b.a)}</td><td class="num">${buffTime(b.t)}</td><td class="num">${b.v[0] === top ? `<b>${b.v[0]}</b>` : b.v[0]}</td></tr>`).join('')}
       </tbody></table></div>`;
   }).join('');

@@ -706,3 +706,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .pb.on{border-color:var(--pc);background:#1a202c;color:#fff}
 .pcells{display:flex;flex-wrap:wrap;gap:3px;user-select:none}
 .pc{width:22px;height:22px;border-radius:4px;background:var(--pc);color:#0b0e14;font-size:10.5px;font-weight:700;display:grid;place-items:center;cursor:pointer}
+
+/* skill icons (game's skill menu) */
+.skn{white-space:nowrap}
+.skico{width:24px;height:24px;vertical-align:middle;margin:-4px 7px -4px 0}
