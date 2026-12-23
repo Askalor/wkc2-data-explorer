@@ -328,8 +328,20 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
   until at least 10 units up and near the target's height, then the skill's own motion. Likely: the rise counted as 0.1 s (3 frames), the shortest it can be; a target higher up takes longer. A character still in the air skips the jump.
 - **Dashes** (Twin Charge, Streak Rush, Detonator, Dauntless Charge): `Dash` in `common.nut` = starting motion, run to the target (100 → 600 or 1,000 units/s, at most 5 s), ending motion. The run depends on the distance, so there is no fixed time.
 - `battle_cmd 630[1]` of weapon skills: time added to the moment the result is due (`0x54f884`), not an extra wait of the gauge.
-- Skills with a rule of their own (row `250` effects): HPダメージ補正 by distance `0x0e2393a6` (Twin Charge, Streak Rush), HP left `0xe02df28a` (Twin Edge), hate `0x972ac21c` (Crowd Control);
-  命中率DOWN 50 with no time (Blind Swing). Their numbers were not worked out.
+- Skills with a rule of their own (row `250` effects): HPダメージ補正 by distance `0x0e2393a6` (Twin Charge, Streak Rush) and HP left `0xe02df28a`
+  (Twin Edge) — numbers not worked out in the app yet.
+  - **Crowd Control** — Confirmed (game code, 2026-12-23): hate `0x972ac21c`, row `160 [300, 300]`. In the damage effect (`0x58fc94`…`0x58fd34`)
+    the target's hate entry for the attacker is read (`0x570074`: entry `+12` + `+16`) and `0x433b10` gives bonus = damage × (v1 / 100) × min(1, hate / v2),
+    added to the damage. So the damage is × 1 at hate 0 and × 4 from hate 300. It is the hate of the enemy that is hit, not the number of foes.
+    Its row `710` is [0, 0] = × 1, and it has no row `180` (attack = 1.0 STR). It costs 2 AC and no MP.
+  - **Blind Swing** — Confirmed (game code, 2026-12-23): the second effect has row `130 [3]` (on the user) and is put on the attacker by effect 10
+    (`0x58e454` → `0x58bf98`, priority 2) before the hit roll (effect 11, priority 4): 命中率DOWN 50 = −50 points of hit chance (`0x59e9d0`). Row `710` × 2.4,
+    attack = 1.0 STR.
+- **Hate** — `battle_cmd` row `720 [a, b]` (handler `0x42f994`): each use that lands adds a to entry `+12` and b to `+16` (`0x590c30`…`0x590c84`); Nightmare and
+  Deathdriver [35, 0], Blind Swing [18, 35], Crowd Control [0, 0]. HP damage adds 0.05 × damage to `+16` (`0x590d40`…`0x590d88`, battle_base `0x38927d21`). Both
+  parts fall with time down to 0 (`0x570380`; the time unit was not read). Entries of 32 bytes, one list per target (268 bytes, up to 40).
+- Skills with AC cost 15 (row `660`): 27 player skills, every other one costs 0 to 3. The user confirmed in game that Inspire is not available; the optimizer
+  leaves all 27 out of its buff table (Likely the mark of content that was not released).
 
 ## 7. Gathering — Likely
 

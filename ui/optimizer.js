@@ -15,9 +15,11 @@ const OP_ATK_EL = ['Fire', 'Water', 'Wind', 'Earth'];
 function opLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(OP_KEY) || 'null'); } catch (e) { s = null; }
-  OP = Object.assign({who: '', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 1, bm: 'none', buf: {}}, s || {});
+  OP = Object.assign({who: '', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 1, buf: {}}, s || {});
   if (!(OP.v >= 3)) Object.assign(OP, {time: true, src: 'all', ws: []});      // choices saved before: every item of the game is the default
-  if (!(OP.v >= 5)) Object.assign(OP, {v: 5, tg: 'any', goal: 'items'});      // items first, skills only when asked for
+  if (!(OP.v >= 6)) { if (OP.bm !== 'pick') OP.buf = {}; delete OP.bm; }      // no more None / Strongest / Choose: only the table
+  if (!(OP.v >= 5)) Object.assign(OP, {tg: 'any', goal: 'items'});      // items first, skills only when asked for
+  OP.v = 6;
 }
 function opSave() { try { localStorage.setItem(OP_KEY, JSON.stringify(OP)); } catch (e) { /* storage not available */ } }
 
@@ -39,7 +41,8 @@ const opItems = () => OP.goal !== 'skills', opTg = () => opItems() ? 'plain' : O
 // ---------- buffs and debuffs ----------
 // the calculator's own lists (one skill per status, different statuses add up) and two more: Haste (クロックUP: the turn gauge × (1 − value ÷ 100),
 // 0x55db84 → 0x2a2218; animations and casts keep their time) and Evasion Down on the enemy (added to the chance to hit). A buff that is used up
-// by one hit (value 5 = 1: Terra Firma, Full Brace) is left out: it does not last through a fight
+// by one hit (value 5 = 1: Terra Firma, Full Brace) is left out: it does not last through a fight. So are the skills with an AC cost of 15
+// (Inspire, Dark Thrust, Bind Shot…; every other skill costs 0 to 3): content that players cannot use
 const OP_BUFF = {
   ...Object.fromEntries(Object.entries(DC_BUFF).filter(([, d]) => (d.atk || d.mag || d.hit || d.crit)[0] > 0)),
   'クロックUP': {l: 'Haste', ic: '', haste: 1},
@@ -47,7 +50,7 @@ const OP_BUFF = {
 function opBuffSkills() {
   const g = {};
   for (const x of [...(D.skills?.list || []), ...(D.skills?.knight || []).map(k => ({...k, kn: 1}))]) for (const b of x.bf || []) {
-    if (!OP_BUFF[b.j] || x.n === 'reserve' || b.v[4] === 1 || (x.kn && !DC_DEBUFF[b.j])) continue;
+    if (!OP_BUFF[b.j] || x.n === 'reserve' || x.ac === 15 || b.v[4] === 1 || (x.kn && !DC_DEBUFF[b.j])) continue;
     const l = g[b.j] = g[b.j] || [], n = x.n.replace(/^\+/, '');
     // ally: its text says that it reaches allies; the others work only on who uses them
     if (!l.some(y => y.n === n)) l.push({n, key: x.kn ? 'k|' + x.i : x.c + '|' + x.o, b, c: x.kn ? 0 : x.c, ally: /\b(ally|allies)\b/.test(x.d || '')});
@@ -55,24 +58,14 @@ function opBuffSkills() {
   for (const l of Object.values(g)) l.sort((x, y) => y.b.v[0] - x.b.v[0] || y.b.v[1] - x.b.v[1] || y.b.v[2] - x.b.v[2]);
   return g;
 }
-// Strongest: what a real party can keep up for a weapon class. Own buffs only from the skills of the weapon in hand (0x3ae474: a skill of wheels 1-6
-// needs its weapon; 7 and 8, the magic, need none), buffs of allies and debuffs on the enemy from any class, and only those of 45 s or more
-function opBufAuto(c, g = opBuffSkills()) {
-  const out = {};
-  for (const j of Object.keys(OP_BUFF)) {
-    const l = (g[j] || []).filter(x => x.b.t >= 45 && (OP_BUFF[j].k || x.ally || x.c === c || x.c > 6) && x.c);
-    if (l.length) out[j] = (l.find(x => x.n === 'Haste') || l[0]).key;
-  }
-  return out;
-}
 const opBufShown = (c, j) => c === 6 || !(OP_BUFF[j].mag || OP_BUFF[j].k === 'mdef');      // magic matters to the Staff only
-const opBufOf = (c, g) => OP.bm === 'auto' ? opBufAuto(c, g) : OP.bm === 'pick' ? OP.buf : {};
+const opBufOf = () => OP.buf || {};      // the ones picked in the table; nothing picked = no buffs
 // what the buffs of a weapon class add up to. Those on the enemy are the same for every class
 let OPBC = {};
 function opBuffSum(c) {
   if (OPBC[c]) return OPBC[c];
   const g = opBuffSkills(), o = {atk: [], mag: [], hit: 0, crit: 0, haste: 1, def: [], mdef: [], el: OP_RES.map(() => 0), n: 0, l: []};
-  for (const [j, key] of Object.entries(opBufOf(c, g))) {
+  for (const [j, key] of Object.entries(opBufOf())) {
     const x = (g[j] || []).find(y => y.key === key), d = OP_BUFF[j]; if (!x) continue;
     const v = x.b.v; o.n++; if (opBufShown(c, j)) o.l.push(x.n);
     if (d.atk) o.atk.push([v[d.atk[1]], v[d.atk[2]] || 0]); if (d.mag) o.mag.push([v[d.mag[1]], v[d.mag[2]] || 0]);
@@ -723,7 +716,6 @@ function opCalcSkill(x) { const c = DC_WCLASS[x.w.t]; return opSkillRows(c, x.w,
 function opCurrent() {
   const V = opView(); return {w: V.cur.w, set: V.set};
 }
-const opBufNames = c => { const g = opBuffSkills(); return Object.entries(opBufAuto(c, g)).filter(([j]) => opBufShown(c, j)).map(([j, k]) => g[j].find(x => x.key === k).n); };
 function opBufRows(g) {
   const row = j => dcStRow(j, OP_BUFF[j], g[j], OP.buf[j], 'data-opbuf'), ks = Object.keys(OP_BUFF).filter(j => g[j]);
   return `<div class="opl2">On You</div><div class="opbfs">${ks.filter(j => !OP_BUFF[j].k).map(row).join('')}</div><div class="opl2">On the Enemy</div><div class="opbfs">${ks.filter(j => OP_BUFF[j].k).map(row).join('')}</div>`;
@@ -734,10 +726,9 @@ function opRender() {
   const g = opPerson(), seg = (k, l, v) => `<div class="gseg">${l.map(([x, n, t, off]) => `<button data-ops="${k}" data-v="${x}"${String(v) === String(x) ? ' class="on"' : ''}${t ? ` title="${esc(t)}"` : ''}${off ? ' disabled' : ''}>${n}</button>`).join('')}</div>`;
   const names = [...new Set(['Avatar', ...PARTY])], L = D.calc?.lv?.n || 90, haveAn = (D.skills?.list || []).some(s => s.an);
   const lvs = opFoeLevels(OP.foe), cls = OP_CLASSES.filter(c => opSkillsOf(c).length);
-  const bufG = OP.bm === 'pick' ? opBuffSkills() : {};
+  const bufG = opBuffSkills(), bufN = Object.entries(OP.buf || {}).filter(([j, k]) => bufG[j]?.some(x => x.key === k)).length;
   const allW = opPieces('w', 'all');
   const useW = OP.ws.map(id => allW.find(w => opWid(w) === id)).filter(Boolean), useC = useW.length ? [...new Set(useW.map(w => DC_WCLASS[w.t]))].sort() : OP.cls;
-  const useBC = useC.length ? useC : OP.cls;
   const wLab = w => `${opName(w)}${(w.sl.own || w.sl.from)?.at ? ` <small>${esc((w.sl.own || w.sl.from).at)}</small>` : ''}`;
   const wList = () => { const l = allW.filter(w => OP.cls.includes(DC_WCLASS[w.t])).sort((a, b) => b.atk + b.mag - a.atk - a.mag || iname(a.id).localeCompare(iname(b.id)));
     return `<div class="oppk">${useW.length ? useW.map(w => `<button class="on" data-opwx="${esc(opWid(w))}" title="Take it off the list">${iimg(w.id)}${wLab(w)} ✕</button>`).join('') : '<p class="sub">Leave it empty to search every weapon. Click two or more to find one set of armor for all of them.</p>'}</div>
@@ -767,8 +758,7 @@ function opRender() {
       ${seg('tg', [['any', 'Every Weakness', 'One set of armor that suits every weakness'], ['neutral', 'One Weakness'], ['real', 'Real Enemies']], OP.tg)}
       ${OP.tg === 'any' ? '<p class="sub">The best set of armor for every weakness together, each with its best skill.</p>' : OP.tg === 'real' ? `<div class="dcpc opcl">${[['Normal', 'All Round', 'Every upgrade Normal, every enemy'], ...DC_ELEM.map(e => [e, `${gameIcon(DC_ELEM_IC[e], e)}${e}`, `Enemies weak to ${e}`]), ['mix', 'Any Element', 'Any split of normal and element levels, every enemy']].map(([v, l, t]) => `<button data-ops="el" data-v="${v}" title="${t}"${OP.el === v ? ' class="on"' : ''}>${l}</button>`).join('')}</div>` : `<div class="opl2">Weak To</div>
       ${[['wk', DC_KINDS], ['we', Object.entries(DC_ELEM_IC)]].map(([k, l]) => `<div class="dcpc">${[['', ''], ...l].map(([n, ic]) => `<button data-ops="${k}" data-v="${n}"${OP[k] === n ? ' class="on"' : ''}>${n ? gameIcon(ic, n) + n : 'None'}</button>`).join('')}</div>`).join('')}`}</div>` : ''}
-    ${opBox('buf', 'Buffs', false, `${seg('bm', [['none', 'None'], ['auto', 'Strongest', 'The strongest a party can keep up for the weapon: its own buffs, those of allies and the debuffs'], ['pick', 'Choose']], OP.bm)}
-      ${OP.bm === 'auto' ? useBC.map(c => `<p class="sub">${useBC.length > 1 ? `<b>${esc(opClassName(c))}</b>: ` : ''}${opBufNames(c).map(esc).join(', ')}</p>`).join('') : OP.bm === 'pick' ? opBufRows(bufG) : ''}`, {none: 'None', auto: 'Strongest', pick: 'Chosen'}[OP.bm], 'What your party keeps on you and on the enemy, from start to end. One skill per status, as in the game; different statuses add up. Strongest: your own buffs come only from the skills of your weapon, because the others cannot be used with it; allies can bring any. Haste shortens the turn gauge only, not the animation nor the cast. Buffs used up by one hit (Terra Firma, Full Brace) are not counted.')}
+    ${opBox('buf', 'Buffs', false, opBufRows(bufG), bufN ? `${bufN} Picked` : 'None', 'What your party keeps on you and on the enemy, from start to end. Nothing picked = no buffs. One skill per status, as in the game; different statuses add up. Your own buffs need the weapon of their class; allies can bring any. Haste shortens the turn gauge only, not the animation nor the cast. Buffs used up by one hit (Terra Firma, Full Brace) and skills that players cannot use (Inspire) are not listed.')}
     ${opBox('by', 'Compare By', false, `${seg('time', [['true', 'Damage per Minute', haveAn ? '' : 'The animation lengths were not found in the loaded files', !haveAn], ['false', 'Damage per Use']], OP.time)}
       ${OP.time ? `<div class="opl opgap"><span>Pause Between Attacks</span>${seg('gap', [[0, '0 s', 'No pause at all'], [0.5, '0.5 s'], [1, '1 s'], [2, '2 s']], OP.gap)}</div>` : ''}`, OP.time ? `Per Minute, ${OP.gap} s Pause` : 'Per Use', 'Damage per Minute: what counts in a long fight. One use takes the cast (spells and charged skills) plus the turn gauge (the weight of everything worn, which the game shows as Burden) or the animation, whichever is longer, and then your own pause: moving, getting staggered, choosing what to do. Air skills count the jump from the ground. Damage per Use: what one use deals on average, misses and criticals counted. Every stat of the armor and accessories counts in both (STR, DEX, AGI and the others, hit rate, critical, ATK). Only DEF and RES are not weighed, because they do not change the damage you deal; clothes without any DEF are left out.')}
     ${opBox('src', 'Items', false, `${seg('src', [['all', 'Every Item', 'Every item of the game at its highest enhancement'], ['mine', 'My Items', DCI.items.length ? `${DCI.items.length} pieces` : 'Open the game in RPCS3 to read your items', !DCI.items.length]], OP.src)}
@@ -797,7 +787,7 @@ function opRender() {
   q('[data-opk1]', r => r.onclick = () => { const k = r.dataset.opk1; OP.we = DC_ELEM.includes(k) ? k : ''; OP.wk = k && !OP.we ? k : ''; OP.tg = 'neutral'; opSave(); opRun(); });
   q('[data-opw]', b => b.onclick = () => { OPR.cls = +b.dataset.opw; opRender(); });
   q('[data-opcalc]', b => b.onclick = () => {
-    const x = opCurrent(), s = opState(); for (const [j, k] of Object.entries(opBufOf(DC_WCLASS[x.w.t]))) if (DC_BUFF[j]) s.buf[j] = k; else if (DC_DEBUFF[j]) s.dbf[j] = k; s.slots.w = x.w.sl;
+    const x = opCurrent(), s = opState(); for (const [j, k] of Object.entries(opBufOf())) if (DC_BUFF[j]) s.buf[j] = k; else if (DC_DEBUFF[j]) s.dbf[j] = k; s.slots.w = x.w.sl;
     for (const [k] of DC_SLOTS) if (x.set[k]) s.slots[k] = x.set[k].sl;
     Object.assign(DC, {slots: s.slots, plv: s.plv, sup: {...s.sup}, pas: {...s.pas}, game: s.game, shot: null, tab: 'eq', buf: s.buf, dbf: s.dbf, sk: opCalcSkill(x)}); dcSave(); location.hash = '#/tools/damage';
   });
