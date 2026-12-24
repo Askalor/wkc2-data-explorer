@@ -322,7 +322,7 @@ const NAV = [
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Damage Meter', '#/tools/meter'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer'], ['Combos', '#/tools/combos'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer'], ['Combos', '#/tools/combos'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
@@ -380,6 +380,7 @@ P.home = () => {
     ${card('#/wishlist', icon('star'), 'Wishlist', 'What You Want to Make and the Materials Still Missing')}
     ${card('#/tools/live', icon('box'), 'Live Inventory', 'Your Items, Read From RPCS3 While You Play')}
     ${card('#/tools/meter', icon('tool'), 'Damage Meter', 'Who Dealt, Took and Healed How Much, While You Play')}
+    ${card('#/tools/enemy', icon('tool'), 'Enemy Window', 'Level, HP and Body Parts of Your Target, While You Play')}
     ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama Stats Planner')}
     ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
     ${card('#/tools/optimizer', icon('tool'), 'Damage Optimizer', 'The Best Weapon, Upgrades and Armor for a Skill')}
@@ -2442,6 +2443,7 @@ function route() {
       : a === 'skills' ? P.skills(+b || 1)
       : a === 'tools' && b === 'combos' ? P.combos()
       : a === 'tools' && b === 'meter' ? P.meter()
+      : a === 'tools' && b === 'enemy' ? P.enemy()
       : a === 'tools' && b === 'aggro' ? P.aggro()
       : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()

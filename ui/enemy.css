@@ -1,0 +1,21 @@
+/* Enemy: its window over the game (enemy.html) and its page in the app */
+.en{padding:5px 7px 7px}
+.en-m,.en-p{position:relative;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 8px;border-radius:3px;overflow:hidden;background:#1a202c}
+.en-m{height:2.1em;font-weight:700;cursor:pointer}
+.en i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;transition:width .15s}
+.en-m i{background:#79342d}
+.en span,.en b{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.en b{flex:none;font-variant-numeric:tabular-nums}
+.en-mp{height:4px;margin-top:2px;border-radius:2px;background:#1a202c;position:relative;overflow:hidden}
+.en-mp i{background:#3d7cf5}
+.en-l{margin:5px 0 0 14px;font-size:.92em;color:#c3c9d6}
+.en-p{height:1.8em;margin-bottom:2px}
+.en-p span{flex:1}
+.en-p b{font-weight:500}
+.en-p em{position:relative;flex:none;font-style:normal;font-weight:600;font-size:.88em}
+.en-p i{background:#2d3546}
+.en-p.off{color:var(--dim);background:none}
+.en-p.Drop em{color:#e0b45c}.en-p.Drop i{background:#594722}
+.en-p.Stagger em{color:#8fb6ff}.en-p.Stagger i{background:#24416f}
+.en-p.Cancel em{color:#ff9c90}.en-p.Cancel i{background:#7a332b}
+.en-none{color:var(--dim);padding:5px 8px}

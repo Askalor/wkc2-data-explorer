@@ -36,6 +36,8 @@ function meterUI(el) {
     if (S.sized) S.sized();
   });
   return Object.assign(S, {
+    every: 300,
+    live: v => v.quest,
     show(v) {
       if (v.run !== S.run) S.back = 0;           // a new quest: show it
       S.run = v.run; S.v = v;
@@ -56,10 +58,10 @@ if (typeof P !== 'undefined') {
       const ui = meterUI(el), here = () => document.body.contains(el);
       const tick = () => { if (here()) API.meter_view().then(v => { if (here()) { ui.show(v); setTimeout(tick, 500); } }).catch(() => setTimeout(tick, 2000)); };
       const set = o => { $('#dmon').checked = o.on; $('#dmop').value = o.opacity; $('#dmopv').textContent = o.opacity + '%'; };
-      API.meter_settings().then(set);
-      $('#dmon').onchange = e => API.set_meter_pref('on', e.target.checked).then(set);
+      API.panel_settings('meter').then(set);
+      $('#dmon').onchange = e => API.panel_pref('meter', 'on', e.target.checked).then(set);
       $('#dmop').oninput = e => { $('#dmopv').textContent = e.target.value + '%'; };
-      $('#dmop').onchange = e => API.set_meter_pref('opacity', +e.target.value);
+      $('#dmop').onchange = e => API.panel_pref('meter', 'opacity', +e.target.value);
       tick();
     });
     return page(`<h1>Damage Meter</h1>

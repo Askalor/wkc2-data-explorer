@@ -33,7 +33,7 @@ from core.vfs import GameFS, find_usrdir       # noqa: E402
 from core.live import (LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus,  # noqa: E402
                        window_rect, move_window, monitor_of, bring_front, cursor_pos, set_rect)
 from core import wishlist                      # noqa: E402
-from core import meter                         # noqa: E402
+from core import foe, meter                    # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
 CONF_DIR = os.path.join(_APPDATA, 'WKC2DataExplorer')
@@ -45,6 +45,7 @@ THUMB_VER = 3     # 3: pictures saved before could be empty (made again)
 OV_TITLE, OV_W, OV_H, OV_HEAD = 'WKC2 Overlay', 300, 320, 38    # overlay window: title, size, height of the title bar
 OV_MIN, OV_MAX = (240, 160), (900, 1000)                         # sizes the player can drag it to
 DM_TITLE, DM_W, DM_H = 'WKC2 Damage Meter', 300, 420              # the damage meter's window: its height is the most it grows to
+EN_TITLE, EN_W, EN_H = 'WKC2 Enemy', 300, 420                     # the enemy window: the same
 WE_TITLE, WE_W, WE_H = 'WKC2 Wishlist', 560, 600                  # the wishlist window opened by the overlay's +
 
 
@@ -74,7 +75,7 @@ def save_conf(c):
 
 
 class Panel:
-    """a small always-on-top window over the game (the wishlist overlay, the damage meter): its settings (keys
+    """a small always-on-top window over the game (the wishlist overlay, the damage meter, the enemy): its settings (keys
     <key>, <key>_opacity, <key>_rel…), its place on the game's monitor, its size and its opacity"""
 
     def __init__(self, api, key, title, size, on, rel):
@@ -267,6 +268,9 @@ class Api:
         self._ovp = Panel(self, 'overlay', OV_TITLE, (OV_W, OV_H), True, ['r', 24, 't', 70])
         self._dmp = Panel(self, 'meter', DM_TITLE, (DM_W, DM_H), False, ['l', 24, 't', 120])
         self._dmp.fit_h = 120
+        self._enp = Panel(self, 'enemy', EN_TITLE, (EN_W, EN_H), False, ['l', 24, 'b', 200])
+        self._enp.fit_h = 76
+        self._foe = None                             # the enemy window's reader
         self._feed, self._names = None, ({}, {})     # damage meter: its reader; names of quests and skills
 
     # ---------- settings ----------
@@ -381,14 +385,6 @@ class Api:
         except Exception:
             traceback.print_exc()
 
-    def meter_settings(self):
-        return dict(self._dmp.settings(), live=self._conf.get('live', True))
-
-    def set_meter_pref(self, key, value):
-        """on, font, mode or opacity"""
-        self._dmp.pref(key, value)
-        return self.meter_settings()
-
     def meter_view(self):
         return self._feed.view(*self._names) if self._feed else dict(state='unsupported', quest=False, views=[])
 
@@ -396,20 +392,40 @@ class Api:
         if self._feed:
             self._feed.reset()
 
-    def meter_corner(self, corner):
-        self._dmp.corner(corner)
+    # ---------- enemy window (core/foe.py): the targeted enemy's level, HP and body parts ----------
+    def enemy_view(self):
+        return self._foe.view() if self._foe else dict(state='unsupported', foe=None)
 
-    def meter_small(self, small):
-        self._dmp.small(small)
+    # ---------- what the damage meter and the enemy window share (ui/panel.js); key: meter or enemy ----------
+    def _panel(self, key):
+        return self._enp if key == 'enemy' else self._dmp
 
-    def meter_fit(self, h):
-        self._dmp.fit(h)
+    def panel_settings(self, key):
+        p = self._panel(key)
+        return dict(p.settings(), live=self._conf.get('live', True), parts=p.get('parts', True))
 
-    def meter_grip(self):
-        self._dmp.grip()
+    def panel_pref(self, key, name, value):
+        """on, font, mode, opacity or parts (enemy: show the body parts)"""
+        if name == 'parts':
+            self._panel(key).put('parts', bool(value))
+        else:
+            self._panel(key).pref(name, value)
+        return self.panel_settings(key)
 
-    def meter_off(self):
-        self._dmp.off()
+    def panel_corner(self, key, corner):
+        self._panel(key).corner(corner)
+
+    def panel_small(self, key, small):
+        self._panel(key).small(small)
+
+    def panel_fit(self, key, h):
+        self._panel(key).fit(h)
+
+    def panel_grip(self, key):
+        self._panel(key).grip()
+
+    def panel_off(self, key):
+        self._panel(key).off()
 
     # ---------- wishlist ----------
     def wishlist_items(self):
@@ -599,8 +615,8 @@ class Api:
 
     def _overlay_loop(self):
         """every second: show the overlays that are on while the game is on screen, hide them otherwise"""
-        while self._ovp.win is not None or self._dmp.win is not None:
-            for p in (self._ovp, self._dmp):
+        while any(p.win is not None for p in (self._ovp, self._dmp, self._enp)):
+            for p in (self._ovp, self._dmp, self._enp):
                 try:
                     with self._live_lock:
                         allowed = self._conf.get('live', True) and not self._hidden
@@ -1022,7 +1038,7 @@ def _overlay(webview, api, main_window):
         sw, sh = webview.screens[0].width, webview.screens[0].height
     except Exception:
         sw, sh = 1920, 1080
-    for p, page, x0 in ((api._ovp, 'overlay.html', None), (api._dmp, 'meter.html', 24)):
+    for p, page, x0 in ((api._ovp, 'overlay.html', None), (api._dmp, 'meter.html', 24), (api._enp, 'enemy.html', 24)):
         w, h = p.dims()
         h = OV_HEAD if p.get('small', False) else h if p.fit_h is None else p.fit_h
         x, y = sw - w - 24 if x0 is None else x0, 90
@@ -1051,8 +1067,8 @@ def _overlay(webview, api, main_window):
     api._we.events.closed += we_closed
 
     def closed():
-        wins = (api._ovp.win, api._dmp.win, getattr(api, '_we', None))
-        api._ovp.win = api._dmp.win = api._we = None
+        wins = (api._ovp.win, api._dmp.win, api._enp.win, getattr(api, '_we', None))
+        api._ovp.win = api._dmp.win = api._enp.win = api._we = None
         for w_ in wins:
             try:
                 w_ and w_.destroy()
@@ -1064,6 +1080,9 @@ def _overlay(webview, api, main_window):
     api._feed = meter.Feed(os.path.join(CONF_DIR, 'meter'),
                            lambda: api._conf.get('live', True) and api._dmp.get('', False))
     api._feed.start()
+    api._foe = foe.Feed(lambda: api._conf.get('live', True) and api._enp.get('', False),
+                        lambda: (api._dd or {}).get('foe'))
+    api._foe.start()
 
 
 if __name__ == '__main__':

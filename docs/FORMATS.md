@@ -1034,6 +1034,21 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   reads the fields (`core/live.py` `_copy_stats`) instead of working the values out. A list of pointers to
   the avatar's equipment sits at `0x344b7ed0` (meaning not read).
 
+## Target and body parts in memory (Enemy Window, `core/foe.py`) — read in the game code (US v01.01, 2026-12-24), not tested in game yet
+- Target: `[[[0x14fb0fc] + 100] + 540]` = target record (0 = none), `+0` character id (`0x3108fc`); the Target window `0x895d7c` turns it into the character with `0x3a3918`.
+- Enemy object (class `0x13595c8`): `+24` chara_base id, `+48` u32 HP, `+58` u16 MP, `+60` level, `+61`/`+62` number of targets/parts, `+64` targets of 8 bytes (name crc,
+  text key), `+128` parts of 28 bytes (`+8` function point crc, `+12` u16 max HP), `+672` u16 max HP, `+674` u16 max MP. 16-bit HP with the top bit = 32767 + rest × 100 (`0x438288`);
+  the parts' maximum goes into the fight without decoding (`0x3a1894` → `0x5a7cb8`).
+- Part state (328 bytes, made by `0x56dac4`): found by unit id in the hash list at `S + 16`, `S = [M + 127692]` (`0x560870`). `+0` name crc, `+4` `.cfp` data, `+8 + 8 × target`
+  = function point in use now, `+136 + 12 × function point` = HP now (float). The list belongs to the local manager, not to the shared state. **Not read:** whether a console that is not the
+  host keeps the part HP of an online fight up to date.
+- Hit: the damage is taken from the function point's HP; at 0 it breaks (`0x591de4`). The HP comes back over time (`0x58046c`) and in full after a break (`0x580c28`).
+- What breaking does comes from the `.cfp` (`FP_EFFECT` → `FPE_DATA`), and a target changes function point during the fight (`TGFP_COND`). Kinds in the 217 files: item drop; fall
+  (kneel, down or dizzy; evasion −100, most also cancel the attack); cancel of the attack being charged (state `st_eff_0800` with the command, so only while that attack charges);
+  other. Of the 82 enemy files with a charge state, 66 give the cancel to one target, 12 to several and 4 to none.
+- **Turn Break** (commands tested by `0x427560`; all four are named Turn Break): `0x5922e4` sets the function point in use of every target to 0 HP at once, whatever is left, except those with
+  `FPE_INVALID_TURNBREAK` (`+12` bit 1): all 69 drops, 20 of the 139 cancels, 50 of the 90 others, no fall. An earlier check (`0x55bc00`) can refuse the whole effect: not read.
+
 ## Battle state in memory (Damage Meter, `core/meter.py`) — read in the game code and checked in one online session (US v01.01, 2026-12-24)
 - Manager `M = [0x14ff6b4]` (`0x54d884`); state `B = [M + 12]`, 48,216 bytes, class `CBattleSharedMemory`, read by every console (`0x59a7ac`).
 - `B + 3156`: 40 units × 204 bytes: `+0` HP, `+4` u16 MP. `B + 17972`: 80 actions × 28: `+0` command (`battle_cmd` 210), `+4` time in ms, `+8` u16 unit

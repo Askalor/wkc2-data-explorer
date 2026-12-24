@@ -1419,6 +1419,28 @@ def build(fs, progress=lambda m: None):
                     pass
         cfp_tg[nm] = m_
 
+    # for the enemy window (core/foe.py): names by chara_base id and by text key, and what breaking a function point does
+    # (.cfp FP_EFFECT → FPE_DATA): an item, a fall (kneeling, down, dizzy: evasion −100), the attack being charged is
+    # cancelled, something else (a mode or an organ of the monster). By the .cfp's own name (TEMPLATE_NAME).
+    foe_win = dict(n={'%08x' % (k & 0xffffffff): v[1] for k, v in base_name.items() if v[1]}, t={}, k={})
+    for st in stats.values():
+        for _c, k in st.get('tg', []):
+            n = names['chara_text_en.cfg.bin'].get(k)
+            if n:
+                foe_win['t']['%08x' % k] = ' '.join(w[:1].upper() + w[1:] for w in n.split())
+    for nm, d in sorted(cfp.items()):
+        t = re.sub(r'//[^\n]*', '', d.decode('cp932', 'replace'))
+        nt = re.search(r'TEMPLATE_NAME\s+"([^"]*)"', t)
+        ks = {}
+        for m in re.finditer(r'FP_EFFECT\s+"([^"]+)"\s*;(.*?)FP_EFFECT_END', t, re.S):
+            fx = ' '.join(re.findall(r'FPE_DATA\s+([^;]+);', m.group(2)))
+            kind = ('Drop' if '"アイテム"' in fx else 'Stagger' if re.search('st_eff_0315|PS[^"]*(膝つき|ダウン|ピヨリ|腹這い)', fx)
+                    else 'Cancel' if '技キャンセル"' in fx else 'Break' if fx else '')
+            if kind:
+                ks['%08x' % crc(m.group(1).encode('cp932', 'replace'))] = kind
+        for k in {nm.rsplit('.', 1)[0]} | ({nt.group(1)} if nt else set()):
+            foe_win['k'].setdefault('%08x' % crc(k.encode('cp932', 'replace')), {}).update(ks)
+
     def part_names(st):
         tgn = {k: names['chara_text_en.cfg.bin'].get(t) for k, t in st.get('tg', [])}
         fm = cfp_tg.get(st.get('mdl'), {})
@@ -2315,7 +2337,7 @@ def build(fs, progress=lambda m: None):
         gprod={str(k): v for k, v in gprod.items()}, statues={str(k): v for k, v in statues.items()},
         packs={str(k): [str(i) for i in v] for k, v in packs.items()},
         pack_max={str(k): v for k, v in pack_max.items()}, unlocks={str(k): v for k, v in unlocks.items()},
-        formulas=formulas(fs), knight_res=knight_resist(fs),
+        foe=foe_win, formulas=formulas(fs), knight_res=knight_resist(fs),
         skills=sk_all,
         skill_icons=build_skill_icons(fs, {r['ic'] for r in sk_all.get('list', []) if r.get('ic', -1) >= 0}),
         calc=dict(eq=calc_equipment(eqraw, items), st=calc_st, pn=calc_pn, ail=calc_ail, lv=player_levels(fs),
