@@ -286,6 +286,18 @@ RX_SP = re.compile(r'^(?:map_(?P<m>[a-z0-9]+)|quest_(?P<q>q[a-z]+\d+)_(?P<qm>[a-
 RX_DROP = re.compile(r'^quest_(?P<q>q[a-z]+\d+)_[a-z0-9]+(?:_boss)?_ene_drop\.cfg\.bin$')
 
 
+def knight_resist(fs):
+    """base ailment resistance of the Knights: chara_btl_param 423 of k0001_prm0001 (handler 0x4391ec, entry +34; all the
+    Knights have the same): Poison, Paralysis, Sleep, Silence, Shackle, KO"""
+    cur = None
+    for x in cfg_parse(fs.hpk(COMMON).get('chara_btl_param.cfg.bin') or b'')[1]:
+        if x['id'] == 410:
+            cur = x['params'][0] & 0xffffffff
+        elif x['id'] == 423 and cur == zlib.crc32(b'k0001_prm0001'):
+            return [i32(v) for v in x['params'][:6]]
+    return []
+
+
 def formulas(fs):
     """constants of the game's formulas, read from the newest battle_param pack (battle_base.cfg.bin, rows
     110 [crc, value]; row handler 0x42b240 -> 0x42b248 keeps them in a 37-float block that 0x56a4c4 copies into
@@ -1046,6 +1058,8 @@ def build(fs, progress=lambda m: None):
                 cur.setdefault('st', {})['maxup'] = p[0]   # highest enhancement level (+5/+10/+20) — Likely
             elif key in ('item_armor_armor', 'item_armor_shield') and x['id'] in (1201, 1202, 1311, 1204, 1208):
                 weapon_row(cur.setdefault('st', {}), x['id'], [i32(v) for v in p])
+            elif key == 'item_accessory' and x['id'] == 1208 and any(p[:4]):   # ailment resistance (0x3b3314 adds it to the armor's)
+                weapon_row(cur.setdefault('st', {}), 1208, [i32(v) for v in p])
             elif x['id'] == 1099:
                 ic = item_icon_key(*kind)
                 if ic:
@@ -2301,7 +2315,7 @@ def build(fs, progress=lambda m: None):
         gprod={str(k): v for k, v in gprod.items()}, statues={str(k): v for k, v in statues.items()},
         packs={str(k): [str(i) for i in v] for k, v in packs.items()},
         pack_max={str(k): v for k, v in pack_max.items()}, unlocks={str(k): v for k, v in unlocks.items()},
-        formulas=formulas(fs),
+        formulas=formulas(fs), knight_res=knight_resist(fs),
         skills=sk_all,
         skill_icons=build_skill_icons(fs, {r['ic'] for r in sk_all.get('list', []) if r.get('ic', -1) >= 0}),
         calc=dict(eq=calc_equipment(eqraw, items), st=calc_st, pn=calc_pn, ail=calc_ail, lv=player_levels(fs),

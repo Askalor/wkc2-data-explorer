@@ -574,6 +574,7 @@ function statBox(st, id) {
   const p2 = (st.wt ? row(`Weight: ${esc(st.wt)}`) : '') +
     (st.eff || []).map(([n, ic]) => row(`Added Effect: ${gameIcon(ic, n)}${esc(n)}`)).join('') +
     (st.ares?.length ? row(`Resists: ${st.ares.map(([n, v, ic]) => `${gameIcon(ic, n)}${esc(n)} <span class="sub">+${v}</span>`).join(' / ')}`) : '');
+  if (!p1) return `<div class="info2"><div class="info"><div class="ih">Information</div>${p2}</div></div>`;     // accessories
   return `<div class="info2"><div class="info"><div class="ih">Information <span>1/2</span></div>${p1}</div>` +
     `<div class="info"><div class="ih">Information <span>2/2</span></div>${p2 || row('<span class="sub">—</span>')}</div></div>`;
 }
@@ -677,7 +678,7 @@ P.item = id => {
     h = h.replace('<div class="meta">', `<div class="meta"><button class="btn sm" data-wlitem="${id}">${icon('star', 'currentColor')} Add to Wishlist</button>`);
   if (has3d) attachModel(it.mdl2 ? [['Male', it.mdl], ['Female', it.mdl2]] : [['', it.mdl]]);
   // weapon descriptions are the game's page 2 (weight, added effect), already shown by statBox
-  if (it.d && (!it.st || it.g === 'Artifacts')) h += `<div class="box">${nl(it.d)}</div>`;   // Artifacts: the description is the effect
+  if (it.d && (!it.st || it.g === 'Artifacts' || it.c === 'Accessories' && !/^Resists:[^\\]*$/.test(it.d))) h += `<div class="box">${nl(it.d)}</div>`;   // Artifacts: the description is the effect
   h += statBox(it.st, id) || (usedBy(id) ? `<p class="uline">Used by ${usedBy(id)}</p>` : '');
   h += enhanceBox(id, it.st);
   h += itemDamage(it);
@@ -1891,6 +1892,7 @@ P.formulas = () => {
     ${sec('Hit Chance', '', 'var(--violet)')}${fHit()}
     ${sec('Critical Hits', '', 'var(--violet)')}${fCrit()}
     ${sec('Blocking', '', 'var(--violet)')}${fGuard()}
+    ${sec('Status Effects', '', 'var(--violet)')}${fStatus()}
     ${sec('More Details', '', 'var(--violet)')}
     ${fFold('Critical, Hit and Guard of Every Weapon and Shield', fClasses())}
     ${fFold('Durability', fDurability())}
@@ -2229,6 +2231,25 @@ function fHit() {
       <li><b>Fallen enemies</b>: about a third of the enemies lose all their evasion while they are down (10 or 15 seconds), so every attack hits.</li>
       <li><b>Combos</b> never miss.</li>
       <li>The first hit on a sleeping, stunned or paralysed enemy always lands.</li></ul>`;
+}
+// chance of an ailment on a player: the attack's chance − resistance (0x5ab6c0, 0x5ab1e8), the resistance = row 1208 of the worn
+// armor, shield and accessories (0x3b2e94…0x3b33e4); the status window stops at 99 (0x6003b4)
+function fStatus() {
+  const top = {}, slot = it => it.c === 'Accessories' ? 'Accessory' : it.c === 'Shields' ? 'Shield' : it.s;
+  for (const it of Object.values(D.items)) if (it.n && ['Armor', 'Shields', 'Accessories'].includes(it.c)) for (const [n, v] of it.st?.ares || []) { const t = top[slot(it)] ||= {}; t[n] = Math.max(t[n] || 0, v); }
+  const th = AIL_KIND.map(([n, ic]) => `<th><span>${gameIcon(ic, n)}${n}</span></th>`).join(''), K = D.knight_res || [];
+  const row = (n, f) => `<tr><td class="lv">${n}</td>${AIL_KIND.map(([k], i) => { const v = f(k, i); return v >= 100 ? '<td class="weak">Immune</td>' : `<td>${v ? '+' + v : '—'}</td>`; }).join('')}</tr>`;
+  const res = [0, 10, 30, 50, 70, 100];
+  return `<div class="fbox"><div>Chance = Attack's Chance − Your Resistance</div></div>
+    <div><div class="restbl"><table><tr><th>Attack's Chance</th>${res.map(r => `<th>${r ? '+' + r : 'No Resistance'}</th>`).join('')}</tr>
+      ${[100, 60, 30].map(c => `<tr><td class="lv">${c}%</td>${res.map(r => c > r ? `<td>${c - r}%</td>` : '<td class="weak">Immune</td>').join('')}</tr>`).join('')}</table></div></div>
+    <ul class="flist"><li><b>100 makes you immune.</b> Each point takes 1% off the chance.</li>
+      <li>Armor, shield and both accessories add up. No stat changes it.</li>
+      <li>Each effect has its own resistance.</li>
+      <li>The status menu shows 99 at most, even with 100.</li></ul>
+    <h3>Highest Resistance per Item</h3>
+    <div class="restbl ailtbl"><table><tr><th></th>${th}</tr>${['Body', 'Arms', 'Legs', 'Feet', 'Shield', 'Accessory'].filter(s => top[s]).map(s => row(s, k => top[s][k] || 0)).join('')}
+      ${K.length ? row('Incorruptus', (k, i) => K[i]) : ''}</table></div>`;
 }
 function fCrit() {
   return `<div class="fbox"><div>Critical Chance = 0.78% + Weapon + Accessories + Buffs and Passives</div></div>
