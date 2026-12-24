@@ -145,7 +145,46 @@ const matlink = ([id, q, up]) => `${ilink(id)}${plus(up)}${q > 1 ? ' ×' + q : '
 const mname = m => D.maps[m] || X.mapGuess?.[m] || m.toUpperCase();
 const mlink = m => WEB ? esc(mname(m)) : `<a href="#/map/${m}">${esc(mname(m))}</a>`;
 const qname = q => D.quests[q]?.t || q;
-const qlink = q => `<a href="#/quest/${q}">${esc(qname(q))}</a> <span class="pill">${q}</span>`;
+const qlink = q => `<a href="#/quest/${q}">${esc(qname(q))}</a> <span class="pill">${q}</span>${chapTag(q)}`;
+// ---------- story chapters (D.story, read from the scripts of the story quests: core/gamedata.py story_chapters) ----------
+// [first, last] chapter of a story quest (qm…) or of the time a Free Roaming map (qf…) is open; null for everything else
+const chapOf = q => { const S = D.story, m = /^qm(\d+)$/.exec(q || ''), n = m ? Math.floor(m[1] / 1000) : 0; return !S || !D.quests[q] ? null : m ? (S.at[n] ? [n, n] : null) : S.ch[q] || null; };
+const chapEnd = () => Math.max(...Object.keys(D.story.at));
+const chapTxt = ([a, b]) => a === b ? `Chapter ${a}` : b === chapEnd() ? `Chapter ${a}+` : `Chapter ${a}–${b}`;
+const chapTag = q => { const c = chapOf(q); return c ? ` <span class="pill chap" tabindex="0" data-chap="${q}">${chapTxt(c)}</span>` : ''; };
+// the box of the tag: places and levels only. Bosses are left out on purpose (spoilers)
+function chapTip(q) {
+  const S = D.story, c = chapOf(q), roam = qplace(q) === 'roam', num = x => Math.floor(x.slice(2) / 1000), at = x => `${esc(qname(x))} <small>${x}</small>`;
+  const row = (l, v) => v ? `<div><span>${l}</span><b>${v}</b></div>` : '';
+  const line = (n, l0, l1) => { const x = S.at[n]; return x ? row(num(x) === n ? l0 : l1, at(x)) : ''; };
+  let h = `<h4>${chapTxt(c)}</h4>`;
+  if (roam) {
+    const w = S.open[q], z = w[w.length - 1][1];
+    h += '<p>When you can visit this map in Free Roaming</p>' + row('Opens After', at(w[0][0])) + row(z ? 'Closes In' : 'Closes', z ? at(z) : 'Stays Open') + (w.length > 1 ? '<p>It closes for a while in between.</p>' : '');
+  }
+  if (c[0] === c[1]) {
+    const n = c[0], qs = Object.keys(D.quests).filter(x => /^qm\d+$/.test(x) && num(x) === n).sort((a, b) => a.slice(2) - b.slice(2));
+    const maps = [...new Set(qs.flatMap(x => (D.quests[x].maps || []).filter(m => D.maps[m]).map(mname)))];
+    const l = qs.flatMap(x => (X.quests[x]?.enemies || []).filter(e => e.p.t !== 'boss').flatMap(e => e.p.lv));
+    if (roam) h += `<h5>Chapter ${n}</h5>`; else if (qs.includes(q)) h += `<p>Part ${qs.indexOf(q) + 1} of ${qs.length}</p>`;
+    h += line(n, 'Starts In', 'Starts After') + line(n + 1, 'Ends Before', 'Ends With') + row('Maps', esc(maps.join(', '))) + (l.length ? row('Enemy Level', lv([Math.min(...l), Math.max(...l)])) : '');
+  }
+  return h;
+}
+let CHAPEL = null;
+function chapShow(t) {
+  if (!t) { CHAPEL?.remove(); return; }
+  CHAPEL ||= Object.assign(document.createElement('div'), {className: 'chaptip'});
+  CHAPEL.innerHTML = chapTip(t.dataset.chap); document.body.appendChild(CHAPEL);
+  const b = t.getBoundingClientRect(), h = CHAPEL.offsetHeight, w = CHAPEL.offsetWidth;
+  CHAPEL.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left)) + 'px';
+  CHAPEL.style.top = (b.bottom + 6 + h > innerHeight ? Math.max(8, b.top - h - 6) : b.bottom + 6) + 'px';
+}
+for (const [on, off] of [['mouseover', 'mouseout'], ['focusin', 'focusout']]) {
+  document.addEventListener(on, e => { const t = e.target.closest?.('[data-chap]'); if (t) chapShow(t); });
+  document.addEventListener(off, e => { if (e.target.closest?.('[data-chap]')) chapShow(null); });
+}
+addEventListener('hashchange', () => chapShow(null)); addEventListener('scroll', () => chapShow(null), true);
 // the enemy's main drop table (the common table used in the most places); other tables are quest- or boss-specific
 const mainVar = e => e._main !== undefined ? e._main : (e._main = [...e.vars].filter(v => v.drop)
   .sort((a, b) => (b.drop.startsWith('c:') - a.drop.startsWith('c:')) || b.places.length - a.places.length)[0] || null);
@@ -1395,13 +1434,13 @@ function mapAt(code, kind) {
   // enemies open on the last Free Roaming entry, gathering on the map's own points
   if (!all.includes(MAPWHEN[k])) MAPWHEN[k] = kind === 'enemies' ? roam[roam.length - 1] ?? all[all.length - 1] : all[0];
   const cur = MAPWHEN[k], foes = q => foeList(q ? X.quests[q].enemies.filter(r => r.p.map === code) : m.enemies);
-  const name = q => { if (!q) return kind === 'enemies' ? 'Target Monsters' : "The Map's Own Points"; if (kind !== 'enemies') return `${qname(q)} (${q})`;
-    const f = foes(q), b = f.filter(x => x.p.t === 'boss').map(x => D.enemies[x.ei].n), l = f.flatMap(x => x.lv);
-    return `Lv. ${lv([Math.min(...l), Math.max(...l)])} · ${count(f.length, 'enemy', 'enemies')}${b.length ? ' · Boss: ' + b.join(', ') : ''} (${q})`; };
+  const name = q => { if (!q) return kind === 'enemies' ? 'Target Monsters' : "The Map's Own Points"; if (kind !== 'enemies') return `${chapOf(q) ? chapTxt(chapOf(q)) + ' · ' : ''}${qname(q)} (${q})`;
+    const f = foes(q), b = f.some(x => x.p.t === 'boss'), l = f.flatMap(x => x.lv);
+    return `${chapOf(q) ? chapTxt(chapOf(q)) + ' · ' : ''}Lv. ${lv([Math.min(...l), Math.max(...l)])} · ${count(f.length, 'enemy', 'enemies')}${b ? ' + Boss' : ''} (${q})`; };
   const opt = q => `<option value="${q}"${q === cur ? ' selected' : ''}>${esc(name(q))}</option>`;
   const groups = [['roam', 'Free Roaming'], ['story', 'Story Chapters'], ['lobby', 'Online Lobbies']].map(([p, l]) => { const o = all.filter(q => q && qplace(q) === p); return o.length ? `<optgroup label="${l}">${o.map(opt).join('')}</optgroup>` : ''; }).join('');
   const pick = all.length > 1 ? `<div class="cbfs"><label class="cbf"><span>${kind === 'enemies' ? 'Which Enemies' : 'Which Points'}</span><select data-mapwhen="${k}">${all.includes('') ? opt('') : ''}${groups}</select></label></div>` : '';
-  const sub = kind !== 'enemies' ? '' : cur ? `<p class="sub">The enemies of a map change along the story. This is ${qplace(cur) === 'roam' ? 'Free Roaming' : qplace(cur) === 'story' ? 'a story chapter' : 'a lobby'}: <a href="#/quest/${cur}">${esc(qname(cur))}</a> <span class="pill">${cur}</span></p>`
+  const sub = kind !== 'enemies' ? '' : cur ? `<p class="sub">The enemies of a map change along the story. This is ${qplace(cur) === 'roam' ? 'Free Roaming' : qplace(cur) === 'story' ? 'a story chapter' : 'a lobby'}: ${qlink(cur)}</p>`
     : '<p class="sub">Target Monsters: unique monsters, each with its own place on the map.</p>';
   return pick + sub + (kind === 'enemies' ? enemyPane(foes(cur), [code], cur || null) : gatherPane([code], cur || null));
 }
@@ -1543,11 +1582,12 @@ const qkind = q => { const k = D.quests[q]?.k; return (k === 1 && !q.startsWith(
 // columns for the entries that are not quests: what can be found there
 const entryCols = (withMaps = true) => [
   {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
+  {l: 'Chapter', v: r => chapOf(r.q)?.[0] || 99, s: r => chapOf(r.q) ? chapTxt(chapOf(r.q)) : '', h: r => chapTag(r.q)},
   {l: 'Title', v: r => qname(r.q), h: r => `<a href="#/quest/${r.q}">${esc(qname(r.q))}</a>`},
   ...(withMaps ? [{l: 'Maps', s: r => [...(X.quests[r.q]?.maps || D.quests[r.q]?.maps || [])].map(mname).join(' '), h: r => [...(X.quests[r.q]?.maps || (D.quests[r.q]?.maps || []).filter(m => X.maps[m]))].map(mlink).join(', ')}] : []),
   {l: 'Enemies', n: 1, v: r => foeList(X.quests[r.q]?.enemies || []).length, h: r => foeList(X.quests[r.q]?.enemies || []).length || ''},
   {l: 'Enemy Level', n: 1, v: r => Math.max(-1, ...(X.quests[r.q]?.enemies || []).map(e => e.p.lv[1])), h: r => { const l = (X.quests[r.q]?.enemies || []).flatMap(e => e.p.lv); return l.length ? lv([Math.min(...l), Math.max(...l)]) : ''; }},
-  {l: 'Boss', s: r => foeList(X.quests[r.q]?.enemies || []).filter(e => e.p.t === 'boss').map(e => D.enemies[e.ei].n).join(' '), h: r => foeList(X.quests[r.q]?.enemies || []).filter(e => e.p.t === 'boss').map(e => elink(e.ei)).join(', ')},
+  {l: 'Boss', v: r => +!!X.quests[r.q]?.enemies.some(e => e.p.t === 'boss'), h: r => X.quests[r.q]?.enemies.some(e => e.p.t === 'boss') ? 'Yes' : ''},      // no name: spoilers
   {l: 'Gathering', v: r => Object.keys(X.quests[r.q]?.gather || {}).length ? 1 : 0, h: r => Object.keys(X.quests[r.q]?.gather || {}).length ? 'Yes' : ''},
 ];
 // folded sections for the entries that are not real quests
@@ -1596,7 +1636,7 @@ P.quest = q => {
   const qmap = (x.maps || []).find(m => m[0] === 'f') || (x.maps || [])[0] || [...qi.maps][0];
   const pic = x.img && qmap ? questPic(qmap, x.img) : '';
   const maps = [...new Set([...(x.maps || []).filter(m => D.maps[m] || X.maps[m]), ...qi.maps])];
-  let h = `<div class="hero">${pic || `<div class="ic">${icon('scroll')}</div>`}<div><h1>${esc(x.t || q)}</h1><div class="meta"><span class="pill ${qplace(q)}">${esc(qshort(q))}</span><span>Code <code>${q}</code></span>${maps.map(mlink).join(' ')}</div>` +
+  let h = `<div class="hero">${pic || `<div class="ic">${icon('scroll')}</div>`}<div><h1>${esc(x.t || q)}</h1><div class="meta"><span class="pill ${qplace(q)}">${esc(qshort(q))}</span>${chapTag(q)}<span>Code <code>${q}</code></span>${maps.map(mlink).join(' ')}</div>` +
     `<div class="qreq">${x.gr ? `<span>Required GR <b>${x.gr}+</b></span>` : ''}${x.lv ? `<span>Suggested Level <b>${x.lv}+</b></span>` : ''}` +
     `${x.time ? `<span>Time Limit <b>${String(Math.floor(x.time / 60)).padStart(2, '0')}:${String(x.time % 60).padStart(2, '0')}:00</b></span>` : ''}` +
     `${x.party ? `<span>Maximum Party Size <b>${x.party}</b></span>` : ''}` +

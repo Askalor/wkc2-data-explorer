@@ -851,6 +851,57 @@ def skills(fs):
     return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, knight=knight, cmd_dmg=cmd_dmg, defend=hate.get(0x85321ea4))      # 防御, the Defend command
 
 
+def story_chapters(fs, quests):
+    """The chapters of the story and when each Free Roaming map is open, read from the scripts of the story quests (qm…).
+    A script writes the variable Phase (chapter x 10000 + step x 10) through a function of its own, and sets the flags
+    Appear-<quest> / Disappear-<quest> with native 180 (150 + 30). The game lists an entry while its Appear flag is on and
+    its Disappear flag is off (quest_summary row 303, list builder 0x497fa0); Disappear set to 0 brings the entry back.
+    Returns {'at': {chapter: quest where it starts}, 'open': {qf: [[opened in, closed in or None], …]}, 'ch': {qf: [first, last]}}"""
+    codes = sorted((q for q in quests if re.fullmatch(r'qm\d+', q)), key=lambda q: int(q[2:]))
+    num = lambda q: int(q[2:]) // 1000
+    at, wins = {}, {}
+    for q in codes:
+        try:
+            d = fs.read('/data/rc/script/quest_0_27c/%s.stb' % q)
+        except Exception:
+            continue
+        if d[:3] != b'SB2':
+            continue
+        n = len(d) // 4
+        w = struct.unpack('<%dI' % n, d[:4 * n])
+        base = w[2]
+        text = lambda o: d[base + o:d.find(b'\0', base + o)].decode('latin1') if base + o < len(d) else ''
+        # start of each function -> its number; function 13 only puts the state back when the quest starts again
+        fns = sorted((base + w[w[17 + 2 * i] // 4], w[16 + 2 * i]) for i in range(w[4]) if w[17 + 2 * i] < len(d) - 4)
+        fn = lambda i: next((f for a, f in reversed(fns) if a <= 4 * i), None)
+        for i in range(n - 13):
+            if w[i] == 3 and w[i + 1] == 1 and w[i + 3] == 19 and 10000 <= w[i + 2] < 130000 and w[i + 2] % 10 == 0:
+                c = w[i + 2] // 10000
+                if c not in at and fn(i) != 13:
+                    at[c] = q
+            elif w[i] == 150 and w[i + 1:i + 5] == (3, 1, 30, 6) and w[i + 7:i + 9] == (3, 3) and w[i + 10:i + 12] == (3, 1):
+                m = re.fullmatch(r'(Appear|Disappear)-(qf\d+)', text(w[i + 9]))
+                if not m or m[2] not in quests or fn(i) == 13:
+                    continue
+                l = wins.setdefault(m[2], [])
+                if (m[1] == 'Appear') == bool(w[i + 12]):
+                    if not l or l[-1][1]:
+                        l.append([q, None])
+                elif l and not l[-1][1]:
+                    l[-1][1] = q
+    first, last = {}, {}
+    for q in codes:
+        first.setdefault(num(q), q)
+        last[num(q)] = q
+    ch = {}
+    for q, l in wins.items():
+        # opened by the last quest of a chapter: from the next one; closed by the first quest of a chapter: until the one before
+        a = num(l[0][0]) + (last[num(l[0][0])] == l[0][0])
+        z = l[-1][1]
+        ch[q] = [min(a, 12), max(min(a, 12), num(z) - (first[num(z)] == z)) if z else max(at, default=12)]
+    return {'at': at, 'open': wins, 'ch': ch}
+
+
 def build(fs, progress=lambda m: None):
     src = {}   # table -> source package
 
@@ -2175,7 +2226,7 @@ def build(fs, progress=lambda m: None):
         type_order=list(WEAPON_TYPE.values()) + ['Light', 'Medium', 'Heavy'],
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
-        items={str(k): v for k, v in items.items()}, maps=maps, quests=quests,
+        items={str(k): v for k, v in items.items()}, maps=maps, quests=quests, story=story_chapters(fs, quests),
         enemies=enemies, spawns=spawns, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()},
         enhance={str(k): v for k, v in enhance.items()},

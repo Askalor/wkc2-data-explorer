@@ -864,3 +864,8 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .cbseq{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.cbsk{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px}.cbsk span{display:flex;flex-direction:column;line-height:1.25}.cbsk small{font-weight:400;color:var(--mute);font-size:11.5px}
 .cbsk .skico{width:24px;height:24px;margin:0}.cbsk.fin{color:var(--green)}.cbarr{color:var(--mute)}
 .cbgr{display:flex;gap:12px;align-items:baseline;margin:0 0 6px}.cbgr>b{width:70px;flex:none;font-size:13px}.cbgr .chips.sm{margin:0}.chip.cboff{opacity:.4;text-decoration:line-through}
+.pill.chap{color:#f2c94c;border-color:#5a4a1e;cursor:help;white-space:nowrap}
+.chaptip{position:fixed;z-index:70;width:320px;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:12px 14px;box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:none;font-size:13px}
+.chaptip h4{margin:0 0 4px;font-size:15px;color:#f2c94c}.chaptip h5{margin:10px 0 4px;padding-top:8px;border-top:1px solid var(--line2);font-size:13px;color:#f2c94c}.chaptip p{margin:0 0 6px;color:var(--mute)}
+.chaptip div{display:flex;gap:10px;padding:2px 0}.chaptip div>span{flex:0 0 92px;color:var(--mute)}.chaptip div>b{font-weight:600}.chaptip small{color:var(--mute);font-weight:400}
+.cbf select[data-mapwhen]{max-width:460px}
