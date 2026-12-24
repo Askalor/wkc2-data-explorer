@@ -14,7 +14,7 @@
 .en-l{margin:5px 0 0 14px;font-size:.92em;color:#c3c9d6}
 .en-p{height:1.8em;margin-bottom:2px;background:none}
 .en-p span{flex:1}
-.en-p b{font-weight:500}
+.en-p b{font-weight:500;min-width:6ch;text-align:right}
 .en-p em{position:relative;flex:none;font-style:normal;font-weight:600;font-size:.88em}
 .en-p i{background:#272e3b}
 .en-p.Drop em{color:#e0b45c}.en-p.Stagger em{color:#8fb6ff}.en-p.Cancel em{color:#ff9c90}

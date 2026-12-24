@@ -5,11 +5,11 @@
 // ======================================================================
 const $ = s => document.querySelector(s);
 const CHEV = up => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
-let API = null, small = false, FS = 13, fit = 0, REL = ['l', 24, 't', 120], UI, KEY;
+let API = null, small = false, FS = 13, fit = '', REL = ['l', 24, 't', 120], UI, KEY;
 // the window is as tall as what it shows (up to the size set with the grip)
 function size() {
   const h = 38 + ($('#set').hidden ? UI.height() : $('#set').offsetHeight);
-  if (h !== fit) { fit = h; API.panel_fit(KEY, h); }
+  if (h + '|' + innerWidth !== fit) { fit = h + '|' + innerWidth; API.panel_fit(KEY, h, innerWidth); }
 }
 function tick() {
   API[KEY + '_view']().then(v => {

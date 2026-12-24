@@ -83,6 +83,7 @@ class Panel:
         self.win, self.shown, self.pos, self.alpha = None, False, None, None
         self.typing = False                 # the overlay's Add panel is open: it takes the keyboard and stays shown
         self.set, self.size = None, None    # where the window was last put (screen pixels) and its size
+        self.inner = None                   # width of the page inside, once it said so
         self.whole = False                  # always as tall as its content, whatever height the player gave it
         self.gripping, self.fit_h = False, None     # fit_h: height of the content (damage meter), else the player's size
 
@@ -128,14 +129,16 @@ class Panel:
             w, h = self.dims()
             self.win.resize(w, OV_HEAD if small else h)
 
-    def fit(self, h):
-        """the window is as tall as its content (window units), up to the size the player gave it"""
+    def fit(self, h, inner=None):
+        """the window is as tall as its content (window units), up to the size the player gave it. inner: the width the page has,
+        so the height is right whatever the screen scaling or the width Windows really gave the window"""
         self.fit_h = max(OV_HEAD, int(h))
+        self.inner = inner or self.inner
         r = window_rect(self.title)
         if not r or self.gripping or not self.shown:
             return
         w, top = self.dims()
-        k = (r[2] - r[0]) / max(1, w)               # screen pixels per window unit
+        k = (r[2] - r[0]) / max(1, self.inner or w)     # screen pixels per window unit
         size = (r[2] - r[0], round((OV_HEAD if self.get('small', False) else self.fit_h if self.whole else min(self.fit_h, top)) * k))
         if size[1] == r[3] - r[1]:
             return
@@ -419,8 +422,8 @@ class Api:
     def panel_small(self, key, small):
         self._panel(key).small(small)
 
-    def panel_fit(self, key, h):
-        self._panel(key).fit(h)
+    def panel_fit(self, key, h, w=None):
+        self._panel(key).fit(h, w)
 
     def panel_grip(self, key):
         self._panel(key).grip()
