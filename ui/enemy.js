@@ -6,6 +6,7 @@
 function enemyUI(el) {
   const E = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const N = v => Number(v).toLocaleString('en-US'), W = (a, b) => `width:${b ? Math.max(0, Math.min(100, 100 * a / b)) : 0}%`;
+  const LOW = .25;                  // a bar blinks from here down
   const S = {parts: true, v: null, sig: ''};
   const draw = () => {
     const f = S.v?.foe, sig = JSON.stringify([f, S.parts]);
@@ -17,15 +18,16 @@ function enemyUI(el) {
     else if (shape !== S.shape || !el.querySelector('.en-m')) {
       el.innerHTML = `<div class="en"><div class="en-m"><i></i><span>${E(f.name)} (Lv. ${f.lv})</span><b></b></div>` +
         (f.mmp ? '<div class="en-mp"><i></i></div>' : '') +
-        (rows.length ? `<div class="en-l">${rows.map(p => `<div class="en-p ${p.k || 'off'}">${p.k ? '<i></i>' : ''}<span>${E(p.n)}</span><em>${p.k}</em><b></b></div>`).join('')}</div>` : '') + '</div>';
+        (rows.length ? `<div class="en-l">${rows.map(p => `<div class="en-p ${p.k}"><i></i><span>${E(p.n)}</span><em>${p.k}</em><b></b></div>`).join('')}</div>` : '') + '</div>';
     }
     S.shape = shape;
     if (!f) return;
     el.querySelector('.en-m i').style.cssText = W(f.hp, f.max);
     el.querySelector('.en-m b').textContent = N(f.hp);
+    el.querySelector('.en-m').classList.toggle('low', f.hp > 0 && f.hp <= f.max * LOW);
     if (f.mmp) el.querySelector('.en-mp i').style.cssText = W(f.mp, f.mmp);
     el.querySelectorAll('.en-p').forEach((r, i) => {
-      if (!rows[i].k) return;
+      r.classList.toggle('low', rows[i].hp > 0 && rows[i].hp <= rows[i].max * LOW);
       r.querySelector('i').style.cssText = W(rows[i].hp, rows[i].max);
       r.querySelector('b').textContent = N(rows[i].hp);
     });

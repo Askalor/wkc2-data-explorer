@@ -11,7 +11,8 @@ From the EBOOT:
   -, next), first at S + 656, count at S + 664; unit ids at S + 668 (0x560870). The unit id of a slot: battle state B +
   1416 + 44 * slot (0x57247c); units as in core.meter.
 - part state: +0 crc of the .cfp's name, +4 its data, +8 + 8 * target: the function point in use now (0x560900),
-  +136 + 12 * function point: HP now (float). A hit takes its damage from it; at 0 the part breaks (0x591de4).
+  +136 + 12 * function point: HP now (float). A hit takes its damage from it; at 0 the part breaks (0x591de4). When a
+  target changes its function point (an attack starts to charge), the new one starts with full HP (0x57c150).
 - .cfp data H = [+4]: [H + 8] = head, lists of 8 bytes at head + 4 (count, offset from [H]); list n of names: 1 targets,
   3 function points (0x5b18f0); function points of 20 bytes at [head + 72]: +8 HP when the enemy sets none.
 """
@@ -141,14 +142,13 @@ class Foe:
         out = []
         for t, c in enumerate(tg):
             i = struct.unpack('>H', s[8 + 8 * t:10 + 8 * t])[0]
-            if not text.get(c) or i >= len(fp):
+            kind = own.get('%08x' % fp[i]) if i < len(fp) else None
+            if not kind or not text.get(c):         # breaking it does nothing now: not shown
                 continue
-            kind = own.get('%08x' % fp[i], '')
             hp = struct.unpack('>f', s[136 + 12 * i:140 + 12 * i])[0]
             hp = int(hp + .999) if 0 < hp < 1e6 else 0
-            out.append(dict(n=text[c], k=kind, hp=hp, max=max(top.get(fp[i]) or dflt[i] or 50, hp)) if kind
-                       else dict(n=text[c], k=''))       # breaking it does nothing now
-        return out if any(x['k'] for x in out) or len(out) > 1 else []
+            out.append(dict(n=text[c], k=kind, hp=hp, max=max(top.get(fp[i]) or dflt[i] or 50, hp)))
+        return out
 
 
 class Feed(threading.Thread):

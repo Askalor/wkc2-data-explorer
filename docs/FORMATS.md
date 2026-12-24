@@ -1042,7 +1042,10 @@ tags below comes from their contents in one save (`_00002`), not from the game c
 - Part state (328 bytes, made by `0x56dac4`): found by unit id in the hash list at `S + 16`, `S = [M + 127692]` (`0x560870`). `+0` name crc, `+4` `.cfp` data, `+8 + 8 × target`
   = function point in use now, `+136 + 12 × function point` = HP now (float). The list belongs to the local manager, not to the shared state. **Not read:** whether a console that is not the
   host keeps the part HP of an online fight up to date.
-- Hit: the damage is taken from the function point's HP; at 0 it breaks (`0x591de4`). The HP comes back over time (`0x58046c`) and in full after a break (`0x580c28`).
+- Hit: the damage is taken from the function point's HP; at 0 it breaks (`0x591de4`). The HP is full again after a break (`0x580c28`) and when
+  the target changes to another function point (`0x57c150`: in use ≠ in use before → its maximum), e.g. when an attack starts to charge. It also comes back by itself (`0x58046c`), at
+  maximum / (`FPE_RECOV` − 10) per second once the counter at `+10` of the function point reaches 10,000 ms (what clears it: not read). `FPE_RECOV` is 100 or 10000 in nearly every file: full in
+  90 s, or in 2.8 hours, i.e. never in a fight.
 - What breaking does comes from the `.cfp` (`FP_EFFECT` → `FPE_DATA`), and a target changes function point during the fight (`TGFP_COND`). Kinds in the 217 files: item drop; fall
   (kneel, down or dizzy; evasion −100, most also cancel the attack); cancel of the attack being charged (state `st_eff_0800` with the command, so only while that attack charges);
   other. Of the 82 enemy files with a charge state, 66 give the cancel to one target, 12 to several and 4 to none.
