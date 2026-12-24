@@ -1250,6 +1250,8 @@ def build(fs, progress=lambda m: None):
             cur['mdl'] = s.get(x['params'][0])
         elif cur is not None and x['id'] == 330 and x['params']:
             cur['size'] = x['params'][0]
+        elif cur is not None and x['id'] == 332 and x['params']:
+            cur['wpn'] = x['params'][0]
 
     # ---------------- status ----------------
     progress('Reading enemies…')
@@ -1385,6 +1387,22 @@ def build(fs, progress=lambda m: None):
                 for j, i in enumerate(idx):
                     out[i] = '%s (%d)' % (n, j + 1)
         return out
+    # The Ark Incorrupti (base_ek101…119) are 19 characters with one name: a weapon each (chara_visual 332 = an
+    # Artifact weapon, item_jewel_weapon 1101[1]: 1 sword, 2 cudgel, 3 lance; the Ark Drive texts of their drops say
+    # sword-, cudgel- and spear-wielding) and an element or none (the one their stats resist). One enemy per
+    # weapon and element.
+    _ark_wpn, _w = {}, None
+    for x in table(COMMON, 'item_jewel_weapon.cfg.bin')[1]:
+        if x['id'] == 1000:
+            _w = x['params'][0]
+        elif x['id'] == 1101:
+            _ark_wpn[_w] = {1: 'Sword', 2: 'Cudgel', 3: 'Spear'}.get(x['params'][1])
+
+    def ark_kind(vi, st, lvl):
+        res = next((b.get('res') for b in (st or {}).get('br', []) if b['lv'][0] <= lvl <= b['lv'][1]), None) or ()
+        el = [n for n, (a, b) in zip(('Fire', 'Water', 'Wind', 'Earth'), res[3:]) if a > 0 and b > 0]
+        return ', '.join([w for w in (_ark_wpn.get(vi.get('wpn')),) if w] + el[:1])
+
     grp_members = {}     # (table scope, group crc) -> [(enemy name, level)] (for the spawn points below)
     for m, (s, e) in game_tables(RX_GRP):
         if m.group('m'):
@@ -1400,8 +1418,15 @@ def build(fs, progress=lambda m: None):
             p = x['params']
             base, btl, lvl, dk = p[0], p[2], p[3], drop_key(place.get('q'), p[6])
             bn = base_name.get(base, (None, None))
-            grp_members.setdefault((gscope, gcur), []).append((bn[1] or bn[0] or '?', lvl))
+            scope = m.string[:-len('_ene_grp.cfg.bin')]
+            skey = next((k for k in ((scope, btl), (scope.replace('_boss', ''), btl), ('map_' + place['map'], btl),
+                                     ('common', btl)) if k in stats), None)
+            st = stats.get(skey)
             name = bn[1] or bn[0] or '?'
+            if re.match(r'base_ek1(0[1-9]|1\d)$', bn[0] or ''):
+                kind = ark_kind(visual.get(p[1], {}), st, lvl)
+                name += f' ({kind})' if kind else ''
+            grp_members.setdefault((gscope, gcur), []).append((name, lvl))
             g = groups.setdefault(name, dict(n=name, bases=set(), vars={}))
             vi = visual.get(p[1], {})
             if vi.get('mdl', '').startswith('data/character/'):
@@ -1413,10 +1438,6 @@ def build(fs, progress=lambda m: None):
                 g['bases'].add(bn[0])
             sig = repr(drops[dk]) if dk else 'none'
             v = g['vars'].setdefault(sig, dict(drop=dk, places={}, hp=set()))
-            scope = m.string[:-len('_ene_grp.cfg.bin')]
-            skey = next((k for k in ((scope, btl), (scope.replace('_boss', ''), btl), ('map_' + place['map'], btl),
-                                     ('common', btl)) if k in stats), None)
-            st = stats.get(skey)
             # the bracket for the enemy's level; HP between the bracket's two values by level (game code).
             # A few rows give an enemy another monster's stats and model (e.g. a Fire Giant row with the Scorpion's
             # model e052 and stats e0052): left out. Named and elite monsters (Briareus base_e912, Elite Ice Giant

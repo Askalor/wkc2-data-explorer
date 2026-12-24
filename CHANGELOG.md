@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **Enemies**: Ark Incorruptus is now 15 enemies, one per weapon (Sword, Spear, Cudgel) and element (none, Fire, Water, Wind, Earth), each with its own model, weaknesses, drops and places.
 - **Enemies**: Weaknesses & Resistances now show every body part, by tier (the same tiers as the drops). When values change with the level inside a tier, a second row of buttons picks the level.
 - **Enemies**: new Status Effects table, the resistance to Poison, Paralysis, Sleep, Silence, Shackle and KO, with the quests where it is different one click away.
 - **Chapter tags**: story and Free Roaming entries show their chapter next to the code (enemy, item, map and quest pages). Point at the tag to see where the chapter starts and ends, its maps and enemy levels, or when a Free Roaming map opens and closes. Read from the game's own story scripts. The tags never name a boss, and the lists only say that there is one, to avoid spoilers.

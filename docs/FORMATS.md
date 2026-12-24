@@ -85,6 +85,11 @@ map_XXX_ene_grp  row 521 = [base, visual, stats, level, ?, ?, drop]
 - `521[4]`, `521[5]` — Unknown.
 - Boss groups (`*_boss_ene_grp`) use the same row 521 with one extra value at the end.
 - The same enemy name can use several internal codes and tables; the app groups by name and shows variants.
+- **Ark Incorruptus = 19 characters with one name** (`base_ek101`…`ek119`) — Confirmed (files, 2026-12-24). Weapon: `chara_visual 332` = an
+  Artifact weapon (`item_jewel_weapon 1000`), its type `1101[1]` 1 sword (ek101–107), 3 lance (ek108–113), 2 cudgel (ek114–119); the item texts of
+  Ark Drive Type B / S / H say sword-, spear- and cudgel-wielding. Element = the one its stats resist (weak to the opposite): Fire ek102, 108, 114;
+  Water ek103, 109, 115; Wind ek104, 110, 116; Earth ek105, 111, 117; none ek101, 106, 107, 112, 113, 118, 119. The app makes one enemy per weapon and
+  element (15). The drop table follows the weapon, except four `qe2068` rows (Lv 110) that give another weapon's table.
 
 ### Stats (`ene_btl_param`)
 Block `110 [id]` … `149`. Likely: `150 [levelMin, levelMax]`, `151` min/max pairs of attributes (first pair = HP, Likely), `121` skills, `131` action list. The order of the other `151` attributes is **Unknown**.
