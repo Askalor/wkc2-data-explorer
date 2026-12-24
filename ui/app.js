@@ -896,8 +896,6 @@ function dropCols(tab) {
   cols.forEach((c, i) => { if (i && c.t <= cols[i - 1].t) c.t = cols[i - 1].t + 1; });
   return cols;
 }
-// items of one column: an item found only in part of the column gets its levels ("Lv 20+");
-// the same item at rising levels (Chromium Pearl Lv. 5, 6, 7) is one row
 // How a kill drops items (EBOOT 0x3c14dc, Confirmed): the game draws N times, N = random from the bracket's
 // min to max (row 221), +1 with the Item Drop Ticket. The items are first sorted by weight, lowest first (equal
 // weights keep table order, list insert 0x3a8dc4); in each draw the game goes down that list and gives the first
@@ -927,30 +925,25 @@ function breakChances(b) {
   });
   return out;
 }
-// items of one column: an item found only in part of the column gets its levels ("Lv 20+");
-// the same item at rising levels (Chromium Pearl Lv. 5, 6, 7) is one row
+// items of one column: an item found only in part of the column gets the enemy levels that give it
 // pick: the item names select the item on the enemy page (see dropBody) instead of opening its page
 function dropItems(br, span, brk, pick) {
   const rows = new Map();
   br.forEach(b => { const bl = [Math.max(b.lv[0], span[0]), Math.min(b.lv[1], span[1])], ch = drawChances(b), bk = brk ? breakChances(b) : []; b.it.forEach(([id, w], j) => {
-    const n = iname(id), base = n.replace(/ Lv\. \d+$/, '');
-    const k = base !== n ? 'g:' + base : 'i:' + id;
-    const r = rows.get(k) || rows.set(k, {base: base !== n ? base : null, ids: [], ws: [], cs: [], bk: [], lv: [...bl], bs: new Set()}).get(k);
-    if (!r.ids.includes(id)) r.ids.push(id);
+    const r = rows.get(id) || rows.set(id, {id, ws: [], cs: [], bk: [], lv: [...bl], bs: new Set()}).get(id);
     r.ws.push(w); r.cs.push(ch[j]); if (brk) r.bk.push(bk[j]); r.lv = [Math.min(r.lv[0], bl[0]), Math.max(r.lv[1], bl[1])]; r.bs.add(b);
   }); });
-  // monster parts first; Pearls, Gems, shards, potions… under "Other Items"
-  const all = [...rows.values()], parts = all.filter(r => isParts(r.ids[0])), rest = all.filter(r => !isParts(r.ids[0]));
+  // monster parts first; Pearls, Gems, shards, potions… under "Other Items", by the enemy levels that give them
+  const kindOf = r => iname(r.id).replace(/ Lv\. \d+$/, ''), all = [...rows.values()], parts = all.filter(r => isParts(r.id)), rest = all.filter(r => !isParts(r.id));
+  const kinds = [...new Set(rest.map(kindOf))];
+  rest.sort((a, b) => a.lv[0] - b.lv[0] || a.lv[1] - b.lv[1] || kinds.indexOf(kindOf(a)) - kinds.indexOf(kindOf(b)));
   const rng = (a, f) => { const lo = Math.min(...a), hi = Math.max(...a); return f(lo) === f(hi) ? f(lo) : f(lo) + '–' + f(hi); };
-  const row = r => {
-    const pct = rng(r.cs, fmtW) + '%';
-    const whole = r.lv[0] <= span[0] && r.lv[1] >= span[1] && r.bs.size === br.length;
-    const when = whole ? '' : r.lv[1] >= span[1] ? `Lv ${r.lv[0]}+` : `Lv ${lv(r.lv)}`;
-    // "Chromium Pearl Lv. 5/6/7": each level links to its item; the level rises with the enemy's level
-    const name = r.base ? `<span${r.ids.length > 1 ? ' title="The level rises with the enemy\'s level"' : ''}>${esc(r.base)} Lv. ${r.ids.map(id => `<a href="#/item/${id}"${pick ? ` data-dsel="${id}"` : ''}>${esc(iname(id).match(/\d+$/)[0])}</a>`).join('/')}</span>`
-      : pick ? `<a href="#/item/${r.ids[0]}" data-dsel="${r.ids[0]}" class="il">${iimg(r.ids[0])}${esc(iname(r.ids[0]))}</a>` : ilink(r.ids[0]);
+  const whenOf = r => r.lv[0] <= span[0] && r.lv[1] >= span[1] && r.bs.size === br.length ? '' : `Enemy Lv ${lv(r.lv)}`;
+  const row = (r, inGroup) => {
+    const pct = rng(r.cs, fmtW) + '%', when = inGroup ? '' : whenOf(r);
+    const name = pick ? `<a href="#/item/${r.id}" data-dsel="${r.id}" class="il">${iimg(r.id)}${esc(iname(r.id))}</a>` : ilink(r.id);
     const cut = r.cs.some((c, k) => c < r.ws[k]);
-    return `<div class="drow${pick && r.ids.some(id => String(id) === EDROP?.id) ? ' sel' : ''}"><span>${r.base ? iimg(r.ids[0]) : ''}${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b title="Chance per draw. Weight in the game table: ${rng(r.ws, fmtW)}${cut ? ' (the weights before it already use up the 100%)' : ''}">${pct}</b>${brk ? `<b class="brk" title="Chance that breaking a part gives this item (one item per part)">${rng(r.bk, fmtB)}%</b>` : ''}</div>`;
+    return `<div class="drow${pick && String(r.id) === EDROP?.id ? ' sel' : ''}"><span>${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b title="Chance per draw. Weight in the game table: ${rng(r.ws, fmtW)}${cut ? ' (the weights before it already use up the 100%)' : ''}">${pct}</b>${brk ? `<b class="brk" title="Chance that breaking a part gives this item (one item per part)">${rng(r.bk, fmtB)}%</b>` : ''}</div>`;
   };
   // draws per kill (row 221) and the chance that a draw gives nothing
   const q = br.filter(b => b.q).map(b => b.q), none = br.map(b => Math.max(0, 100 - b.it.reduce((s, x) => s + x[1], 0)));
@@ -958,7 +951,9 @@ function dropItems(br, span, brk, pick) {
     : `${Math.min(...q.map(x => x[0]))}–${Math.max(...q.map(x => x[1]))}` : '?';
   return `<div class="dinfo"><span title="Draws per kill: random from min to max, +1 with the Item Drop Ticket">${draws} draw${draws === '1' ? '' : 's'} per kill</span>` +
     `${Math.max(...none) > 0 ? `<span title="Chance that one draw gives nothing">nothing ${rng(none, fmtW)}%</span>` : ''}</div>` +
-    `<div class="drow dhead"><span></span><b>Per Draw</b>${brk ? '<b class="brk">On Break</b>' : ''}</div>` + parts.map(row).join('') + (parts.length && rest.length ? '<div class="dsub">Other Items</div>' : '') + rest.map(row).join('');
+    `<div class="drow dhead"><span></span><b>Per Draw</b>${brk ? '<b class="brk">On Break</b>' : ''}</div>` + parts.map(r => row(r)).join('') +
+    rest.map((r, k) => { const w = whenOf(r), first = !k || w !== whenOf(rest[k - 1]);
+      return (first && (parts.length || w) ? `<div class="dsub">${parts.length ? 'Other Items' : ''}${w ? `<span class="lvq">${w}</span>` : ''}</div>` : '') + row(r, true); }).join('');
 }
 // where a drop table is used, in a few words
 function varLabel(v, places) {

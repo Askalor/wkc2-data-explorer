@@ -275,6 +275,7 @@ tr:has(.dopen){cursor:pointer}
 .dbrk{color:var(--mute);font-size:13px;cursor:help}.dbrk b,.brkc{color:var(--gold);font-weight:600}
 .dwh{display:flex;align-items:center;gap:8px}
 .dx{border:0;background:none;color:var(--mute);cursor:pointer;font-size:13px;padding:2px 6px}.dx:hover{color:var(--text)}
+.dsub .lvq{float:right;text-transform:none;letter-spacing:0;font-size:11px}
 .dsub{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 2px;padding-top:6px;border-top:1px dashed var(--line)}
 .tier.off{opacity:.55}
 .gspot .th{align-items:center}
