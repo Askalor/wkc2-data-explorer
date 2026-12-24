@@ -1272,6 +1272,10 @@ def build(fs, progress=lambda m: None):
                 cur.setdefault('tg', []).append((p[0] & 0xffffffff, p[1] & 0xffffffff))
             elif cur is not None and x['id'] == 131 and p:
                 cur.setdefault('fp', []).append(p[0] & 0xffffffff)
+            # 113: resistance to the six ailments, in the game's order (0x560d78): Poison, Paralysis, Sleep, Silence, Shackle,
+            # KO. Taken off the chance of the skill (0x5ab6c0), in %. Handler 0x44da70, enemy build 0x3a98a8
+            elif cur is not None and x['id'] == 113 and len(p) >= 6:
+                cur['ail'] = [val(v) if v >= 2 ** 31 else v for v in p[:6]]
             elif cur is None:
                 continue
             # one level bracket per 150 (140 = bracket count): 150 [level min, max], 151 stats at those two
@@ -1352,7 +1356,7 @@ def build(fs, progress=lambda m: None):
 
     # ---------------- enemies (grouped by name, one variant per distinct drop table) ----------------
     groups = {}
-    calc_st, calc_foes, calc_pn, calc_mons = {}, {}, {}, {}
+    calc_st, calc_foes, calc_pn, calc_mons, calc_ail = {}, {}, {}, {}, {}
 
     # body part names: function point (131) -> the cfp TARGET_FP that lists it (TGFP_SET) -> its 121 name text
     cfp_tg = {}
@@ -1434,6 +1438,7 @@ def build(fs, progress=lambda m: None):
                 calc_st.setdefault(sk, [[b['lv'], b['s'], b.get('parts', [])] for b in st['br'] if 's' in b])
                 if sk not in calc_pn:
                     calc_pn[sk] = part_names(st)
+                    calc_ail[sk] = st.get('ail')
                 pl_ = calc_mons.setdefault(name, {}).setdefault(sk, {})
                 pk_ = place.get('q') and 'q:' + place['q'] or 'f:' + place['map']
                 pl_.setdefault(pk_, set()).add(lvl)
@@ -1443,6 +1448,7 @@ def build(fs, progress=lambda m: None):
                 calc_st.setdefault(sk, [[b['lv'], b['s'], b.get('parts', [])] for b in st['br'] if 's' in b])
                 if sk not in calc_pn:
                     calc_pn[sk] = part_names(st)
+                    calc_ail[sk] = st.get('ail')
                 foe = calc_foes.setdefault(name, {})
                 lv_list = foe.setdefault(place['q'], {}).setdefault(sk, [])
                 if lvl not in lv_list:
@@ -2239,7 +2245,7 @@ def build(fs, progress=lambda m: None):
         formulas=formulas(fs),
         skills=sk_all,
         skill_icons=build_skill_icons(fs, {r['ic'] for r in sk_all.get('list', []) if r.get('ic', -1) >= 0}),
-        calc=dict(eq=calc_equipment(eqraw, items), st=calc_st, pn=calc_pn, lv=player_levels(fs),
+        calc=dict(eq=calc_equipment(eqraw, items), st=calc_st, pn=calc_pn, ail=calc_ail, lv=player_levels(fs),
                   foes={n: {q: {k: sorted(v) for k, v in d.items()} for q, d in qs.items()} for n, qs in calc_foes.items()},
                   mons={n: {k: {p: sorted(v) for p, v in d.items()} for k, d in ks.items()} for n, ks in calc_mons.items()}),
     )

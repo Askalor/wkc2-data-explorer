@@ -869,3 +869,5 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .chaptip h4{margin:0 0 4px;font-size:15px;color:#f2c94c}.chaptip h5{margin:10px 0 4px;padding-top:8px;border-top:1px solid var(--line2);font-size:13px;color:#f2c94c}.chaptip p{margin:0 0 6px;color:var(--mute)}
 .chaptip div{display:flex;gap:10px;padding:2px 0}.chaptip div>span{flex:0 0 92px;color:var(--mute)}.chaptip div>b{font-weight:600}.chaptip small{color:var(--mute);font-weight:400}
 .cbf select[data-mapwhen]{max-width:460px}
+.eres .restbl td.lv{color:var(--text);white-space:normal;max-width:230px}.eres .chips{margin:4px 0 8px}
+.reslv{margin:0 0 6px}.gseg.reslv{display:flex}.gseg.reslv button{flex:none;padding:0 12px;white-space:nowrap}select.reslv{max-width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;color:var(--text);padding:6px 10px;font:inherit;font-size:13px}

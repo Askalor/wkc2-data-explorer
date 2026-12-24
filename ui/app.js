@@ -968,19 +968,69 @@ function varLabel(v, places) {
 // [[level min, max], [Slash, Thrust, Strike, Fire, Water, Wind, Earth]]; positive = resists (takes less damage),
 // negative = weak (takes more) — game code: damage ×(1 + 0.01 × (ATK − DEF − resist)), kept between ×0.5 and ×2 (0x5abb74). Colours for the player: weak = good (green), resists = bad (red)
 const RES_KIND = [['Slash', 'ico_attr_s'], ['Thrust', 'ico_attr_t'], ['Strike', 'ico_attr_a'], ['Fire', 'ico_attr_f'], ['Water', 'ico_attr_i'], ['Wind', 'ico_attr_w'], ['Earth', 'ico_attr_e']];
-function resHtml(list) {
-  // one compact table: a row per level range, a column per damage kind; [low, high] over the body parts
-  // (Slash/Thrust/Strike change with the part that is hit)
-  const pct = (a, b) => a === b ? a + '%' : `${a}–${b}%`;
-  const cell = (r, k) => { const [lo, hi] = r[k];
-    const t = hi <= 0 && lo < 0 ? ['weak', '+' + pct(-hi || -lo, -lo)] : lo >= 0 && hi > 0 ? ['strong', '−' + pct(lo || hi, hi)]
-      : lo < 0 && hi > 0 ? ['', `+${-lo}% / −${hi}%`] : ['', '—'];
-    return `<td class="${t[0]}"${lo !== hi ? ' title="Depends on the body part that is hit"' : ''}>${t[1]}</td>`; };
-  const head = RES_KIND.map(([n, ic]) => `<th><span>${ic ? gameIcon(ic, n) : ''}${n}</span></th>`).join('');
-  return `<h3>Weaknesses &amp; Resistances</h3><div class="note">Damage taken: <span class="weak">+ Weak</span> = more damage, <span class="strong">− Resists</span> = less. Each point is 1% of the damage and adds to the defence against that kind of attack; with attack and defence the game keeps the total between half and double damage. A range depends on the body part that is hit.</div>
-    <div class="restbl"><table><tr><th>Level</th>${head}</tr>${list.map(([lv, r]) =>
-      `<tr><td class="lv">${lv[0] === lv[1] ? lv[0] : lv[0] + ' – ' + lv[1]}</td>${[0, 1, 2, 3, 4, 5, 6].map(k => cell(r, k)).join('')}</tr>`).join('')}</table></div>`;
+const AIL_KIND = [['Poison', 'ico_ab_poi'], ['Paralysis', 'ico_ab_par'], ['Sleep', 'ico_ab_sle'], ['Silence', 'ico_ab_sil'], ['Shackle', 'ico_ab_bin'], ['KO', 'ico_ab_gro']];
+// the values of an enemy by drop tier: [{t, l: levels it has there, g: [{l: levels, w: places, parts: [[name, 7 values]], s: [[level, place, 6 ailments]]}]}].
+// g has one entry for each different set of values: by level, or by quest when the same level has several
+function resTiers(e, cols) {
+  const at = new Map();
+  for (const [sk, pl] of Object.entries(D.calc?.mons?.[e.n] || {})) for (const [w, ls] of Object.entries(pl)) for (const l of ls) {
+    const f = dcFoe(sk, l);
+    if (!f) continue;
+    const pn = D.calc.pn?.[sk] || [], by = new Map();
+    // parts with the same values share a row; the first part (whole body) has no value of its own when there are others
+    f.parts.forEach((p, i) => {
+      if (!i && f.parts.length > 1) return;
+      const v = RES_KIND.map(([k]) => p[k]), k = v.join();
+      (by.get(k) || by.set(k, {v, n: []}).get(k)).n.push(f.parts.length > 1 ? pn[i] || `Part ${i}` : 'Whole Body');
+    });
+    // "Head (1), Head (2)" → "Head" and "Right Leg, Left Leg" → "Legs", only when the whole group is in the same row
+    const rows = [...by.values()], base = n => n.replace(/ \(\d+\)$/, '').replace(/^(?:Right|Left) (\w+)$/, '$1s'), all = rows.map(x => x.n.map(base));
+    const parts = rows.map((x, i) => [[...new Set(x.n.map(n => all.some((o, j) => j !== i && o.includes(base(n))) ? n : base(n)))].join(', '), x.v]).sort((a, b) => a[1][0] + a[1][1] + a[1][2] - b[1][0] - b[1][1] - b[1][2]);
+    const ail = D.calc.ail?.[sk], key = JSON.stringify(parts);
+    const o = at.get(key) || at.set(key, {parts, s: []}).get(key);
+    o.s.push([l, w, ail && ail.join()]);
+  }
+  return cols.map((c, i) => {
+    const hi = i === cols.length - 1 ? Infinity : c.lv[1];
+    const g = [...at.values()].map(o => ({parts: o.parts, s: o.s.filter(([l]) => l >= c.lv[0] && l <= hi)})).filter(o => o.s.length)
+      .map(o => ({...o, l: [Math.min(...o.s.map(x => x[0])), Math.max(...o.s.map(x => x[0]))], w: [...new Set(o.s.map(x => x[1]))]})).sort((a, b) => a.l[0] - b.l[0] || a.l[1] - b.l[1]);
+    return g.length ? {t: c.t, g, l: [g[0].l[0], Math.max(...g.map(x => x.l[1]))]} : null;
+  }).filter(Boolean);
 }
+let ERES = null;      // the enemy page's tables: {T: resTiers, t: open tier, g: open set}
+function resBody() {
+  const {T, t, g} = ERES, c = T[t], x = c.g[g], th = ([n, ic]) => `<th><span>${ic ? gameIcon(ic, n) : ''}${n}</span></th>`;
+  const cell = v => v < 0 ? `<td class="weak">+${-v}%</td>` : v > 0 ? `<td class="strong">−${v}%</td>` : '<td>—</td>';
+  // sets that follow one another by level get buttons; several sets at the same level are told apart by their quests
+  const byLv = c.g.every((o, i) => !i || o.l[0] > c.g[i - 1].l[1]);
+  const pick = c.g.length < 2 ? '' : byLv ? `<div class="gseg reslv">${c.g.map((o, i) => `<button data-resg="${i}"${i === g ? ' class="on"' : ''}>Lv. ${lv(o.l)}</button>`).join('')}</div>`
+    : `<select class="reslv" data-resg>${c.g.map((o, i) => `<option value="${i}"${i === g ? ' selected' : ''}>Lv. ${lv(o.l)} · ${esc([...new Set(o.w.map(dcPlaceName))].slice(0, 3).join(', '))}${new Set(o.w.map(dcPlaceName)).size > 3 ? '…' : ''}</option>`).join('')}</select>`;
+  return `<div class="chips sm">${T.map((o, i) => `<a class="chip${i === t ? ' on' : ''}" data-rest="${i}">Tier ${o.t} <small>Lv. ${lv(o.l)}</small></a>`).join('')}</div>${pick}
+    <div class="restbl"><table><tr><th>Body Part</th>${RES_KIND.map(th).join('')}</tr>${x.parts.map(([n, v]) => `<tr><td class="lv">${esc(n)}</td>${v.map(cell).join('')}</tr>`).join('')}</table></div>` +
+    ailHtml(x.s, th, cell);
+}
+// resistance to the ailments: one row; when quests differ, a row each, the most common one last as Other Places
+function ailHtml(s, th, cell) {
+  const by = new Map();
+  s.forEach(([, w, a]) => { if (a) (by.get(a) || by.set(a, new Set()).get(a)).add(dcPlaceName(w)); });
+  if (!by.size) return '';
+  const rows = [...by].sort((a, b) => a[1].size - b[1].size), many = rows.length > 1;
+  return `<h3>Status Effects</h3><div class="restbl"><table><tr>${many ? '<th>Where</th>' : ''}${AIL_KIND.map(th).join('')}</tr>${rows.map(([a, w], i) =>
+    `<tr>${many ? `<td class="lv">${i === rows.length - 1 && w.size > 1 ? 'Other Places' : esc([...w].join(', '))}</td>` : ''}${a.split(',').map(v => +v >= 100 ? '<td class="strong">Immune</td>' : cell(+v)).join('')}</tr>`).join('')}</table></div>`;
+}
+function resHtml(e, cols) {
+  const T = resTiers(e, cols);
+  if (!T.length) return '';
+  ERES = {T, t: T.length - 1, g: 0};
+  return `<h3>Weaknesses &amp; Resistances</h3><div id="eres">${resBody()}</div>`;
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest?.('[data-rest],button[data-resg]');
+  if (!b || !ERES) return;
+  if (b.dataset.rest) { ERES.t = +b.dataset.rest; ERES.g = 0; } else ERES.g = +b.dataset.resg;
+  b.closest('#eres').innerHTML = resBody();
+});
+document.addEventListener('change', ev => { if (ev.target.matches?.('select[data-resg]') && ERES) { ERES.g = +ev.target.value; ev.target.closest('#eres').innerHTML = resBody(); } });
 P.enemy = i => {
   const e = D.enemies[i];
   if (!e) return page('<h1>Enemy Not Found</h1>');
@@ -991,7 +1041,7 @@ P.enemy = i => {
   const meta = `<h1>${esc(e.n)}</h1><div class="meta">${e.size != null ? `<span>${SIZE_LABEL[e.size]} Enemy</span>` : ''}<span>Level ${lv(eLv(e))}</span><span>Codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div>`;
   // HP at the lowest and highest level the enemy appears at (with its main drop table)
   const hp = main?.hp.length ? (([l0, h0, l1, h1]) => `<div class="stats"><div class="stat"><small>HP</small><b>${l0 === l1 ? fmtN(h0) : `${fmtN(h0)} – ${fmtN(h1)}`}</b><small>${l0 === l1 ? `Lv ${l0}` : `Lv ${l0} – Lv ${l1}`}</small></div></div>`)(main.hp) : '';
-  const res = e.res?.length ? resHtml(e.res) : '';
+  const res = resHtml(e, main ? dropCols(D.drops[main.drop]) : TIERS.map((l, k) => ({t: k + 1, lv: l})));
   let h;
   if (mdl.length) {
     // the model takes the place of the icon; name and HP beside it, weaknesses in a third column
