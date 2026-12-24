@@ -1481,6 +1481,8 @@ def build(fs, progress=lambda m: None):
             pk = (place['t'], place['map'], place.get('q', ''))
             pl = v['places'].setdefault(pk, dict(place, lv=[lvl, lvl]))
             pl['lv'] = [min(pl['lv'][0], lvl), max(pl['lv'][1], lvl)]
+            if lvl not in pl.setdefault('ls', []):
+                pl['ls'].append(lvl)
     def enemy_models(g):
         # the models whose number is the enemy's own (base_e0012 → e012); a few rows show another monster
         # (a Fire Giant row with the Scorpion's model), left out like their stats
@@ -1494,6 +1496,10 @@ def build(fs, progress=lambda m: None):
         vs = []
         for v in g['vars'].values():
             pls = sorted(v['places'].values(), key=lambda p: (p['t'] != 'field', p['lv'][0]))
+            for p in pls:            # ls: the exact levels, kept only when lv (lowest, highest) does not say them all
+                ls = sorted(p.pop('ls'))
+                if len(ls) > 2:
+                    p['ls'] = ls
             hp = sorted(v['hp'])     # (level, HP) -> [lowest level, its HP, highest level, its HP]
             vs.append(dict(drop=v['drop'], places=pls, hp=[hp[0][0], min(h for _, h in hp), hp[-1][0], max(h for _, h in hp)] if hp else []))
         vs.sort(key=lambda v: (v['drop'] is None, min(p['lv'][0] for p in v['places'])))
