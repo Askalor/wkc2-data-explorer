@@ -213,6 +213,9 @@ class Meter:
         if state != self.state or self.seen is None:        # first look at this battle: what is there is old
             self.state, self.seen = state, {i: h[4] for i, h in hits}
             return
+        if not hits:                    # emptied for a new fight (0x598208): the hit numbers start at 1 again
+            self.seen = {}
+            return
         new = [(i, h) for i, h in hits if self.seen.get(i) != h[4]]
         if not new:
             return

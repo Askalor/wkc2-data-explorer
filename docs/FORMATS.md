@@ -1032,6 +1032,7 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   id of the attacker, `+24` action number. `B + 20936`: ring of 32 results × 8 (`+0` number, `+1` action number; first / last slot at `+256` / `+260`).
   `B + 21200`: ring of 40 hits × 28 (`+0` flags, `+4` number, `+5` result number, `+10` u16 unit id of the target, `+12` HP value (capped at 9,999, `0x5c3800`),
   `+16` MP value; first / last at `+1120` / `+1124`). Unit slot = low byte of the unit id − 1 (`0x560700`). Consoles skip results older than 5,000 ms (`0x56ae48`).
+  Each fight starts with the whole state cleared (`0x598208`): both rings empty (first / last = −1, `0x574b10` / `0x574ad0`) and the numbers start at 1 again, often at the same address.
 - Units: `[0x14dcdb8] + 288 + 728 × slot`: `+0` character id, `+580` position. Characters: `[[[[0x14a5730] + 108] + 8] + 268] + 12` → table of 12 bytes
   (id, kind, object), length at `+1824` (`0x3a1dd0`); class `0x1359f48` = avatars (name at `+4096`), `0x135a4f0` = story characters.
 - In a quest: `[[[[[0x14a5730] + 108] + 8] + 260] + 4]` → `+2604` bit 28 (`IsPlayingSubQuestMain` `0x320d24`); `+32` = crc32 of the quest code.
@@ -1040,6 +1041,7 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   manager `0x103510` / `0x118f44` / `0x1196e8`, script native 12 (`0x33e2b8`), room menus; they load `qd1000` / `qd1001` / `qd1002` (type 5), so failed, abandoned
   and disconnected quests end like cleared ones (which routine serves which case: Likely, not traced). It happens while the next map loads: the units' HP go to 0
   first and the record changes 6–8 s later (6.4 s after the avatar was defeated, 7.3 and 8.4 s after the two other quests).
+  A disconnection seen in a log (connection reset, 2026-12-24): the record became `qf10005` 3 s after it.
 - Checked against the logs of two online quests: the damage of each enemy equals the HP it lost plus the rest of the last blow; HP and MP given
   by players equal the HP and MP gained. HP that comes back over time has no hit; poison takes HP directly too (Likely no hit). `+16` with `+18` = MP
   drained from an enemy (how much the attacker gets: not checked).
