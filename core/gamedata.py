@@ -1422,7 +1422,7 @@ def build(fs, progress=lambda m: None):
     # for the enemy window (core/foe.py): names by chara_base id, names of the parts by the
     # .cfp's own name (TEMPLATE_NAME) and the target, and what breaking a function point does
     # (.cfp FP_EFFECT → FPE_DATA): an item, a fall (kneeling, down, dizzy: evasion −100), the attack being charged is
-    # cancelled, something else (a mode or an organ of the monster). By the crc of the .cfp's list of function points:
+    # cancelled, its Auto Regen (st_eff_0260 オートリジェネ) or a barrier ends, a command can no longer be used (コマンド使用不可), something else. By the crc of the .cfp's list of function points:
     # the 217 files have 68 lists and the same list always does the same.
     foe_win = dict(n={'%08x' % (k & 0xffffffff): v[1] for k, v in base_name.items() if v[1]}, t={}, k={})
     whole = crc('TG全身'.encode('cp932')) & 0xffffffff        # one target only: its text is the enemy's name
@@ -1448,7 +1448,9 @@ def build(fs, progress=lambda m: None):
         for m in re.finditer(r'FP_EFFECT\s+"([^"]+)"\s*;(.*?)FP_EFFECT_END', t, re.S):
             fx = ' '.join(re.findall(r'FPE_DATA\s+([^;]+);', m.group(2)))
             kind = ('Drop' if '"アイテム"' in fx else 'Stagger' if re.search('st_eff_0315|PS[^"]*(膝つき|ダウン|ピヨリ|腹這い)', fx)
-                    else 'Cancel' if '技キャンセル"' in fx else 'Break' if fx else '')
+                    else 'Cancel' if '技キャンセル"' in fx else 'Regen Off' if 'st_eff_0260' in fx
+                    else 'Barrier Off' if re.search('st_eff_061[01]', fx)
+                    else 'Attack Off' if '使用不可' in m.group(1) + m.group(2) else 'Other' if fx else '')
             if kind:
                 ks['%08x' % crc(m.group(1).encode('cp932', 'replace'))] = kind
         fp = b''.join((crc(n.encode('cp932', 'replace')) & 0xffffffff).to_bytes(4, 'big')

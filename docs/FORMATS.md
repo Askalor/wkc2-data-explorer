@@ -1048,6 +1048,7 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   90 s, or in 2.8 hours, i.e. never in a fight.
 - What breaking does comes from the `.cfp` (`FP_EFFECT` → `FPE_DATA`), and a target changes function point during the fight (`TGFP_COND`). Kinds in the 217 files: item drop; fall
   (kneel, down or dizzy; evasion −100, most also cancel the attack); cancel of the attack being charged (state `st_eff_0800` with the command, so only while that attack charges);
+  end of the enemy's Auto Regen (`st_eff_0260`, named オートリジェネ in `battle_status_effect`; the Rejuvenation Organ of the Gigas), of a barrier (`0610`/`0611`), a command that can no longer be used;
   other. Of the 82 enemy files with a charge state, 66 give the cancel to one target, 12 to several and 4 to none.
 - **Turn Break** (commands tested by `0x427560`; all four are named Turn Break): `0x5922e4` sets the function point in use of every target to 0 HP at once, whatever is left, except those with
   `FPE_INVALID_TURNBREAK` (`+12` bit 1): all 69 drops, 20 of the 139 cancels, 50 of the 90 others, no fall. An earlier check (`0x55bc00`) can refuse the whole effect: not read.
