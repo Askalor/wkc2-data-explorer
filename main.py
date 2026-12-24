@@ -1082,7 +1082,7 @@ def _overlay(webview, api, main_window):
                            lambda: api._conf.get('live', True) and api._dmp.get('', False))
     api._feed.start()
     api._foe = foe.Feed(lambda: api._conf.get('live', True) and api._enp.get('', False),
-                        lambda: (api._dd or {}).get('foe'))
+                        lambda: (api._dd or {}).get('foe'), CONF_DIR)
     api._foe.start()
 
 
