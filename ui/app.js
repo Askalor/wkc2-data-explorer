@@ -240,8 +240,9 @@ async function drawThumbs() {
 // generic table (click a header to sort, type to filter)
 // ======================================================================
 const TB = {};
+let NAVR = null;      // going back or forward: how the page was left (navState)
 function table(id, cols, rows, opt = {}) {
-  TB[id] = {cols, rows, opt, st: (opt.keep && TB[id]?.st) || {k: opt.sort ?? null, d: opt.dir ?? 1, q: '', f: '', lim: opt.limit || 300}};
+  TB[id] = {cols, rows, opt, st: NAVR?.tb[id] || (opt.keep && TB[id]?.st) || {k: opt.sort ?? null, d: opt.dir ?? 1, q: '', f: '', lim: opt.limit || 300}};
   rows.forEach(r => { r._s ??= cols.map(c => c.s ? c.s(r) : (c.v ? c.v(r) : '')).join(' ').toLowerCase(); });
   const st = TB[id].st;
   // filter as chips (icon + name + count) instead of a drop-down when the filter gives icons
@@ -2433,19 +2434,45 @@ function route() {
 // ======================================================================
 // back / forward (own history stack, so the buttons know when to be enabled)
 // ======================================================================
-const NAVH = {back: [], fwd: [], cur: location.hash || '#/', moving: false};
+// each step is {h: address, s: how the page was left}: scroll, tables (filter, order, rows shown), open folds and tabs
+const NAVH = {back: [], fwd: [], cur: location.hash || '#/', moving: null};
+function navState() {
+  const v = $('#view'), tb = {};
+  v.querySelectorAll('[id^="tb-"]').forEach(e => { const id = e.id.slice(3); if (TB[id]) tb[id] = {...TB[id].st}; });
+  return {y: v.scrollTop, tb, folds: [...v.querySelectorAll('details')].map(d => d.open), tabs: {...TABS}, drop: EDROP ? {i: EDROP.i, id: EDROP.id} : null};
+}
+function navRestore(s) {
+  const v = $('#view'), d = [...v.querySelectorAll('details')];
+  if (d.length === s.folds.length) d.forEach((x, k) => { x.open = s.folds[k]; });
+  v.scrollTop = s.y;
+  // pictures and models that arrive later can move the page: put it back until the user scrolls
+  let mine = true;
+  const stop = () => { mine = false; };
+  ['wheel', 'pointerdown', 'keydown', 'touchstart'].forEach(e => addEventListener(e, stop, {once: true, passive: true}));
+  const h = NAVH.cur;
+  [0, 60, 200, 500].forEach(t => setTimeout(() => { if (mine && NAVH.cur === h && Math.abs(v.scrollTop - s.y) > 1) v.scrollTop = s.y; }, t));
+}
 function navButtons() {
   $('#back').disabled = !NAVH.back.length;
   $('#fwd').disabled = !NAVH.fwd.length;
 }
-function goBack() { if (!NAVH.back.length) return; NAVH.fwd.push(NAVH.cur); NAVH.moving = true; location.hash = NAVH.back.pop(); }
-function goForward() { if (!NAVH.fwd.length) return; NAVH.back.push(NAVH.cur); NAVH.moving = true; location.hash = NAVH.fwd.pop(); }
+function goTo(from, to) {
+  if (!from.length || NAVH.moving) return;
+  const x = from.pop();
+  if (x.h === NAVH.cur) return navButtons();
+  to.push({h: NAVH.cur, s: navState()});
+  NAVH.moving = x;
+  location.hash = x.h;
+}
+const goBack = () => goTo(NAVH.back, NAVH.fwd), goForward = () => goTo(NAVH.fwd, NAVH.back);
 window.addEventListener('hashchange', () => {
-  const h = location.hash || '#/';
-  if (!NAVH.moving && h !== NAVH.cur) { NAVH.back.push(NAVH.cur); NAVH.fwd = []; }
-  NAVH.moving = false; NAVH.cur = h;
+  const h = location.hash || '#/', m = NAVH.moving;
+  if (!m && h !== NAVH.cur) { NAVH.back.push({h: NAVH.cur, s: navState()}); NAVH.fwd = []; }
+  NAVH.moving = null; NAVH.cur = h;
   navButtons();
-  route();
+  if (m) { NAVR = m.s; Object.assign(TABS, m.s.tabs); EDROP = m.s.drop ? {...m.s.drop} : null; }
+  try { route(); } finally { NAVR = null; }
+  if (m) navRestore(m.s);
 });
 $('#back').innerHTML = icon('left', 'currentColor');
 $('#fwd').innerHTML = icon('right', 'currentColor');
