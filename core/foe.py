@@ -2,8 +2,9 @@
 the HP of its body parts. Read only, through core.live.
 
 From the EBOOT:
-- target: [[[0x14fb0fc] + 100] + 540] = target record (0 = none), +0 character id (0x3108fc; the game's Target window,
-  0x895d7c, turns it into the character with 0x3a3918). Characters: see core.meter.
+- target: T = [[0x14fb0fc] + 100]; the record in use is [T + 548] while the target is held (byte T + 552 = 2 or 3), else
+  [T + 540], which the game moves by itself; +0 of the record = character id. Same rule as the game's Target window
+  (0x895d7c, 0x896318) and the fight (0x299748). Characters: see core.meter.
 - enemy object, class 0x13595c8: +20 chara_base id, +48 HP, +58 MP, +60 level, +61 targets, +62 parts, +64 targets of
   8 bytes (name crc, address of its text), +128 parts of 28 bytes (+8 function point crc, +12 max HP), +672 max HP, +674 max MP.
   A max HP of 16 bits with the top bit set is 32767 + rest * 100 (0x438288); the parts' one is used as it is (0x3a1894).
@@ -65,6 +66,16 @@ class Foe:
                 return obj
         return 0
 
+    def _target(self):
+        """character id of the target, 0 without one"""
+        root = self.u32(TARGET)
+        t = self.u32(root + 100) if root else 0
+        b = self.read(t + 540, 13) if t else None
+        if not b:
+            return 0
+        free, _before, held = struct.unpack('>III', b[:12])
+        return self.u32(held if b[12] in (2, 3) else free)
+
     def _state(self, cid):
         """the part state of this character in the fight, or 0"""
         m, u = self.u32(MGR), self.u32(UNITS)
@@ -120,7 +131,7 @@ class Foe:
         self.away = self._guest(data)
         if not self.away:
             self.guest, self.rules = Guest(self.read), {}
-        now = self.u32(self.u32(self.u32(self.u32(TARGET) + 100) + 540)) if self.u32(TARGET) else 0
+        now = self._target()
         obj = self._object(now) if now else 0
         if obj:
             self.cid = now

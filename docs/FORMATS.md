@@ -1043,7 +1043,7 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   the avatar's equipment sits at `0x344b7ed0` (meaning not read).
 
 ## Target and body parts in memory (Enemy Window, `core/foe.py`) — read in the game code (US v01.01, 2026-12-24); target, level, HP and the part list checked against his game's memory (Duke Gigas, Pyredaemos Rex)
-- Target: `[[[0x14fb0fc] + 100] + 540]` = target record (0 = none), `+0` character id (`0x3108fc`); the Target window `0x895d7c` turns it into the character with `0x3a3918`.
+- Target: `T = [[0x14fb0fc] + 100]`. Held on one enemy (byte `T + 552` = 2, or 3 for one of its parts; "held" is our name for it, the button that sets it was not traced): record `[T + 548]`; else `[T + 540]`, which the game moves by itself. `+0` of the record = character id. Same rule in the Target window (`0x895d7c`, `0x896318`) and in the fight (`0x299748`). While the player is picking a target the window shows its own pick (`+1748` of the window, `+2208` set): not followed. The id becomes the character with `0x3a3918`.
 - Enemy object (class `0x13595c8`): `+16` character id, `+20` chara_base id (checked in his logs: Duke Gigas, Pyredaemos Rex), `+48` u32 HP, `+58` u16 MP, `+60` level, `+61`/`+62` number of targets/parts, `+64` targets of 8 bytes (name crc,
   address of its text: the key of the file is replaced when it loads), `+128` parts of 28 bytes (`+8` function point crc, `+12` u16 max HP), `+672` u16 max HP, `+674` u16 max MP. 16-bit HP with the top bit = 32767 + rest × 100 (`0x438288`);
   the parts' maximum goes into the fight without decoding (`0x3a1894` → `0x5a7cb8`).
