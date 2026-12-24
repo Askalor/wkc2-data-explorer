@@ -15,6 +15,11 @@ From the EBOOT:
   target changes its function point (an attack starts to charge), the new one starts with full HP (0x57c150).
 - .cfp data H = [+4]: [H + 8] = head, lists of 8 bytes at head + 4 (count, offset from [H]); list n of names: 1 targets,
   3 function points (0x5b18f0); function points of 20 bytes at [head + 72]: +8 HP when the enemy sets none.
+- only the console that runs the fight ([[M + 24]][0] = its place [M + 4], 0x564b70) works out the parts (0x56a958); on the
+  others they are done here by the same rules (Guest): the hits everyone receives (core.meter: +20 damage to the part, +24
+  target, +25 function point broken when flag 8 is set) and the status effects: list L = [S + 8], entries of 32 bytes from
+  [L] to [L + 8]: +4 crc of the status, +8 / +10 unit ids, +21 level (0x5a44a4, 0x564f1c). The attack a unit charges: state
+  B + 20212, 80 entries of 8 bytes: +0 action, +5 = 1, +6 in use (0x579030).
 """
 import struct
 import threading
@@ -23,9 +28,10 @@ import traceback
 import zlib
 
 from core.live import LiveReader
-from core.meter import MGR, ROOT, UNITS
+from core.meter import ACT, HIT, MGR, ROOT, UNITS, Meter
 
 TARGET, ENEMY = 0x14fb0fc, 0x13595c8
+POSE, FLAGS, CHARGE = 0x66f4509a, 0x3f1ba056, 0x694107d0      # status effects 504, 860, 800
 
 
 def hp16(v):
@@ -36,6 +42,8 @@ class Foe:
     def __init__(self, read):
         self.read = read                # read(guest address, length) -> bytes or None
         self.cid = 0                    # character id of the enemy shown
+        self.guest, self.rules, self.away = Guest(read), {}, False
+        self.note, self.told, self.lines = lambda *row: None, {}, 0
         self.old = (0, {})              # enemy, {target: what it was before a cancel took its place}
         self.cfp = {}                   # (.cfp data, its head) -> (target crcs, function point crcs, default HP)
 
@@ -109,6 +117,7 @@ class Foe:
     def view(self, data):
         """the targeted enemy, or the last one while nothing else is targeted; None without one.
         data: D.foe of the app (names of enemies and parts, what breaking a part does)"""
+        self.away = self._guest(data)
         now = self.u32(self.u32(self.u32(self.u32(TARGET) + 100) + 540)) if self.u32(TARGET) else 0
         obj = self._object(now) if now else 0
         if obj:
@@ -124,26 +133,90 @@ class Foe:
         return dict(id='%08x' % self.cid, name=data['n'].get('%08x' % base) or 'Enemy', lv=o[60], hp=hp, max=max(hp16(top), 1),
                     mp=struct.unpack('>H', o[58:60])[0], mmp=mtop, parts=self._parts(o, data))
 
+    def _guest(self, data):
+        """follows every enemy while another console runs the fight. True: this console does not run it"""
+        m, u = self.u32(MGR), self.u32(UNITS)
+        b, side = (self.u32(m + 12), self.u32(m + 127692)) if m else (0, 0)
+        own, host = self.read(m + 4, 1) if m else None, self.read(self.u32(self.u32(m + 24)), 1) if m else None
+        if not (b and side and u and own and host):
+            return False
+        away = own != host
+        units, ids = self.read(u + 288, 728 * 40), self.read(b + 1416, 44 * 40)
+        foes = {}
+        for k in range(40 if units and ids else 0):
+            cid, uid = struct.unpack('>I', units[k * 728:k * 728 + 4])[0], struct.unpack('>H', ids[k * 44:k * 44 + 2])[0]
+            if not cid or not uid:
+                continue
+            old = self.rules.get(uid)
+            if not old or old[0] != cid:
+                obj = self._object(cid)
+                o = self.read(obj, 676) if obj else None
+                if not o:
+                    continue
+                top = {struct.unpack('>I', o[136 + 28 * i:140 + 28 * i])[0]: struct.unpack('>H', o[140 + 28 * i:142 + 28 * i])[0]
+                       for i in range(min(o[62], 16))}
+                old = self.rules[uid] = (cid, self._rule(o, top, data), top)
+            if old[1]:
+                foes[uid] = old
+        self.guest.step(foes, m, b, side)
+        self._note(away)
+        return away
+
+    def _note(self, away):
+        """for checking the parts worked out here: while this console runs the fight they are compared with the game's own;
+        on the others what changes is kept. A file on this computer only"""
+        for u, e in self.guest.units.items():
+            row = ['%04x' % u, 'guest' if away else 'host', e['use'], [round(x) for x in e['hp']], e.get('st')]
+            if not away:
+                s = self.read(self._state(e['id']), 328)
+                n = len(e['use'])
+                if not s:
+                    continue
+                use = [struct.unpack('>H', s[8 + 8 * t:10 + 8 * t])[0] for t in range(n)]
+                hp = [round(x) for x in struct.unpack('>48f', s[136:328])[::3]][:len(e['hp'])]
+                row += [use, hp, 'same' if use == e['use'] and all(abs(hp[i] - e['hp'][i]) <= 1 for i in use) else 'DIFFERENT']
+            if self.told.get(u) != row and self.lines < 3000:
+                self.told[u] = row
+                self.lines += 1
+                self.note(*row)
+
+    @staticmethod
+    def _rule(o, top, data):
+        """the rules of this enemy's .cfp: the one of its model, else one with the same function points"""
+        r = data['r'].get(data['b'].get('%08x' % struct.unpack('>I', o[20:24])[0], ''))
+        fits = lambda x: x and {c for c, _h in x['f']} >= set(top)
+        return r if fits(r) else next((x for x in data['r'].values() if fits(x)), None)
+
     def _parts(self, o, data):
+        top = {}
+        for i in range(min(o[62], 16)):
+            q = o[128 + 28 * i:156 + 28 * i]
+            top[struct.unpack('>I', q[8:12])[0]] = struct.unpack('>H', q[12:14])[0]
+        if self.away:
+            e = next((x for x in self.guest.units.values() if x['id'] == self.cid), None)
+            r = next((x[1] for x in self.rules.values() if x[0] == self.cid), None)
+            return self._rows(data, 'guest', r['n'], [c for c, _t in r['t']], [c for c, _h in r['f']], e['use'], e['hp'], e['max']) if e and r else []
         p = self._state(self.cid)
         s = self.read(p, 328) if p else None
         f = self._file(struct.unpack('>I', s[4:8])[0]) if s else None
         if not f:
             return []
         tg, fp, dflt = f
-        text = data['t'].get('%08x' % struct.unpack('>I', s[:4])[0], {})
-        top = {}
-        for i in range(min(o[62], 16)):
-            q = o[128 + 28 * i:156 + 28 * i]
-            top[struct.unpack('>I', q[8:12])[0]] = struct.unpack('>H', q[12:14])[0]
+        return self._rows(data, p, struct.unpack('>I', s[:4])[0], tg, fp,
+                          [struct.unpack('>H', s[8 + 8 * t:10 + 8 * t])[0] for t in range(len(tg))],
+                          struct.unpack('>48f', s[136:328])[::3], [top.get(c) or d or 50 for c, d in zip(fp, dflt)])
+
+    def _rows(self, data, p, name, tg, fp, use, hps, full):
+        """tg, fp: crcs of the targets and function points; use: the one in use of each target; hps, full: HP and max HP"""
+        text = data['t'].get('%08x' % name, {})
         own = data['k'].get('%08x' % zlib.crc32(struct.pack('>%dI' % len(fp), *fp)), {})
-        who = (self.cid, p, s[:8], fp)          # the ids are used again in the next quest
+        who = (self.cid, p, name, fp)          # the ids are used again in the next quest
         if self.old[0] != who:
             self.old = (who, {})
         old = self.old[1]
         out, cancel = [], []
         for t, c in enumerate(tg):
-            i = struct.unpack('>H', s[8 + 8 * t:10 + 8 * t])[0]
+            i = use[t]
             kind = own.get('%08x' % fp[i]) if i < len(fp) else None
             n = text.get('%08x' % c)
             if not n:
@@ -153,25 +226,101 @@ class Foe:
             elif old.get(t, (0, None))[1]:
                 # what the part does otherwise waits: hits only count for the cancel, and it starts again with full HP
                 j, k = old[t]
-                full = top.get(fp[j]) or dflt[j] or 50
-                out.append(dict(n=n, k=k, hp=full, max=full, wait=True))
+                out.append(dict(n=n, k=k, hp=full[j], max=full[j], wait=True))
             if not kind:                # breaking it does nothing now: not shown
                 continue
-            hp = struct.unpack('>f', s[136 + 12 * i:140 + 12 * i])[0]
-            hp = int(hp + .999) if 0 < hp < 1e6 else 0
-            (cancel if kind == 'Cancel' else out).append(
-                dict(n=n, k=kind, hp=hp, max=max(top.get(fp[i]) or dflt[i] or 50, hp), wait=False))
+            hp = int(hps[i] + .999) if 0 < hps[i] < 1e6 else 0
+            (cancel if kind == 'Cancel' else out).append(dict(n=n, k=kind, hp=hp, max=max(full[i], hp), wait=False))
         return out + cancel             # the cancels last, so the other rows keep their place
+
+
+class Guest:
+    """the body parts while another console runs the fight, for every enemy"""
+
+    def __init__(self, read):
+        self.read, self.units, self.seen, self.state = read, {}, None, 0
+
+    def u32(self, a):
+        b = self.read(a, 4) if a else None
+        return struct.unpack('>I', b)[0] if b else 0
+
+    @staticmethod
+    def pick(rule, status, charge):
+        """the function point in use of each target"""
+        def on(k, v):
+            if k == 'p':
+                return bool(1 << status.get(POSE, 0) & v)
+            if k == 'u':
+                return bool(status.get(FLAGS, 0) & v)
+            return charge == v if k == 'c' else v in status
+        now = [on(*x) for x in rule['s']]
+        return [next((i for i, c in t if all(now[j] == bool(want) for j, want in c)), 0) for _c, t in rule['t']]
+
+    def step(self, foes, m, b, side):
+        """foes: {unit id: (character id, rule, {function point crc: max HP})}"""
+        if b != self.state:
+            self.units, self.seen, self.state = {}, None, b
+        d = self.read(b + ACT, HIT + 1128 - ACT)
+        li = self.u32(side + 8)
+        lo, hi = self.u32(li), self.u32(li + 8)
+        s = self.read(lo, hi - lo) if lo and lo < hi <= lo + 0x4000 else b''
+        if not d or s is None:
+            return
+        status = {}
+        for i in range(0, len(s) - 31, 32):
+            crc, u1, u2 = struct.unpack('>IHH', s[i + 4:i + 12])
+            u = u1 if u1 in foes else u2
+            if crc and u in foes:
+                lv = s[i + 21]
+                status.setdefault(u, {})[crc] = status.get(u, {}).get(crc, 0) | (0 if lv > 127 else lv)
+        charge, base = {}, 20212 - ACT
+        for i in range(80):
+            q = d[base + 8 * i:base + 8 * i + 8]
+            act = struct.unpack('>h', q[:2])[0]
+            if q[6] and q[5] == 1 and 0 <= act < 80 and CHARGE in status.get(struct.unpack('>H', d[act * 28 + 8:act * 28 + 10])[0], {}):
+                charge[struct.unpack('>H', d[act * 28 + 8:act * 28 + 10])[0]] = struct.unpack('>I', d[act * 28:act * 28 + 4])[0]
+        for u in set(self.units) - set(foes):
+            del self.units[u]
+        for u, (cid, rule, top) in foes.items():
+            if u not in self.units or self.units[u]['id'] != cid:
+                full = [top.get(c) or v or 50 for c, v in rule['f']]
+                self.units[u] = dict(id=cid, max=full, hp=list(full), use=self.pick(rule, status.get(u, {}), charge.get(u)))
+        hits = list(Meter._ring(d, HIT - ACT, 40, 28, 1120))
+        if self.seen is None:                           # what is there at the first look is old
+            self.seen = {i: h[4] for i, h in hits}
+        for i, h in hits:
+            if self.seen.get(i) == h[4]:
+                continue
+            self.seen[i] = h[4]
+            e = self.units.get(struct.unpack('>H', h[10:12])[0])
+            t, broke = h[24], h[25]
+            if not e or t >= len(e['use']):
+                continue
+            hp = e['hp']
+            hp[e['use'][t]] = max(0, hp[e['use'][t]] - max(0, struct.unpack('>h', h[20:22])[0]))
+            if h[1] & 8 and broke < len(hp):
+                hp[broke] = 0
+        if not hits:
+            self.seen = {}
+        for u, (_cid, rule, _top) in foes.items():
+            e = self.units[u]
+            use = self.pick(rule, status.get(u, {}), charge.get(u))
+            for a, n in zip(e['use'], use):
+                if a != n:                              # another function point starts with full HP
+                    e['hp'][n] = e['max'][n]
+            e['use'], e['st'] = use, ({'%08x' % k: v for k, v in status.get(u, {}).items()}, charge.get(u))
 
 
 class Feed(threading.Thread):
     """reads the enemy 10 times a second while on() says so; view() is what the page shows"""
 
-    def __init__(self, on, data):
+    def __init__(self, on, data, log=None):
         super().__init__(daemon=True)
         self.on, self.data, self.state, self.now = on, data, 'off', None
         self.r = LiveReader()
         self.f = Foe(lambda a, n: self.r.p.read(a, n) if self.r.p else None)
+        if log:
+            self.f.note = log
 
     def run(self):
         check, err = 0, None

@@ -571,6 +571,40 @@ def status_time(kind, own, v):
 SKILL_CLASSES = ['Sword', 'Longsword', 'Axe', 'Spear', 'Bow', 'Staff', 'Elemental Magic', 'Divine Magic']
 
 
+def foe_rules(t, name):
+    """how a .cfp picks the function point of each target (0x565098, 0x57c150), for core/foe.py when another console runs the
+    fight. n: crc of its name; f: function points [crc, HP]; s: states ['p', mask of poses] (status 504), ['u', bit] (user
+    flags, status 860), ['c', command being charged] (status 800) or ['s', status]; t: targets [crc, [[function point,
+    [[state, on]]]]], the first whose conditions all hold is in use"""
+    def h(n):
+        return zlib.crc32(n.encode('cp932', 'replace'))
+    fp = re.findall(r'FUNC_POINT\s+"([^"]+)"', t)
+    poses = re.findall(r'\bPOSE\s+"([^"]+)"', t)
+    hp = {n: int(float(v)) for n, x in re.findall(r'FP_EFFECT\s+"([^"]+)"\s*;(.*?)FP_EFFECT_END', t, re.S)
+          for v in re.findall(r'FPE_HP\s+([\d.]+)', x)}
+    states = {n: ['s', 0] for n in re.findall(r'FP_STATE\s+"([^"]+)"', t)}
+    for n, x in re.findall(r'FPS_FLAG\s+"([^"]+)"\s*;(.*?)FPS_FLAG_END', t, re.S):
+        for what, v in re.findall(r'(FPSS_SYS_POSE|FPSS_SYS_STATE)\s*([^;]*);', x):
+            q = re.findall(r'"([^"]*)"', v)
+            num = re.search(r',\s*(\d+)', v)
+            if what == 'FPSS_SYS_POSE':
+                if q[0] in poses:
+                    states[n] = ['p', (states[n][1] if states.get(n, [''])[0] == 'p' else 0) | 1 << poses.index(q[0])]
+            elif q[0] == 'st_eff_0860' and num:
+                states[n] = ['u', 1 << int(num.group(1))]
+            elif q[0] == 'st_eff_0800' and len(q) > 1:
+                states[n] = ['c', h(q[1])]
+            else:
+                states[n] = ['s', h(q[0])]
+    order = list(states)
+    tgs = {n: [[fp.index(f), [[order.index(c), int(on == 'on')] for c, on in re.findall(r'TGFP_COND\s+"([^"]*)"\s*,\s*"(on|off)"', b)
+                              if c in states]]
+               for f, b in re.findall(r'TGFP_SET\s+"([^"]+)"\s*;(.*?)TGFP_SET_END', x, re.S) if f in fp]
+           for n, x in re.findall(r'TARGET_FP\s+"([^"]+)"\s*;(.*?)TARGET_FP_END', t, re.S)}
+    return dict(n=h(name), f=[[h(n), hp.get(n, 0)] for n in fp], s=[states[n] for n in order],
+                t=[[h(n), tgs.get(n, [])] for n in re.findall(r'\bTARGET\s+"([^"]+)"', t)])
+
+
 def command_names(fs):
     """{command code of the battle engine: name}, for the Damage Meter. battle_cmd: 210 [code] ... 240 [command]; names:
     battle_text_en row 201 by command (the article of an item's name comes before it). Newer packs replace older."""
@@ -1424,7 +1458,8 @@ def build(fs, progress=lambda m: None):
     # (.cfp FP_EFFECT → FPE_DATA): an item, a fall (kneeling, down, dizzy: evasion −100), the attack being charged is
     # cancelled, its Auto Regen (st_eff_0260 オートリジェネ) or a barrier ends, a command can no longer be used (コマンド使用不可), something else. By the crc of the .cfp's list of function points:
     # the 217 files have 68 lists and the same list always does the same.
-    foe_win = dict(n={'%08x' % (k & 0xffffffff): v[1] for k, v in base_name.items() if v[1]}, t={}, k={})
+    foe_win = dict(n={'%08x' % (k & 0xffffffff): v[1] for k, v in base_name.items() if v[1]}, t={}, k={}, r={},
+                   b={'%08x' % (k & 0xffffffff): v[0][5:] for k, v in base_name.items() if v[0] and v[0].startswith('base_')})
     whole = crc('TG全身'.encode('cp932')) & 0xffffffff        # one target only: its text is the enemy's name
     tnames = {}
     for st in stats.values():
@@ -1456,6 +1491,8 @@ def build(fs, progress=lambda m: None):
         fp = b''.join((crc(n.encode('cp932', 'replace')) & 0xffffffff).to_bytes(4, 'big')
                       for n in re.findall(r'FUNC_POINT\s+"([^"]+)"', t))
         foe_win['k']['%08x' % (crc(fp) & 0xffffffff)] = ks
+        if nt and nm[0] in 'ek':
+            foe_win['r'][nm.rsplit('.', 1)[0]] = foe_rules(t, nt.group(1))
 
     def part_names(st):
         tgn = {k: names['chara_text_en.cfg.bin'].get(t) for k, t in st.get('tg', [])}

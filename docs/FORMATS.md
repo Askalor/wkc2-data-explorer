@@ -1040,8 +1040,12 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   address of its text: the key of the file is replaced when it loads), `+128` parts of 28 bytes (`+8` function point crc, `+12` u16 max HP), `+672` u16 max HP, `+674` u16 max MP. 16-bit HP with the top bit = 32767 + rest × 100 (`0x438288`);
   the parts' maximum goes into the fight without decoding (`0x3a1894` → `0x5a7cb8`).
 - Part state (328 bytes, made by `0x56dac4`): found by unit id in the hash list at `S + 16`, `S = [M + 127692]` (`0x560870`). `+0` name crc, `+4` `.cfp` data, `+8 + 8 × target`
-  = function point in use now, `+136 + 12 × function point` = HP now (float). The list belongs to the local manager, not to the shared state. **Not read:** whether a console that is not the
-  host keeps the part HP of an online fight up to date.
+  = function point in use now, `+136 + 12 × function point` = HP now (float). The list belongs to the local manager, not to the shared state. Only the console that runs the fight updates it
+  (`0x56f578` → `0x56a958` when `0x564b70`: `[[M + 24]][0]` = its place `[M + 4]`); on the others the list is made but every target stays on function point 0 (his online quest of 2026-12-24: no parts).
+- The others get what is needed to work it out (`Guest` in `core/foe.py`): each hit has the damage to the part (`+20`, `0x5c3d5c`), the target (`+24`) and, with flag 8, the function point it broke (`+25`);
+  checked on that quest's hits (Troll: right leg broken by 3,169, then the head and its drop). Which function point is in use (`0x565098`, `0x57c150`: first `TGFP_SET` whose conditions all hold)
+  depends only on status effects: pose = level of `st_eff_0504`, user flags = bits of `st_eff_0860`, charge = `st_eff_0800` + the unit's action (`B + 20212`, 80 × 8: `+0` action, `+5` = 1, `+6` in use).
+  Status list `L = [S + 8]`: entries of 32 bytes from `[L]` to `[L + 8]`, `+4` crc, `+8`/`+10` unit ids, `+21` level (`0x5a44a4`). **Not checked in game:** that this list is kept up to date on those consoles.
 - Hit: the damage is taken from the function point's HP; at 0 it breaks (`0x591de4`). The HP is full again after a break (`0x580c28`) and when
   the target changes to another function point (`0x57c150`: in use ≠ in use before → its maximum), e.g. when an attack starts to charge. It also comes back by itself (`0x58046c`), at
   maximum / (`FPE_RECOV` − 10) per second once the counter at `+10` of the function point reaches 10,000 ms (what clears it: not read). `FPE_RECOV` is 100 or 10000 in nearly every file: full in
