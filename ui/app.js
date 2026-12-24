@@ -926,8 +926,8 @@ function breakChances(b) {
   return out;
 }
 // items of one column: an item found only in part of the column gets the enemy levels that give it
-// pick: a click on the row selects the item on the enemy page (see dropBody); its icon opens the item's page
-const itemGo = id => WEB ? iimg(id) : `<a class="igo" href="#/item/${id}" title="Open Item Page">${iimg(id)}</a>`;
+// pick: a click on the row selects the item on the enemy page (see dropBody); its name and icon open the item's page
+const itemGo = id => WEB ? `${iimg(id)}<i class="dn">${esc(iname(id))}</i>` : `<a class="igo" href="#/item/${id}">${iimg(id)}<i class="dn">${esc(iname(id))}</i></a>`;
 function dropItems(br, span, brk, pick) {
   const rows = new Map();
   br.forEach(b => { const bl = [Math.max(b.lv[0], span[0]), Math.min(b.lv[1], span[1])], ch = drawChances(b), bk = brk ? breakChances(b) : []; b.it.forEach(([id, w], j) => {
@@ -942,7 +942,7 @@ function dropItems(br, span, brk, pick) {
   const whenOf = r => r.lv[0] <= span[0] && r.lv[1] >= span[1] && r.bs.size === br.length ? '' : `Enemy Lv ${lv(r.lv)}`;
   const row = (r, inGroup) => {
     const pct = rng(r.cs, fmtW) + '%', when = inGroup ? '' : whenOf(r);
-    const name = pick ? `<span class="dit">${itemGo(r.id)}<i class="dn">${esc(iname(r.id))}</i></span>` : ilink(r.id);
+    const name = pick ? `<span class="dit">${itemGo(r.id)}</span>` : ilink(r.id);
     const cut = r.cs.some((c, k) => c < r.ws[k]);
     return `<div class="drow${pick && String(r.id) === EDROP?.id ? ' sel' : ''}"${pick ? ` data-dsel="${r.id}" role="button" tabindex="0"` : ''}><span>${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b title="Chance per draw. Weight in the game table: ${rng(r.ws, fmtW)}${cut ? ' (the weights before it already use up the 100%)' : ''}">${pct}</b>${brk ? `<b class="brk" title="Chance that breaking a part gives this item (one item per part): ${rng(r.bk, fmtB)}%">${rng(r.bk, fmtB).includes('–') ? rng(r.bk, x => x < 10 ? fmtB(x) : String(Math.round(x))) : fmtB(r.bk[0])}%</b>` : ''}</div>`;
   };
@@ -1121,7 +1121,7 @@ function specialRows(list, brk) {
     return `${b.q ? `${lv(b.q)} draw${b.q[1] === 1 ? '' : 's'} per kill` : ''}${none > 0 ? ` · nothing ${fmtW(none)}%` : ''}`; };
   const line = ({b, lab}, own) => {
     const ch = drawChances(b), bk = brk ? breakChances(b) : [];
-    return `<div class="spl">${lab ? `<span class="splab">${lab}</span>` : ''}<div class="spit${brk ? ' brk' : ''}">${b.it.map(([id], j) => `<span class="spi${String(id) === EDROP.id ? ' sel' : ''}" data-dsel="${id}" role="button" tabindex="0">${itemGo(id)}<i class="dn">${esc(iname(id))}</i><b>${fmtW(ch[j])}%</b>${brk ? `<b class="brkc" title="On Break">${fmtB(bk[j])}%</b>` : ''}</span>`).join('')}</div>
+    return `<div class="spl">${lab ? `<span class="splab">${lab}</span>` : ''}<div class="spit${brk ? ' brk' : ''}">${b.it.map(([id], j) => `<span class="spi${String(id) === EDROP.id ? ' sel' : ''}" data-dsel="${id}" role="button" tabindex="0"><span class="dit">${itemGo(id)}</span><b>${fmtW(ch[j])}%</b>${brk ? `<b class="brkc" title="On Break">${fmtB(bk[j])}%</b>` : ''}</span>`).join('')}</div>
 ${own ? `<span class="spd">${draws(b)}</span>` : ''}</div>`;
   };
   return `<div class="tbl"><table class="sptab"><tbody>${[...rows.values()].map(g => { const one = new Set(g.ln.map(x => draws(x.b))).size === 1; return `<tr><td>${g.at.map(({p, lv}) =>
@@ -1144,10 +1144,7 @@ function dropBody() {
     return `<div class="tier${used.length ? '' : ' off'}"><div class="th"><b>${cols.length > 1 ? 'Tier ' + c.t : 'All Levels'}</b> <span>${lvTxt(span)}${gr ? ' · ' + gr : ''}</span></div>${
       used.length ? dropItems(used, span, brk, true) : `<div class="sub">${EDROP.pl.some(o => o.sp && lvsOf(o.p).some(l => l >= c.lv[0] && l <= c.lv[1])) ? 'Special drops only' : 'Does not appear at these levels'}</div>`}</div>`;
   }).join('');
-  // every item it can give, special drops included
-  const ids = [...new Set(EDROP.pl.flatMap(o => o.br.flatMap(b => b.it.map(x => String(x[0])))))].sort((a, b) => iname(a).localeCompare(iname(b), 'en', {numeric: true}));
-  let h = `<div class="dtop"><select data-dpick><option value="">Find an Item…</option>${ids.map(id => `<option value="${id}"${id === EDROP.id ? ' selected' : ''}>${esc(iname(id))}</option>`).join('')}</select>${
-    brk ? `<span class="dbrk" title="Breaking the part gives one more item from the same table, once per fight: column On Break">Breakable: <b>${esc(e.brk.join(', '))}</b></span>` : ''}</div><div class="tiers">${cards}</div>`;
+  let h = `${brk ? `<div class="dbrk" title="Breaking the part gives one more item from the same table, once per fight: column On Break">Breakable: <b>${esc(e.brk.join(', '))}</b></div>` : ''}<div class="tiers">${cards}</div>`;
   const close = '<button class="dx" data-dsel="" title="Close">✕</button>';
   if (EDROP.id) {
     const l = itemPlaces(EDROP.id);
@@ -1174,7 +1171,6 @@ document.addEventListener('click', ev => {
   if (ev.target.closest('[data-gosp]')) { $('[data-qtab=drops]')?.click(); $('#espec')?.scrollIntoView({block: 'start', behavior: 'smooth'}); }
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches?.('#edrop [data-dsel]')) ev.target.click(); });
-document.addEventListener('change', ev => { if (ev.target.matches?.('[data-dpick]') && EDROP) dropPick(ev.target.value); });
 P.enemy = i => {
   const e = D.enemies[i];
   if (!e) return page('<h1>Enemy Not Found</h1>');
