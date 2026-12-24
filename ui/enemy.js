@@ -51,7 +51,7 @@ function enemyUI(el) {
 
 // ---------- page in the app ----------
 if (typeof P !== 'undefined') {
-  P.enemy = () => {
+  P.enemyWindow = () => {
     crumbs([['Tools', '#/'], ['Enemy Window', '#/tools/enemy']]);
     setTimeout(() => {
       const el = $('#enbox');

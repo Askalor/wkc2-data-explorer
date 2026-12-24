@@ -2443,7 +2443,7 @@ function route() {
       : a === 'skills' ? P.skills(+b || 1)
       : a === 'tools' && b === 'combos' ? P.combos()
       : a === 'tools' && b === 'meter' ? P.meter()
-      : a === 'tools' && b === 'enemy' ? P.enemy()
+      : a === 'tools' && b === 'enemy' ? P.enemyWindow()
       : a === 'tools' && b === 'aggro' ? P.aggro()
       : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()
