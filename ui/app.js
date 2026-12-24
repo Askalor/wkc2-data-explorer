@@ -926,7 +926,8 @@ function breakChances(b) {
   return out;
 }
 // items of one column: an item found only in part of the column gets the enemy levels that give it
-// pick: the item names select the item on the enemy page (see dropBody) instead of opening its page
+// pick: a click on the row selects the item on the enemy page (see dropBody); its icon opens the item's page
+const itemGo = id => WEB ? iimg(id) : `<a class="igo" href="#/item/${id}" title="Open Item Page">${iimg(id)}</a>`;
 function dropItems(br, span, brk, pick) {
   const rows = new Map();
   br.forEach(b => { const bl = [Math.max(b.lv[0], span[0]), Math.min(b.lv[1], span[1])], ch = drawChances(b), bk = brk ? breakChances(b) : []; b.it.forEach(([id, w], j) => {
@@ -941,9 +942,9 @@ function dropItems(br, span, brk, pick) {
   const whenOf = r => r.lv[0] <= span[0] && r.lv[1] >= span[1] && r.bs.size === br.length ? '' : `Enemy Lv ${lv(r.lv)}`;
   const row = (r, inGroup) => {
     const pct = rng(r.cs, fmtW) + '%', when = inGroup ? '' : whenOf(r);
-    const name = pick ? `<a href="#/item/${r.id}" data-dsel="${r.id}" class="il">${iimg(r.id)}${esc(iname(r.id))}</a>` : ilink(r.id);
+    const name = pick ? `<span class="dit">${itemGo(r.id)}<i class="dn">${esc(iname(r.id))}</i></span>` : ilink(r.id);
     const cut = r.cs.some((c, k) => c < r.ws[k]);
-    return `<div class="drow${pick && String(r.id) === EDROP?.id ? ' sel' : ''}"><span>${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b title="Chance per draw. Weight in the game table: ${rng(r.ws, fmtW)}${cut ? ' (the weights before it already use up the 100%)' : ''}">${pct}</b>${brk ? `<b class="brk" title="Chance that breaking a part gives this item (one item per part)">${rng(r.bk, fmtB)}%</b>` : ''}</div>`;
+    return `<div class="drow${pick && String(r.id) === EDROP?.id ? ' sel' : ''}"${pick ? ` data-dsel="${r.id}" role="button" tabindex="0"` : ''}><span>${name}${when ? ` <span class="lvq">${when}</span>` : ''}</span><b title="Chance per draw. Weight in the game table: ${rng(r.ws, fmtW)}${cut ? ' (the weights before it already use up the 100%)' : ''}">${pct}</b>${brk ? `<b class="brk" title="Chance that breaking a part gives this item (one item per part): ${rng(r.bk, fmtB)}%">${rng(r.bk, fmtB).includes('–') ? rng(r.bk, x => x < 10 ? fmtB(x) : String(Math.round(x))) : fmtB(r.bk[0])}%</b>` : ''}</div>`;
   };
   // draws per kill (row 221) and the chance that a draw gives nothing
   const q = br.filter(b => b.q).map(b => b.q), none = br.map(b => Math.max(0, 100 - b.it.reduce((s, x) => s + x[1], 0)));
@@ -1032,7 +1033,7 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('change', ev => { if (ev.target.matches?.('select[data-resg]') && ERES) { ERES.g = +ev.target.value; ev.target.closest('#eres').innerHTML = resBody(); } });
 // ---------- the enemy page's drops ----------
-// {i: enemy, pl: its places (enemyPlaces), rows: table rows that open, id: picked item, sp: tier whose special drops are listed}
+// {i: enemy, pl: its places (enemyPlaces), main: its main drop table, id: picked item}
 let EDROP = null;
 const lvsOf = p => p.ls || [...new Set(p.lv)];                                  // the enemy's exact levels in a place
 const brAt = (v, l) => v?.drop ? D.drops[v.drop].find(b => l >= b.lv[0] && l <= b.lv[1]) : null;
@@ -1046,16 +1047,6 @@ function enemyPlaces(e, main) {
     return {p, v, br, sp: br.length > 0 && v !== main && ls.some(l => brSig(brAt(v, l)) !== brSig(brAt(main, l))),
       ts: [...new Set(ls.map(l => cols.find(c => l >= c.lv[0] && l <= c.lv[1])?.t).filter(Boolean))].sort((a, b) => a - b)};
   }));
-}
-// the tier a special table belongs to: the one whose monster parts it gives, else the one of the enemy's level there
-function specialTiers(o, cols) {
-  return [...new Set(o.br.map(b => {
-    const S = tierItems(b);
-    let k = -1, best = 0;
-    cols.forEach((c, j) => { const C = new Set(c.br.flatMap(x => [...tierItems(x)])), sc = [...S].filter(x => C.has(x)).length / (new Set([...S, ...C]).size || 1); if (sc > best) { best = sc; k = j; } });
-    const l = lvsOf(o.p).find(x => x >= b.lv[0] && x <= b.lv[1]);
-    return k >= 0 ? k : Math.max(0, cols.findIndex(c => l >= c.lv[0] && l <= c.lv[1]));
-  }))];
 }
 // one row per place: enemies of the same name can have different drop tables there (os)
 function byPlace(list) {
@@ -1076,12 +1067,11 @@ const PLACE_BASE = [
   {l: 'GR', n: 1, v: r => D.quests[r.p.q]?.gr || 0, h: r => D.quests[r.p.q]?.gr || ''},
   {l: 'Level', n: 1, v: r => r.p.lv[0], h: r => lv(r.p.lv)},
 ];
-// a click on the row opens its drops under it
 const PLACE_COLS = [...PLACE_BASE,
   {l: 'Drops', v: r => !r.os.length ? 9 : r.tier ? r.ts[0] || 0 : 8, s: r => !r.os.length ? 'none' : r.ts.map(t => 'tier ' + t).join(' ') + (r.sp ? ' special' : ''),
     h: r => { if (!r.os.length) return '<span class="sub">None</span>';
       const t = r.tier ? (r.ts.length ? 'Tier ' + (r.ts.length > 1 ? r.ts[0] + '–' + r.ts[r.ts.length - 1] : r.ts[0]) : 'All Levels') : '';
-      return `<span class="dopen" data-dopen="${EDROP.rows.push(r) - 1}">${t}${t && r.sp ? ' + ' : ''}${r.sp ? '<b>Special</b>' : ''}${icon('chev', 'currentColor')}</span>`; }}];
+      return `<span class="dkind">${t}${t && r.sp ? ' + ' : ''}${r.sp ? '<a data-gosp>Special</a>' : ''}</span>`; }}];
 // a table of places; the left-over test content folded under it
 function placeLists(id, cols, pl, old) {
   if (cols === PLACE_COLS) { pl = byPlace(pl); old = byPlace(old); }
@@ -1104,15 +1094,46 @@ function itemPlaces(id) {
   }));
   return [...by.values()];
 }
+// the drops that are not the tiers' ones, all in view: one row per quest or place (places with the same drops share
+// it), one line of items per drop table there
+function specialRows(list, brk) {
+  const place = new Map(), rows = new Map();
+  list.filter(o => o.sp).forEach(o => {
+    const k = [o.p.t, o.p.map, o.p.q].join('|'), r = place.get(k) || place.set(k, {p: o.p, lv: [], lines: new Map()}).get(k);
+    o.br.forEach(b => {
+      const ls = lvsOf(o.p).filter(l => l >= b.lv[0] && l <= b.lv[1] && brSig(b) !== brSig(brAt(EDROP.main, l)));
+      if (!ls.length) return;
+      r.lv.push(...ls);
+      const g = brSig(b), x = r.lines.get(g) || r.lines.set(g, {b, ls: []}).get(g);
+      x.ls.push(...ls);
+    });
+  });
+  const span = a => lv([Math.min(...a), Math.max(...a)]);
+  [...place.values()].sort((a, b) => Math.min(...a.lv) - Math.min(...b.lv)).forEach(r => {
+    const ln = [...r.lines.values()].sort((a, b) => Math.min(...a.ls) - Math.min(...b.ls));
+    ln.forEach((x, k) => { x.lab = ln.length < 2 ? '' : new Set(ln.map(y => span(y.ls))).size === 1 ? D.enemies[EDROP.i].n + ' ' + String.fromCharCode(65 + k) : 'Lv ' + span(x.ls); });
+    const key = ln.map(x => x.lab + brSig(x.b)).join('~'), g = rows.get(key) || rows.set(key, {ln, at: []}).get(key);
+    g.at.push({p: r.p, lv: span(r.lv)});
+  });
+  if (!rows.size) return '';
+  // draws per kill and the chance of nothing: under the quest when every line has the same, else at each line
+  const draws = b => { const none = Math.max(0, 100 - b.it.reduce((n, x) => n + x[1], 0));
+    return `${b.q ? `${lv(b.q)} draw${b.q[1] === 1 ? '' : 's'} per kill` : ''}${none > 0 ? ` · nothing ${fmtW(none)}%` : ''}`; };
+  const line = ({b, lab}, own) => {
+    const ch = drawChances(b), bk = brk ? breakChances(b) : [];
+    return `<div class="spl">${lab ? `<span class="splab">${lab}</span>` : ''}<div class="spit${brk ? ' brk' : ''}">${b.it.map(([id], j) => `<span class="spi${String(id) === EDROP.id ? ' sel' : ''}" data-dsel="${id}" role="button" tabindex="0">${itemGo(id)}<i class="dn">${esc(iname(id))}</i><b>${fmtW(ch[j])}%</b>${brk ? `<b class="brkc" title="On Break">${fmtB(bk[j])}%</b>` : ''}</span>`).join('')}</div>
+${own ? `<span class="spd">${draws(b)}</span>` : ''}</div>`;
+  };
+  return `<div class="tbl"><table class="sptab"><tbody>${[...rows.values()].map(g => { const one = new Set(g.ln.map(x => draws(x.b))).size === 1; return `<tr><td>${g.at.map(({p, lv}) =>
+    `<div class="spat">${p.q ? qlink(p.q) : mlink(p.map)}<small>${p.t === 'boss' ? 'Boss · ' : ''}${p.q ? mlink(p.map) + ' · ' : ''}Lv ${lv}${D.quests[p.q]?.gr ? ' · GR ' + D.quests[p.q].gr : ''}</small></div>`).join('')}${one ? `<div class="spd">${draws(g.ln[0].b)}</div>` : ''}</td><td>${g.ln.map(x => line(x, !one)).join('')}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
 function dropBody() {
-  const e = D.enemies[EDROP.i], main = mainVar(e), cols = dropCols(D.drops[main.drop]), brk = !!e.brk?.length;
-  const live = EDROP.pl.filter(o => released(o.p));
+  const e = D.enemies[EDROP.i], main = EDROP.main = mainVar(e), cols = dropCols(D.drops[main.drop]), brk = !!e.brk?.length;
+  const live = EDROP.pl.filter(o => released(o.p)), old = EDROP.pl.filter(o => !released(o.p));
   // DLC and Free Monster quests need only GR 1 whatever their level, so they are left out of the GR range
   const grOf = q => { const x = D.quests[q]; return x?.gr && !(x.gr === 1 && (x.lv || 0) > 20) ? x.gr : null; };
   const grTxt = pl => { const g = [...new Set(pl.map(p => grOf(p.q)).filter(x => x))].sort((a, b) => a - b);
     return g.length ? `GR ${g[0] === g[g.length - 1] ? g[0] : g[0] + '–' + g[g.length - 1]}` : ''; };
-  const spec = cols.map(() => []);
-  live.filter(o => o.sp).forEach(o => specialTiers(o, cols).forEach(k => spec[k].push(o)));
   const rng = (a, f) => { const lo = Math.min(...a), hi = Math.max(...a); return f(lo) === f(hi) ? f(lo) : f(lo) + '–' + f(hi); };
   // only the levels this enemy really has: brackets no place uses are left out
   const cards = cols.map((c, k) => {
@@ -1120,11 +1141,8 @@ function dropBody() {
     const used = c.br.filter(b => ls.some(l => l >= b.lv[0] && l <= b.lv[1]));
     const span = ls.length ? [Math.min(...ls), Math.max(...ls)] : c.lv;
     const gr = grTxt(main.places.filter(p => lvsOf(p).some(l => l >= c.lv[0] && l <= c.lv[1])));
-    const n = new Set(spec[k].map(o => [o.p.t, o.p.map, o.p.q].join('|'))).size;
-    const word = spec[k].every(o => o.p.q && isQuest(o.p.q)) ? ['quest', 'quests'] : ['place', 'places'];
-    const more = n ? `<a class="spmore${EDROP.sp === k ? ' on' : ''}" data-dsp="${k}" role="button" tabindex="0">${count(n, ...word)} With Special Drops${icon('chev', 'currentColor')}</a>` : '';
-    return `<div class="tier${used.length || n ? '' : ' off'}"><div class="th"><b>${cols.length > 1 ? 'Tier ' + c.t : 'All Levels'}</b> <span>${lvTxt(span)}${gr ? ' · ' + gr : ''}</span></div>${
-      used.length ? dropItems(used, span, brk, true) : n ? '' : '<div class="sub">Does not appear at these levels</div>'}${more}</div>`;
+    return `<div class="tier${used.length ? '' : ' off'}"><div class="th"><b>${cols.length > 1 ? 'Tier ' + c.t : 'All Levels'}</b> <span>${lvTxt(span)}${gr ? ' · ' + gr : ''}</span></div>${
+      used.length ? dropItems(used, span, brk, true) : `<div class="sub">${EDROP.pl.some(o => o.sp && lvsOf(o.p).some(l => l >= c.lv[0] && l <= c.lv[1])) ? 'Special drops only' : 'Does not appear at these levels'}</div>`}</div>`;
   }).join('');
   // every item it can give, special drops included
   const ids = [...new Set(EDROP.pl.flatMap(o => o.br.flatMap(b => b.it.map(x => String(x[0])))))].sort((a, b) => iname(a).localeCompare(iname(b), 'en', {numeric: true}));
@@ -1138,31 +1156,24 @@ function dropBody() {
       {l: 'Per Draw', n: 1, v: r => Math.max(...r.c), h: r => `<b>${rng(r.c, fmtW)}%</b>`},
       ...(brk ? [{l: 'On Break', n: 1, v: r => Math.max(...r.bk), h: r => `<b class="brkc">${rng(r.bk, fmtB)}%</b>`}] : []),
     ], l.filter(r => released(r.p)), l.filter(r => !released(r.p))) + '</div>';
-  } else if (EDROP.sp !== undefined && spec[EDROP.sp]?.length)
-    h += `<div id="ewhere"><h3 class="dwh">Special Drops${cols.length > 1 ? ' · Tier ' + cols[EDROP.sp].t : ''}${close}</h3>` + placeLists('ewhere', PLACE_COLS, spec[EDROP.sp], []) + '</div>';
+  }
+  const sl = specialRows(live, brk), so = specialRows(old, brk);
+  if (sl || so) h += `<h3 id="espec">Special Drops</h3>${sl}${so ? `<details class="fold"><summary>${QKIND[3][1]}</summary>${so}</details>` : ''}`;
   return h;
 }
-function dropPick(id, sp) {
-  EDROP.id = id || undefined; EDROP.sp = sp;
+function dropPick(id) {
+  EDROP.id = id || undefined;
   $('#edrop').innerHTML = dropBody();
   fillSquares();
-  if (id || sp !== undefined) $('#ewhere')?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  if (id) $('#ewhere')?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
 }
 document.addEventListener('click', ev => {
-  if (!EDROP || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
-  const s = ev.target.closest('#edrop [data-dsel]'), m = ev.target.closest('#edrop [data-dsp]');
-  if (s) { ev.preventDefault(); return dropPick(s.dataset.dsel === EDROP.id ? '' : s.dataset.dsel); }
-  if (m) { const k = +m.dataset.dsp; return dropPick('', EDROP.sp === k ? undefined : k); }
-  const tr = ev.target.closest('tr'), o = tr?.querySelector('[data-dopen]');
-  if (!o || ev.target.closest('a')) return;
-  if (tr.classList.toggle('open')) {
-    const r = EDROP.rows[+o.dataset.dopen], e = D.enemies[EDROP.i], row = document.createElement('tr');
-    row.className = 'dxr';
-    row.innerHTML = `<td colspan="${tr.children.length}"><div class="dxs">${r.os.map((o, k) => `<div class="tier"><div class="th"><b>${esc(e.n)}${r.os.length > 1 ? ' ' + String.fromCharCode(65 + k) : ''}</b> <span>Lv ${lv(o.p.lv)}</span></div>${dropItems(o.br, o.p.lv, !!e.brk?.length)}</div>`).join('')}</div></td>`;
-    tr.after(row); fillSquares();
-  } else if (tr.nextElementSibling?.classList.contains('dxr')) tr.nextElementSibling.remove();
+  if (!EDROP || ev.target.closest('a.igo')) return;
+  const s = ev.target.closest('#edrop [data-dsel]');
+  if (s) { return dropPick(s.dataset.dsel === EDROP.id ? '' : s.dataset.dsel); }
+  if (ev.target.closest('[data-gosp]')) { $('[data-qtab=drops]')?.click(); $('#espec')?.scrollIntoView({block: 'start', behavior: 'smooth'}); }
 });
-document.addEventListener('keydown', ev => { const m = ev.key === 'Enter' && ev.target.closest?.('#edrop [data-dsp]'); if (m) m.click(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches?.('#edrop [data-dsel]')) ev.target.click(); });
 document.addEventListener('change', ev => { if (ev.target.matches?.('[data-dpick]') && EDROP) dropPick(ev.target.value); });
 P.enemy = i => {
   const e = D.enemies[i];
@@ -1184,7 +1195,6 @@ P.enemy = i => {
   } else h = `<div class="hero"><div class="ic">${icon('skull')}</div><div class="hmain">${meta}</div></div>` + hp + res;
   // Drops (by tier, and where to get the picked item) and every place it appears
   if (EDROP?.i !== i) EDROP = {i};
-  EDROP.rows = [];
   EDROP.pl = enemyPlaces(e, main);
   const pl = EDROP.pl.filter(o => released(o.p)), old = EDROP.pl.filter(o => !released(o.p));
   h += tabBox('e', [...(main ? [['drops', 'Drops', '', `<div id="edrop">${dropBody()}</div>`]] : []),
