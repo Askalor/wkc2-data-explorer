@@ -152,22 +152,18 @@ const chapOf = q => { const S = D.story, m = /^qm(\d+)$/.exec(q || ''), n = m ? 
 const chapEnd = () => Math.max(...Object.keys(D.story.at));
 const chapTxt = ([a, b]) => a === b ? `Chapter ${a}` : b === chapEnd() ? `Chapter ${a}+` : `Chapter ${a}–${b}`;
 const chapTag = q => { const c = chapOf(q); return c ? ` <span class="pill chap" tabindex="0" data-chap="${q}">${chapTxt(c)}</span>` : ''; };
-// the box of the tag: places and levels only. Bosses are left out on purpose (spoilers)
+// the box of the tag, the same for story and Free Roaming: where the chapter starts and ends, its maps and enemy levels.
+// Bosses are left out on purpose (spoilers). A tag of several chapters shows only the start and the end
 function chapTip(q) {
-  const S = D.story, c = chapOf(q), roam = qplace(q) === 'roam', num = x => Math.floor(x.slice(2) / 1000), at = x => `${esc(qname(x))} <small>${x}</small>`;
+  const S = D.story, [a, b] = chapOf(q), num = x => Math.floor(x.slice(2) / 1000), at = x => `${esc(qname(x))} <small>${x}</small>`;
   const row = (l, v) => v ? `<div><span>${l}</span><b>${v}</b></div>` : '';
   const line = (n, l0, l1) => { const x = S.at[n]; return x ? row(num(x) === n ? l0 : l1, at(x)) : ''; };
-  let h = `<h4>${chapTxt(c)}</h4>`;
-  if (roam) {
-    const w = S.open[q], z = w[w.length - 1][1];
-    h += '<p>When you can visit this map in Free Roaming</p>' + row('Opens After', at(w[0][0])) + row(z ? 'Closes In' : 'Closes', z ? at(z) : 'Stays Open') + (w.length > 1 ? '<p>It closes for a while in between.</p>' : '');
-  }
-  if (c[0] === c[1]) {
-    const n = c[0], qs = Object.keys(D.quests).filter(x => /^qm\d+$/.test(x) && num(x) === n).sort((a, b) => a.slice(2) - b.slice(2));
+  let h = `<h4>${chapTxt([a, b])}</h4>` + line(a, 'Starts In', 'Starts After') + (line(b + 1, 'Ends Before', 'Ends With') || row('Ends With', 'End of the Story'));
+  if (a === b) {
+    const qs = Object.keys(D.quests).filter(x => /^qm\d+$/.test(x) && num(x) === a).sort((x, y) => x.slice(2) - y.slice(2));
     const maps = [...new Set(qs.flatMap(x => (D.quests[x].maps || []).filter(m => D.maps[m]).map(mname)))];
     const l = qs.flatMap(x => (X.quests[x]?.enemies || []).filter(e => e.p.t !== 'boss').flatMap(e => e.p.lv));
-    if (roam) h += `<h5>Chapter ${n}</h5>`; else if (qs.includes(q)) h += `<p>Part ${qs.indexOf(q) + 1} of ${qs.length}</p>`;
-    h += line(n, 'Starts In', 'Starts After') + line(n + 1, 'Ends Before', 'Ends With') + row('Maps', esc(maps.join(', '))) + (l.length ? row('Enemy Level', lv([Math.min(...l), Math.max(...l)])) : '');
+    h += row('Maps', esc(maps.join(', '))) + (l.length ? row('Enemy Level', lv([Math.min(...l), Math.max(...l)])) : '');
   }
   return h;
 }
