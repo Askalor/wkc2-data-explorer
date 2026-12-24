@@ -31,6 +31,7 @@ from core.live import LiveReader
 from core.meter import ACT, HIT, MGR, ROOT, UNITS, Meter
 
 TARGET, ENEMY = 0x14fb0fc, 0x13595c8
+REST = 10.4                                 # the game counts 10 s in whole ms per frame, so a little slower (0x5803f0)
 POSE, FLAGS, CHARGE = 0x66f4509a, 0x3f1ba056, 0x694107d0      # status effects 504, 860, 800
 
 
@@ -165,7 +166,7 @@ class Foe:
     def _rule(o, top, data):
         """the rules of this enemy's .cfp: the one of its model, else one with the same function points"""
         r = data['r'].get(data['b'].get('%08x' % struct.unpack('>I', o[20:24])[0], ''))
-        fits = lambda x: x and {c for c, _h in x['f']} >= set(top)
+        fits = lambda x: x and {f[0] for f in x['f']} >= set(top)
         return r if fits(r) else next((x for x in data['r'].values() if fits(x)), None)
 
     def _parts(self, o, data):
@@ -176,7 +177,7 @@ class Foe:
         if self.away:
             e = next((x for x in self.guest.units.values() if x['id'] == self.cid), None)
             r = next((x[1] for x in self.rules.values() if x[0] == self.cid), None)
-            return self._rows(data, 'guest', r['n'], [c for c, _t in r['t']], [c for c, _h in r['f']], e['use'], e['hp'], e['max']) if e and r else []
+            return self._rows(data, 'guest', r['n'], [c for c, _t in r['t']], [f[0] for f in r['f']], e['use'], e['hp'], e['max']) if e and r else []
         p = self._state(self.cid)
         s = self.read(p, 328) if p else None
         f = self._file(struct.unpack('>I', s[4:8])[0]) if s else None
@@ -219,7 +220,7 @@ class Guest:
     """the body parts while another console runs the fight, for every enemy"""
 
     def __init__(self, read):
-        self.read, self.units, self.seen, self.state = read, {}, None, 0
+        self.read, self.units, self.seen, self.state, self.at = read, {}, None, 0, 0
 
     def u32(self, a):
         b = self.read(a, 4) if a else None
@@ -237,10 +238,12 @@ class Guest:
         now = [on(*x) for x in rule['s']]
         return [next((i for i, c in t if all(now[j] == bool(want) for j, want in c)), 0) for _c, t in rule['t']]
 
-    def step(self, foes, m, b, side):
+    def step(self, foes, m, b, side, now=None):
         """foes: {unit id: (character id, rule, {function point crc: max HP})}"""
         if b != self.state:
             self.units, self.seen, self.state = {}, None, b
+        now = time.monotonic() if now is None else now
+        gone, self.at = now - self.at, now
         d = self.read(b + ACT, HIT + 1128 - ACT)
         li = self.u32(side + 8)
         lo, hi = self.u32(li), self.u32(li + 8)
@@ -264,8 +267,8 @@ class Guest:
             del self.units[u]
         for u, (cid, rule, top) in foes.items():
             if u not in self.units or self.units[u]['id'] != cid:
-                full = [top.get(c) or v or 50 for c, v in rule['f']]
-                self.units[u] = dict(id=cid, max=full, hp=list(full), use=self.pick(rule, status.get(u, {}), charge.get(u)))
+                full = [top.get(c) or v or 50 for c, v, _r in rule['f']]
+                self.units[u] = dict(id=cid, max=full, hp=list(full), hit=[now] * len(full), use=self.pick(rule, status.get(u, {}), charge.get(u)))
         hits = list(Meter._ring(d, HIT - ACT, 40, 28, 1120))
         if self.seen is None:                           # what is there at the first look is old
             self.seen = {i: h[4] for i, h in hits}
@@ -278,6 +281,7 @@ class Guest:
             if not e or t >= len(e['use']):
                 continue
             hp = e['hp']
+            e['hit'][e['use'][t]] = now
             hp[e['use'][t]] = max(0, hp[e['use'][t]] - max(0, struct.unpack('>h', h[20:22])[0]))
             if h[1] & 8 and broke < len(hp):
                 hp[broke] = 0
@@ -290,6 +294,10 @@ class Guest:
                 if a != n:                              # another function point starts with full HP
                     e['hp'][n] = e['max'][n]
             e['use'] = use
+            for n in set(use):                          # 10 s after the last hit a part recovers, all of it in (row - 10) s
+                slow = rule['f'][n][2] - 10
+                if slow > 0 and 0 < e['hp'][n] < e['max'][n] and now - e['hit'][n] > REST:
+                    e['hp'][n] = min(e['max'][n], e['hp'][n] + e['max'][n] / slow * min(gone, now - e['hit'][n] - REST))
 
 
 class Feed(threading.Thread):

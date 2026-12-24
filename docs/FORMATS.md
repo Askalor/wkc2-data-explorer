@@ -147,7 +147,7 @@ Quests can have their own table (`quest_<q>_<map>_ene_drop`, same format, 492 ta
 - Online: the item is rolled once, by the console that runs the fight, and travels inside the shared hit of the command `0xF845EAE1` (`+14` << 16 | `+12`, `0x5c3464`). Every console reads the same number
   (`0x558054` → `0x557a68`) and adds it to its own player's bag (`0x409260`) **only if that player's character is within 1000 of the enemy** (`0x5a9be0`, 3D distance; `battle_base` `0x33bbd2fd` = 1000,
   kept at `+1780`). So everyone near gets the same item. Seen in his online quest of 2026-12-24 11:43: Troll head → item 25249525 = Troll Claw in the hit he received as a guest. The steal of `0xA6B721DB`
-  goes only to the one who used it. In his quest of 13:16 three breaks happened 1,735–3,534 away from him (Demon Hex twice, once nothing rolled); not known if he got them.
+  goes only to the one who used it. In his quest of 13:16 three breaks happened 1,735–3,534 away from him (Demon Hex twice, once nothing rolled) and he got neither item, as the code says.
 
 So a break gives one item from the kill table, with chance `mean over N of (1 − A)^N − (1 − A − c)^N` (c = the item's chance per draw, A = the chances of the rarer items before it). Rare items are much more likely than per draw (Fire Giant Lv 86+: Fire-Giant Inner-Eye 1% per draw → 5.8% on break). That the break command uses the steal effect is read from the shared handling, not traced call by call (Likely). Re-checked 2026-12-04, whole chain read: in `battle_cmd` (`gd_battle_param_0_21b`) the row `250 [n]` of a command points at entry n of the effect list (row handler `0x429cc8`: command record `+8` = list at manager `+2884` + n × 24; the list is filled in file order by the `110` handler `0x42a750`). アイテムドロップ (`250 [7]`) and マジックスティール (`250 [455]`) both point at an entry whose `110` is `0x1f845d71` = the status effect ペナルティアイテムドロップ (`battle_status_effect`). When a command runs, `0x58d728` checks its effects one kind after another; `0x42608c` (→ `0x425fc4` → `0x425704`, which walks the command's effect list and compares each status effect's crc) finds `0x1f845d71`, and then `0x589b38` adds runtime effect **34** (`0x58df08`). The battle routine `0x588a78` runs each runtime effect through the handler table `0x142e260` (46 opd pointers; entry 34 = `0x58af50`, the steal handler above). So the break item is the steal roll.
 
@@ -198,6 +198,9 @@ All routines read to their end this session; constants from `battle_base.cfg.bin
    - HPダメージ補正(ヘイト), HPダメージ補正(HP残量): flat adds (`0x433b10`, `0x433a50`).
    - Slayer: k = 1.1 (G `+560`, 0x6ab02835) when the weapon's byte `+86` equals the target's type byte (`0x5aa4fc`), else 1.
    - 呪いの刻印: k = 1 + 0.2 × count (`0x590184` loop).
+
+**Damage type of enemy attacks (files + code, 2026-12-24).** Of the 1,155 enemy commands (`ec…`, `gd_battle_param_0_21b`) 768 deal HP damage: none has Slash, Strike, Thrust or Magic in row `150`; 187 have an element
+(Fire 58, Wind 43, Water 41, Earth 40, Holy 5), 581 have no type at all. Without a kind the routine takes index 0 = Slash (`0x5aac48`), but every armor (1,290 rows) and shield (89) has `1206` = 0, so it makes no difference.
 
 **Combos — Confirmed (game code + files, 2026-12-23; not tested in game).**
 - Step: the combo executor `0x587e74` runs a list of commands (count `+68`, index `+69`); ctx `+5460` = 1, `+5461` = index + 1 (`0x5885b8`). It calls `0x58e530` with r10 = 1 (`0x5887f8`; a single skill `0x588db0` passes 0) → r7 of `0x58d728` = sure hit: no hit roll (11) and no guard (14) are queued (`0x58d8bc`…`0x58d8cc`, `0x58d90c`); the critical (13) still is. The hit handler also never sets a miss when `+5460` is set (`0x58aed8`…`0x58aef0`).
@@ -1054,12 +1057,15 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   the legs left while the enemy was down and came back full, also for enemies 2,000–4,700 away.
 - Hit: the damage is taken from the function point's HP; at 0 it breaks (`0x591de4`). The HP is full again after a break (`0x580c28`) and when
   the target changes to another function point (`0x57c150`: in use ≠ in use before → its maximum), e.g. when an attack starts to charge. It also comes back by itself (`0x58046c`), at
-  maximum / (`FPE_RECOV` − 10) per second once the counter at `+10` of the function point reaches 10,000 ms (what clears it: not read). `FPE_RECOV` is 100 or 10000 in nearly every file: full in
+  maximum / (`FPE_RECOV` − 10) per second once the counter at `+10` of the function point reaches 10,000 ms: 10 s after the last hit on that part, seen in 12 recoveries of his solo fights (10.4–11 s, whole ms per frame). The Enemy Window
+  follows the same rule as a guest: at most 5 HP away from the game's own number in 152 readings (of 6,650 or 16,220). `FPE_RECOV` is 100 or 10000 in nearly every file: full in
   90 s, or in 2.8 hours, i.e. never in a fight.
 - What breaking does comes from the `.cfp` (`FP_EFFECT` → `FPE_DATA`), and a target changes function point during the fight (`TGFP_COND`). Kinds in the 217 files: item drop; fall
   (kneel, down or dizzy; evasion −100, most also cancel the attack); cancel of the attack being charged (state `st_eff_0800` with the command, so only while that attack charges);
   end of the enemy's Auto Regen (`st_eff_0260`, named オートリジェネ in `battle_status_effect`; the Rejuvenation Organ of the Gigas), of a barrier (`0610`/`0611`), a command that can no longer be used;
   other. Of the 82 enemy files with a charge state, 66 give the cancel to one target, 12 to several and 4 to none.
+- A command charges when row `630[0]` of its `261` entry is 1 (`st_eff_0800` チャージ), 2 = casting (`st_eff_0801` 魔法詠唱); `630[1]` = seconds, 5 for most monsters. Both are added by the same code (`0x581be4`).
+  Of the 102 commands named by a cancel in the `.cfp` files 92 charge; 7 have type 0, so their cancel never comes into use: Dark Breath, Corrosive, Fiery Arc and the four sprays of `e0091`/`e0092`; 3 have no entry.
 - **Turn Break** (commands tested by `0x427560`; all four are named Turn Break): `0x5922e4` sets the function point in use of every target to 0 HP at once, whatever is left, except those with
   `FPE_INVALID_TURNBREAK` (`+12` bit 1): all 69 drops, 20 of the 139 cancels, 50 of the 90 others, no fall. An earlier check (`0x55bc00`) can refuse the whole effect: not read.
 

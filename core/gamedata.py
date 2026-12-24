@@ -573,7 +573,8 @@ SKILL_CLASSES = ['Sword', 'Longsword', 'Axe', 'Spear', 'Bow', 'Staff', 'Elementa
 
 def foe_rules(t, name):
     """how a .cfp picks the function point of each target (0x565098, 0x57c150), for core/foe.py when another console runs the
-    fight. n: crc of its name; f: function points [crc, HP]; s: states ['p', mask of poses] (status 504), ['u', bit] (user
+    fight. n: crc of its name; f: function points [crc, HP, seconds to
+    recover it all (FPE_RECOV)]; s: states ['p', mask of poses] (status 504), ['u', bit] (user
     flags, status 860), ['c', command being charged] (status 800) or ['s', status]; t: targets [crc, [[function point,
     [[state, on]]]]], the first whose conditions all hold is in use"""
     def h(n):
@@ -582,6 +583,8 @@ def foe_rules(t, name):
     poses = re.findall(r'\bPOSE\s+"([^"]+)"', t)
     hp = {n: int(float(v)) for n, x in re.findall(r'FP_EFFECT\s+"([^"]+)"\s*;(.*?)FP_EFFECT_END', t, re.S)
           for v in re.findall(r'FPE_HP\s+([\d.]+)', x)}
+    rec = {n: int(float(v)) for n, x in re.findall(r'FP_EFFECT\s+"([^"]+)"\s*;(.*?)FP_EFFECT_END', t, re.S)
+           for v in re.findall(r'FPE_RECOV\s+([\d.]+)', x)}
     states = {n: ['s', 0] for n in re.findall(r'FP_STATE\s+"([^"]+)"', t)}
     for n, x in re.findall(r'FPS_FLAG\s+"([^"]+)"\s*;(.*?)FPS_FLAG_END', t, re.S):
         for what, v in re.findall(r'(FPSS_SYS_POSE|FPSS_SYS_STATE)\s*([^;]*);', x):
@@ -601,7 +604,7 @@ def foe_rules(t, name):
                               if c in states]]
                for f, b in re.findall(r'TGFP_SET\s+"([^"]+)"\s*;(.*?)TGFP_SET_END', x, re.S) if f in fp]
            for n, x in re.findall(r'TARGET_FP\s+"([^"]+)"\s*;(.*?)TARGET_FP_END', t, re.S)}
-    return dict(n=h(name), f=[[h(n), hp.get(n, 0)] for n in fp], s=[states[n] for n in order],
+    return dict(n=h(name), f=[[h(n), hp.get(n, 0), rec.get(n, 0)] for n in fp], s=[states[n] for n in order],
                 t=[[h(n), tgs.get(n, [])] for n in re.findall(r'\bTARGET\s+"([^"]+)"', t)])
 
 
