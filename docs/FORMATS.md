@@ -1034,10 +1034,10 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   reads the fields (`core/live.py` `_copy_stats`) instead of working the values out. A list of pointers to
   the avatar's equipment sits at `0x344b7ed0` (meaning not read).
 
-## Target and body parts in memory (Enemy Window, `core/foe.py`) — read in the game code (US v01.01, 2026-12-24); target, level and HP seen right in game, parts not yet
+## Target and body parts in memory (Enemy Window, `core/foe.py`) — read in the game code (US v01.01, 2026-12-24); target, level, HP and the part list checked against his game's memory (Duke Gigas, Pyredaemos Rex)
 - Target: `[[[0x14fb0fc] + 100] + 540]` = target record (0 = none), `+0` character id (`0x3108fc`); the Target window `0x895d7c` turns it into the character with `0x3a3918`.
 - Enemy object (class `0x13595c8`): `+16` character id, `+20` chara_base id (checked in his logs: Duke Gigas, Pyredaemos Rex), `+48` u32 HP, `+58` u16 MP, `+60` level, `+61`/`+62` number of targets/parts, `+64` targets of 8 bytes (name crc,
-  text key), `+128` parts of 28 bytes (`+8` function point crc, `+12` u16 max HP), `+672` u16 max HP, `+674` u16 max MP. 16-bit HP with the top bit = 32767 + rest × 100 (`0x438288`);
+  address of its text: the key of the file is replaced when it loads), `+128` parts of 28 bytes (`+8` function point crc, `+12` u16 max HP), `+672` u16 max HP, `+674` u16 max MP. 16-bit HP with the top bit = 32767 + rest × 100 (`0x438288`);
   the parts' maximum goes into the fight without decoding (`0x3a1894` → `0x5a7cb8`).
 - Part state (328 bytes, made by `0x56dac4`): found by unit id in the hash list at `S + 16`, `S = [M + 127692]` (`0x560870`). `+0` name crc, `+4` `.cfp` data, `+8 + 8 × target`
   = function point in use now, `+136 + 12 × function point` = HP now (float). The list belongs to the local manager, not to the shared state. **Not read:** whether a console that is not the

@@ -1419,18 +1419,31 @@ def build(fs, progress=lambda m: None):
                     pass
         cfp_tg[nm] = m_
 
-    # for the enemy window (core/foe.py): names by chara_base id and by text key, and what breaking a function point does
+    # for the enemy window (core/foe.py): names by chara_base id, names of the parts by the
+    # .cfp's own name (TEMPLATE_NAME) and the target, and what breaking a function point does
     # (.cfp FP_EFFECT → FPE_DATA): an item, a fall (kneeling, down, dizzy: evasion −100), the attack being charged is
     # cancelled, something else (a mode or an organ of the monster). By the crc of the .cfp's list of function points:
     # the 217 files have 68 lists and the same list always does the same.
     foe_win = dict(n={'%08x' % (k & 0xffffffff): v[1] for k, v in base_name.items() if v[1]}, t={}, k={})
+    whole = crc('TG全身'.encode('cp932')) & 0xffffffff        # one target only: its text is the enemy's name
+    tnames = {}
     for st in stats.values():
-        for _c, k in st.get('tg', []):
-            n = names['chara_text_en.cfg.bin'].get(k)
+        for c, k in st.get('tg', []):
+            n = 'Whole Body' if c == whole else names['chara_text_en.cfg.bin'].get(k)
             if n:
-                foe_win['t']['%08x' % k] = ' '.join(w[:1].upper() + w[1:] for w in n.split())
+                tnames.setdefault(st.get('mdl'), {})['%08x' % c] = ' '.join(w[:1].upper() + w[1:] for w in n.split())
     for nm, d in sorted(cfp.items()):
         t = re.sub(r'//[^\n]*', '', d.decode('cp932', 'replace'))
+        nt = re.search(r'TEMPLATE_NAME\s+"([^"]*)"', t)
+        if nt and nm in tnames:
+            own = foe_win['t'].setdefault('%08x' % (crc(nt.group(1).encode('cp932', 'replace')) & 0xffffffff), {})
+            own.update(tnames[nm])
+            # a few files call a target differently than the enemy's rows do: the name the other enemies give it
+            tgs = {'%08x' % (crc(n.encode('cp932', 'replace')) & 0xffffffff) for n in re.findall(r'\bTARGET\s+"([^"]+)"', t)}
+            for c in tgs - set(own):
+                n = {v[c] for v in tnames.values() if c in v}
+                if len(tgs) == 1 or len(n) == 1:
+                    own[c] = 'Whole Body' if len(tgs) == 1 else n.pop()
         ks = {}
         for m in re.finditer(r'FP_EFFECT\s+"([^"]+)"\s*;(.*?)FP_EFFECT_END', t, re.S):
             fx = ' '.join(re.findall(r'FPE_DATA\s+([^;]+);', m.group(2)))
