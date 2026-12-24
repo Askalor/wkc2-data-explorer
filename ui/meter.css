@@ -1,0 +1,25 @@
+/* Damage Meter: its window over the game (meter.html) and its page in the app */
+.dm{display:flex;flex-direction:column;min-height:0}
+.dm button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.dm-tabs{display:flex;flex:none;gap:2px;padding:0 6px;border-bottom:1px solid var(--line)}
+.dm-tabs button{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:5px 4px 6px;color:var(--dim);font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
+.dm-tabs button:hover{color:var(--mute)}
+.dm-tabs button.on{color:var(--text);border-color:#3d7cf5}
+.dm-list{flex:1;min-height:0;overflow-y:auto}
+.dm-list::-webkit-scrollbar{width:6px}.dm-list::-webkit-scrollbar-thumb{background:#2d3546;border-radius:3px}
+.dm-in{padding:5px 7px;min-height:40px}
+.dm-p,.dm-s>div{position:relative;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 8px;border-radius:3px;overflow:hidden}
+.dm-p{height:2em;margin-bottom:3px;font-weight:700;cursor:pointer}
+.dm-p:hover{background:#1a202c}
+.dm-p i,.dm-s i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;min-width:3px}
+.dm-p span,.dm-s span{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm-p b,.dm-s b{position:relative;font-variant-numeric:tabular-nums}
+.dm-s{margin:0 0 6px 14px;font-size:.92em;color:#c3c9d6}
+.dm-s>div{height:1.75em;margin-bottom:2px}
+.dm-s b{font-weight:500}
+.dm-s i{background:#272e3b}
+.dm-foot{display:flex;flex:none;align-items:center;border-top:1px solid var(--line);color:var(--mute);font-size:.92em}
+.dm-foot span{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm-foot button{width:34px;height:26px;font-size:1.4em;line-height:1;color:var(--text)}
+.dm-foot button:disabled{color:var(--line);cursor:default}
+.dm-page{max-width:520px;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}

@@ -12,14 +12,16 @@ import os
 import re
 import sys
 import threading
+import time
 import traceback
+import zlib
 
 HERE = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
 from core import __version__                   # noqa: E402
 from core.cfg import cfg_parse, show          # noqa: E402
-from core.gamedata import build                # noqa: E402
+from core.gamedata import build, command_names # noqa: E402
 from core.map_images import map_image, quest_image  # noqa: E402
 from core import model as model3d             # noqa: E402
 from core import rsx                            # noqa: E402
@@ -31,6 +33,7 @@ from core.vfs import GameFS, find_usrdir       # noqa: E402
 from core.live import (LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus,  # noqa: E402
                        window_rect, move_window, monitor_of, bring_front, cursor_pos, set_rect)
 from core import wishlist                      # noqa: E402
+from core import meter                         # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
 CONF_DIR = os.path.join(_APPDATA, 'WKC2DataExplorer')
@@ -41,6 +44,7 @@ CONF = os.path.join(CONF_DIR, 'config.json')
 THUMB_VER = 3     # 3: pictures saved before could be empty (made again)
 OV_TITLE, OV_W, OV_H, OV_HEAD = 'WKC2 Overlay', 300, 320, 38    # overlay window: title, size, height of the title bar
 OV_MIN, OV_MAX = (240, 160), (900, 1000)                         # sizes the player can drag it to
+DM_TITLE, DM_W, DM_H = 'WKC2 Damage Meter', 300, 420              # the damage meter's window: its height is the most it grows to
 WE_TITLE, WE_W, WE_H = 'WKC2 Wishlist', 560, 600                  # the wishlist window opened by the overlay's +
 
 
@@ -69,6 +73,184 @@ def save_conf(c):
     json.dump(c, open(CONF, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
+class Panel:
+    """a small always-on-top window over the game (the wishlist overlay, the damage meter): its settings (keys
+    <key>, <key>_opacity, <key>_rel…), its place on the game's monitor, its size and its opacity"""
+
+    def __init__(self, api, key, title, size, on, rel):
+        self.api, self.key, self.title, self.size0, self.on0, self.rel0 = api, key, title, size, on, rel
+        self.win, self.shown, self.pos, self.alpha = None, False, None, None
+        self.typing = False                 # the overlay's Add panel is open: it takes the keyboard and stays shown
+        self.set, self.size = None, None    # where the window was last put (screen pixels) and its size
+        self.gripping, self.fit_h = False, None     # fit_h: height of the content (damage meter), else the player's size
+
+    def get(self, name, default=None):
+        return self.api._conf.get(self.key + ('_' + name if name else ''), default)
+
+    def put(self, name, value):
+        self.api._conf[self.key + ('_' + name if name else '')] = value
+        save_conf(self.api._conf)
+
+    def rel(self):
+        return self.get('rel') or self.rel0
+
+    def settings(self):
+        return dict(on=self.get('', self.on0), small=self.get('small', False), opacity=self.get('opacity', 100),
+                    font=self.get('font', 13), mode=self.get('mode', 'game'), rel=self.rel())
+
+    def pref(self, key, value):
+        if key == 'on':
+            self.put('', bool(value))
+        elif key == 'font':
+            self.put('font', max(11, min(18, int(value))))
+        elif key == 'mode':
+            self.put('mode', 'active' if value == 'active' else 'game')
+        elif key == 'opacity':
+            self.put('opacity', max(20, min(100, int(value))))
+            self.alpha = None               # applied again by the overlay loop
+
+    def corner(self, corner):
+        """to a corner (tl, tr, bl, br) of the monitor the game is on (placed by the overlay loop)"""
+        self.put('rel', [corner[1], 24, corner[0], 24])
+        self.set = None
+
+    def dims(self):
+        w, h = self.get('size') or self.size0
+        return max(OV_MIN[0], min(OV_MAX[0], int(w))), max(OV_MIN[1], min(OV_MAX[1], int(h)))
+
+    def small(self, small):
+        self.put('small', bool(small))
+        if self.fit_h is not None:
+            self.fit(self.fit_h)
+        elif self.win:
+            w, h = self.dims()
+            self.win.resize(w, OV_HEAD if small else h)
+
+    def fit(self, h):
+        """the window is as tall as its content (window units), up to the size the player gave it"""
+        self.fit_h = max(OV_HEAD, int(h))
+        r = window_rect(self.title)
+        if not r or self.gripping or not self.shown:
+            return
+        w, top = self.dims()
+        k = (r[2] - r[0]) / max(1, w)               # screen pixels per window unit
+        size = (r[2] - r[0], round((OV_HEAD if self.get('small', False) else min(self.fit_h, top)) * k))
+        if size[1] == r[3] - r[1]:
+            return
+        x, y = r[0], r[3] - size[1] if self.rel()[2] == 'b' else r[1]
+        if not self.set or self.set == (r[0], r[1]):     # else the player just dragged it: place() keeps the new place
+            self.set = (x, y)
+        self.size = size
+        set_rect(self.title, x, y, *size)
+
+    def grip(self):
+        """the corner grip was pressed: resize the window from the mouse position until the button is let go (done here
+        with Windows' own cursor and window positions, in screen pixels, so screen scaling does not matter). The grip
+        is on the corner away from the screen corner the window is kept to, which stays put."""
+        if self.gripping or not self.win:
+            return
+        r0 = window_rect(self.title)
+        if not r0:
+            return
+        self.gripping = True
+
+        def run():
+            try:
+                hx, _dx, vy, _dy = self.rel()
+                left, top = hx == 'r', vy == 'b'
+                w0, h0 = r0[2] - r0[0], r0[3] - r0[1]
+                k = w0 / max(1, self.dims()[0])          # screen pixels per window unit
+                mx0, my0, _ = cursor_pos()
+                w, h = w0, h0
+                while True:
+                    mx, my, held = cursor_pos()
+                    if not held:
+                        break
+                    w = max(OV_MIN[0] * k, min(OV_MAX[0] * k, w0 + (mx0 - mx if left else mx - mx0)))
+                    h = max(OV_MIN[1] * k, min(OV_MAX[1] * k, h0 + (my0 - my if top else my - my0)))
+                    x = r0[2] - w if left else r0[0]
+                    y = r0[3] - h if top else r0[1]
+                    set_rect(self.title, x, y, w, h)
+                    self.set, self.size = (int(x), int(y)), (int(w), int(h))
+                    time.sleep(0.016)
+                # a window as tall as its content keeps its largest height when only the width was changed
+                keep = self.fit_h is not None and abs(h - h0) < 3
+                self.put('size', [round(w / k), self.dims()[1] if keep else round(h / k)])
+            except Exception:
+                traceback.print_exc()
+            finally:
+                r = window_rect(self.title)
+                if r:
+                    self.set, self.size = (r[0], r[1]), (r[2] - r[0], r[3] - r[1])
+                self.gripping = False
+                if self.fit_h is not None:
+                    self.fit(self.fit_h)
+        threading.Thread(target=run, daemon=True).start()
+
+    # The place is kept relative to the game's monitor: a corner (left/right, top/bottom) and the distance from it, so
+    # the window follows the game to another screen. Dragging it sets a new place.
+    def place(self, work):
+        r = window_rect(self.title)
+        if not r:
+            return
+        pos, size = (r[0], r[1]), (r[2] - r[0], r[3] - r[1])
+        l, t, rt, b = work
+        if self.set and pos != self.set and size == self.size:
+            # moved by the player: the nearest corner of this monitor and the distance from it
+            cx, cy = pos[0] + size[0] / 2, pos[1] + size[1] / 2
+            hx = 'l' if cx < (l + rt) / 2 else 'r'
+            vy = 't' if cy < (t + b) / 2 else 'b'
+            self.put('rel', [hx, pos[0] - l if hx == 'l' else rt - pos[0] - size[0],
+                             vy, pos[1] - t if vy == 't' else b - pos[1] - size[1]])
+            self.set = pos
+        else:
+            hx, dx, vy, dy = self.rel()
+            x = l + dx if hx == 'l' else rt - size[0] - dx
+            y = t + dy if vy == 't' else b - size[1] - dy
+            x = max(l, min(x, rt - size[0]))
+            y = max(t, min(y, b - size[1]))
+            if (x, y) != pos:
+                move_window(self.title, x, y)
+            self.set = (x, y)
+        self.size = size
+
+    def off(self):
+        """the close button"""
+        self.pref('on', False)
+        self.typing = False
+        if self.win:
+            self.win.hide()
+            self.shown = False
+
+    def step(self, seen, live, allowed):
+        """show, place and keep on top, or hide. seen: how much of the game's window can be seen and its monitor;
+        mode 'game': while the game's window can be seen on a screen (at least 10 % of it not covered by other
+        windows), whatever window is active; 'active': only while RPCS3 (or this window) is the active window"""
+        if not self.win:
+            return
+        shown = (seen is not None and seen[0] >= .1) if self.get('mode', 'game') == 'game' else live.game_window(self.title)
+        want = self.typing or (self.get('', self.on0) and allowed and shown)
+        if want != self.shown:
+            if want:
+                tool_window(self.title)      # before showing: no taskbar button, no flashing
+            (self.win.show if want else self.win.hide)()
+            self.shown = want
+            self.alpha = None
+        if want:
+            if not self.typing:
+                tool_window(self.title)
+            if self.fit_h is not None:
+                self.fit(self.fit_h)
+            if seen and not self.gripping:
+                self.place(seen[1])
+            keep_on_top(self.title)
+            a = self.get('opacity', 100)
+            if a != self.alpha and set_opacity(self.title, a):
+                self.alpha = a
+        if self.pos and list(self.pos) != self.get('pos'):
+            self.put('pos', list(self.pos))
+
+
 class Api:
     """Functions called by the interface (window.pywebview.api.*)."""
 
@@ -81,10 +263,11 @@ class Api:
         self._conf = load_conf()
         self._live = LiveReader()
         self._live_lock = threading.Lock()
-        self._ov, self._ov_shown, self._ov_pos, self._ov_alpha = None, False, None, None
-        self._ov_hotkey_hidden = False     # Ctrl + F10 hides the overlay until pressed again
-        self._ov_typing = False            # the overlay's Add panel is open: it takes the keyboard and stays shown
-        self._ov_set, self._ov_size = None, None   # where the overlay was last put (screen pixels) and its size
+        self._hidden = False               # Ctrl + F10 hides the overlays until pressed again
+        self._ovp = Panel(self, 'overlay', OV_TITLE, (OV_W, OV_H), True, ['r', 24, 't', 70])
+        self._dmp = Panel(self, 'meter', DM_TITLE, (DM_W, DM_H), False, ['l', 24, 't', 120])
+        self._dmp.fit_h = 120
+        self._feed, self._names = None, ({}, {})     # damage meter: its reader; names of quests and skills
 
     # ---------- settings ----------
     def get_config(self):
@@ -131,6 +314,7 @@ class Api:
             self._conf.update(folder=folder, overrides=overrides)
             save_conf(self._conf)
             self._state.update(busy=False, ready=True, msg='')
+            self._meter_names()
         except Exception as e:  # show the error on screen instead of closing
             traceback.print_exc()
             self._state.update(busy=False, ready=False, error=str(e))
@@ -154,55 +338,78 @@ class Api:
 
     # ---------- overlay: small always-on-top window, shown only while RPCS3 with the game is the active window ----------
     def overlay_settings(self):
-        return dict(on=self._conf.get('overlay', True), small=self._conf.get('overlay_small', False),
-                    live=self._conf.get('live', True), opacity=self._conf.get('overlay_opacity', 100),
-                    font=self._conf.get('overlay_font', 13), mode=self._conf.get('overlay_mode', 'game'),
-                    rel=self._conf.get('overlay_rel') or ['r', 24, 't', 70], full=self._conf.get('overlay_full', False),
+        return dict(self._ovp.settings(), live=self._conf.get('live', True), full=self._conf.get('overlay_full', False),
                     show=self._conf.get('overlay_show', dict(wish=True, miss=True, done=True)))
 
     def set_overlay_pref(self, key, value):
-        """overlay settings: font (text size in px) or show (which sections: wish, miss, done)"""
-        if key == 'font':
-            self._conf['overlay_font'] = max(11, min(18, int(value)))
-        elif key == 'mode':
-            self._conf['overlay_mode'] = 'active' if value == 'active' else 'game'
+        """overlay settings: font (text size in px), mode (when it shows), full (amounts) or show (which sections)"""
+        if key in ('font', 'mode'):
+            self._ovp.pref(key, value)
         elif key == 'full':
-            self._conf['overlay_full'] = bool(value)
-        elif key == 'show':
-            self._conf['overlay_show'] = {k: bool(value.get(k, True)) for k in ('wish', 'miss', 'done')}
-        save_conf(self._conf)
+            self._ovp.put('full', bool(value))
+        elif key == 'show' and isinstance(value, dict):
+            self._ovp.put('show', {k: bool(value.get(k, True)) for k in ('wish', 'miss', 'done')})
         return self.overlay_settings()
 
     def overlay_corner(self, corner):
-        """move the overlay to a corner (tl, tr, bl, br) of the monitor the game is on (placed by the overlay loop)"""
-        self._conf['overlay_rel'] = [corner[1], 24, corner[0], 24]
-        save_conf(self._conf)
-        self._ov_set = None
+        self._ovp.corner(corner)
 
     def set_overlay_opacity(self, percent):
         """how solid the overlay is, 20–100 %"""
-        self._conf['overlay_opacity'] = max(20, min(100, int(percent)))
-        save_conf(self._conf)
-        self._ov_alpha = None          # applied again by the overlay loop
+        self._ovp.pref('opacity', percent)
         return self.overlay_settings()
 
     def set_overlay(self, on):
-        self._conf['overlay'] = bool(on)
-        save_conf(self._conf)
+        self._ovp.pref('on', on)
         return self.overlay_settings()
 
     def set_live(self, on):
-        """the Live button: turn reading the game on or off (off: nothing is read, the overlay stays hidden)"""
+        """the Live button: turn reading the game on or off (off: nothing is read, the overlays stay hidden)"""
         self._conf['live'] = bool(on)
         save_conf(self._conf)
         return self.overlay_settings()
 
     def overlay_small(self, small):
-        self._conf['overlay_small'] = bool(small)
-        save_conf(self._conf)
-        if self._ov:
-            w, h = self._ov_dims()
-            self._ov.resize(w, OV_HEAD if small else h)
+        self._ovp.small(small)
+
+    # ---------- damage meter (core/meter.py): who dealt, took and healed how much, per quest ----------
+    def _meter_names(self):
+        """names for the damage meter: quests by the crc of their code, skills by command"""
+        try:
+            self._names = ({'%08x' % zlib.crc32(k.encode()): q['t'] for k, q in self._dd.get('quests', {}).items() if q.get('t')},
+                           command_names(self._fs))
+        except Exception:
+            traceback.print_exc()
+
+    def meter_settings(self):
+        return dict(self._dmp.settings(), live=self._conf.get('live', True))
+
+    def set_meter_pref(self, key, value):
+        """on, font, mode or opacity"""
+        self._dmp.pref(key, value)
+        return self.meter_settings()
+
+    def meter_view(self):
+        return self._feed.view(*self._names) if self._feed else dict(state='unsupported', quest=False, views=[])
+
+    def meter_reset(self):
+        if self._feed:
+            self._feed.reset()
+
+    def meter_corner(self, corner):
+        self._dmp.corner(corner)
+
+    def meter_small(self, small):
+        self._dmp.small(small)
+
+    def meter_fit(self, h):
+        self._dmp.fit(h)
+
+    def meter_grip(self):
+        self._dmp.grip()
+
+    def meter_off(self):
+        self._dmp.off()
 
     # ---------- wishlist ----------
     def wishlist_items(self):
@@ -281,7 +488,7 @@ class Api:
         we = getattr(self, '_we', None)
         if not we:
             return
-        self._ov_typing = bool(on)
+        self._ovp.typing = bool(on)
         if not on:
             we.hide()
             return
@@ -299,74 +506,8 @@ class Api:
         except Exception:
             traceback.print_exc()
 
-    def _ov_dims(self):
-        w, h = self._conf.get('overlay_size') or (OV_W, OV_H)
-        return max(OV_MIN[0], min(OV_MAX[0], int(w))), max(OV_MIN[1], min(OV_MAX[1], int(h)))
-
     def overlay_grip(self):
-        """the overlay's corner grip was pressed: resize the window from the mouse position until the button is
-        let go (done here with Windows' own cursor and window positions, in screen pixels, so screen scaling does not
-        matter). The grip is on the corner away from the screen corner the overlay is kept to, which stays put."""
-        if getattr(self, '_grip_on', False) or not self._ov:
-            return
-        r0 = window_rect(OV_TITLE)
-        if not r0:
-            return
-        self._grip_on = True
-
-        def run():
-            import time
-            try:
-                hx, _dx, vy, _dy = self._conf.get('overlay_rel') or ['r', 24, 't', 70]
-                left, top = hx == 'r', vy == 'b'
-                w0, h0 = r0[2] - r0[0], r0[3] - r0[1]
-                k = w0 / max(1, self._ov_dims()[0])          # screen pixels per window unit
-                mx0, my0, _ = cursor_pos()
-                w, h = w0, h0
-                while True:
-                    mx, my, held = cursor_pos()
-                    if not held:
-                        break
-                    w = max(OV_MIN[0] * k, min(OV_MAX[0] * k, w0 + (mx0 - mx if left else mx - mx0)))
-                    h = max(OV_MIN[1] * k, min(OV_MAX[1] * k, h0 + (my0 - my if top else my - my0)))
-                    x = r0[2] - w if left else r0[0]
-                    y = r0[3] - h if top else r0[1]
-                    set_rect(OV_TITLE, x, y, w, h)
-                    self._ov_set, self._ov_size = (int(x), int(y)), (int(w), int(h))
-                    time.sleep(0.016)
-                self._conf['overlay_size'] = [round(w / k), round(h / k)]
-                save_conf(self._conf)
-            except Exception:
-                traceback.print_exc()
-            finally:
-                r = window_rect(OV_TITLE)
-                if r:
-                    self._ov_set, self._ov_size = (r[0], r[1]), (r[2] - r[0], r[3] - r[1])
-                self._grip_on = False
-        threading.Thread(target=run, daemon=True).start()
-
-    def overlay_resize(self, w, h, save=False):
-        """the overlay's corner grip: new size of the page (window units). The corner the overlay is kept to stays
-        put (placed again at once), so it grows toward the middle of the screen."""
-        if not self._ov:
-            return
-        self._conf['overlay_size'] = [int(w), int(h)]
-        w, h = self._ov_dims()
-        self._conf['overlay_size'] = [w, h]
-        r = window_rect(OV_TITLE)
-        try:
-            with self._live_lock:
-                view = self._live.game_seen(OV_TITLE)
-            work = view[1] if view else monitor_of(OV_TITLE)
-            if work and r and self._ov.width and self._ov.height:
-                # screen pixels can differ from window units with Windows scaling: same ratio
-                self._ov_place(work, (round((r[2] - r[0]) * w / self._ov.width), round((r[3] - r[1]) * h / self._ov.height)))
-        except Exception:
-            traceback.print_exc()
-        self._ov.resize(w, h)
-        if save:
-            save_conf(self._conf)
-        return [w, h]
+        self._ovp.grip()
 
     def overlay_search(self, text):
         """items to add from the overlay: name, icon and category of the wishlist items whose name has the text"""
@@ -449,81 +590,23 @@ class Api:
             save_conf(self._conf)
 
     def overlay_off(self):
-        """the overlay's close button: turn it off (it can be turned on again in Live Inventory)"""
-        self.set_overlay(False)
+        """the overlay's close button: turn it off (it can be turned on again on the Wishlist page)"""
         self.wish_editor(False)
-        self._ov_typing = False
-        if self._ov:
-            self._ov.hide()
-            self._ov_shown = False
+        self._ovp.off()
 
     def _hotkey(self):
-        self._ov_hotkey_hidden = not self._ov_hotkey_hidden
-
-    # The overlay's place is kept relative to the game's monitor: a corner (left/right, top/bottom) and the distance
-    # from it, so it follows the game to another screen. Dragging it sets a new place.
-    def _ov_place(self, work, new_size=None):
-        """new_size: the size the overlay is about to get (placed first, so growing never leaves the screen)"""
-        r = window_rect(OV_TITLE)
-        if not r:
-            return
-        pos, size = (r[0], r[1]), new_size or (r[2] - r[0], r[3] - r[1])
-        l, t, rt, b = work
-        if not new_size and self._ov_set and pos != self._ov_set and size == self._ov_size:
-            # moved by the player: the nearest corner of this monitor and the distance from it
-            cx, cy = pos[0] + size[0] / 2, pos[1] + size[1] / 2
-            hx = 'l' if cx < (l + rt) / 2 else 'r'
-            vy = 't' if cy < (t + b) / 2 else 'b'
-            self._conf['overlay_rel'] = [hx, pos[0] - l if hx == 'l' else rt - pos[0] - size[0],
-                                         vy, pos[1] - t if vy == 't' else b - pos[1] - size[1]]
-            save_conf(self._conf)
-            self._ov_set = pos
-        else:
-            hx, dx, vy, dy = self._conf.get('overlay_rel') or ['r', 24, 't', 70]
-            x = l + dx if hx == 'l' else rt - size[0] - dx
-            y = t + dy if vy == 't' else b - size[1] - dy
-            x = max(l, min(x, rt - size[0]))
-            y = max(t, min(y, b - size[1]))
-            if (x, y) != pos:
-                move_window(OV_TITLE, x, y)
-            self._ov_set = (x, y)
-        self._ov_size = size
+        self._hidden = not self._hidden
 
     def _overlay_loop(self):
-        """every second: show the overlay while the game's RPCS3 window (or the overlay) is active, hide it otherwise"""
-        import time
-        while self._ov is not None:
-            try:
-                with self._live_lock:
-                    # mode 'game': while the game's window can be seen on a screen (at least 10 % of it not
-                    # covered by other windows), whatever window is active; 'active': only while RPCS3 (or the
-                    # overlay) is the active window. Either way the overlay sits on the game's monitor.
-                    view = self._live.game_seen(OV_TITLE)
-                    shown = (view is not None and view[0] >= .1) if self._conf.get('overlay_mode', 'game') == 'game' \
-                        else self._live.game_window(OV_TITLE)
-                    want = self._ov_typing or (self._conf.get('overlay', True) and self._conf.get('live', True)
-                                               and not self._ov_hotkey_hidden and shown)
-                if want != self._ov_shown:
-                    if want:
-                        tool_window(OV_TITLE)      # before showing: no taskbar button, no flashing
-                    (self._ov.show if want else self._ov.hide)()
-                    self._ov_shown = want
-                    self._ov_alpha = None
-                if want:
-                    if not self._ov_typing:
-                        tool_window(OV_TITLE)
-                    if view and not getattr(self, '_grip_on', False):
-                        self._ov_place(view[1])
-                    keep_on_top(OV_TITLE)
-                    a = self._conf.get('overlay_opacity', 100)
-                    if a != self._ov_alpha and set_opacity(OV_TITLE, a):
-                        self._ov_alpha = a
-                pos = self._ov_pos
-                if pos and pos != self._conf.get('overlay_pos'):
-                    self._conf['overlay_pos'] = list(pos)
-                    save_conf(self._conf)
-            except Exception:
-                traceback.print_exc()
+        """every second: show the overlays that are on while the game is on screen, hide them otherwise"""
+        while self._ovp.win is not None or self._dmp.win is not None:
+            for p in (self._ovp, self._dmp):
+                try:
+                    with self._live_lock:
+                        allowed = self._conf.get('live', True) and not self._hidden
+                        p.step(self._live.game_seen(p.title), self._live, allowed)
+                except Exception:
+                    traceback.print_exc()
             time.sleep(1)
 
     # ---------- website export (web/data, used by the GitHub Pages site) ----------
@@ -930,25 +1013,33 @@ def main():
     if os.name == 'nt':
         _overlay(webview, api, w)
     # the overlay loop starts once the windows exist
-    webview.start(api._overlay_loop if api._ov else None, debug='--debug' in sys.argv)
+    webview.start(api._overlay_loop if api._ovp.win else None, debug='--debug' in sys.argv)
 
 
 def _overlay(webview, api, main_window):
-    """the overlay window: hidden until RPCS3 with the game is the active window (Api._overlay_loop)"""
-    w, h = api._ov_dims()
-    h = OV_HEAD if api._conf.get('overlay_small') else h
+    """the overlay windows: hidden until the game is on screen (Api._overlay_loop)"""
     try:
         sw, sh = webview.screens[0].width, webview.screens[0].height
     except Exception:
         sw, sh = 1920, 1080
-    x, y = sw - w - 24, 90
-    pos = api._conf.get('overlay_pos')
-    if pos and 0 <= pos[0] < sw - 40 and 0 <= pos[1] < sh - 40:
-        x, y = pos
-    ov = webview.create_window(OV_TITLE, os.path.join(HERE, 'ui', 'overlay.html'), js_api=api, width=w, height=h,
-                               x=x, y=y, frameless=True, easy_drag=False, on_top=True, hidden=True, focus=False,
-                               resizable=False, min_size=(OV_MIN[0], OV_HEAD), background_color='#11151d')
-    api._ov = ov
+    for p, page, x0 in ((api._ovp, 'overlay.html', None), (api._dmp, 'meter.html', 24)):
+        w, h = p.dims()
+        h = OV_HEAD if p.get('small', False) else h if p.fit_h is None else p.fit_h
+        x, y = sw - w - 24 if x0 is None else x0, 90
+        pos = p.get('pos')
+        if pos and 0 <= pos[0] < sw - 40 and 0 <= pos[1] < sh - 40:
+            x, y = pos
+        p.win = webview.create_window(p.title, os.path.join(HERE, 'ui', page), js_api=api, width=w, height=h,
+                                      x=x, y=y, frameless=True, easy_drag=False, on_top=True, hidden=True, focus=False,
+                                      resizable=False, min_size=(OV_MIN[0], OV_HEAD), background_color='#11151d')
+
+        def moved(x, y, p=p):
+            p.pos = (x, y)
+        p.win.events.moved += moved
+
+        def gone(p=p):
+            p.win = None
+        p.win.events.closed += gone
     # the wishlist window of the overlay's + (hidden until asked for)
     api._we = webview.create_window(WE_TITLE, os.path.join(HERE, 'ui', 'wlpanel.html'), js_api=api, width=WE_W,
                                     height=WE_H, frameless=True, easy_drag=False, on_top=True, hidden=True,
@@ -956,27 +1047,23 @@ def _overlay(webview, api, main_window):
 
     def we_closed():
         api._we = None
-        api._ov_typing = False
+        api._ovp.typing = False
     api._we.events.closed += we_closed
 
-    def moved(x, y):
-        api._ov_pos = (x, y)
-    ov.events.moved += moved
-
     def closed():
-        ov_, we_ = api._ov, getattr(api, '_we', None)
-        api._ov = api._we = None
-        for w_ in (ov_, we_):
+        wins = (api._ovp.win, api._dmp.win, getattr(api, '_we', None))
+        api._ovp.win = api._dmp.win = api._we = None
+        for w_ in wins:
             try:
                 w_ and w_.destroy()
             except Exception:
                 pass
     main_window.events.closed += closed
-
-    def ov_closed():
-        api._ov = None
-    ov.events.closed += ov_closed
-    hotkey_thread(api._hotkey)       # Ctrl + F10: hide / show the overlay
+    hotkey_thread(api._hotkey)       # Ctrl + F10: hide / show the overlays
+    # the damage meter reads the fight only while it is on (and Live is on)
+    api._feed = meter.Feed(os.path.join(CONF_DIR, 'meter'),
+                           lambda: api._conf.get('live', True) and api._dmp.get('', False))
+    api._feed.start()
 
 
 if __name__ == '__main__':

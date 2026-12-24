@@ -559,6 +559,34 @@ def status_time(kind, own, v):
 SKILL_CLASSES = ['Sword', 'Longsword', 'Axe', 'Spear', 'Bow', 'Staff', 'Elemental Magic', 'Divine Magic']
 
 
+def command_names(fs):
+    """{command code of the battle engine: name}, for the Damage Meter. battle_cmd: 210 [code] ... 240 [command]; names:
+    battle_text_en row 201 by command (the article of an item's name comes before it). Newer packs replace older."""
+    texts = sorted(p for p in fs.list('/data/', '.hpk') if 'gd_battle_text_en_' in p)
+    tdata = texts and fs.hpk(texts[-1]).get('battle_text_en.cfg.bin')
+    if not tdata:
+        return {}
+    ts, te = cfg_parse(tdata)
+    names, out = {}, {}
+    for x in te:
+        if x['id'] == 201:
+            n = [ts.get(v) for v, t in zip(x['params'][1:], x['types'][1:]) if t == 0 and ts.get(v)]
+            n = [v for v in n if v not in ('the/a', 'the/an', 'the/some', 'the', 'a', 'an', 'some') and not v.startswith('name_')]
+            if n:
+                names[x['params'][0] & 0xffffffff] = re.sub(r'\[ico_[^\]]*\]', '', n[0]).strip()
+    for p in sorted(p for p in fs.list('/data/rc/pack/battle/', '.hpk') if 'gd_battle_param_' in p):
+        data = fs.hpk(p).get('battle_cmd.cfg.bin')
+        cur = None
+        for x in cfg_parse(data)[1] if data else []:
+            if x['id'] == 210:
+                cur = x['params'][0] & 0xffffffff
+            elif x['id'] == 240 and cur is not None:
+                n = names.get(x['params'][0] & 0xffffffff)
+                if n:
+                    out[cur] = n
+    return out
+
+
 def skills(fs):
     """player skills of the eight skill wheels (player_skill.cfg.bin of the newest battle_param pack). One entry runs
     from row 110 [skill id] to row 120: 130 [wheel 1-8, group] (record +17; the menu lists a wheel's skills by it),

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WKC2 Damage Meter</title>
+<link rel="stylesheet" href="meter.css">
+<style>
+:root{--bg:#11151d;--line:#262e3e;--text:#e7e9ee;--mute:#8b93a5;--dim:#5f6779;--green:#3fbf7f;--gold:#e0b45c;--red:#e5675a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+body{border:1px solid var(--line);border-radius:8px}
+.head{display:flex;align-items:center;gap:8px;height:36px;padding:0 6px 0 11px;cursor:move}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+.dot.warn{background:var(--gold)}.dot.off{background:var(--dim)}
+.title{font-weight:700;letter-spacing:.3px}
+.stat{flex:1;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb{width:24px;height:24px;border:0;border-radius:5px;background:none;color:var(--mute);cursor:pointer;display:grid;place-items:center;padding:0}
+.hb:hover{background:#1d2330;color:var(--text)}
+.hb svg{width:14px;height:14px}
+#tip{position:fixed;z-index:9;max-width:240px;background:#1d2330;border:1px solid #2d3546;border-radius:6px;padding:3px 8px;font-size:12px;color:var(--text);pointer-events:none;box-shadow:0 4px 14px #0009}
+.set{border-top:1px solid var(--line);padding:8px 11px;font-size:12px;color:var(--mute)}
+.set input{flex:1;accent-color:#3d7cf5;min-width:0}
+.set b{color:var(--text);width:36px;text-align:right}
+.set .r{display:flex;align-items:center;gap:8px;min-height:30px}
+.set .r>span:first-child{width:68px;flex:none}
+.set .seg{display:flex;gap:4px;flex-wrap:wrap}
+.set .seg button{background:#1a202c;border:1px solid var(--line);color:var(--mute);border-radius:6px;padding:2px 8px;font:inherit;font-size:12px;cursor:pointer}
+.set .seg button.on{background:#1f3a66;border-color:#3d7cf5;color:var(--text)}
+.set .seg button:hover{color:var(--text)}
+#grip{position:fixed;width:16px;height:16px;z-index:8;opacity:.55}
+#grip:hover{opacity:1}
+#grip svg{width:16px;height:16px;color:var(--mute);display:block}
+.small #grip,.small .dm,.small .set{display:none}
+[hidden]{display:none!important}
+.dm{height:calc(100% - 36px)}
+.txt{border:1px solid var(--line);border-radius:5px;background:#1a202c;color:var(--mute);font:inherit;font-size:12px;height:22px;padding:0 9px;cursor:pointer}
+.txt:hover{color:var(--text)}
+.title{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+<div class="head pywebview-drag-region">
+  <span class="dot off" id="dot"></span><span class="title">Damage Meter</span>
+  <button class="txt" id="reset">Reset</button>
+  <button class="hb" id="gear" data-tip="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <button class="hb" id="min" data-tip="Minimize"></button>
+  <button class="hb" id="close" data-tip="Turn off (turn it on again in Tools → Damage Meter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<div class="set" id="set" hidden>
+  <div class="r"><span>Opacity</span><input type="range" id="op" min="20" max="100" step="5"><b id="opv"></b></div>
+  <div class="r"><span>Text Size</span><div class="seg" id="fs"><button data-fs="-1">A−</button><button data-fs="1">A+</button></div><b id="fsv"></b></div>
+  <div class="r"><span>Show When</span><div class="seg" id="mode"><button data-m="game" data-tip="While the game window can be seen on a screen, even when another window or screen is active">Game Runs</button><button data-m="active" data-tip="Only while the RPCS3 window is the active window">RPCS3 Active</button></div></div>
+  <div class="r"><span>Corner</span><div class="seg" id="corner"><button data-c="tl" data-tip="Top left">↖</button><button data-c="tr" data-tip="Top right">↗</button><button data-c="bl" data-tip="Bottom left">↙</button><button data-c="br" data-tip="Bottom right">↘</button></div></div>
+</div>
+<div class="dm" id="dm"></div>
+<div id="grip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M15 6L6 15M15 10.5L10.5 15"/></svg></div>
+<div id="tip" hidden></div>
+<script src="meter.js"></script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const CHEV = up => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
+let API = null, small = false, FS = 13, fit = 0, REL = ['l', 24, 't', 120];
+const UI = meterUI($('#dm'));
+// the window is as tall as what it shows (up to the size set with the grip)
+function size() {
+  const h = 38 + ($('#set').hidden ? UI.height() : $('#set').offsetHeight);
+  if (h !== fit) { fit = h; API.meter_fit(h); }
+}
+UI.sized = size;
+function tick() {
+  API.meter_view().then(v => {
+    $('#dot').className = 'dot ' + (v.state !== 'ok' ? 'off' : v.quest ? '' : 'warn');
+    UI.show(v);
+    size();
+    setTimeout(tick, v.state === 'ok' ? 300 : 2000);
+  }).catch(() => setTimeout(tick, 2000));
+}
+function placeGrip() {
+  const g = $('#grip'), left = REL[0] === 'r', top = REL[2] === 'b';
+  g.style.left = left ? '1px' : ''; g.style.right = left ? '' : '1px';
+  g.style.top = top ? '1px' : ''; g.style.bottom = top ? '' : '1px';
+  // the drawing points at the corner; the cursor shows the diagonal
+  g.style.transform = `scale(${left ? -1 : 1},${top ? -1 : 1})`;
+  g.style.cursor = left === top ? 'nwse-resize' : 'nesw-resize';
+}
+$('#grip').addEventListener('mousedown', ev => {
+  if (ev.button) return;
+  ev.preventDefault(); ev.stopPropagation();
+  API.meter_grip();       // the app resizes the window while the button is held
+});
+document.addEventListener('mousemove', ev => {
+  const t = ev.target.closest('[data-tip]'), tip = $('#tip');
+  if (!t || !t.dataset.tip) { tip.hidden = true; return; }
+  tip.textContent = t.dataset.tip;
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  if (innerHeight < h * 2 + 30) {
+    // minimized (only the title bar): beside the cursor, inside the bar
+    tip.style.left = Math.max(4, ev.clientX - w - 14) + 'px';
+    tip.style.top = Math.max(2, (innerHeight - h) / 2) + 'px';
+    return;
+  }
+  tip.style.left = Math.max(4, Math.min(ev.clientX + 10, innerWidth - w - 4)) + 'px';
+  tip.style.top = (ev.clientY + 18 + h > innerHeight ? Math.max(2, ev.clientY - h - 8) : ev.clientY + 18) + 'px';
+});
+document.addEventListener('mouseleave', () => { $('#tip').hidden = true; });
+function prefs(o) {
+  small = o.small; FS = o.font; REL = o.rel;
+  document.body.classList.toggle('small', small);
+  $('#min').innerHTML = CHEV(!small); $('#min').dataset.tip = small ? 'Show' : 'Minimize';
+  $('#op').value = o.opacity; $('#opv').textContent = o.opacity + '%';
+  document.body.style.fontSize = FS + 'px'; $('#fsv').textContent = FS + 'px';
+  document.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === o.mode));
+  placeGrip();
+}
+$('#reset').onclick = () => { UI.back = 0; API.meter_reset(); };
+$('#gear').onclick = () => { $('#set').hidden = !$('#set').hidden; $('#dm').hidden = !$('#set').hidden; if (small) $('#min').onclick(); size(); };
+$('#min').onclick = () => API.meter_small(!small).then(() => API.meter_settings()).then(prefs);
+$('#close').onclick = () => API.meter_off();
+$('#op').oninput = e => { $('#opv').textContent = e.target.value + '%'; };
+$('#op').onchange = e => API.set_meter_pref('opacity', +e.target.value);
+$('#fs').onclick = e => { const b = e.target.closest('[data-fs]'); if (b) API.set_meter_pref('font', FS + +b.dataset.fs).then(o => { prefs(o); size(); }); };
+$('#mode').onclick = e => { const b = e.target.closest('[data-m]'); if (b) API.set_meter_pref('mode', b.dataset.m).then(prefs); };
+$('#corner').onclick = e => { const b = e.target.closest('[data-c]'); if (b) API.meter_corner(b.dataset.c).then(() => API.meter_settings()).then(prefs); };
+function start() {
+  API = window.pywebview.api;
+  API.meter_settings().then(prefs).then(tick);
+  setInterval(() => API.meter_settings().then(o => { if (o.rel.join() !== REL.join()) { REL = o.rel; placeGrip(); } }).catch(() => {}), 2000);
+}
+if (window.pywebview?.api) start(); else window.addEventListener('pywebviewready', start);
+</script>
+</body>
+</html>

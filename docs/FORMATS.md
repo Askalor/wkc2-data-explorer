@@ -1025,3 +1025,18 @@ tags below comes from their contents in one save (`_00002`), not from the game c
   (`0x135b1e8`, `0x3f33e8`) only change id. The items shown at level 10 with a "U" or "G" are Likely these. The app
   reads the fields (`core/live.py` `_copy_stats`) instead of working the values out. A list of pointers to
   the avatar's equipment sits at `0x344b7ed0` (meaning not read).
+
+## Battle state in memory (Damage Meter, `core/meter.py`) — read in the game code and checked in one online session (US v01.01, 2026-12-24)
+- Manager `M = [0x14ff6b4]` (`0x54d884`); state `B = [M + 12]`, 48,216 bytes, class `CBattleSharedMemory`, read by every console (`0x59a7ac`).
+- `B + 3156`: 40 units × 204 bytes: `+0` HP, `+4` u16 MP. `B + 17972`: 80 actions × 28: `+0` command (`battle_cmd` 210), `+4` time in ms, `+8` u16 unit
+  id of the attacker, `+24` action number. `B + 20936`: ring of 32 results × 8 (`+0` number, `+1` action number; first / last slot at `+256` / `+260`).
+  `B + 21200`: ring of 40 hits × 28 (`+0` flags, `+4` number, `+5` result number, `+10` u16 unit id of the target, `+12` HP value (capped at 9,999, `0x5c3800`),
+  `+16` MP value; first / last at `+1120` / `+1124`). Unit slot = low byte of the unit id − 1 (`0x560700`). Consoles skip results older than 5,000 ms (`0x56ae48`).
+- Units: `[0x14dcdb8] + 288 + 728 × slot`: `+0` character id, `+580` position. Characters: `[[[[0x14a5730] + 108] + 8] + 268] + 12` → table of 12 bytes
+  (id, kind, object), length at `+1824` (`0x3a1dd0`); class `0x1359f48` = avatars (name at `+4096`), `0x135a4f0` = story characters.
+- In a quest: `[[[[[0x14a5730] + 108] + 8] + 260] + 4]` → `+2604` bit 28 (`IsPlayingSubQuestMain` `0x320d24`); `+32` = crc32 of the quest code.
+- Checked against the logs of two online quests: the damage of each enemy equals the HP it lost plus the rest of the last blow; HP and MP given
+  by players equal the HP and MP gained. HP that comes back over time has no hit; poison takes HP directly too (Likely no hit). `+16` with `+18` = MP
+  drained from an enemy (how much the attacker gets: not checked).
+- The game's chat shows damage lines only when the attacker or the target is within 600 on the ground and 500 in height (`0x5b3ca4`, `battle_log.cfg.bin`
+  rows 410, group 3). No distance test was seen on the way of the hits above; not yet tried in game with a player beyond 600 (Likely).

@@ -185,6 +185,7 @@ Highlights — see [docs/ROADMAP.md](docs/ROADMAP.md) for the full list.
 - [x] Enemy models and motions, 3D Print and Model Export
 - [x] Damage Calculator and game formulas
 - [x] Live inventory from RPCS3, Wishlist and overlay
+- [x] Damage Meter over the game
 - [ ] Map viewer with spawn and gathering positions
 - [ ] Compare two versions of the game data (e.g. original vs. modded)
 - [ ] Editing and repacking — a modding toolkit

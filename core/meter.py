@@ -1,0 +1,415 @@
+"""Reads the damage of everyone in the fight from RPCS3's memory (White Knight Chronicles II, BLUS30784 v01.01).
+
+Read only: the memory is read through core.live (process opened with query + read rights).
+
+From the EBOOT:
+- battle manager M = [0x14ff6b4] (0x54d884); battle state B = [M + 12], shared by every console of the quest (0x59a7ac).
+- B + 17972: 80 actions of 28 bytes: +0 command, +4 time, +8 unit id of the attacker, +24 action number (0x572fa0).
+- B + 20936: ring of 32 results of 8 bytes: +0 number, +1 action number (0x577694); first / last slot at +256 / +260.
+- B + 21200: ring of 40 hits of 28 bytes: +0 flags, +4 number, +5 result number, +10 unit id of the target, +12 damage
+  +16 MP gained
+  (0x5773d8, 0x5c25f8, 0x5c37b0, 0x268290); first / last slot at +1120 / +1124. A slot is new when its number changed (0x56bc6c).
+- unit slot = low byte of the unit id - 1 (0x560700); units: [0x14dcdb8] + 288 + 728 * slot, +0 character id,
+  +580 position (0x2463b0).
+- characters: C = [[[[0x14a5730] + 108] + 8] + 268]; [C + 12] = table of 12 bytes (id, kind, object), length at +1824
+  (0x3a1dd0). Class 0x1359f48 = avatars (name at +4096, 0x3986d4), 0x135a4f0 = story characters.
+- B + 3156: 40 units of 204 bytes: +0 HP now (0x59ac78), +4 MP now. Changes are logged.
+- quest: Q = [[[[0x14a5730] + 108] + 8] + 260] -> [+4]; +2604 bit 28 = inside a quest (IsPlayingSubQuestMain 0x320d24).
+"""
+import csv
+import glob
+import os
+import struct
+import threading
+import time
+import traceback
+
+from core.live import CHAR_NAMES, LiveReader
+
+MGR, UNITS, ROOT = 0x14ff6b4, 0x14dcdb8, 0x14a5730
+AVATAR, STORY = 0x1359f48, 0x135a4f0
+ACT, RES, HIT = 17972, 20936, 21200
+UNIT, UNIT_N = 3156, 204
+END = HIT + 1128
+STEAL = {0xF845EAE1, 0xA6B721DB}        # their hit keeps an item number where the damage is (0x5c3464)
+CAP = 9999                              # 0x5ab2f8
+U32 = struct.Struct('>I')
+
+TABS = ('Damage', 'Taken', 'Healing', 'MP')
+COLORS = 8                              # bar colors of the page (ui/meter.js)
+KEEP = 5                                # finished quests kept
+LOGS = 20                               # log files kept (one per time the app ran with fights)
+
+
+class Meter:
+    def __init__(self, read):
+        self.read = read                # read(guest address, length) -> bytes or None
+        self.past, self.qid, self.at = [], '', ''   # finished quests, newest first; id and start time of this one
+        self.colors = {}                # name -> color number
+        self.reset()
+        self.seen, self.state = None, None
+        self.quest = None               # True / False once known
+        self.done = False               # a quest ended: its totals stay until the next fight
+        self._flag, self._since = None, 0
+        self.log = lambda *a: None
+        self.hp, self.mp, self.cast = {}, {}, {}     # slot -> HP word, MP, slot -> what was logged about the unit
+
+    def u32(self, a):
+        b = self.read(a, 4) if a else None
+        return U32.unpack(b)[0] if b else 0
+
+    def reset(self):
+        self.total = {t: {} for t in TABS}      # tab -> {key: amount}
+        self.skills = {t: {} for t in TABS}     # tab -> {key: {command: amount}}
+        self.names, self.last = {}, {}          # key -> name, slot -> (key, name)
+
+    def finish(self):
+        """keeps the totals of the quest that ended"""
+        if any(self.total.values()):
+            self.past.insert(0, dict(id=self.qid, at=self.at, total=self.total, skills=self.skills, names=self.names))
+            del self.past[KEEP:]
+
+    def views(self):
+        """what the window can show, newest first: the running count, then the finished quests"""
+        now = [dict(id='', at='', total=self.total, skills=self.skills, names=self.names)]
+        return list(self.past) if self.done and self.past else now + self.past
+
+    # ---- quest start / end
+    def _quest(self, now):
+        g = self.u32(self.u32(self.u32(ROOT) + 108) + 8) if self.u32(ROOT) else 0
+        self.chars = self.u32(g + 268) if g else 0
+        q = self.u32(self.u32(g + 260) + 4) if g else 0
+        if not q:
+            return                      # loading: keep what was known
+        f = self.read(q + 2604, 4)
+        if f is None:
+            return
+        on = bool(U32.unpack(f)[0] >> 28 & 1)
+        if on != self._flag:
+            self._flag, self._since = on, now
+        if on != self.quest and now - self._since >= .5:
+            qid = '%08x' % self.u32(q + 32)
+            if self.quest and not on:
+                self.finish()
+            if on and self.quest is not None:
+                self.reset()
+            if on:
+                self.qid, self.at = qid, time.strftime('%H:%M')
+            self.log('quest', 'start' if on else 'end', '%08x' % U32.unpack(f)[0], self.u32(q + 128), '%08x' % self.u32(q + 32))
+            self.done = self.quest is True and not on
+            self.quest = on
+
+    # ---- who
+    def _objects(self):
+        """{character id: (object, class)}"""
+        t = self.u32(self.chars + 12) if self.chars else 0
+        n = self.read(t + 1824, 2) if t else None
+        n = struct.unpack('>H', n)[0] if n else 0
+        b = self.read(t, n * 12) if 0 < n <= 152 else None
+        out = {}
+        for i in range(n if b else 0):
+            cid, _k, obj = struct.unpack('>III', b[i * 12:i * 12 + 12])
+            if cid and obj:
+                out[cid] = obj
+        return out
+
+    def _who(self, slot, units, objs):
+        """(key, name) of a player character in this slot, or None"""
+        if not 0 <= slot < 40 or not units:
+            return None
+        cid = U32.unpack(units[slot * 728:slot * 728 + 4])[0]
+        obj = objs.get(cid)
+        cls = self.u32(obj) if obj else 0
+        if cls == AVATAR:
+            s = self.read(obj + 4096, 32) or b''
+            name = s.split(b'\0')[0].decode('utf-8', 'replace') or 'Player'
+            r = (obj, name)
+        elif cls == STORY:
+            k = (obj - self.u32(self.chars + 8)) // 4096
+            r = (obj, CHAR_NAMES.get(k, 'Ally %d' % (k + 1)))
+        else:
+            return None
+        self.last[slot] = r
+        return r
+
+    # ---- hits
+    def _snapshot(self):
+        """the shared lists, read twice until both reads agree (the game may be writing them)"""
+        m = self.u32(MGR)
+        b = self.u32(m + 12) if m else 0
+        if not b:
+            return 0, None
+        a = self.read(b + ACT, END - ACT)
+        for _ in range(4):
+            c = self.read(b + ACT, END - ACT)
+            if a is not None and a == c:
+                return b, a
+            a = c
+        return b, None
+
+    @staticmethod
+    def _ring(d, base, cap, size, heads):
+        first, last = struct.unpack('>ii', d[base + heads:base + heads + 8])
+        if first < 0 or last < 0 or first >= cap or last >= cap:
+            return
+        for k in range((last - first) % cap + 1):
+            i = (first + k) % cap
+            yield i, d[base + i * size:base + (i + 1) * size]
+
+    def _history(self, state):
+        """for later checks (damage taken, healing, poison): who is in each slot and every change of HP"""
+        b = self.read(state + UNIT, UNIT_N * 40)
+        if not b:
+            return
+        if state != self.state:
+            self.hp, self.mp, self.cast = {}, {}, {}
+        moved = []
+        for k in range(40):
+            v, mp = struct.unpack('>IH', b[k * UNIT_N:k * UNIT_N + 6])
+            if mp != self.mp.get(k, 0):
+                self.log('mp', k, self.mp.get(k, 0), mp)
+                self.mp[k] = mp
+            if v != self.hp.get(k):
+                moved.append((k, self.hp.get(k), v))
+                self.hp[k] = v
+        if not moved:
+            return
+        u = self.u32(UNITS)
+        units = self.read(u + 288, 728 * 40) if u else None
+        objs = self._objects()
+        for k, old, v in moved:
+            if units:
+                cid = U32.unpack(units[k * 728:k * 728 + 4])[0]
+                if cid and cid != self.cast.get(k):
+                    self.cast[k] = cid
+                    w = self._who(k, units, objs)
+                    raw = self.read(objs[cid], 64) if cid in objs else None
+                    self.log('unit', k, w[1] if w else 'enemy', '%08x' % cid, raw.hex() if raw else '')
+            if old is not None or v:
+                self.log('hp', k, '' if old is None else old, v, b[k * UNIT_N:k * UNIT_N + 16].hex())
+
+    def step(self, now=None):
+        now = time.monotonic() if now is None else now
+        self._quest(now)
+        state, d = self._snapshot()
+        if not d:
+            if not state:
+                self.seen = self.state = None
+            return
+        self._history(state)
+        hits = list(self._ring(d, HIT - ACT, 40, 28, 1120))
+        if state != self.state or self.seen is None:        # first look at this battle: what is there is old
+            self.state, self.seen = state, {i: h[4] for i, h in hits}
+            return
+        new = [(i, h) for i, h in hits if self.seen.get(i) != h[4]]
+        if not new:
+            return
+        res = {r[0]: r[1] for _i, r in self._ring(d, RES - ACT, 32, 8, 256)}
+        act = {}
+        for i in range(80):
+            a = d[i * 28:i * 28 + 28]
+            if a[24]:
+                act.setdefault(a[24], a)
+        u = self.u32(UNITS)
+        units = self.read(u + 288, 728 * 40) if u else None
+        objs = self._objects()
+        for i, h in new:
+            a = act.get(res.get(h[5]))
+            self.seen[i] = h[4]
+            if not a:
+                self.log('lost', h.hex())
+                continue
+            cmd, by = U32.unpack(a[:4])[0], struct.unpack('>H', a[8:10])[0]
+            flags, to, val = struct.unpack('>H', h[:2])[0], struct.unpack('>H', h[10:12])[0], struct.unpack('>h', h[12:14])[0]
+            sb, st = (by & 255) - 1, (to & 255) - 1
+            who = self._who(sb, units, objs) or self.last.get(sb)
+            to_who = self._who(st, units, objs)
+            tab = self.count(who, to_who, cmd, flags, val, struct.unpack('>h', h[16:18])[0])
+            self.log('hit', who[1] if who else 'enemy %d' % sb, '%08x' % cmd, st, val, '%04x' % flags, tab or '',
+                     self._far(sb, units, objs), self._far(st, units, objs),
+                     sb, h.hex(), a.hex(), to_who[1] if to_who else '')
+
+    def count(self, by, to, cmd, flags, val, mp=0):
+        """adds one hit; by / to = (key, name) of a player character, None = enemy. Damage: player -> enemy, for the
+        attacker. Taken: enemy -> player, for the one hit. Healing and MP: player -> player, for the one who used it
+        (HP and MP gained). MP drained from an enemy is not counted."""
+        if (cmd in STEAL and flags & 0x100) or not (by or to):
+            return None
+        got = [('Healing', by, val), ('MP', by, mp)] if by and to else [('Damage', by, val)] if by else [('Taken', to, val)]
+        got = [(t, w, min(v, CAP)) for t, w, v in got if v > 0]
+        if not got:
+            return None
+        if self.done:
+            if by and to:               # healing after the quest does not start a new count
+                return None
+            self.reset()
+            self.done = False
+        for tab, (k, name), v in got:
+            self.names[k] = name
+            self.total[tab][k] = self.total[tab].get(k, 0) + v
+            sk = self.skills[tab].setdefault(k, {})
+            sk[cmd] = sk.get(cmd, 0) + v
+        return got[0][0]
+
+    def _far(self, slot, units, objs):
+        """distance on the ground from the player's own avatar (the chat shows 600), '' when unknown"""
+        try:
+            mine = self.u32(self.chars + 8) + 12 * 4096
+            for k in range(40):
+                if objs.get(U32.unpack(units[k * 728:k * 728 + 4])[0]) == mine:
+                    x, _y, z = struct.unpack('>3f', units[k * 728 + 580:k * 728 + 592])
+                    x2, _y2, z2 = struct.unpack('>3f', units[slot * 728 + 580:slot * 728 + 592])
+                    return round(((x - x2) ** 2 + (z - z2) ** 2) ** .5)
+        except (TypeError, struct.error, ValueError, OverflowError):
+            pass
+        return ''
+
+    def rows(self, tab='Damage', view=None):
+        """[(name, amount, {command: amount})], largest first"""
+        v = view or dict(total=self.total, skills=self.skills, names=self.names)
+        return sorted(((v['names'][k], n, v['skills'][tab][k]) for k, n in v['total'][tab].items()), key=lambda r: -r[1])
+
+    def color(self, view):
+        """{name: color number}: a player keeps the color in every tab and quest; two in one quest never share one
+        (while there are colors left)"""
+        used, out = set(), {}
+        for n in view['names'].values():
+            c = self.colors.get(n)
+            if n not in out and c is not None and c not in used:
+                out[n] = c
+                used.add(c)
+        for n in view['names'].values():
+            if n not in out:
+                c = next((i for i in range(COLORS) if i not in used), len(out) % COLORS)
+                out[n] = self.colors[n] = c
+                used.add(c)
+        return out
+
+
+def replay(path):
+    """the finished quests of one log, newest first (the count is done again by the same rules). A slot belongs to
+    another player in each quest, so who is who is taken from the rows of that same quest only"""
+    with open(path, encoding='utf-8', newline='') as f:
+        rows = [r for r in csv.reader(f) if len(r) > 1]
+    quests, cur = [], None
+    for r in rows:
+        if r[1] == 'quest':
+            if cur:
+                quests.append(cur)
+            cur = [r] if r[2] == 'start' else None
+        elif cur:
+            cur.append(r)
+    if cur:
+        quests.append(cur)              # closed in the middle of the quest
+    m = Meter(lambda a, n: None)
+    for q in quests:
+        slots = {}
+        for r in q:
+            if r[1] == 'unit' and r[3] != 'enemy':
+                slots[r[2]] = r[3]
+            elif r[1] == 'hit' and len(r) > 10 and not r[2].startswith('enemy '):
+                slots[r[10]] = r[2]
+        m.reset()
+        m.done, m.qid, m.at = False, q[0][5], q[0][0][:5]
+        for r in q:
+            try:
+                if r[1] == 'reset':
+                    m.reset()
+                elif r[1] == 'hit':
+                    by = None if r[2].startswith('enemy ') else r[2]
+                    to = r[13] if len(r) > 13 else slots.get(r[4])      # newer logs name the target
+                    m.count(by and (by, by), to and (to, to), int(r[3], 16), int(r[6], 16), int(r[5]),
+                            struct.unpack('>h', bytes.fromhex(r[11][32:36]))[0])
+            except (IndexError, ValueError, struct.error):
+                continue                # a line cut short
+        m.finish()
+    return m.past
+
+
+def load_past(folder):
+    out = []
+    for p in sorted(glob.glob(os.path.join(folder, '*.csv')), reverse=True):
+        if len(out) >= KEEP:
+            break
+        out += replay(p)
+    return out[:KEEP]
+
+
+class Log:
+    """one file per run, kept on this computer only: every hit, HP and MP change and quest start / end. The last quests
+    are read back from here (load_past). Made at the first row, so a run without fights leaves none."""
+
+    def __init__(self, folder):
+        self.path, self.f = os.path.join(folder, time.strftime('%Y-%m-%d_%H-%M-%S.csv')), None
+
+    def __call__(self, *row):
+        try:
+            if not self.f:
+                folder = os.path.dirname(self.path)
+                os.makedirs(folder, exist_ok=True)
+                for old in sorted(glob.glob(os.path.join(folder, '*.csv')))[:-(LOGS - 1)]:
+                    os.remove(old)
+                self.f = open(self.path, 'a', newline='', encoding='utf-8')
+            csv.writer(self.f).writerow(['%s.%03d' % (time.strftime('%H:%M:%S'), time.time() % 1 * 1000)] + list(row))
+            self.f.flush()
+        except OSError:
+            pass
+
+
+class Feed(threading.Thread):
+    """reads the fight 20 times a second while on() says so; view() is what the pages show"""
+
+    def __init__(self, folder, on):
+        super().__init__(daemon=True)
+        self.on, self.lock, self.state = on, threading.Lock(), 'off'
+        self.r = LiveReader()
+        self.m = Meter(lambda a, n: self.r.p.read(a, n) if self.r.p else None)
+        try:
+            self.m.past = load_past(folder)
+        except (OSError, ValueError):
+            traceback.print_exc()
+        self.m.log = Log(folder)
+
+    def run(self):
+        check, err = 0, None
+        while True:
+            try:
+                if not self.on():
+                    self.state, check = 'off', 0
+                elif time.monotonic() >= check:
+                    self.state, check = self.r._attach(), time.monotonic() + 2
+                if self.state == 'ok':
+                    with self.lock:
+                        self.m.step()
+            except Exception:
+                e = traceback.format_exc()
+                if e != err:
+                    print(e)
+                err = e
+            time.sleep(.05 if self.state == 'ok' else .5)
+
+    def reset(self):
+        with self.lock:
+            self.m.reset()
+            self.m.done = False
+            self.m.log('reset', '')
+
+    def view(self, quests, skills):
+        """quests: {id: name}, skills: {command: name}. The ranks and copies of a skill with one name are one row."""
+        m, out = self.m, []
+        with self.lock:
+            views = m.views()
+            for v in reversed(m.past):              # oldest first, so colors do not depend on what is looked at
+                m.color(v)
+            for v in views:
+                col, tabs = m.color(v), {}
+                for t in TABS:
+                    tabs[t] = rows = []
+                    for name, n, cmds in m.rows(t, v):
+                        sk = {}
+                        for c, x in cmds.items():
+                            k = skills.get(c) or 'Other'
+                            sk[k] = sk.get(k, 0) + x
+                        rows.append(dict(name=name, n=n, c=col[name], sk=sorted(sk.items(), key=lambda r: -r[1])))
+                out.append(dict(name=quests.get(v['id'], 'Quest') if v['id'] else '', at=v['at'], tabs=tabs))
+            return dict(state=self.state, quest=bool(m.quest), views=out)
