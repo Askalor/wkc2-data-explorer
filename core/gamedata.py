@@ -1421,7 +1421,8 @@ def build(fs, progress=lambda m: None):
 
     # for the enemy window (core/foe.py): names by chara_base id and by text key, and what breaking a function point does
     # (.cfp FP_EFFECT → FPE_DATA): an item, a fall (kneeling, down, dizzy: evasion −100), the attack being charged is
-    # cancelled, something else (a mode or an organ of the monster). By the .cfp's own name (TEMPLATE_NAME).
+    # cancelled, something else (a mode or an organ of the monster). By the crc of the .cfp's list of function points:
+    # the 217 files have 68 lists and the same list always does the same.
     foe_win = dict(n={'%08x' % (k & 0xffffffff): v[1] for k, v in base_name.items() if v[1]}, t={}, k={})
     for st in stats.values():
         for _c, k in st.get('tg', []):
@@ -1430,7 +1431,6 @@ def build(fs, progress=lambda m: None):
                 foe_win['t']['%08x' % k] = ' '.join(w[:1].upper() + w[1:] for w in n.split())
     for nm, d in sorted(cfp.items()):
         t = re.sub(r'//[^\n]*', '', d.decode('cp932', 'replace'))
-        nt = re.search(r'TEMPLATE_NAME\s+"([^"]*)"', t)
         ks = {}
         for m in re.finditer(r'FP_EFFECT\s+"([^"]+)"\s*;(.*?)FP_EFFECT_END', t, re.S):
             fx = ' '.join(re.findall(r'FPE_DATA\s+([^;]+);', m.group(2)))
@@ -1438,8 +1438,9 @@ def build(fs, progress=lambda m: None):
                     else 'Cancel' if '技キャンセル"' in fx else 'Break' if fx else '')
             if kind:
                 ks['%08x' % crc(m.group(1).encode('cp932', 'replace'))] = kind
-        for k in {nm.rsplit('.', 1)[0]} | ({nt.group(1)} if nt else set()):
-            foe_win['k'].setdefault('%08x' % crc(k.encode('cp932', 'replace')), {}).update(ks)
+        fp = b''.join((crc(n.encode('cp932', 'replace')) & 0xffffffff).to_bytes(4, 'big')
+                      for n in re.findall(r'FUNC_POINT\s+"([^"]+)"', t))
+        foe_win['k']['%08x' % (crc(fp) & 0xffffffff)] = ks
 
     def part_names(st):
         tgn = {k: names['chara_text_en.cfg.bin'].get(t) for k, t in st.get('tg', [])}

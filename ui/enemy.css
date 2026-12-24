@@ -5,6 +5,9 @@
 .en i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;transition:width .15s}
 .en-m i{background:#79342d}
 .en span,.en b{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.en-m u{position:relative;flex:none;text-decoration:none;color:#e7b9b3}
+.en-m u:empty{display:none}
+.en-m span{flex:1}
 .en b{flex:none;font-variant-numeric:tabular-nums}
 .en-mp{height:4px;margin-top:2px;border-radius:2px;background:#1a202c;position:relative;overflow:hidden}
 .en-mp i{background:#3d7cf5}

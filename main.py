@@ -83,6 +83,7 @@ class Panel:
         self.win, self.shown, self.pos, self.alpha = None, False, None, None
         self.typing = False                 # the overlay's Add panel is open: it takes the keyboard and stays shown
         self.set, self.size = None, None    # where the window was last put (screen pixels) and its size
+        self.whole = False                  # always as tall as its content, whatever height the player gave it
         self.gripping, self.fit_h = False, None     # fit_h: height of the content (damage meter), else the player's size
 
     def get(self, name, default=None):
@@ -135,7 +136,7 @@ class Panel:
             return
         w, top = self.dims()
         k = (r[2] - r[0]) / max(1, w)               # screen pixels per window unit
-        size = (r[2] - r[0], round((OV_HEAD if self.get('small', False) else min(self.fit_h, top)) * k))
+        size = (r[2] - r[0], round((OV_HEAD if self.get('small', False) else self.fit_h if self.whole else min(self.fit_h, top)) * k))
         if size[1] == r[3] - r[1]:
             return
         x, y = r[0], r[3] - size[1] if self.rel()[2] == 'b' else r[1]
@@ -269,7 +270,7 @@ class Api:
         self._dmp = Panel(self, 'meter', DM_TITLE, (DM_W, DM_H), False, ['l', 24, 't', 120])
         self._dmp.fit_h = 120
         self._enp = Panel(self, 'enemy', EN_TITLE, (EN_W, EN_H), False, ['l', 24, 'b', 200])
-        self._enp.fit_h = 76
+        self._enp.fit_h, self._enp.whole = 76, True
         self._foe = None                             # the enemy window's reader
         self._feed, self._names = None, ({}, {})     # damage meter: its reader; names of quests and skills
 
@@ -402,12 +403,12 @@ class Api:
 
     def panel_settings(self, key):
         p = self._panel(key)
-        return dict(p.settings(), live=self._conf.get('live', True), parts=p.get('parts', True))
+        return dict(p.settings(), live=self._conf.get('live', True), parts=p.get('show_parts', True))
 
     def panel_pref(self, key, name, value):
         """on, font, mode, opacity or parts (enemy: show the body parts)"""
         if name == 'parts':
-            self._panel(key).put('parts', bool(value))
+            self._panel(key).put('show_parts', bool(value))
         else:
             self._panel(key).pref(name, value)
         return self.panel_settings(key)

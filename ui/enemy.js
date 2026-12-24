@@ -16,12 +16,13 @@ function enemyUI(el) {
     const rows = f && S.parts ? f.parts : [], shape = f && [f.id, f.mmp > 0, rows.map(p => [p.n, p.k])].join('|');
     if (!f) el.innerHTML = '<div class="en"><div class="en-none">No Target</div></div>';
     else if (shape !== S.shape || !el.querySelector('.en-m')) {
-      el.innerHTML = `<div class="en"><div class="en-m"><i></i><span>${E(f.name)} (Lv. ${f.lv})</span><b></b></div>` +
+      el.innerHTML = `<div class="en"><div class="en-m"><i></i><u></u><span>${E(f.name)} (Lv. ${f.lv})</span><b></b></div>` +
         (f.mmp ? '<div class="en-mp"><i></i></div>' : '') +
         (rows.length ? `<div class="en-l">${rows.map(p => `<div class="en-p ${p.k}"><i></i><span>${E(p.n)}</span><em>${p.k}</em><b></b></div>`).join('')}</div>` : '') + '</div>';
     }
     S.shape = shape;
     if (!f) return;
+    el.querySelector('.en-m u').textContent = f.parts.length ? (S.parts ? '▾' : '▸') : '';
     el.querySelector('.en-m i').style.cssText = W(f.hp, f.max);
     el.querySelector('.en-m b').textContent = N(f.hp);
     el.querySelector('.en-m').classList.toggle('low', f.hp > 0 && f.hp <= f.max * LOW);

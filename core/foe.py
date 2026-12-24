@@ -4,7 +4,7 @@ the HP of its body parts. Read only, through core.live.
 From the EBOOT:
 - target: [[[0x14fb0fc] + 100] + 540] = target record (0 = none), +0 character id (0x3108fc; the game's Target window,
   0x895d7c, turns it into the character with 0x3a3918). Characters: see core.meter.
-- enemy object, class 0x13595c8: +24 chara_base id, +48 HP, +58 MP, +60 level, +61 targets, +62 parts, +64 targets of
+- enemy object, class 0x13595c8: +20 chara_base id, +48 HP, +58 MP, +60 level, +61 targets, +62 parts, +64 targets of
   8 bytes (name crc, text key), +128 parts of 28 bytes (+8 function point crc, +12 max HP), +672 max HP, +674 max MP.
   A max HP of 16 bits with the top bit set is 32767 + rest * 100 (0x438288); the parts' one is used as it is (0x3a1894).
 - parts in the fight (0x56dac4): side S = [[0x14ff6b4] + 127692]; list at S + 16: nodes of 16 bytes (part state, key,
@@ -118,7 +118,7 @@ class Foe:
         if not o:
             self.cid = 0
             return None
-        base, hp = struct.unpack('>I', o[24:28])[0], struct.unpack('>I', o[48:52])[0]
+        base, hp = struct.unpack('>I', o[20:24])[0], struct.unpack('>I', o[48:52])[0]
         top, mtop = struct.unpack('>HH', o[672:676])
         return dict(id='%08x' % self.cid, name=data['n'].get('%08x' % base) or 'Enemy', lv=o[60], hp=hp, max=max(hp16(top), 1),
                     mp=struct.unpack('>H', o[58:60])[0], mmp=mtop, parts=self._parts(o, data))
@@ -138,7 +138,7 @@ class Foe:
         for i in range(min(o[62], 16)):
             q = o[128 + 28 * i:156 + 28 * i]
             top[struct.unpack('>I', q[8:12])[0]] = struct.unpack('>H', q[12:14])[0]
-        own = data['k'].get('%08x' % struct.unpack('>I', s[:4])[0], {})
+        own = data['k'].get('%08x' % zlib.crc32(struct.pack('>%dI' % len(fp), *fp)), {})
         out = []
         for t, c in enumerate(tg):
             i = struct.unpack('>H', s[8 + 8 * t:10 + 8 * t])[0]
