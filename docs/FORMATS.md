@@ -598,6 +598,12 @@ was not read).** Reader `core/mapmodel.py`, viewer `ui/map3d.js`. Big endian. On
   sets, `+0x0c` joint, `+0x10` material, `+0x24` geometry record: u32 vertex count, u32 index count, u8 primitive (6 = strip, 0xffff
   restarts), `+0x10` vertex data, `+0x18` u16 indices, `+0x20` u16 attribute count, u16 vertex size, then `[number, components, GCM
   format, place]` each (0 position, 2 packed normal, 3 colour, 8… texture coordinates, 14 tangent).
+- **Georama parts** (statues, houses…) — Confirmed for statues (files; three JP statues read whole and drawn, 2026-12-24): the model of
+  `item_dioramaparts 1501[0]` (e.g. `dp06_0001`) is `data/map/d01/pack/p00N/<model>_m3main / _p3main / _p3gpul.mpk`, the map block format. All 163
+  statues (`dp06`) of the US game have theirs in `p002`. A statue is one posed piece with its base (no motions); the base's textures (`base`,
+  `base_nm`…) are not in the statue's files, taken from the folder's shared block `s_diorama_parts_p00N` (Likely: not read yet, only its name seen).
+- Normal of map vertices (attribute 2, format 6): one u32, signed x and y of 11 bits and z of 10, x in the lowest bits — Confirmed (agrees with the
+  triangles' own normals: median cosine 0.997 on three statues).
 - `map_<map>_block.cfg.bin` `112 [block, blocks…]`: looks like the blocks shown while the player is in the first one
   (f22: the boss map `sub01` lists only itself and block 1; no other block lists it).
 - f22's placeholder picture reads (仮)f22 ガラマン研究所, "(temporary) f22 Garaman laboratory"; its light zones are 入り口

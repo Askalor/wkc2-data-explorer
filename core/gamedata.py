@@ -13,6 +13,7 @@ from .conditions import describe, grade_set, parse as cond_parse
 from . import minimap
 from .minimap import npc_path
 from .cfg import cfg_parse, crc, val
+from .mapmodel import parts as part_models
 from .icons import build_icons, build_item_icons, build_skill_icons, item_icon_key
 from .subcategories import ORDER as SUB_ORDER, subcategory
 
@@ -947,6 +948,7 @@ def build(fs, progress=lambda m: None):
         h = crc(p.rsplit('/', 1)[-1][:-4])
         knight.setdefault(h, p)
         knight.setdefault(h ^ 0xffffffff, p)
+    part_mdl = part_models(fs)
     eqraw = {}   # equipment rows the Damage Calculator needs (see calc_equipment)
     for nm in sorted(fs.hpk(COMMON)):
         key = nm[:-8]
@@ -977,6 +979,8 @@ def build(fs, progress=lambda m: None):
                 cur['dsp'] = p[0]
             elif key == 'item_dioramaparts' and x['id'] == 1501 and len(p) > 4:   # [model, ?, ?, Polyn, Polyn of a copy, ?]
                 cur['poly'] = [p[3], p[4]]
+                if str(s.get(p[0])).startswith('dp06_') and s.get(p[0]) in part_mdl:   # a statue: its 3D model
+                    cur['mdl'] = part_mdl[s.get(p[0])]
             elif key == 'item_dioramaparts' and x['id'] == 1103 and p:
                 # most copies of the part you can own: kept at part record +20 (row handler 0x463ba8, mode 10 set by
                 # the 1500 row), read as +22 by the storage add 0x3e9ba0 (type 96: count + added must stay <= it)

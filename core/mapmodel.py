@@ -19,7 +19,7 @@ from array import array
 
 from . import model as model3d
 from .cfg import cfg_parse
-from .textures import FMT_DXT1, FMT_DXT3, FMT_DXT5, parse_header
+from .textures import FMT_DXT1, FMT_DXT3, FMT_DXT5, TextureSet, parse_header, png
 
 U32 = struct.Struct('>I').unpack_from
 
@@ -138,6 +138,15 @@ def meshes(pack):
         got = {}
         for a in range(na):
             num, n, fmt, at = m[o + 0x24 + 4 * a:o + 0x28 + 4 * a]
+            if fmt == 6 and num == 2:            # the normal: signed x and y of 11 bits, z of 10, from the lowest bit
+                nr = []
+                for q in range(nv):
+                    w = U32(g, vo + q * stride + at)[0]
+                    v = [(((w >> sh & (1 << bits) - 1) ^ (1 << bits - 1)) - (1 << bits - 1)) for sh, bits in ((0, 11), (11, 11), (22, 10))]
+                    v = [v[0] / 1023.0, v[1] / 1023.0, v[2] / 511.0]
+                    ln = (v[0] ** 2 + v[1] ** 2 + v[2] ** 2) ** 0.5 or 1.0
+                    nr += [x / ln for x in v]
+                got[2] = (3, nr)
             if fmt not in _FMT:
                 continue
             ch, mul = _FMT[fmt]
@@ -166,7 +175,10 @@ def meshes(pack):
         if w and any(abs(w[r][c] - (r == c)) > 1e-6 for r in range(3) for c in range(4)):
             p = [w[r][0] * p[q] + w[r][1] * p[q + 1] + w[r][2] * p[q + 2] + w[r][3]
                  for q in range(0, len(p), 3) for r in range(3)]
-        out.append(dict(joint=jn.get(joint, ''), mat=mat, p=p, uv=got.get(8, (2, []))[1], uv2=got.get(9, (2, []))[1],
+            if 2 in got:
+                d = got[2][1]
+                got[2] = (3, [w[r][0] * d[q] + w[r][1] * d[q + 1] + w[r][2] * d[q + 2] for q in range(0, len(d), 3) for r in range(3)])
+        out.append(dict(joint=jn.get(joint, ''), mat=mat, p=p, n=got.get(2, (3, []))[1], uv=got.get(8, (2, []))[1], uv2=got.get(9, (2, []))[1],
                         c=got.get(3, (4, []))[1], i=tris))
     return out
 
@@ -198,6 +210,65 @@ def _drawn(pack):
             continue
         out.append(m)
     return out
+
+
+def parts(fs):
+    """Georama parts with a model: {code (item_dioramaparts 1501, e.g. dp06_0001 = a statue): its path without the
+    _m3main / _p3main / _p3gpul ending}"""
+    return {m.group(2): m.group(1) + m.group(2) for p in fs.list('/data/map/d01/pack/', '_p3main.mpk')
+            for m in [re.match(r'(.*/)(dp\d\d_\w+)_p3main\.mpk$', p)] if m}
+
+
+def part_model(fs, path, shader=None):
+    """a Georama part as core.model.load gives a character (no skeleton: a statue is one posed piece), and its decoded
+    textures {name: (width, height, rgba)}. Its textures are its own and those of its folder's shared block
+    (s_diorama_parts_<folder>: the statues' base)"""
+    p, g = fs.read(path + '_p3main.mpk'), fs.read(path + '_p3gpul.mpk')
+    packs, sets, msh = models(p, g)
+    mats = {}
+    for b in msh:
+        mats.update(model3d.materials(b))
+    root, folder = path.rsplit('/', 1)[0], path.rsplit('/', 2)[-2]
+    share = '%s/s_diorama_parts_%s' % (root, folder)
+    drawn = [m for pk in packs.values() for m in _drawn(pk)
+             if m['i'] and not any(t and t.endswith('_shadow') for t in (mats.get(m['mat']) or {}).get('textures') or [])]
+    want = {t for m in drawn for t in (mats.get(m['mat']) or {}).get('textures') or [] if t}
+    raw = {}
+
+    def take(sets):
+        for img, igg in sets:
+            ts = TextureSet(img, igg)
+            for n in want - set(raw):
+                t = ts.textures.get(n)
+                if t and t.size and t.kind:
+                    try:
+                        raw[n] = ts.rgba(n)
+                    except Exception:
+                        pass
+    take(sets)
+    if want - set(raw) and fs.exists(share + '_p3main.mpk'):
+        take(models(fs.read(share + '_p3main.mpk'), fs.read(share + '_p3gpul.mpk'))[1])
+    keys = list(mats)
+    meshes_ = []
+    for m in drawn:
+        slots = (mats.get(m['mat']) or {}).get('textures') or []
+        pick = lambda end: next((n for n in slots if n and n.endswith(end) and n in raw), None)
+        tris = [tuple(m['i'][k:k + 3]) for k in range(0, len(m['i']), 3)]
+        nrm, tan = model3d._normals(m['p'], tris, m['uv'])
+        meshes_.append(dict(p=[round(x, 5) for x in m['p']], uv=m['uv'], uv2=m['uv2'], i=m['i'],
+                            tex=slots[0] if slots and slots[0] in raw else None, n=m['n'] if len(m['n']) == len(m['p']) else nrm,
+                            tg=tan, extra={}, ncs={}, am=pick('am'), env=pick('ammap'), gl=pick('gl'),
+                            mat=keys.index(m['mat']) if m['mat'] in mats else -1, sj=[], sw=[], rigid=True))
+    mlist = [dict(name=d['name'], shader=d['shader'], textures=d['textures'], state=d['state'],
+                  params={str(k): v for k, v in d['params'].items()}) for d in mats.values()]
+    programs = {}
+    for k in {mlist[m['mat']]['shader'] for m in meshes_ if m['mat'] >= 0} - {None}:
+        try:
+            programs[k] = shader(k) if shader else None
+        except Exception:
+            programs[k] = None
+    return dict(meshes=meshes_, textures={n: png(*t) for n, t in raw.items()}, tanim={}, materials=mlist,
+                programs=programs, skeleton=None), raw
 
 
 def codes(fs):

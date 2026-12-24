@@ -44,10 +44,13 @@ OV_MIN, OV_MAX = (240, 160), (900, 1000)                         # sizes the pla
 WE_TITLE, WE_W, WE_H = 'WKC2 Wishlist', 560, 600                  # the wishlist window opened by the overlay's +
 
 
+PART_ROOT = 'data/map/d01/pack/'      # Georama parts (statues), read by core.mapmodel.part_model
+
+
 def _thumb_file(path):
     """file of the saved picture of a model package (in the settings folder), or None"""
     p = str(path or '').strip('/')
-    if not p.startswith('data/character/') or '..' in p:
+    if not p.startswith(('data/character/', PART_ROOT)) or '..' in p:
         return None
     return os.path.join(CONF_DIR, 'thumbs', 'v%d' % THUMB_VER, re.sub(r'[^\w.-]', '_', p) + '.png')
 
@@ -560,7 +563,7 @@ class Api:
     def model(self, path, keep=True):
         """3D model of an item from its model package (item row 1214, e.g. data/character/weapon/ws08/ws08_256/ws08_256.hpk):
         {meshes: [{p, uv, i, tex}], textures: {name: data URL}} (cached unless keep is False), or None"""
-        if not self._fs or not path or not path.strip('/').startswith('data/character/'):
+        if not self._fs or not path or not path.strip('/').startswith(('data/character/', PART_ROOT)):
             return None
         path = '/' + path.strip('/')
         cache = self.__dict__.setdefault('_models', {})
@@ -568,14 +571,20 @@ class Api:
             cache = {}
         if path not in cache:
             try:
-                m = model3d.load(self._fs.hpk(path), shader=self._shaders().program) if self._fs.exists(path) else None
+                if path.startswith('/' + PART_ROOT):
+                    m = None
+                    if self._fs.exists(path + '_p3main.mpk'):
+                        m, raw = mapmodel.part_model(self._fs, path, self._shaders().program)
+                        self._part_raw = (path, raw)      # the last statue's decoded textures, for the 3MF colours
+                else:
+                    m = model3d.load(self._fs.hpk(path), shader=self._shaders().program) if self._fs.exists(path) else None
                 if m is not None:
                     m['light'] = self._chara_light()
             except Exception:
                 traceback.print_exc()
                 m = None
             if m:
-                m['upright'] = path.startswith(('/data/character/editchara/', '/data/character/knight/', '/data/character/enemy/'))   # armor, enemies: standing as in the game
+                m['upright'] = path.startswith(('/data/character/editchara/', '/data/character/knight/', '/data/character/enemy/', '/' + PART_ROOT))   # armor, enemies: standing as in the game
                 m['textures'] = {k: 'data:image/png;base64,' + base64.b64encode(v).decode() for k, v in m['textures'].items()}
             cache[path] = m
         return cache[path]
@@ -683,7 +692,8 @@ class Api:
         mo = md['motions'][int(opts['motion'])] if md and int(opts.get('motion', -1)) >= 0 else None
         chans = raw.get(mo['file']) if mo else None
         frame = float(opts.get('frame') or (mo['start'] if mo else 0))
-        name = path.rsplit('/', 1)[-1][:-4] + (('_' + str(int(frame))) if mo else '')
+        statue = path.startswith('/' + PART_ROOT)
+        name = (re.sub(r'[^\w -]', '', str(opts.get('name') or '')).strip().replace(' ', '_') or path.rsplit('/', 1)[-1] if statue else path.rsplit('/', 1)[-1][:-4]) + (('_' + str(int(frame))) if mo else '')
         pngs = {k: base64.b64decode(v.split(',', 1)[1]) for k, v in m['textures'].items()}
         kind = opts.get('kind', 'glb')
         posed = export.pose(m, chans, frame) if kind != 'glb' else None
@@ -691,11 +701,17 @@ class Api:
         if kind == 'stl':
             data, ext = export.stl(m, posed, keep, float(opts.get('height') or 150), lv, sm), 'stl'
         elif kind == '3mf':
-            pack = self._fs.hpk(path)
-            img = next((d for n, d in pack.items() if n.endswith('.p3img')), None)
-            igg = next((d for n, d in pack.items() if n.endswith('.p3igg')), None)
-            ts = tx.TextureSet(img, igg) if img and igg else None
-            ctex = {}
+            ts, ctex = None, {}
+            if statue:
+                if (self.__dict__.get('_part_raw') or [None])[0] != path:
+                    self._part_raw = (path, mapmodel.part_model(self._fs, path)[1])
+                raw_tex = self._part_raw[1]
+                ctex = {mi: raw_tex[me['tex']] for mi, me in enumerate(m['meshes']) if me['tex'] in raw_tex}
+            else:
+                pack = self._fs.hpk(path)
+                img = next((d for n, d in pack.items() if n.endswith('.p3img')), None)
+                igg = next((d for n, d in pack.items() if n.endswith('.p3igg')), None)
+                ts = tx.TextureSet(img, igg) if img and igg else None
             for mi, me in enumerate(m['meshes']):
                 mat = m['materials'][me['mat']] if 0 <= me.get('mat', -1) < len(m['materials']) else None
                 t = mat['textures'][0] if mat and mat['textures'] else None

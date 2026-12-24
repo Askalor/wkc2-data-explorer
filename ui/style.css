@@ -531,6 +531,7 @@ a[data-pin]{cursor:help}
 .xp .m3d{width:100%;height:480px}
 .xpbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 .xpbar button,.xpbtn{font:inherit;font-size:13px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:inherit;cursor:pointer}
+.xpbar[hidden]{display:none}
 .xpbar button:hover,.xpbtn:hover{border-color:#4b6bd6}
 .xpbar input[type=range]{flex:1;min-width:140px}
 .xpbar select,.xpside select,.xpside input[type=number]{font:inherit;font-size:13px;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:#12151c;color:inherit}

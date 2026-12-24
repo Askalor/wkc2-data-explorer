@@ -3,8 +3,8 @@
 let X3 = null;                                     // {view, model, motions, path}
 // "?" marks: hover (or click) to read what an option does
 const X3HELP = {
- "enemy": "The enemy to export. Type part of its name, or open the list with the arrow.",
- "look": "Some enemies have more than one model. Pick one.",
+ "enemy": "The enemy or statue to export. Type part of its name, or open the list with the arrow.",
+ "look": "Some enemies have more than one model, or a Georama statue. Pick one.",
  "motion": "Pick an animation, then the frame you like (buttons, slider or ← →). Bind Pose is the model standing still.",
  "parts": "The pieces of the model. Untick one to leave it out. The number is its triangle (polygon) count.",
  "see": "Glow, fire or transparent pieces. Too thin to print, so they start unticked.",
@@ -38,19 +38,27 @@ function x3help() {
   });
   hide();
 }
+// what can be exported: enemies (key = their number) and Georama statues (key = s + item id). looks: [label, model];
+// an enemy's statue (same name) is one of its looks
+const x3name = n => n.toLowerCase().replace(/ \(.*\)$/, '');
+function x3all() {
+  const st = Object.entries(D.items).filter(([, x]) => x.s === 'Statues' && x.mdl), by = {};
+  st.forEach(([, x]) => { by[x3name(x.n)] ??= x.mdl; });
+  return [...D.enemies.map((e, k) => ({k: String(k), n: e.n, looks: (e.mdl || []).map(p => [p.split('/').pop().replace('.hpk', ''), p]), st: by[x3name(e.n)]}))
+    .map(e => ({...e, looks: e.looks.length && e.st ? [...e.looks, ['Statue', e.st]] : e.looks})),
+  ...st.map(([id, x]) => ({k: 's' + id, n: x.n + ' (Statue)', looks: [['Statue', x.mdl]], file: x.n + ' Statue'}))]
+    .filter(e => e.looks.length).sort((a, b) => a.n.localeCompare(b.n));
+}
 P.export3d = (mode, ei, mi) => {
   const print = mode === 'print';
   const title = print ? '3D Print' : 'Model Export';
   crumbs([['Tools', '#/'], [title, '#/tools/' + mode]]);
-  const list = D.enemies.map((e, k) => ({k, n: e.n, mdl: e.mdl || []})).filter(e => e.mdl.length)
-    .sort((a, b) => a.n.localeCompare(b.n));
-  const cur = ei !== undefined && ei !== '' && D.enemies[+ei]?.mdl?.length ? +ei : null;
-  const e = cur !== null ? D.enemies[cur] : null;
-  const look = e ? Math.min(+mi || 0, e.mdl.length - 1) : 0;
+  const list = x3all(), e = list.find(x => x.k === ei) || null, cur = e ? e.k : null;
+  const look = e ? Math.min(+mi || 0, e.looks.length - 1) : 0;
   const tabs = `<div class="xptabs"><a class="${print ? 'on' : ''}" href="#/tools/print${cur !== null ? '/' + cur + '/' + look : ''}">3D Print</a>` +
     `<a class="${print ? '' : 'on'}" href="#/tools/export${cur !== null ? '/' + cur + '/' + look : ''}">Model Export</a></div>`;
-  const pick = `<span class="xpcombo"><input id="xpen" type="text" autocomplete="off" spellcheck="false" placeholder="Type or Pick an Enemy…" value="${e ? esc(e.n) : ''}"><button id="xpenb" type="button" tabindex="-1" title="Show the List">▾</button><span id="xpenl" class="xpenl"></span></span> ${hq('enemy')}` +
-    (e && e.mdl.length > 1 ? ` <select id="xplook">${e.mdl.map((p, k) => `<option value="${k}"${k === look ? ' selected' : ''}>${esc(p.split('/').pop().replace('.hpk', ''))}</option>`).join('')}</select> ${hq('look')}` : '');
+  const pick = `<span class="xpcombo"><input id="xpen" type="text" autocomplete="off" spellcheck="false" placeholder="Type or Pick an Enemy or Statue…" value="${e ? esc(e.n) : ''}"><button id="xpenb" type="button" tabindex="-1" title="Show the List">▾</button><span id="xpenl" class="xpenl"></span></span> ${hq('enemy')}` +
+    (e && e.looks.length > 1 ? ` <select id="xplook">${e.looks.map(([l], k) => `<option value="${k}"${k === look ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select> ${hq('look')}` : '');
   const intro = print
     ? '<p class="sub">Pose the enemy with any frame of its motions and save it for a 3D printer. STL is the shape only (one colour, to paint by hand); 3MF keeps one colour per triangle for multi-colour printers; Smooth Shape and Detail cut the game\'s triangles into smaller ones, rounding the flat faces and following the texture colours more closely; OBJ keeps the textures, for full-colour print services. Flat parts the game draws with see-through textures (fire, feathers, glowing patterns) are left out by default: they are too thin to print.</p>'
     : '<p class="sub">Save the model for Blender, Maya, 3ds Max, ZBrush, Substance Painter, Unity or Unreal. glTF (.glb) keeps the meshes, the textures, the skeleton and every motion of the enemy; OBJ (.zip) is the shape in the current pose with its textures. Textures are saved as PNG with the game\'s names (…nm = normal map, …sp / …am = shine, …gl = glow mask).</p>';
@@ -67,14 +75,14 @@ P.export3d = (mode, ei, mi) => {
         <label><input type="radio" name="xpk" value="glb" checked> glTF Binary (.glb) · Skeleton and Motions ${hq('glb')}</label>
         <label><input type="radio" name="xpk" value="obj"> OBJ · Current Pose (ZIP) ${hq('objx')}</label>
         <label><input type="checkbox" id="xpanim" checked> Include Every Motion (glTF) ${hq('anims')}</label></div></div>`;
-  const body = !e ? `<p>Choose an enemy to start.</p>` : `<div class="xp"><div>
+  const body = !e ? `<p>Choose an enemy or statue to start.</p>` : `<div class="xp"><div>
       <div class="m3d" id="xpbox" title="Drag to turn · Right-drag or Shift+drag to move · Scroll to zoom · Double-click to reset"><span class="sub">Loading 3D model…</span></div>
       <div class="xpbar"><select id="xpmo" title="Motion"><option value="-1">Bind Pose</option></select> ${hq('motion')}
         <button id="xpprev" title="Previous Frame (←)">◀</button><button id="xpplay" title="Play / Pause (Space)">▶</button><button id="xpnext" title="Next Frame (→)">▶|</button>
         <input type="range" id="xpf" min="0" max="0" value="0" step="1"><span id="xpfl" class="sub">Frame 0</span></div></div>
       <div class="xpside"><div class="box"><b>Parts</b> <a href="#" id="xpall">All</a> · <a href="#" id="xpnone">None</a> ${hq('parts')}<div class="xpparts" id="xpparts"><span class="sub">Loading…</span></div></div>
       ${opts}<button class="xpbtn go" id="xpgo">Save File…</button><div id="xpmsg" class="sub"></div></div></div>`;
-  setTimeout(() => { x3help(); x3init(mode, cur, e ? e.mdl[look] : null, look); }, 0);
+  setTimeout(() => { x3help(); x3init(mode, cur, e ? e.looks[look][1] : null, look, e?.looks[look][0] === 'Statue' ? e.file || e.n + ' Statue' : ''); }, 0);
   return page(`<h1>${title}</h1>${tabs}${intro}<p>${pick}</p>${body}`);
 };
 
@@ -82,8 +90,7 @@ P.export3d = (mode, ei, mi) => {
 function x3combo(mode, ei) {
   const inp = document.getElementById('xpen'), btn = document.getElementById('xpenb'), box = document.getElementById('xpenl');
   if (!inp) return;
-  const all = D.enemies.map((e, k) => ({k, n: e.n})).filter(x => D.enemies[x.k].mdl?.length).sort((a, b) => a.n.localeCompare(b.n));
-  const cur = ei !== undefined && ei !== null && ei !== '' ? D.enemies[+ei]?.n || '' : '';
+  const all = x3all(), cur = all.find(x => x.k === ei)?.n || '';
   let shown = [], at = -1;
   const fold = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const draw = q => {
@@ -91,7 +98,7 @@ function x3combo(mode, ei) {
     shown = f ? all.filter(x => fold(x.n).includes(f)) : all;
     at = shown.length ? 0 : -1;
     box.innerHTML = shown.length ? shown.map((x, i) => `<span data-i="${i}"${i === at ? ' class="on"' : ''}>${esc(x.n)}</span>`).join('')
-      : '<span class="sub">No enemy with that name.</span>';
+      : '<span class="sub">Nothing with that name.</span>';
     box.style.display = 'block';
   };
   const mark = () => box.querySelectorAll('[data-i]').forEach(d => { d.classList.toggle('on', +d.dataset.i === at); if (+d.dataset.i === at) d.scrollIntoView({block: 'nearest'}); });
@@ -110,7 +117,7 @@ function x3combo(mode, ei) {
   box.onmousedown = ev => { ev.preventDefault(); const d = ev.target.closest('[data-i]'); if (d) go(+d.dataset.i); };
 }
 
-async function x3init(mode, ei, path, look) {
+async function x3init(mode, ei, path, look, file) {
   x3combo(mode, ei);
   const lk = document.getElementById('xplook');
   if (lk) lk.onchange = () => { location.hash = `#/tools/${mode}/${ei}/${lk.value}`; };
@@ -119,11 +126,12 @@ async function x3init(mode, ei, path, look) {
   let m = null;
   try { m = await API.model(path); } catch (err) { m = null; }
   if (!document.body.contains(box)) return;
-  if (!m?.meshes?.length) { box.innerHTML = '<span class="sub">This enemy has no model of its own.</span>'; return; }
+  if (!m?.meshes?.length) { box.innerHTML = '<span class="sub">This model could not be read.</span>'; return; }
   box.querySelector('span.sub')?.remove();
   if (X3?.view) X3.view.dispose();
   const cv = document.createElement('canvas'); box.prepend(cv);
   const v = viewModel(cv, m);
+  if (!m.skeleton) document.querySelector('.xpbar').hidden = true;      // a statue is already posed: no motions
   X3 = {view: v, model: m, path, motions: null};
   // parts: the material each mesh uses; see-through and glowing parts start unticked for printing
   const flat = me => { const st = m.materials[me.mat]?.state; return !!st && (st.afunc !== 7 || st.eq?.[3] === 1 || !st.depth_write); };
@@ -176,7 +184,7 @@ async function x3init(mode, ei, path, look) {
     const kind = document.querySelector('input[name=xpk]:checked').value;
     const keep = parts();
     if (!keep.length) { msg.textContent = 'Tick at least one part.'; return; }
-    const o = {kind, keep, motion: +mo.value, frame: Math.round(v.state().f)};
+    const o = {kind, keep, name: file, motion: +mo.value, frame: Math.round(v.state().f)};
     if (mode === 'print') { o.height = +document.getElementById('xph').value || 150; o.colours = +document.getElementById('xpc').value || 8; o.smooth = document.getElementById('xpsm').checked; o.detail = +document.getElementById('xpd').value || 1; }
     else o.anims = document.getElementById('xpanim').checked;
     msg.textContent = 'Building the file…';

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- **Georama statues in 3D**: every statue's page shows its 3D model, ready to 3D print or export (STL, 3MF, OBJ, glTF). 3D Print and Model Export list the statues too, and an enemy with a statue has it among its models.
 - **Back and Forward** return to where you were: same scroll position, filter, order, rows shown, open sections and tab.
 - **Enemies**: the page has tabs, Drops and Where It Appears. Click an item's row in the tiers (its name opens the item's page) to list every place where that enemy drops it, with level, draws and chance. Special Drops, under the tiers, opens the drops of each quest that does not follow them, with the items the enemy does not normally drop in another color. Left-over test content is kept apart. Pearls, Gems and shards are grouped by the enemy levels that give them.
 - **Enemies**: Ark Incorruptus is now 15 enemies, one per weapon (Sword, Spear, Cudgel) and element (none, Fire, Water, Wind, Earth), each with its own model, weaknesses, drops and places.
