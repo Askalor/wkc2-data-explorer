@@ -18,6 +18,8 @@
 .en-p em{position:relative;flex:none;font-style:normal;font-weight:600;font-size:.88em}
 .en-p i{background:#272e3b}
 .en-p.Drop em{color:#e0b45c}.en-p.Stagger em{color:#8fb6ff}.en-p.Cancel em{color:#ff9c90}
+/* waiting while the part's cancel takes the hits */
+.en-p.wait{opacity:.4}
 /* nearly broken / nearly dead */
 .en .low i{animation:en-low .7s ease-in-out infinite alternate}
 @keyframes en-low{to{background:#d9574a}}

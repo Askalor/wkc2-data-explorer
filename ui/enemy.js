@@ -13,12 +13,12 @@ function enemyUI(el) {
     if (sig === S.sig) return;
     S.sig = sig;
     // the same rows are kept while the enemy is the same, so the bars slide
-    const rows = f && S.parts ? f.parts : [], shape = f && [f.id, f.mmp > 0, rows.map(p => [p.n, p.k])].join('|');
+    const rows = f && S.parts ? f.parts : [], shape = f && [f.id, f.mmp > 0, rows.map(p => [p.n, p.k, p.wait])].join('|');
     if (!f) el.innerHTML = '<div class="en"><div class="en-none">No Target</div></div>';
     else if (shape !== S.shape || !el.querySelector('.en-m')) {
       el.innerHTML = `<div class="en"><div class="en-m"><i></i><u></u><span>${E(f.name)} (Lv. ${f.lv})</span><b></b></div>` +
         (f.mmp ? '<div class="en-mp"><i></i></div>' : '') +
-        (rows.length ? `<div class="en-l">${rows.map(p => `<div class="en-p ${p.k}"><i></i><span>${E(p.n)}</span><em>${p.k}</em><b></b></div>`).join('')}</div>` : '') + '</div>';
+        (rows.length ? `<div class="en-l">${rows.map(p => `<div class="en-p ${p.k}${p.wait ? ' wait' : ''}"><i></i><span>${E(p.n)}</span><em>${p.k}</em><b></b></div>`).join('')}</div>` : '') + '</div>';
     }
     S.shape = shape;
     if (!f) return;

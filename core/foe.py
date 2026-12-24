@@ -36,6 +36,7 @@ class Foe:
     def __init__(self, read):
         self.read = read                # read(guest address, length) -> bytes or None
         self.cid = 0                    # character id of the enemy shown
+        self.old = (0, {})              # enemy, {target: what it was before a cancel took its place}
         self.cfp = {}                   # (.cfp data, its head) -> (target crcs, function point crcs, default HP)
 
     def u32(self, a):
@@ -136,17 +137,31 @@ class Foe:
             q = o[128 + 28 * i:156 + 28 * i]
             top[struct.unpack('>I', q[8:12])[0]] = struct.unpack('>H', q[12:14])[0]
         own = data['k'].get('%08x' % zlib.crc32(struct.pack('>%dI' % len(fp), *fp)), {})
-        out = []
+        who = (self.cid, p, s[:8], fp)          # the ids are used again in the next quest
+        if self.old[0] != who:
+            self.old = (who, {})
+        old = self.old[1]
+        out, cancel = [], []
         for t, c in enumerate(tg):
             i = struct.unpack('>H', s[8 + 8 * t:10 + 8 * t])[0]
             kind = own.get('%08x' % fp[i]) if i < len(fp) else None
             n = text.get('%08x' % c)
-            if not kind or not n:         # breaking it does nothing now: not shown
+            if not n:
+                continue
+            if kind != 'Cancel':
+                old[t] = (i, kind)
+            elif old.get(t, (0, None))[1]:
+                # what the part does otherwise waits: hits only count for the cancel, and it starts again with full HP
+                j, k = old[t]
+                full = top.get(fp[j]) or dflt[j] or 50
+                out.append(dict(n=n, k=k, hp=full, max=full, wait=True))
+            if not kind:                # breaking it does nothing now: not shown
                 continue
             hp = struct.unpack('>f', s[136 + 12 * i:140 + 12 * i])[0]
             hp = int(hp + .999) if 0 < hp < 1e6 else 0
-            out.append(dict(n=n, k=kind, hp=hp, max=max(top.get(fp[i]) or dflt[i] or 50, hp)))
-        return out
+            (cancel if kind == 'Cancel' else out).append(
+                dict(n=n, k=kind, hp=hp, max=max(top.get(fp[i]) or dflt[i] or 50, hp), wait=False))
+        return out + cancel             # the cancels last, so the other rows keep their place
 
 
 class Feed(threading.Thread):
