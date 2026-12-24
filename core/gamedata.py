@@ -1448,9 +1448,7 @@ def build(fs, progress=lambda m: None):
         for m in re.finditer(r'FP_EFFECT\s+"([^"]+)"\s*;(.*?)FP_EFFECT_END', t, re.S):
             fx = ' '.join(re.findall(r'FPE_DATA\s+([^;]+);', m.group(2)))
             kind = ('Drop' if '"アイテム"' in fx else 'Stagger' if re.search('st_eff_0315|PS[^"]*(膝つき|ダウン|ピヨリ|腹這い)', fx)
-                    else 'Cancel' if '技キャンセル"' in fx else 'Regen Off' if 'st_eff_0260' in fx
-                    else 'Barrier Off' if re.search('st_eff_061[01]', fx)
-                    else 'Attack Off' if '使用不可' in m.group(1) + m.group(2) else 'Other' if fx else '')
+                    else 'Cancel' if '技キャンセル"' in fx else 'Break' if fx else '')
             if kind:
                 ks['%08x' % crc(m.group(1).encode('cp932', 'replace'))] = kind
         fp = b''.join((crc(n.encode('cp932', 'replace')) & 0xffffffff).to_bytes(4, 'big')
