@@ -1085,7 +1085,7 @@ def _overlay(webview, api, main_window):
                            lambda: api._conf.get('live', True) and api._dmp.get('', False))
     api._feed.start()
     api._foe = foe.Feed(lambda: api._conf.get('live', True) and api._enp.get('', False),
-                        lambda: (api._dd or {}).get('foe'), meter.Log(os.path.join(CONF_DIR, 'enemy')))
+                        lambda: (api._dd or {}).get('foe'))
     api._foe.start()
 
 

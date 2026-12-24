@@ -43,7 +43,6 @@ class Foe:
         self.read = read                # read(guest address, length) -> bytes or None
         self.cid = 0                    # character id of the enemy shown
         self.guest, self.rules, self.away = Guest(read), {}, False
-        self.note, self.told, self.lines = lambda *row: None, {}, 0
         self.old = (0, {})              # enemy, {target: what it was before a cancel took its place}
         self.cfp = {}                   # (.cfp data, its head) -> (target crcs, function point crcs, default HP)
 
@@ -118,6 +117,8 @@ class Foe:
         """the targeted enemy, or the last one while nothing else is targeted; None without one.
         data: D.foe of the app (names of enemies and parts, what breaking a part does)"""
         self.away = self._guest(data)
+        if not self.away:
+            self.guest, self.rules = Guest(self.read), {}
         now = self.u32(self.u32(self.u32(self.u32(TARGET) + 100) + 540)) if self.u32(TARGET) else 0
         obj = self._object(now) if now else 0
         if obj:
@@ -138,9 +139,8 @@ class Foe:
         m, u = self.u32(MGR), self.u32(UNITS)
         b, side = (self.u32(m + 12), self.u32(m + 127692)) if m else (0, 0)
         own, host = self.read(m + 4, 1) if m else None, self.read(self.u32(self.u32(m + 24)), 1) if m else None
-        if not (b and side and u and own and host):
+        if not (b and side and u and own and host) or own == host:
             return False
-        away = own != host
         units, ids = self.read(u + 288, 728 * 40), self.read(b + 1416, 44 * 40)
         foes = {}
         for k in range(40 if units and ids else 0):
@@ -159,26 +159,7 @@ class Foe:
             if old[1]:
                 foes[uid] = old
         self.guest.step(foes, m, b, side)
-        self._note(away)
-        return away
-
-    def _note(self, away):
-        """for checking the parts worked out here: while this console runs the fight they are compared with the game's own;
-        on the others what changes is kept. A file on this computer only"""
-        for u, e in self.guest.units.items():
-            row = ['%04x' % u, 'guest' if away else 'host', e['use'], [round(x) for x in e['hp']], e.get('st')]
-            if not away:
-                s = self.read(self._state(e['id']), 328)
-                n = len(e['use'])
-                if not s:
-                    continue
-                use = [struct.unpack('>H', s[8 + 8 * t:10 + 8 * t])[0] for t in range(n)]
-                hp = [round(x) for x in struct.unpack('>48f', s[136:328])[::3]][:len(e['hp'])]
-                row += [use, hp, 'same' if use == e['use'] and all(abs(hp[i] - e['hp'][i]) <= 1 for i in use) else 'DIFFERENT']
-            if self.told.get(u) != row and self.lines < 3000:
-                self.told[u] = row
-                self.lines += 1
-                self.note(*row)
+        return True
 
     @staticmethod
     def _rule(o, top, data):
@@ -308,19 +289,17 @@ class Guest:
             for a, n in zip(e['use'], use):
                 if a != n:                              # another function point starts with full HP
                     e['hp'][n] = e['max'][n]
-            e['use'], e['st'] = use, ({'%08x' % k: v for k, v in status.get(u, {}).items()}, charge.get(u))
+            e['use'] = use
 
 
 class Feed(threading.Thread):
     """reads the enemy 10 times a second while on() says so; view() is what the page shows"""
 
-    def __init__(self, on, data, log=None):
+    def __init__(self, on, data):
         super().__init__(daemon=True)
         self.on, self.data, self.state, self.now = on, data, 'off', None
         self.r = LiveReader()
         self.f = Foe(lambda a, n: self.r.p.read(a, n) if self.r.p else None)
-        if log:
-            self.f.note = log
 
     def run(self):
         check, err = 0, None
