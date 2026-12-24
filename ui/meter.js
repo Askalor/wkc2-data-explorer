@@ -10,7 +10,7 @@ const DM_COL = ['#24498f', '#25694a', '#7a5f28', '#5d357c', '#79342d', '#23626f'
 function meterUI(el) {
   const E = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const N = v => Number(v).toLocaleString('en-US');
-  const S = {tab: 'Damage', back: 0, open: new Set(), v: null, sig: '', quest: false};
+  const S = {tab: 'Damage', back: 0, open: new Set(), v: null, sig: '', run: 0};
   const draw = () => {
     const v = S.v, more = v.views.length - 1;
     S.back = Math.max(0, Math.min(more, S.back));
@@ -37,8 +37,8 @@ function meterUI(el) {
   });
   return Object.assign(S, {
     show(v) {
-      if (v.quest && !S.quest) S.back = 0;       // a new quest: show it
-      S.quest = v.quest; S.v = v;
+      if (v.run !== S.run) S.back = 0;           // a new quest: show it
+      S.run = v.run; S.v = v;
       draw();
     },
     // height of the whole content, whatever the window shows of it

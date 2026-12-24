@@ -50,7 +50,8 @@ class Meter:
         self.seen, self.state = None, None
         self.quest = None               # True / False once known
         self.done = False               # a quest ended: its totals stay until the next fight
-        self._flag, self._since = None, 0
+        self._flag, self._since, self._qid = None, 0, ''
+        self.rec, self.runs = False, 0  # the game has a quest record; quests started so far
         self.log = lambda *a: None
         self.hp, self.mp, self.cast = {}, {}, {}     # slot -> HP word, MP, slot -> what was logged about the unit
 
@@ -79,6 +80,7 @@ class Meter:
         g = self.u32(self.u32(self.u32(ROOT) + 108) + 8) if self.u32(ROOT) else 0
         self.chars = self.u32(g + 268) if g else 0
         q = self.u32(self.u32(g + 260) + 4) if g else 0
+        self.rec = bool(q)
         if not q:
             return                      # loading: keep what was known
         f = self.read(q + 2604, 4)
@@ -87,17 +89,26 @@ class Meter:
         on = bool(U32.unpack(f)[0] >> 28 & 1)
         if on != self._flag:
             self._flag, self._since = on, now
-        if on != self.quest and now - self._since >= .5:
-            qid = '%08x' % self.u32(q + 32)
-            if self.quest and not on:
+        qid = '%08x' % self.u32(q + 32)
+        other = on and self.quest and qid != self.qid       # straight from one quest into another
+        if (on != self.quest or other) and now - self._since >= .5:
+            if other and qid != self._qid:                  # seen twice, .5 s apart: not a half written record
+                self._qid, self._since = qid, now
+                return
+            if self.quest:
                 self.finish()
             if on and self.quest is not None:
                 self.reset()
             if on:
-                self.qid, self.at = qid, time.strftime('%H:%M')
+                self.qid, self.at, self.runs = qid, time.strftime('%H:%M'), self.runs + 1
             self.log('quest', 'start' if on else 'end', '%08x' % U32.unpack(f)[0], self.u32(q + 128), '%08x' % self.u32(q + 32))
             self.done = self.quest is True and not on
             self.quest = on
+
+    def playing(self):
+        """in the quest right now. However the quest ends (cleared, failed, abandoned, disconnected) the game changes the
+        quest record only while it loads the next map; the units lose their HP as soon as that starts"""
+        return bool(self.quest and self.rec and any(self.hp.values()))
 
     # ---- who
     def _objects(self):
@@ -195,6 +206,7 @@ class Meter:
         if not d:
             if not state:
                 self.seen = self.state = None
+                self.hp = {}
             return
         self._history(state)
         hits = list(self._ring(d, HIT - ACT, 40, 28, 1120))
@@ -412,4 +424,4 @@ class Feed(threading.Thread):
                             sk[k] = sk.get(k, 0) + x
                         rows.append(dict(name=name, n=n, c=col[name], sk=sorted(sk.items(), key=lambda r: -r[1])))
                 out.append(dict(name=quests.get(v['id'], 'Quest') if v['id'] else '', at=v['at'], tabs=tabs))
-            return dict(state=self.state, quest=bool(m.quest), views=out)
+            return dict(state=self.state, quest=m.playing(), run=m.runs, views=out)
