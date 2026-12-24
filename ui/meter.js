@@ -22,7 +22,7 @@ function meterUI(el) {
     el.innerHTML = `<div class="dm-tabs">${DM_TABS.map(([k, t]) => `<button data-t="${k}"${k === S.tab ? ' class="on"' : ''}>${t}</button>`).join('')}</div>` +
       `<div class="dm-list"><div class="dm-in">${rows.map(r => `<div class="dm-p" data-n="${E(r.name)}"><i style="width:${100 * r.n / top}%;background:${DM_COL[r.c % DM_COL.length]}"></i><span>${E(r.name)}</span><b>${N(r.n)}</b></div>` +
         (S.open.has(r.name) ? `<div class="dm-s">${r.sk.map(([n, x]) => `<div><i style="width:${100 * x / r.sk[0][1]}%"></i><span>${E(n)}</span><b>${N(x)}</b></div>`).join('')}</div>` : '')).join('')}</div></div>` +
-      (more > 0 ? `<div class="dm-foot"><button data-b="1"${S.back < more ? '' : ' disabled'}>‹</button><span>${q.name ? `${E(q.name)} · ${E(q.at)}` : 'Now'}</span><button data-b="-1"${S.back ? '' : ' disabled'}>›</button></div>` : '');
+      (more > 0 || q?.name ? `<div class="dm-foot"><button data-b="1"${S.back < more ? '' : ' disabled'}>‹</button><span>${q.name ? `${E(q.name)} · ${E(q.at)}` : 'Now'}</span><button data-b="-1"${S.back ? '' : ' disabled'}>›</button></div>` : '');
     el.querySelector('.dm-list').scrollTop = y;
   };
   el.addEventListener('click', e => {

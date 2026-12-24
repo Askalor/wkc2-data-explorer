@@ -50,6 +50,7 @@ class Meter:
         self.seen, self.state = None, None
         self.quest = None               # True / False once known
         self.done = False               # a quest ended: its totals stay until the next fight
+        self.kept = False               # the quest that ended had something to keep
         self._flag, self._since, self._qid = None, 0, ''
         self.rec, self.runs = False, 0  # the game has a quest record; quests started so far
         self.log = lambda *a: None
@@ -66,14 +67,15 @@ class Meter:
 
     def finish(self):
         """keeps the totals of the quest that ended"""
-        if any(self.total.values()):
+        self.kept = any(self.total.values())
+        if self.kept:
             self.past.insert(0, dict(id=self.qid, at=self.at, total=self.total, skills=self.skills, names=self.names))
             del self.past[KEEP:]
 
     def views(self):
         """what the window can show, newest first: the running count, then the finished quests"""
         now = [dict(id='', at='', total=self.total, skills=self.skills, names=self.names)]
-        return list(self.past) if self.done and self.past else now + self.past
+        return list(self.past) if self.done and self.kept else now + self.past
 
     # ---- quest start / end
     def _quest(self, now):
