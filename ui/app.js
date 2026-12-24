@@ -252,9 +252,9 @@ document.addEventListener('click', ev => {
   const go = ev.target.closest('[data-gopen]');
   if (go && !ev.target.closest('a')) { go.closest('.gspot').classList.toggle('open'); return; }
   const qt = ev.target.closest('[data-qtab]');
-  if (qt) { QTAB = qt.dataset.qtab;
+  if (qt) { TABS[qt.dataset.tabof] = qt.dataset.qtab;
     document.querySelectorAll('[data-qtab]').forEach(b => { b.classList.toggle('on', b === qt); b.setAttribute('aria-selected', b === qt); });
-    document.querySelectorAll('[data-qpane]').forEach(p => { p.hidden = p.dataset.qpane !== QTAB; }); return; }
+    document.querySelectorAll('[data-qpane]').forEach(p => { p.hidden = p.dataset.qpane !== qt.dataset.qtab; }); return; }
   const gr = ev.target.closest('[data-grade]');
   if (gr) { QGRADE = gr.dataset.grade; const y = $('#view').scrollTop; route(); $('#view').scrollTop = y; return; }
   const en = ev.target.closest('[data-enh]');
@@ -1036,7 +1036,7 @@ P.maps = () => {
   // maps the game never names (no world-map entry, no map_name_ text, no lobby quest) are test or unreleased maps
   const all = Object.values(X.maps).filter(m => !GREEDE_PARTS.includes(m.code)).sort((a, b) => a.code.localeCompare(b.code));
   const kind = m => !D.maps[m.code] ? 'Unreleased & Test Content' : m.code[0] === 't' ? 'Towns' : m.code[0] === 'f' ? 'Fields' : /^[deg]\d/.test(m.code) ? 'HomeTowns' : 'Other';
-  return page(`<h1>Maps</h1><p class="lead">Game areas. Each map shows its field enemies, gathering points and the quests that take place there.</p>` +
+  return page(`<h1>Maps</h1><p class="lead">Game areas. Each map shows its enemies along the story, gathering points and the quests that take place there.</p>` +
     ['Fields', 'Towns', 'HomeTowns', 'Other', 'Unreleased & Test Content'].map(k => {
       const ms = all.filter(m => kind(m) === k);
       if (!ms.length) return '';
@@ -1380,28 +1380,53 @@ P.shop = sid => {
       {l: 'Availability', v: r => typeof r.cond === 'string' ? r.cond : r.cond ? 'Condition' : '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? esc(r.cond) : '<span class="sub">After a condition</span>'},
     ], rows, {ph: 'Filter items…'}));
 };
+// ---------- a map's enemies and gathering at each point of the game ----------
+// The map's own enemy list holds only its Target Monsters: its spawn points are named eg_tm<number> and sit by the map icons
+// MiniMapIcon_tm<number>. The other enemies come with the story chapter or the Free Roaming entry (their own ene_gen files).
+const MAPWHEN = {};
+// what can be picked: '' = the map's own list, then the story, free roaming and lobby entries that have a list on this map
+function mapWhen(code, kind) {
+  const m = X.maps[code], has = q => kind === 'enemies' ? X.quests[q]?.enemies.some(r => r.p.map === code) : D.gather.some(g => g.q === q && g.map === code);
+  const own = kind === 'enemies' ? m.enemies.length : Object.keys(m.gather).length;
+  return [...(own ? [''] : []), ...[...m.quests].filter(q => !isQuest(q) && qkind(q) !== QKIND[3][1] && has(q)).sort((a, b) => a.localeCompare(b, 'en', {numeric: true}))];
+}
+function mapAt(code, kind) {
+  const m = X.maps[code], all = mapWhen(code, kind), k = kind + '|' + code, roam = all.filter(q => qplace(q) === 'roam');
+  // enemies open on the last Free Roaming entry, gathering on the map's own points
+  if (!all.includes(MAPWHEN[k])) MAPWHEN[k] = kind === 'enemies' ? roam[roam.length - 1] ?? all[all.length - 1] : all[0];
+  const cur = MAPWHEN[k], foes = q => foeList(q ? X.quests[q].enemies.filter(r => r.p.map === code) : m.enemies);
+  const name = q => { if (!q) return kind === 'enemies' ? 'Target Monsters' : "The Map's Own Points"; if (kind !== 'enemies') return `${qname(q)} (${q})`;
+    const f = foes(q), b = f.filter(x => x.p.t === 'boss').map(x => D.enemies[x.ei].n), l = f.flatMap(x => x.lv);
+    return `Lv. ${lv([Math.min(...l), Math.max(...l)])} · ${count(f.length, 'enemy', 'enemies')}${b.length ? ' · Boss: ' + b.join(', ') : ''} (${q})`; };
+  const opt = q => `<option value="${q}"${q === cur ? ' selected' : ''}>${esc(name(q))}</option>`;
+  const groups = [['roam', 'Free Roaming'], ['story', 'Story Chapters'], ['lobby', 'Online Lobbies']].map(([p, l]) => { const o = all.filter(q => q && qplace(q) === p); return o.length ? `<optgroup label="${l}">${o.map(opt).join('')}</optgroup>` : ''; }).join('');
+  const pick = all.length > 1 ? `<div class="cbfs"><label class="cbf"><span>${kind === 'enemies' ? 'Which Enemies' : 'Which Points'}</span><select data-mapwhen="${k}">${all.includes('') ? opt('') : ''}${groups}</select></label></div>` : '';
+  const sub = kind !== 'enemies' ? '' : cur ? `<p class="sub">The enemies of a map change along the story. This is ${qplace(cur) === 'roam' ? 'Free Roaming' : qplace(cur) === 'story' ? 'a story chapter' : 'a lobby'}: <a href="#/quest/${cur}">${esc(qname(cur))}</a> <span class="pill">${cur}</span></p>`
+    : '<p class="sub">Target Monsters: unique monsters, each with its own place on the map.</p>';
+  return pick + sub + (kind === 'enemies' ? enemyPane(foes(cur), [code], cur || null) : gatherPane([code], cur || null));
+}
+document.addEventListener('change', e => {
+  const k = e.target.dataset?.mapwhen; if (!k) return;
+  MAPWHEN[k] = e.target.value;
+  const [kind, code] = k.split('|'); e.target.closest('[data-mapv]').innerHTML = mapAt(code, kind);
+});
 P.map = code => {
   const m = X.maps[code];
   if (!m) return page('<h1>Map Not Found</h1>');
   crumbs([['World', '#/'], ['Maps', '#/maps'], [mname(code), '']]);
   let h = `${loadMapPics()}${loadMinimap(code)}<div class="hero">${mapPic(code, `<div class="ic">${icon('map')}</div>`)}<div><h1>${esc(mname(code))}</h1><div class="meta"><span>Code <code>${code}</code></span>${[...m.quests].some(isQuest) ? `<span>${count([...m.quests].filter(isQuest).length, 'quest', 'quests')}</span>` : ''}${!D.maps[code] && X.mapGuess[code] ? `<span>Name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
-  h += `<div id="minimap"></div>`;
   const shops = [code, ...(code === 't04c' ? GREEDE_PARTS : [])].flatMap(c => X.maps[c]?.shops || []);
-  if (shops.length) h += `<h3>Shops</h3>` + table('mshop', [
-    {l: 'Shop', v: r => r.kind || r.sid, h: r => `${esc(r.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
-    {l: 'Merchant', v: r => r.npc || '', h: r => `<a href="#/shop/${r.sid}">${esc(r.npc || r.sid)}</a>`},
-    {l: 'Items', n: 1, v: r => r.it.length, h: r => fmtN(r.it.length)},
-  ], shops, {search: false, sort: 0, rowlink: r => '#/shop/' + r.sid});
-  if (m.enemies.length) h += `<h3>Field Enemies</h3>` + table('menemy', [
-    {l: 'Enemy', v: r => D.enemies[r.ei].n, h: r => elink(r.ei)},
-    {l: 'Level', n: 1, v: r => r.p.lv[0], h: r => lv(r.p.lv)},
-  ], m.enemies, {search: false, sort: 1});
-  if (Object.keys(m.gather).length) h += `<h3>Field Gathering</h3><div id="gsp-${code}"><span class="sub">…</span></div>` + gatherSpots(code, null, 'gsp-' + code);
-  const mqc = questCols(false);
-  const realQ = [...m.quests].filter(isQuest);
-  if (realQ.length) h += `<h3>Quests on This Map</h3>` + table('mq', mqc, realQ.sort().map(q => ({q})), {ph: 'Filter quests…', sort: 2, rowlink: r => '#/quest/' + r.q});
-  if (realQ.length < m.quests.size) h += `<h3>Other Entries</h3><p class="sub">Registered as quests in the game files, but not quests players take.</p>` +
-    internalQuests([...m.quests], mqc);
+  const realQ = [...m.quests].filter(isQuest), other = [...m.quests].filter(q => !isQuest(q));
+  const tabs = [['map', 'Map', '', '<div id="minimap"></div>'],
+    ...['enemies', 'gather'].filter(k => mapWhen(code, k).length).map(k => [k, k === 'enemies' ? 'Enemies' : 'Gathering', '', `<div data-mapv="${k}|${code}">${mapAt(code, k)}</div>`]),
+    ...(shops.length ? [['shops', 'Shops', shops.length, table('mshop', [
+      {l: 'Shop', v: r => r.kind || r.sid, h: r => `${esc(r.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
+      {l: 'Merchant', v: r => r.npc || '', h: r => `<a href="#/shop/${r.sid}">${esc(r.npc || r.sid)}</a>`},
+      {l: 'Items', n: 1, v: r => r.it.length, h: r => fmtN(r.it.length)},
+    ], shops, {search: false, sort: 0, rowlink: r => '#/shop/' + r.sid})]] : []),
+    ...(realQ.length ? [['quests', 'Quests', realQ.length, table('mq', questCols(false), realQ.sort().map(q => ({q})), {ph: 'Filter quests…', sort: 2, rowlink: r => '#/quest/' + r.q})]] : []),
+    ...(other.length ? [['story', 'Story & Lobbies', other.length, `<p class="sub">This map at each point of the story, and its online lobbies. Open one to see its enemies and gathering points.</p>` + internalQuests(other, entryCols(false))]] : [])];
+  h += tabBox('m', tabs);
   return page(h);
 };
 
@@ -1515,27 +1540,55 @@ const questCols = (withMaps = true) => [
   {l: 'Description', s: r => D.quests[r.q]?.d || '', h: r => `<span class="sub clamp">${nl(D.quests[r.q]?.d || '')}</span>`},
 ];
 const qkind = q => { const k = D.quests[q]?.k; return (k === 1 && !q.startsWith('qf')) || !QKIND.some(([n]) => n === k) ? QKIND[3][1] : QKIND.find(([n]) => n === k)[1]; };
+// columns for the entries that are not quests: what can be found there
+const entryCols = (withMaps = true) => [
+  {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
+  {l: 'Title', v: r => qname(r.q), h: r => `<a href="#/quest/${r.q}">${esc(qname(r.q))}</a>`},
+  ...(withMaps ? [{l: 'Maps', s: r => [...(X.quests[r.q]?.maps || D.quests[r.q]?.maps || [])].map(mname).join(' '), h: r => [...(X.quests[r.q]?.maps || (D.quests[r.q]?.maps || []).filter(m => X.maps[m]))].map(mlink).join(', ')}] : []),
+  {l: 'Enemies', n: 1, v: r => foeList(X.quests[r.q]?.enemies || []).length, h: r => foeList(X.quests[r.q]?.enemies || []).length || ''},
+  {l: 'Enemy Level', n: 1, v: r => Math.max(-1, ...(X.quests[r.q]?.enemies || []).map(e => e.p.lv[1])), h: r => { const l = (X.quests[r.q]?.enemies || []).flatMap(e => e.p.lv); return l.length ? lv([Math.min(...l), Math.max(...l)]) : ''; }},
+  {l: 'Boss', s: r => foeList(X.quests[r.q]?.enemies || []).filter(e => e.p.t === 'boss').map(e => D.enemies[e.ei].n).join(' '), h: r => foeList(X.quests[r.q]?.enemies || []).filter(e => e.p.t === 'boss').map(e => elink(e.ei)).join(', ')},
+  {l: 'Gathering', v: r => Object.keys(X.quests[r.q]?.gather || {}).length ? 1 : 0, h: r => Object.keys(X.quests[r.q]?.gather || {}).length ? 'Yes' : ''},
+];
 // folded sections for the entries that are not real quests
 function internalQuests(list, cols) {
   const by = {};
   list.filter(q => !isQuest(q)).forEach(q => (by[qkind(q)] ||= []).push(q));
   return QKIND.filter(([, k]) => by[k]).map(([, k]) => `<details class="fold"><summary>${k} <span class="sub">${by[k].length}</span></summary>` +
-    table('qi' + k.replace(/\W/g, ''), cols, by[k].sort().map(q => ({q, x: D.quests[q] || {}})), {search: by[k].length > 12, rowlink: r => '#/quest/' + r.q}) + `</details>`).join('');
+    table('qi' + k.replace(/\W/g, ''), cols, by[k].sort((a, b) => a.localeCompare(b, 'en', {numeric: true})).map(q => ({q, x: D.quests[q] || {}})), {search: by[k].length > 12, rowlink: r => '#/quest/' + r.q}) + `</details>`).join('');
 }
+// ---------- tabs shared by the quest and map pages ----------
+// the open tab of each kind of page, kept when moving to another page of the same kind
+const TABS = {q: 'rewards', m: 'map'};
+// tabs: [key, label, count or '', html]
+function tabBox(kind, tabs) {
+  const cur = tabs.some(t => t[0] === TABS[kind]) ? TABS[kind] : tabs[0][0];
+  return `<div class="gtabs qtabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${k === cur}" class="${k === cur ? 'on' : ''}" data-qtab="${k}" data-tabof="${kind}">${l}${n !== '' ? ` <span>${n}</span>` : ''}</button>`).join('')}</div>` +
+    tabs.map(([k, , , html]) => `<div class="qpane" data-qpane="${k}"${k === cur ? '' : ' hidden'}>${html}</div>`).join('');
+}
+// one line per enemy with its level range: bosses first, then by level
+function foeList(rows) {
+  const by = {};
+  rows.forEach(r => { const k = r.ei + ':' + (r.p.t === 'boss'); const o = (by[k] ||= {...r, lv: [...r.p.lv]}); o.lv = [Math.min(o.lv[0], r.p.lv[0]), Math.max(o.lv[1], r.p.lv[1])]; });
+  return Object.values(by).sort((a, b) => (b.p.t === 'boss') - (a.p.t === 'boss') || b.lv[1] - a.lv[1] || D.enemies[a.ei].n.localeCompare(D.enemies[b.ei].n));
+}
+// the map(s) first; pointing at an enemy lights up the points where it can spawn. q: null for the map's own (field) enemies
+function enemyPane(foes, maps, q) {
+  return '<div class="qemap">' + maps.map(m => `<div id="qem-${m}"></div>` + loadMinimap(m, q, 'qem-' + m, maps.length > 1 ? mname(m) : 'Map', null, {only: g => g === 'EnemySpawnPoint' || g === 'BossSpawnPoint', spawns: true})).join('') +
+    `<h3>Enemies</h3><div class="foes">${foes.map(r => `<a class="foe${r.p.t === 'boss' ? ' boss' : ''}" href="#/enemy/${r.ei}" data-ei="${r.ei}"><span class="fn">${esc(D.enemies[r.ei].n)}</span>` +
+      `<span class="fl">Lv. <b>${lv(r.lv)}</b></span>${r.p.t === 'boss' ? tpill('boss') : ''}</a>`).join('')}</div></div>`;
+}
+const gatherPane = (maps, q) => maps.map(m => `<div class="qgmap" data-map="${m}"><div id="qgm-${m}"></div><div id="qgs-${m}"><span class="sub">…</span></div></div>` +
+  loadMinimap(m, q, 'qgm-' + m, maps.length > 1 ? mname(m) : 'Map', null, {only: g => /^G\d+$/.test(g)}) + gatherSpots(m, q, 'qgs-' + m, '', true)).join('');
 P.quests = () => {
   crumbs([['Quests', '#/'], ['Quest List', '#/quests']]);
   const rows = Object.entries(D.quests).filter(([q]) => isQuest(q)).map(([q, x]) => ({q, x, maps: [...(X.quests[q]?.maps || [])], type: QTYPE[x.k]}));
-  const icols = [
-    {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
-    {l: 'Title', v: r => r.x.t || '', h: r => `<a href="#/quest/${r.q}">${esc(r.x.t || r.q)}</a>`},
-    {l: 'Maps', s: r => [...(X.quests[r.q]?.maps || [])].map(mname).join(' '), h: r => [...(X.quests[r.q]?.maps || [])].map(mlink).join(', ')},
-  ];
   return page(`<h1>Quests</h1><p class="lead">Quests registered in the game catalog (quest_summary), with the kind the game gives them.</p>` + table('qs', [
     ...questCols(true),
   ], rows, {ph: 'Filter quests…', rowlink: r => '#/quest/' + r.q, limit: 500,
     filter: {opts: [['', 'All Types'], ...[...new Set(Object.values(QTYPE))].map(v => [v, v])], fn: (r, f) => r.type === f}}) +
-    `<h3>Other Entries</h3><p class="sub">The game files also register these as quests, but players never take them as quests.</p>` +
-    internalQuests(Object.keys(D.quests), icols));
+    `<h3>Other Entries</h3><p class="sub">The game files also register these as quests, but players never take them as quests: the maps at each point of the story and the online lobbies. Open one to see its enemies and gathering points.</p>` +
+    internalQuests(Object.keys(D.quests), entryCols()));
 };
 P.quest = q => {
   const x = D.quests[q] || {}, qi = X.quests[q] || {maps: new Set(), enemies: [], gather: {}};
@@ -1550,37 +1603,17 @@ P.quest = q => {
     `${x.party ? `<span>${x.knights ? `Up to <b>${x.knights}</b> member${x.knights > 1 ? 's' : ''} may use Incorruptus` : 'Incorruptus not allowed'}</span>` : ''}</div>` + `</div></div>`;
   // the quest's page as the game's quest book shows it: Description on the left, conditions on the right
   const qsec = (label, text) => text ? `<div class="qbar">${label}:</div><div class="qtext">${nl(text)}</div>` : '';
-  if (x.d || x.o || x.f)
+  if (x.d && !x.o && !x.f && !isQuest(q)) h += `<p class="lead">${nl(x.d)}</p>`;
+  else if (x.d || x.o || x.f)
     h += `<div class="qbook"><div class="qpage">${qsec('Description', x.d) || '<div class="qtext sub">—</div>'}</div>` +
       `<div class="qpage">${qsec('Clear Conditions', x.o)}${qsec('Grounds for Failure', x.f)}</div></div>`;
   if (x.req) h += `<h3>Requirements</h3><div class="box">${nl(x.req)}</div>`;
-  // ---- tabs: Rewards (default), Enemies, Gathering ----
-  const qmaps = [...qi.maps];
-  const by = {};
-  qi.enemies.forEach(r => { const k = r.ei + ':' + r.p.t; const o = (by[k] ||= {...r, lv: [...r.p.lv]}); o.lv = [Math.min(o.lv[0], r.p.lv[0]), Math.max(o.lv[1], r.p.lv[1])]; });
-  // bosses first, then by level
-  const foes = Object.values(by).sort((a, b) => (b.p.t === 'boss') - (a.p.t === 'boss') || b.lv[1] - a.lv[1] || D.enemies[a.ei].n.localeCompare(D.enemies[b.ei].n));
-  const gmaps = qmaps.filter(m => D.gather.some(g => g.q === q && g.map === m));
-  const tabs = [['rewards', 'Rewards', ''], ...(foes.length ? [['enemies', 'Enemies', foes.length]] : []), ...(gmaps.length ? [['gather', 'Gathering', '']] : [])];
-  if (!tabs.some(t => t[0] === QTAB)) QTAB = 'rewards';
-  const pane = (k, html) => `<div class="qpane" data-qpane="${k}"${QTAB === k ? '' : ' hidden'}>${html}</div>`;
-  const mtitle = m => qmaps.length > 1 ? mname(m) : 'Map';
-  let en = '';
-  if (foes.length) {
-    // the map(s) first; pointing at an enemy lights up the points where it can spawn
-    en = '<div class="qemap">';
-    qmaps.forEach(m => { en += `<div id="qem-${m}"></div>` + loadMinimap(m, q, 'qem-' + m, mtitle(m), null, {only: g => g === 'EnemySpawnPoint' || g === 'BossSpawnPoint', spawns: true}); });
-    en += `<h3>Enemies</h3><div class="foes">${foes.map(r => { const e = D.enemies[r.ei];
-      return `<a class="foe${r.p.t === 'boss' ? ' boss' : ''}" href="#/enemy/${r.ei}" data-ei="${r.ei}"><span class="fn">${esc(e.n)}</span>` +
-        `<span class="fl">Lv. <b>${lv(r.lv)}</b></span>${r.p.t === 'quest' ? '' : tpill(r.p.t)}</a>`; }).join('')}</div></div>`;
-  }
-  let ga = '';
-  gmaps.forEach(m => {
-    ga += `<div class="qgmap" data-map="${m}"><div id="qgm-${m}"></div><div id="qgs-${m}"><span class="sub">…</span></div></div>` +
-      loadMinimap(m, q, 'qgm-' + m, mtitle(m), null, {only: g => /^G\d+$/.test(g)}) + gatherSpots(m, q, 'qgs-' + m, '', true);
-  });
-  h += `<div class="gtabs qtabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${QTAB === k}" class="${QTAB === k ? 'on' : ''}" data-qtab="${k}">${l}${n !== '' ? ` <span>${n}</span>` : ''}</button>`).join('')}</div>` +
-    pane('rewards', questRewards(q, x.rw)) + (foes.length ? pane('enemies', en) : '') + (gmaps.length ? pane('gather', ga) : '');
+  // ---- tabs: Rewards (default), Enemies, Gathering. Story, Free Roaming and lobby entries give no rewards ----
+  const real = isQuest(q) || !!x.rw, foes = foeList(qi.enemies), gmaps = [...qi.maps].filter(m => D.gather.some(g => g.q === q && g.map === m));
+  const tabs = [...(real ? [['rewards', 'Rewards', '', questRewards(q, x.rw)]] : []),
+    ...(foes.length ? [['enemies', 'Enemies', foes.length, enemyPane(foes, [...qi.maps].filter(m => qi.enemies.some(r => r.p.map === m)), q)]] : []),
+    ...(gmaps.length ? [['gather', 'Gathering', '', gatherPane(gmaps, q)]] : [])];
+  h += tabs.length ? tabBox('q', tabs) : '<p class="sub">The game files have no enemies or gathering points for this entry.</p>';
   return page(h) + (pic ? loadQuestPics() : '');
 };
 // quest picture (quest-menu texture named in quest_summary 306), fetched after the page is drawn
@@ -1598,7 +1631,6 @@ function loadQuestPics() {
 }
 // rewards by grade (S best … D), with each item's weight and its share of the grade's list
 let QGRADE = 'S';
-let QTAB = 'rewards';     // the quest page's open tab (kept when moving to another quest)
 // reward tiles: icon, name, chance (and a bar the size of the chance); tip: the numbers behind it
 const rwGrid = list => `<div class="rwgrid">${list.map(r => `<div class="rwt" title="${esc(r.tip || '')}">${iimg(String(r.id), 'rwi')}<div class="rwb">` +
   `<div class="rwn">${ilink(String(r.id))}</div>${r.note ? `<div class="rwnote">${r.note}</div>` : ''}<div class="rwbar"><i style="width:${Math.max(2, Math.min(100, r.ch))}%"></i></div></div>` +

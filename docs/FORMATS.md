@@ -426,6 +426,9 @@ in the code). Some members are in no entry (Crystal Shard in qe2034): they come 
 - A layout `EnemySpawnPoint` / `BossSpawnPoint` that no `421` row of the map's or quest's `ene_gen` / `boss_gen` lists is
   never picked by this spawner (it only takes points of the entry's own records); the app shows them as Unused Spawn
   Points, hidden at first. Not read: whether event scripts (`.stb`) place enemies at named points another way.
+A map's own `map_<map>_ene_gen` holds only its Target Monsters (read in the files, 2026-12-23): on all 14 maps that have one, every spawn point it uses is named
+`eg_tm<number>_G<n>_01` and sits 0–63 units from the `MiniMapIcon_tm<number>` point, whose icon is number 11 (Target Monster); only tm0035 (f10) and tm0038 (f21) have no icon point. The other enemies of a map come
+from the `quest_<q>_<map>_ene_gen` of the story (`qm…`) and Free Roaming (`qf…`) entries.
 Point positions: `map_layout_<map>` — groups `100 [count, name]` (InitPos, TreasureBox, SearchPoint, Board, LogicStone, MiniMapMarker, MiniMapIcon, EnemySpawnPoint…), then `101 [name, crc(name), x, y, z, rotation]` (floats). `map_<map>_sp 110` row's 1st value is the crc of a `SearchPoint` name (36 of 37 found on f02) — Confirmed against the map picture.
 
 ### Gathering types (Georama stats) — Confirmed
