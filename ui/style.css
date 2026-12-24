@@ -260,7 +260,7 @@ td.n{font-variant-numeric:tabular-nums}
 .drow b.brk{min-width:44px;color:var(--gold)}
 .drow.dhead b.brk{color:var(--mute)}
 .drow .sub{font-size:12px}
-.lvq{font-size:11.5px;color:var(--gold);border:1px solid var(--line2);border-radius:5px;padding:0 5px;white-space:nowrap}
+.lvq{font-size:11.5px;color:#6fd3de;border:1px solid #24505a;border-radius:5px;padding:0 5px;white-space:nowrap}
 [data-dsel]{cursor:pointer}
 .dn{font-style:normal;color:var(--accent2)}
 .drow[data-dsel]:hover{background:var(--panel2);border-radius:6px;box-shadow:0 0 0 1px var(--line2);margin:0 -6px;padding:4px 6px}
