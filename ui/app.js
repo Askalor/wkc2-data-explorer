@@ -997,7 +997,7 @@ function resTiers(e, cols) {
     return g.length ? {t: c.t, g, l: [g[0].l[0], Math.max(...g.map(x => x.l[1]))]} : null;
   }).filter(Boolean);
 }
-let ERES = null;      // the enemy page's tables: {T: resTiers, t: open tier, g: open set}
+let ERES = null;      // the enemy page's tables: {T: resTiers, t: open tier, g: open set, x: other quests' status effects shown}
 function resBody() {
   const {T, t, g} = ERES, c = T[t], x = c.g[g], th = ([n, ic]) => `<th><span>${ic ? gameIcon(ic, n) : ''}${n}</span></th>`;
   const cell = v => v < 0 ? `<td class="weak">+${-v}%</td>` : v > 0 ? `<td class="strong">−${v}%</td>` : '<td>—</td>';
@@ -1009,14 +1009,16 @@ function resBody() {
     <div class="restbl"><table><tr><th>Body Part</th>${RES_KIND.map(th).join('')}</tr>${x.parts.map(([n, v]) => `<tr><td class="lv">${esc(n)}</td>${v.map(cell).join('')}</tr>`).join('')}</table></div>` +
     ailHtml(x.s, th, cell);
 }
-// resistance to the ailments: one row; when quests differ, a row each, the most common one last as Other Places
+// resistance to the ailments: the values most places share; the quests with other values open with a click on the arrow
 function ailHtml(s, th, cell) {
   const by = new Map();
   s.forEach(([, w, a]) => { if (a) (by.get(a) || by.set(a, new Set()).get(a)).add(dcPlaceName(w)); });
   if (!by.size) return '';
-  const rows = [...by].sort((a, b) => a[1].size - b[1].size), many = rows.length > 1;
-  return `<h3>Status Effects</h3><div class="restbl"><table><tr>${many ? '<th>Where</th>' : ''}${AIL_KIND.map(th).join('')}</tr>${rows.map(([a, w], i) =>
-    `<tr>${many ? `<td class="lv">${i === rows.length - 1 && w.size > 1 ? 'Other Places' : esc([...w].join(', '))}</td>` : ''}${a.split(',').map(v => +v >= 100 ? '<td class="strong">Immune</td>' : cell(+v)).join('')}</tr>`).join('')}</table></div>`;
+  const rows = [...by].sort((a, b) => b[1].size - a[1].size), many = rows.length > 1, vals = a => a.split(',').map(v => +v >= 100 ? '<td class="strong">Immune</td>' : cell(+v)).join('');
+  const names = w => esc([...w].join(', '));
+  return `<h3>Status Effects</h3><div class="restbl ailtbl"><table><tr>${many ? '<th></th>' : ''}${AIL_KIND.map(th).join('')}</tr>
+    <tr${many ? ` class="ailgen${ERES.x ? ' open' : ''}" data-resx` : ''}>${many ? `<td class="lv">${icon('chev', 'currentColor')}${rows[0][1].size > 1 ? 'General' : names(rows[0][1])}</td>` : ''}${vals(rows[0][0])}</tr>
+    ${many && ERES.x ? rows.slice(1).map(([a, w]) => `<tr><td class="lv sub2">${names(w)}</td>${vals(a)}</tr>`).join('') : ''}</table></div>`;
 }
 function resHtml(e, cols) {
   const T = resTiers(e, cols);
@@ -1025,9 +1027,9 @@ function resHtml(e, cols) {
   return `<h3>Weaknesses &amp; Resistances</h3><div id="eres">${resBody()}</div>`;
 }
 document.addEventListener('click', ev => {
-  const b = ev.target.closest?.('[data-rest],button[data-resg]');
+  const b = ev.target.closest?.('[data-rest],button[data-resg],[data-resx]');
   if (!b || !ERES) return;
-  if (b.dataset.rest) { ERES.t = +b.dataset.rest; ERES.g = 0; } else ERES.g = +b.dataset.resg;
+  if ('resx' in b.dataset) ERES.x = !ERES.x; else if (b.dataset.rest) { ERES.t = +b.dataset.rest; ERES.g = 0; } else ERES.g = +b.dataset.resg;
   b.closest('#eres').innerHTML = resBody();
 });
 document.addEventListener('change', ev => { if (ev.target.matches?.('select[data-resg]') && ERES) { ERES.g = +ev.target.value; ev.target.closest('#eres').innerHTML = resBody(); } });

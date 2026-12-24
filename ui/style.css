@@ -871,3 +871,4 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .cbf select[data-mapwhen]{max-width:460px}
 .eres .restbl td.lv{color:var(--text);white-space:normal;max-width:230px}.eres .chips{margin:4px 0 8px}
 .reslv{margin:0 0 6px}.gseg.reslv{display:flex}.gseg.reslv button{flex:none;padding:0 12px;white-space:nowrap}select.reslv{max-width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;color:var(--text);padding:6px 10px;font:inherit;font-size:13px}
+.ailgen{cursor:pointer}.ailgen:hover td.lv{color:var(--accent)}.ailgen svg{width:14px;height:14px;margin-right:6px;vertical-align:-2px;transform:rotate(-90deg)}.ailgen.open svg{transform:none}.eres .ailtbl td.sub2{padding-left:28px;color:var(--mute)}
