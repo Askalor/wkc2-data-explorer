@@ -1,5 +1,5 @@
 // Skill Tree (#/tools/skilltree): plan the skill points of an avatar. What a skill needs, its cost and the points of each level come from
-// the game files (gamedata.skill_tree, docs/FORMATS.md → Skill tree); the places of the skills are worked out here, the game shows a list.
+// the game files (gamedata.skill_tree, docs/FORMATS.md → Skill tree); the family tree is worked out here, the game shows a list.
 const ST_KEY = 'wkc2.skilltree';
 const ST_COL = {1: '#5b9bff', 2: '#a17cf0', 3: '#f0715f', 4: '#e0b45c', 5: '#4fc98a', 6: '#e07fc8', 7: '#3cc3d2', 8: '#f3d97a'};
 let ST = null, STL = {}, STV = {}, STH = 0;
@@ -29,77 +29,41 @@ function stLose(id) {
   }
   return out;
 }
-// ---------- places: branches around the first skill of the class ----------
+// ---------- places: a family tree, from the first skill down ----------
+const ST_W = 92, ST_H = 100, ST_CW = 84, ST_CH = 66;      // room of a skill and size of its card
 function stLayout(c) {
   stBy();
   if (STL[c]) return STL[c];
   const list = stOf(c), inC = new Set(list.map(r => r.i)), req = r => r.rq.filter(q => inC.has(q));
-  const roots = list.filter(r => !req(r).length && !r.bk), hub = roots.length === 1 ? roots[0].i : 0;
-  // branch = the needed skill closest to the middle; the other needed skills only get a line
-  const up = {}, dep = {[hub]: 0};
-  for (let more = true; more;) {
-    more = false;
-    for (const r of list) {
-      if (r.i === hub) continue;
-      const p = req(r).length ? req(r).filter(q => q in dep).sort((a, b) => dep[a] - dep[b])[0] : hub;
-      if (p !== undefined && !(dep[r.i] <= dep[p] + 1)) { dep[r.i] = dep[p] + 1; up[r.i] = p; more = true; }
-    }
-  }
-  const kids = {}; for (const r of list) if (r.i !== hub) (kids[up[r.i]] = kids[up[r.i]] || []).push(r.i);
-  const size = {}, count = i => size[i] = Math.max(1, (kids[i] || []).reduce((t, k) => t + count(k), 0)); count(hub);
-  const links = list.flatMap(r => (req(r).length ? req(r) : r.i === hub ? [] : [hub]).map(q => ({a: q, b: r.i, main: up[r.i] === q, bk: !!r.bk})));
-  const place = () => {
-    const pos = {[hub]: [0, 0]};
-    const go = (i, a0, a1) => { let a = a0; for (const k of kids[i] || []) { const w = (a1 - a0) * size[k] / size[i], m = a + w / 2, R = 135 * dep[k]; pos[k] = [R * Math.cos(m), R * Math.sin(m)]; go(k, a, a + w); a += w; } };
-    go(hub, -Math.PI / 2, 1.5 * Math.PI);
-    return pos;
+  // parent = the first needed skill in the game's file; the other ones light up under the mouse
+  const roots = list.filter(r => !req(r).length && !r.bk), hub = roots.length > 1, kids = {0: hub ? roots.map(r => r.i) : []}, links = [];
+  for (const r of list) { const q = req(r)[0]; if (q) { (kids[q] = kids[q] || []).push(r.i); links.push([q, r.i]); } }
+  if (hub) for (const r of roots) links.push([0, r.i]);
+  // the largest branch in the middle, the others in the game's order around it
+  const size = i => 1 + (kids[i] || []).reduce((t, k) => t + size(k), 0);
+  for (const i in kids) { const k = kids[i], big = k.reduce((a, b) => size(b) > size(a) ? b : a, k[0]); if (k.length > 2) { k.splice(k.indexOf(big), 1); k.splice(k.length >> 1, 0, big); } }
+  // every branch goes as far left as its neighbours let it, row by row; parents stand over the middle of their children
+  const pos = {}, join = (parts, d) => {      // parts: [{row: [left, right]}, move]
+    const sum = {}, at = [];
+    for (const p of parts) { let off = 0; for (const y in p) if (sum[y]) off = Math.max(off, sum[y][1] + 1 - p[y][0]); at.push(off); for (const y in p) { const a = p[y][0] + off, b = p[y][1] + off; sum[y] = sum[y] ? [Math.min(a, sum[y][0]), Math.max(b, sum[y][1])] : [a, b]; } }
+    return {sum, at};
   };
-  // order of the branches: the one with the shortest lines (always the same result: the random numbers start from the class)
-  let seed = 7919 * c; const rnd = n => (seed = (seed * 48271) % 2147483647) % n;
-  const cost = p => links.reduce((t, l) => t + (l.main ? 0 : Math.hypot(p[l.a][0] - p[l.b][0], p[l.a][1] - p[l.b][1])), 0);
-  const fork = Object.values(kids).filter(k => k.length > 1);
-  let pos = place(), best = cost(pos);
-  for (let n = 0; n < 5000 && fork.length; n++) {
-    const k = fork[rnd(fork.length)], i = rnd(k.length), j = rnd(k.length);
-    if (i === j) continue;
-    [k[i], k[j]] = [k[j], k[i]];
-    const p = place(), v = cost(p);
-    if (v <= best) { best = v; pos = p; } else [k[i], k[j]] = [k[j], k[i]];
-  }
-  // then loosen it: lines pull, skills push each other away
-  const ids = Object.keys(pos).map(Number), X = pos;
-  for (let n = 0; n < 420; n++) {
-    const F = Object.fromEntries(ids.map(i => [i, [0, 0]])), cool = 1 - n / 420;
-    for (const l of links) {
-      const dx = X[l.b][0] - X[l.a][0], dy = X[l.b][1] - X[l.a][1], d = Math.hypot(dx, dy) || 1, f = l.main ? (d - 105) * .09 : Math.max(0, d - 170) * .010;
-      F[l.a][0] += dx / d * f; F[l.a][1] += dy / d * f; F[l.b][0] -= dx / d * f; F[l.b][1] -= dy / d * f;
-    }
-    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-      const a = X[ids[i]], b = X[ids[j]], dx = b[0] - a[0], dy = b[1] - a[1], d2 = dx * dx + dy * dy + 1;
-      if (d2 > 160000) continue;
-      const d = Math.sqrt(d2), f = 5200 / d2 * 4 / Math.max(1, d / 90);
-      F[ids[i]][0] -= dx / d * f; F[ids[i]][1] -= dy / d * f; F[ids[j]][0] += dx / d * f; F[ids[j]][1] += dy / d * f;
-    }
-    for (const i of ids) if (i !== hub) { const m = Math.hypot(...F[i]) || 1, s = Math.min(m, 4 + 14 * cool) / m; X[i][0] += F[i][0] * s; X[i][1] += F[i][1] * s; }
-  }
-  // the longest side lies down, then the tree takes the shape of the screen
-  let xx = 0, yy = 0, xy = 0; for (const i of ids) { const [x, y] = X[i]; xx += x * x; yy += y * y; xy += x * y; }
-  const t = -Math.atan2(2 * xy, xx - yy) / 2, cs = Math.cos(t), sn = Math.sin(t);
-  for (const i of ids) { const [x, y] = X[i]; X[i] = [x * cs - y * sn, x * sn + y * cs]; }
-  const span = k => Math.max(...ids.map(i => X[i][k])) - Math.min(...ids.map(i => X[i][k])), wide = Math.sqrt(1.75 * span(1) / span(0));
-  for (const i of ids) { X[i][0] *= wide * .94; X[i][1] /= wide / .94; }
-  for (let n = 0, hit = true; n < 400 && hit; n++) {      // names never cover another skill
-    hit = false;
-    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-      const a = X[ids[i]], b = X[ids[j]], ox = 96 - Math.abs(b[0] - a[0]), oy = 80 - Math.abs(b[1] - a[1]);
-      if (ox <= 0 || oy <= 0) continue;
-      hit = true;
-      const k = ox < oy ? 0 : 1, v = Math.min(ox, oy) / 2 * (b[k] >= a[k] ? 1 : -1);
-      if (ids[i] === hub) b[k] += 2 * v; else if (ids[j] === hub) a[k] -= 2 * v; else { a[k] -= v; b[k] += v; }
-    }
-  }
-  const xs = ids.map(i => X[i][0]), ys = ids.map(i => X[i][1]);
-  return STL[c] = {hub, pos: X, links, box: [Math.min(...xs) - 60, Math.min(...ys) - 40, Math.max(...xs) + 60, Math.max(...ys) + 58]};
+  const move = (i, dx) => { pos[i][0] += dx; for (const k of kids[i] || []) move(k, dx); };
+  const pack = (i, d) => {
+    pos[i] = [0, d];
+    const ks = kids[i] || []; if (!ks.length) return {[d]: [0, 0]};
+    const {sum, at} = join(ks.map(k => pack(k, d + 1))), mid = (at[0] + at[at.length - 1]) / 2;
+    ks.forEach((k, n) => move(k, at[n] - mid));
+    for (const y in sum) sum[y] = [sum[y][0] - mid, sum[y][1] - mid];
+    sum[d] = [0, 0];
+    return sum;
+  };
+  const tops = [...(hub ? [0] : roots.map(r => r.i)), ...list.filter(r => r.bk && !req(r).length).map(r => r.i)];
+  const {at} = join(tops.map(i => pack(i, 0)));
+  tops.forEach((i, n) => move(i, at[n]));
+  for (const i in pos) pos[i] = [pos[i][0] * ST_W, pos[i][1] * ST_H];
+  const xs = Object.values(pos).map(q => q[0]), ys = Object.values(pos).map(q => q[1]);
+  return STL[c] = {hub, pos, links, top: pos[tops[0]][0], box: [Math.min(...xs) - ST_W / 2, -ST_CH / 2, Math.max(...xs) + ST_W / 2, Math.max(...ys) + ST_CH / 2]};
 }
 // ---------- drawing ----------
 function stLines(n) {      // a long name in two lines
@@ -109,25 +73,19 @@ function stLines(n) {      // a long name in two lines
   return [w.slice(0, k).join(' '), w.slice(k).join(' ')];
 }
 function stSvg() {
-  const L = stLayout(ST.c), P2 = L.pos, cls = D.skills.classes.find(x => x.id === ST.c);
-  const line = l => {
-    const [x1, y1] = P2[l.a], [x2, y2] = P2[l.b], mx = (x1 + x2) / 2, my = (y1 + y2) / 2, k = l.main ? .06 : .13;
-    return `<path data-a="${l.a}" data-b="${l.b}" class="${l.main ? 'm' : 'x'}${l.bk ? ' bk' : ''}" d="M${x1.toFixed(1)} ${y1.toFixed(1)}Q${(mx - (y2 - y1) * k).toFixed(1)} ${(my + (x2 - x1) * k).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}"/>`;
+  const L = stLayout(ST.c), ic = D.icons?.[DC_CLASS_IC[ST.c]], X = -ST_CW / 2, Y = -ST_CH / 2;
+  const line = ([a, b]) => { const p = L.pos[a], q = L.pos[b], y = q[1] - ST_H / 2; return `<path data-a="${a}" data-b="${b}" d="M${p[0]} ${p[1] + ST_CH / 2}V${y}H${q[0]}V${q[1] - ST_CH / 2}"/>`; };
+  const card = (i, u, n, sp, cls) => {
+    const t = stLines(n), y = t.length > 1 ? 12 : 18;
+    return `<g class="stn ${cls}"${i ? ` data-st="${i}"` : ''} transform="translate(${L.pos[i][0]} ${L.pos[i][1]})"><rect class="bd" x="${X}" y="${Y}" width="${ST_CW}" height="${ST_CH}" rx="9"/>${u ? `<image href="${u}" x="-15" y="${Y + 4}" width="30" height="30"/>` : ''}
+      ${t.map((s, k) => `<text class="nm" y="${y + 12.5 * k}"${s.length > 14 ? ` textLength="${ST_CW - 6}" lengthAdjust="spacingAndGlyphs"` : ''}>${esc(s)}</text>`).join('')}${i ? `<text class="sp" x="${-X - 6}" y="${Y + 14}">${sp}</text>` : ''}</g>`;
   };
-  const node = r => {
-    const [x, y] = P2[r.i], u = D.skill_icons?.[r.ic], big = r.i === L.hub, R = big ? 29 : 22, t = stLines(r.n);
-    const shape = r.bk ? `<path class="bd" d="M0 ${-R - 5}L${R + 5} 0L0 ${R + 5}L${-R - 5} 0Z"/>` : r.k === 3 ? `<rect class="bd" x="${-R}" y="${-R}" width="${2 * R}" height="${2 * R}" rx="9"/>` : `<circle class="bd" r="${R}"/>`;
-    return `<g class="stn" data-st="${r.i}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">${shape}${u ? `<image href="${u}" x="${-R * .68}" y="${-R * .68}" width="${R * 1.36}" height="${R * 1.36}"/>` : ''}
-      <g class="sp"><circle cx="${R - 3}" cy="${-R + 3}" r="8.5"/><text x="${R - 3}" y="${-R + 6.6}">${r.sp}</text></g>${t.map((s, i) => `<text class="nm" y="${R + 16 + 12 * i}">${esc(s)}</text>`).join('')}</g>`;
-  };
-  const ic = D.icons?.[DC_CLASS_IC[ST.c]];
-  return `<svg id="stsvg" style="--c:${ST_COL[ST.c]}"><g id="stg"><g class="stl">${L.links.filter(l => !l.main).map(line).join('')}${L.links.filter(l => l.main).map(line).join('')}</g>
-    ${L.hub ? '' : `<g class="sth"><circle r="34"/>${ic ? `<image href="${ic}" x="-22" y="-22" width="44" height="44"/>` : ''}<text class="nm" y="52">${esc(cls.n)}</text></g>`}${stOf(ST.c).map(node).join('')}</g></svg>`;
+  return `<svg id="stsvg" style="--c:${ST_COL[ST.c]}"><g id="stg"><g class="stl">${L.links.map(line).join('')}</g>${L.hub ? card(0, ic, D.skills.classes.find(x => x.id === ST.c).n, 0, 'on hub') : ''}${stOf(ST.c).map(r => card(r.i, D.skill_icons?.[r.ic], r.n, r.sp, r.bk ? 'bk' : '')).join('')}</g></svg>`;
 }
 function stPaint() {
   const el = document.getElementById('sttree'); if (!el) return;
-  const want = STH && !ST.on[STH] ? stNeed(STH) : null, lose = STH && ST.on[STH] ? stLose(STH) : null, by = stBy(), hub = stLayout(ST.c).hub;
-  el.querySelectorAll('.stn').forEach(g => {
+  const want = STH && !ST.on[STH] ? stNeed(STH) : null, lose = STH && ST.on[STH] ? stLose(STH) : null, by = stBy();
+  el.querySelectorAll('.stn[data-st]').forEach(g => {
     const i = +g.dataset.st;
     g.classList.toggle('on', !!ST.on[i]);
     g.classList.toggle('can', !ST.on[i] && by[i].rq.every(q => ST.on[q]));
@@ -135,10 +93,14 @@ function stPaint() {
     g.classList.toggle('lose', !!lose?.has(i));
   });
   el.querySelectorAll('.stl path').forEach(p => {
-    const a = +p.dataset.a, b = +p.dataset.b, free = !a || by[b].bk && a === hub;      // a line to the middle that is not a needed skill
-    p.classList.toggle('on', !!ST.on[b] && (free || !!ST.on[a]));
-    p.classList.toggle('want', !!want?.has(b) && (free || want.has(a) || !!ST.on[a]));
+    const a = +p.dataset.a, b = +p.dataset.b;      // 0 = the class itself
+    p.classList.toggle('on', !!ST.on[b] && (!a || !!ST.on[a]));
+    p.classList.toggle('want', !!want?.has(b) && (!a || want.has(a) || !!ST.on[a]));
     p.classList.toggle('lose', !!lose?.has(b) && lose.has(a));
+  });
+  el.querySelectorAll('.stl .want, .stl .lose').forEach(p => p.parentNode.append(p));      // over the grey ones
+  el.querySelectorAll('.stl .on').forEach(p => {
+    if (!p.matches('.want, .lose')) p.parentNode.append(p);
   });
   const T = stTotal(), U = stUsed(), left = T - U;
   document.getElementById('stsp').innerHTML = `<div class="stbar${left < 0 ? ' over' : ''}"><i style="width:${Math.min(100, U / T * 100)}%"></i></div><span><b>${fmtN(U)}</b> / ${fmtN(T)} SP</span><span class="${left < 0 ? 'neg' : 'left'}"><b>${fmtN(left)}</b> Left</span>`;
@@ -148,7 +110,7 @@ function stPaint() {
   const [eff, ...rest] = String(r.d || '').split('\\n'), cost = want ? stSum([...want]) : 0;
   const req = r.rq.map(q => by[q]).map(q => `<div class="${ST.on[q.i] ? 'ok' : ''}">${skIco(q)}${esc(q.n)}${q.c !== r.c ? ` <span class="sub">${esc(D.skills.classes.find(x => x.id === q.c).n)}</span>` : ''}</div>`).join('');
   inf.hidden = false;
-  inf.classList.toggle('l', STV[ST.c].x + STV[ST.c].k * (stLayout(ST.c).pos[r.i]?.[0] || 0) > el.clientWidth / 2);      // never over the skill itself
+  inf.classList.toggle('l', STV[ST.c].x + STV[ST.c].k * (stLayout(ST.c).pos[r.i]?.[0] || 0) > el.clientWidth / 2);      // in the bottom corner away from the skill
   inf.innerHTML = `<h3>${skIco(r)}${esc(r.n)}</h3><div class="stt"><span><b>${r.sp}</b> SP</span>${r.mp ? `<span><b>${r.mp}</b> MP</span>` : ''}${r.ac ? `<span><b>${r.ac}</b> AC</span>` : ''}${r.k === 3 ? '<span>Passive</span>' : ''}</div>
     <p>${nl(eff)}</p>${rest.length ? `<p class="sub">${nl(rest.join('\\n'))}</p>` : ''}${req ? `<h4>Needs</h4><div class="stq">${req}</div>` : ''}
     ${r.bk ? `<h4>Unlocked By</h4><p>${esc(r.bk[0])}<br><span class="sub">Adventure Book · ${esc(r.bk[1])}, ${esc(r.bk[2])}</span></p>` : ''}
@@ -157,9 +119,10 @@ function stPaint() {
 }
 // ---------- moving around ----------
 function stMove() { const v = STV[ST.c]; document.getElementById('stg')?.setAttribute('transform', `translate(${v.x} ${v.y}) scale(${v.k})`); }
-function stFit() {
-  const el = document.getElementById('sttree'), b = stLayout(ST.c).box, w = el.clientWidth, h = el.clientHeight - 40, k = Math.min(1.3, w / (b[2] - b[0]), h / (b[3] - b[1]));
-  STV[ST.c] = {k, x: w / 2 - k * (b[0] + b[2]) / 2, y: h / 2 - k * (b[1] + b[3]) / 2};
+function stFit() {      // the whole tree, or its top when that would be too small to read
+  const el = document.getElementById('sttree'), L = stLayout(ST.c), b = L.box, w = el.clientWidth, h = el.clientHeight, P = 16;
+  const k = Math.max(.66, Math.min(1.25, (w - 2 * P) / (b[2] - b[0]), (h - 2 * P) / (b[3] - b[1]))), fits = k * (b[2] - b[0]) <= w;
+  STV[ST.c] = {k, x: fits ? w / 2 - k * (b[0] + b[2]) / 2 : Math.max(w - P - k * b[2], Math.min(P - k * b[0], w / 2 - k * L.top)), y: P - k * b[1]};
   stMove();
 }
 function stZoom(f, x, y) {
