@@ -7,11 +7,15 @@ function stLoad() {
   ST = {c: 1, lv: 80, rb: 0, on: {}};
   try { Object.assign(ST, JSON.parse(localStorage.getItem(ST_KEY) || '{}')); } catch (e) { /* storage not available */ }
   for (const i of Object.keys(ST.on)) if (!stBy()[i]) delete ST.on[i];
+  stStart();
 }
 const stSave = () => { try { localStorage.setItem(ST_KEY, JSON.stringify(ST)); } catch (e) { /* storage not available */ } };
 const stBy = () => stBy.d === D ? stBy.m : (STL = {}, stBy.d = D, stBy.m = Object.fromEntries((D.skills?.list || []).filter(r => r.tr).map(r => [r.i, r])));
 const stOf = c => Object.values(stBy()).filter(r => r.c === c).sort((a, b) => a.o - b.o);
 const stTotal = () => (D.skills.points.lv[ST.lv - 1] || 0) + ST.rb * D.skills.points.rb;
+// the 13 skills an avatar always has (0x402530, table 0x1352a24): the ones that cost nothing
+const stFree = r => !r.sp;
+const stStart = () => { for (const r of Object.values(stBy())) if (stFree(r)) ST.on[r.i] = 1; };
 const stSum = ids => ids.reduce((t, i) => t + stBy()[i].sp, 0);
 const stUsed = c => stSum(Object.keys(ST.on).filter(i => !c || stBy()[i].c === c));
 // the skill and everything it needs that is not learned yet
@@ -84,7 +88,7 @@ function stSvg() {
 }
 function stPaint() {
   const el = document.getElementById('sttree'); if (!el) return;
-  const want = STH && !ST.on[STH] ? stNeed(STH) : null, lose = STH && ST.on[STH] ? stLose(STH) : null, by = stBy();
+  const want = STH && !ST.on[STH] ? stNeed(STH) : null, by = stBy(), free = STH && stFree(by[STH]), lose = STH && ST.on[STH] && !free ? stLose(STH) : null;
   el.querySelectorAll('.stn[data-st]').forEach(g => {
     const i = +g.dataset.st;
     g.classList.toggle('on', !!ST.on[i]);
@@ -114,7 +118,7 @@ function stPaint() {
   inf.innerHTML = `<h3>${skIco(r)}${esc(r.n)}</h3><div class="stt"><span><b>${r.sp}</b> SP</span>${r.mp ? `<span><b>${r.mp}</b> MP</span>` : ''}${r.ac ? `<span><b>${r.ac}</b> AC</span>` : ''}${r.k === 3 ? '<span>Passive</span>' : ''}</div>
     <p>${nl(eff)}</p>${rest.length ? `<p class="sub">${nl(rest.join('\\n'))}</p>` : ''}${req ? `<h4>Needs</h4><div class="stq">${req}</div>` : ''}
     ${r.bk ? `<h4>Unlocked By</h4><p>${esc(r.bk[0])}<br><span class="sub">Adventure Book · ${esc(r.bk[1])}, ${esc(r.bk[2])}</span></p>` : ''}
-    ${want ? `<div class="stc${cost > left ? ' no' : ''}">${cost > left ? 'Not Enough Skill Points' : 'Click to Learn'}<b>${want.size} ${want.size === 1 ? 'Skill' : 'Skills'} · ${fmtN(cost)} SP</b></div>`
+    ${free ? '<div class="stc">Learned From the Start</div>' : want ? `<div class="stc${cost > left ? ' no' : ''}">${cost > left ? 'Not Enough Skill Points' : 'Click to Learn'}<b>${want.size} ${want.size === 1 ? 'Skill' : 'Skills'} · ${fmtN(cost)} SP</b></div>`
       : `<div class="stc lose">Click to Remove<b>${lose.size} ${lose.size === 1 ? 'Skill' : 'Skills'} · ${fmtN(stSum([...lose]))} SP</b></div>`}`;
 }
 // ---------- moving around ----------
@@ -135,6 +139,7 @@ function stDraw() {
   STV[ST.c] ? stMove() : stFit(); stPaint();
 }
 function stClick(id) {
+  if (stFree(stBy()[id])) return;
   if (ST.on[id]) for (const i of stLose(id)) delete ST.on[i];
   else {
     const n = [...stNeed(id)];
@@ -165,7 +170,7 @@ function stBind() {
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-stc]'), r = e.target.closest('[data-str]');
   if (c) { ST.c = +c.dataset.stc; stSave(); stDraw(); }
-  if (r) { if (r.dataset.str === 'all') ST.on = {}; else for (const x of stOf(ST.c)) if (ST.on[x.i]) for (const i of stLose(x.i)) delete ST.on[i]; stSave(); stPaint(); }
+  if (r) { if (r.dataset.str === 'all') ST.on = {}; else for (const x of stOf(ST.c)) if (ST.on[x.i] && !stFree(x)) for (const i of stLose(x.i)) delete ST.on[i]; stStart(); stSave(); stPaint(); }
 });
 document.addEventListener('change', e => { const k = e.target.dataset?.sts; if (k) { ST[k] = +e.target.value; stSave(); stPaint(); } });
 P.skillTree = () => {
