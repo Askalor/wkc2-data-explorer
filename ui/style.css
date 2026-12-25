@@ -124,6 +124,12 @@ td.sub{color:var(--mute);font-size:12px}
 .setup{max-width:640px;margin:9vh auto 0;padding:0 30px}
 .setup .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px}
 .setup p{color:var(--mute)}
+.topr [hidden]{display:none}
+.setup.vers{max-width:1060px}.setup.vers h1{text-align:center;margin-bottom:26px}.setup.vers>p{text-align:center;font-size:13px;margin-top:24px}
+.vercards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.vercard{display:flex;flex-direction:column;gap:12px;min-width:0}
+.verpick{display:flex;flex-direction:column;align-items:center;gap:6px;padding:30px 20px;border:1px solid var(--line2);border-radius:16px;background:var(--panel);color:var(--text);cursor:pointer;transition:.15s}
+.verpick:hover{border-color:var(--accent);background:var(--panel2)}.verpick .flag{font-size:30px;font-weight:800;color:var(--accent2)}.verpick b{font-size:18px}.verpick small{color:var(--mute)}
+.vercard .path{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vercard .path.gone{color:var(--red)}.vercard .err{margin:0}.vercard .btn{align-self:center}
 .path{font:12.5px var(--mono);background:#0e121a;border:1px solid var(--line);border-radius:8px;padding:9px 12px;word-break:break-all;margin:12px 0;color:#c9cfdb}
 .err{color:#ffb4aa;background:#2a1513;border:1px solid #5e2a25;border-radius:9px;padding:10px 13px;margin:12px 0;white-space:pre-wrap}
 .spin{width:18px;height:18px;border:2px solid var(--line2);border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infinite;display:inline-block;vertical-align:middle;margin-right:10px}

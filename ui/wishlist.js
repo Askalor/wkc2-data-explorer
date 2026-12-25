@@ -47,9 +47,10 @@ function stripDown(e, list, save) {
 const LIVE_TXT = {
   off: ['off', 'Live Is Off', 'Turn Live on (top bar) to count what you own from the running game.'],
   no_rpcs3: ['off', 'RPCS3 Is Not Running', 'Owned counts appear when the game runs in RPCS3.'],
-  no_game: ['warn', 'Game Not Running', 'RPCS3 is open, but White Knight Chronicles II (BLUS30784, v1.01) is not running. Only the US version with update 1.01 can be read for now.'],
+  no_game: ['warn', 'Game Not Running', 'RPCS3 is open, but White Knight Chronicles II is not running. The US (BLUS30784, update 1.01), European (BCES01085, update 1.01) and Japanese (BCJS30042, update 1.15) versions can be read.'],
   no_access: ['warn', 'Cannot Read RPCS3', 'RPCS3 runs as administrator, so Windows does not let this app read it. Start RPCS3 normally, or start this app as administrator too.'],
-  other_version: ['warn', 'Version Not Supported', 'RPCS3 runs another version of the game ({detail}). For now only the US version (BLUS30784) with update 1.01 can be read.'],
+  not_chosen: ['warn', 'Another Version Is Running', 'RPCS3 runs {detail}, not the version open in this app. Change the version in the top bar to read it.'],
+  other_version: ['warn', 'Version Not Supported', 'RPCS3 runs another version of the game ({detail}). The US (BLUS30784, update 1.01), European (BCES01085, update 1.01) and Japanese (BCJS30042, update 1.15) versions can be read.'],
   no_save: ['warn', 'Waiting for a Save', 'Load your save to count what you own.'],
   unsupported: ['off', 'Not Available', 'Reading the game works only on Windows.'],
   error: ['warn', 'Reading Failed', 'Trying again…'],

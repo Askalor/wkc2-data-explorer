@@ -11,10 +11,10 @@ function cbLoad() {
   // src: every weapon of the game (the default: the game does not have to be open) or the player's own. n: 0 = as many as possible
   // id, up, lv: weapon ('' = the best one), upgrade ('' = full) and level for the game's weapons; w: weapon picked among the player's
   CB = {src: 'all', c: 3, kind: '', ac: 7, n: 0, id: '', up: '', lv: 80, w: '', mine: true, off: {}};
-  try { Object.assign(CB, JSON.parse(localStorage.getItem(CB_KEY) || '{}')); } catch (e) { /* storage not available */ }
+  try { Object.assign(CB, JSON.parse(localStorage.getItem(CB_KEY + (window.WKVER || '')) || '{}')); } catch (e) { /* storage not available */ }
   if (CB.n === 7 && 'hit' in CB) CB.n = 0; delete CB.hit; delete CB.wp;      // the player had to type these before
 }
-const cbSave = () => { try { localStorage.setItem(CB_KEY, JSON.stringify(CB)); } catch (e) { /* storage not available */ } };
+const cbSave = () => { try { localStorage.setItem(CB_KEY + (window.WKVER || ''), JSON.stringify(CB)); } catch (e) { /* storage not available */ } };
 const cbVal = (r, k) => r.dm.v[DC_V.indexOf(k)] || 0;
 const cbPart = r => r.g === 1 && !r.cm ? 'Finisher' : CB_GROUP[r.g] || '?';
 // ---------- who hits, and with what ----------

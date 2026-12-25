@@ -19,7 +19,7 @@ let DC = null;
 
 function dcLoad() {
   let s = null;
-  try { s = JSON.parse(localStorage.getItem(DC_KEY) || 'null'); } catch (e) { s = null; }
+  try { s = JSON.parse(localStorage.getItem(DC_KEY + (window.WKVER || '')) || 'null'); } catch (e) { s = null; }
   DC = Object.assign({slots: {}, plv: 80, sup: {},
     foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', mlv: 0, slayer: false, undead: false, pas: {}, hpc: null, tab: 'eq', part: 0, buf: {}, dbf: {}, twin: false}, s || {});
   delete DC.hpl; delete DC.mode; delete DC.base;          // older saves: the stats were chosen among four ways
@@ -27,7 +27,7 @@ function dcLoad() {
   // an older save may hold a shield with a weapon that cannot take one
   if (DC.slots.w.id && DC.slots.sh.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) DC.slots.sh = {id: '', lv: 0, el: '', elv: 0, broken: false};
 }
-function dcSave() { try { localStorage.setItem(DC_KEY, JSON.stringify(DC)); } catch (e) { /* storage not available */ } }
+function dcSave() { try { localStorage.setItem(DC_KEY + (window.WKVER || ''), JSON.stringify(DC)); } catch (e) { /* storage not available */ } }
 
 const f32 = Math.fround;
 const EQ = id => D.calc?.eq?.[id];
@@ -59,7 +59,7 @@ const DC_INV_KEY = 'wkc2.damage.inv';
 let DCI = null, DCP = null;
 function dcInvLoad() {
   if (DCI) return;
-  try { DCI = JSON.parse(localStorage.getItem(DC_INV_KEY) || 'null'); } catch (e) { DCI = null; }
+  try { DCI = JSON.parse(localStorage.getItem(DC_INV_KEY + (window.WKVER || '')) || 'null'); } catch (e) { DCI = null; }
   DCI = DCI || {items: [], t: 0}; DCI.state = '';
 }
 // after the name, as the game shows it: the letter of an appraised copy, else its level
@@ -80,7 +80,7 @@ async function dcInvRead() {
     DC.game = {at: g.at, ...now};
     if (!same) dcFromGame();
   }
-  try { localStorage.setItem(DC_INV_KEY, JSON.stringify({items: DCI.items, people: DCI.people, t: DCI.t})); } catch (e) { /* storage not available */ }
+  try { localStorage.setItem(DC_INV_KEY + (window.WKVER || ''), JSON.stringify({items: DCI.items, people: DCI.people, t: DCI.t})); } catch (e) { /* storage not available */ }
   // copies already picked: take their numbers of now
   for (const [k] of DC_SLOTS) {
     const sl = DC.slots[k], o = sl.own && DCI.items.find(y => dcOwnKey(y) === dcOwnKey(sl.own) && y.id === sl.id);

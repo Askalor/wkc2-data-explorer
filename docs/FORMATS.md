@@ -8,6 +8,21 @@ Game: White Knight Chronicles II (BLUS30784, US, v01.01). Living document: every
 
 ---
 
+## Versions of the game — Confirmed (files and EBOOTs compared, 2026-12-25)
+| | US | EU | JP |
+|---|---|---|---|
+| Serial, version | BLUS30784, 1.01 | BCES01085, 1.01 | BCJS30042, 1.15 |
+| Code of the texts in file names (`gd_common_text_<code>_…`, `/data/menu/<code>/`) | `en` | `enuk` (some leftover `en`, `ja`) | `ja` |
+| Items | 5,412 | 5,412 | 5,966 |
+| Updates | `p0101h` | `p0101h` | `p0101h`…`p0115h` |
+| `0x14a5730` (root), `0x14ff6b4` (battle manager), `0x14dcdb8` (units), `0x14fb0fc` (target) | as written | + 0x100 | `0x14a54b8`, `0x14ff3f4`, `0x14dcb38`, `0x14fae3c` |
+| Object classes (`0x1359f48`…) | as written | + 8 | as written |
+| `GetItemNum` | `0x37405c` | `0x373fc8` | `0x373a40` |
+
+The tables have the same names and columns. The routines cited in `core/live.py`, `core/meter.py` and `core/foe.py` were compared word by word (calls and TOC aside): EU 57 of 59 the same (the other two too short to find by content);
+JP 51 of 58 the same, five more differ in register choice, instruction order or branch direction, and in the target routine `0x895d7c` (JP `0x89b2d4`, not compared in full) the two target fields are the same (+548, +552).
+Every other address in this file is the US one.
+
 ## 1. Where the files are
 
 | Package | Location | Notes |

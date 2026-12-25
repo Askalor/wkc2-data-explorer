@@ -80,8 +80,8 @@ The app is **read-only**: it never modifies game files. Editing support (a moddi
 ## Requirements
 
 - **Windows 10 or 11** (the window uses Microsoft Edge WebView2, included in Windows).
-- **Your own copy of the game**, installed or dumped (US version `BLUS30784` is the tested target).
-- For Live, Wishlist counts and the overlay: the game (BLUS30784, v1.01) running in **RPCS3**. To see the overlay over the game in fullscreen, set RPCS3 → *Change Custom Configuration* → *Advanced* → *Exclusive Fullscreen Mode* to **Prefer borderless fullscreen**.
+- **Your own copy of the game**, installed or dumped (US `BLUS30784`, European `BCES01085` or Japanese `BCJS30042`; the US version is the most tested).
+- For Live, Wishlist counts and the overlay: the game (US or EU v1.01, JP v1.15) running in **RPCS3**. To see the overlay over the game in fullscreen, set RPCS3 → *Change Custom Configuration* → *Advanced* → *Exclusive Fullscreen Mode* to **Prefer borderless fullscreen**.
 - Only to run from the source code: **Python 3.10+** — [python.org](https://www.python.org/downloads/) (check *"Add Python to PATH"* during setup).
 
 ## Download

@@ -1,4 +1,5 @@
-"""Reads the damage of everyone in the fight from RPCS3's memory (White Knight Chronicles II, BLUS30784 v01.01).
+"""Reads the damage of everyone in the fight from RPCS3's memory (White Knight Chronicles II).
+Addresses as in the US version, BLUS30784 v01.01; the EU and JP ones are in core.live.VERSIONS.
 
 Read only: the memory is read through core.live (process opened with query + read rights).
 
@@ -24,7 +25,7 @@ import threading
 import time
 import traceback
 
-from core.live import CHAR_NAMES, LiveReader
+from core.live import CHAR_NAMES, LiveReader, class_of
 
 MGR, UNITS, ROOT = 0x14ff6b4, 0x14dcdb8, 0x14a5730
 AVATAR, STORY = 0x1359f48, 0x135a4f0
@@ -132,7 +133,7 @@ class Meter:
             return None
         cid = U32.unpack(units[slot * 728:slot * 728 + 4])[0]
         obj = objs.get(cid)
-        cls = self.u32(obj) if obj else 0
+        cls = class_of(self.u32(obj)) if obj else 0
         if cls == AVATAR:
             s = self.read(obj + 4096, 32) or b''
             name = s.split(b'\0')[0].decode('utf-8', 'replace') or 'Player'
@@ -381,11 +382,18 @@ class Feed(threading.Thread):
         self.on, self.lock, self.state = on, threading.Lock(), 'off'
         self.r = LiveReader()
         self.m = Meter(lambda a, n: self.r.p.read(a, n) if self.r.p else None)
+        self.open(folder)
+
+    def open(self, folder):
+        """starts over with the logs of this folder (each version of the game has its own)"""
+        m = Meter(self.m.read)
         try:
-            self.m.past = load_past(folder)
+            m.past = load_past(folder)
         except (OSError, ValueError):
             traceback.print_exc()
-        self.m.log = Log(folder)
+        m.log = Log(folder)
+        with self.lock:
+            self.m = m
 
     def run(self):
         check, err = 0, None

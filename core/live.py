@@ -1,7 +1,8 @@
 """Live inventory: reads the player's items from RPCS3's memory while White Knight Chronicles II runs.
 
 Read only: the process is opened with query + read rights (never write), and no RPCS3 or save file is touched.
-Windows only. Game: BLUS30784 (US) v01.01 — the addresses below are from its EBOOT; other versions are refused.
+Windows only. Games: BLUS30784 (US) v01.01, BCES01085 (EU) v01.01 and BCJS30042 (JP) v01.15. The addresses below are from the
+US EBOOT, VERSIONS has the ones that differ in the others; other versions are refused.
 
 Map of the memory (docs/FORMATS.md → Save file → In memory):
 - S = [[[[0x14a5730] + 108] + 8] + 272] (GetItemNum 0x37405c, party add 0x407838); bag object = [S + 8].
@@ -20,9 +21,25 @@ import struct
 import sys
 
 GUEST_CODE = 0x10200
-# start of the game code (EBOOT.elf offset 0x200) and of GetItemNum (0x37405c), US v01.01
-SIGNATURES = ((0x10200, bytes.fromhex('f821ff917c0802a6f8010080480003c96000000048000019e8410028e8010080')),
-              (0x37405c, bytes.fromhex('7d8000268122e9b0f821ff412f840000fae10078fb610098fb8100a0fba100a8')))
+# start of the game code (EBOOT.elf offset 0x200), the same in every version
+START = bytes.fromhex('f821ff917c0802a6f8010080480003c96000000048000019e8410028e8010080')
+# The versions that can be read: address and first bytes of GetItemNum, which tell them apart; where the few fixed addresses
+# this app reads are (written everywhere as in the US version); how far the object classes moved. Compared on 2026-12-25,
+# US v01.01 with EU v01.01 and JP v01.15: the routines the readers follow are the same and use the same offsets.
+VERSIONS = {
+    'BLUS30784': (0x37405c, '7d8000268122e9b0f821ff412f840000fae10078fb610098fb8100a0fba100a8', {}, 0),
+    'BCES01085': (0x373fc8, '7d8000268122e9b4f821ff412f840000fae10078fb610098fb8100a0fba100a8',
+                  {0x14a5730: 0x14a5830, 0x14ff6b4: 0x14ff7b4, 0x14dcdb8: 0x14dceb8, 0x14fb0fc: 0x14fb1fc}, 8),
+    'BCJS30042': (0x373a40, '7d8000268122e9a0f821ff412f840000fae10078fb610098fb8100a0fba100a8',
+                  {0x14a5730: 0x14a54b8, 0x14ff6b4: 0x14ff3f4, 0x14dcdb8: 0x14dcb38, 0x14fb0fc: 0x14fae3c}, 0),
+}
+
+
+def class_of(v):
+    """class word of an object, as the US version has it"""
+    return v - LiveReader.shift if v else 0
+
+
 ROOT = 0x14a5730
 EQUIP_CLASSES = {0x0135b3b8, 0x0135b2d0}          # weapons; armor and shields (upgrade level at +16)
 ACCESSORY_CLASS = 0x0135b1e8                      # accessories (one object per piece, no level)
@@ -332,25 +349,30 @@ class _Proc:
         return buf.raw
 
     def read(self, guest, n):
-        return self.raw(self.base + guest, n)
+        return self.raw(self.base + self.moved.get(guest, guest), n)
 
     def u32(self, guest):
         b = self.read(guest, 4)
         return None if b is None else struct.unpack('>I', b)[0]
 
     def is_game(self, base):
-        return all(self.raw(base + a, len(s)) == s for a, s in SIGNATURES)
+        """finds which version runs; False when it is none of VERSIONS"""
+        for self.serial, (a, sig, self.moved, self.shift) in VERSIONS.items():
+            if self.raw(base + GUEST_CODE, len(START)) == START and self.raw(base + a, len(sig) // 2) == bytes.fromhex(sig):
+                return True
+        self.serial, self.moved, self.shift = '', {}, 0
+        return False
 
     def find_base(self):
         """host address of guest memory 0 (RPCS3 has used 0x300000000), checked by the game code signatures"""
         for cand in (0x300000000, 0x100000000):
-            if self.raw(cand + GUEST_CODE, len(SIGNATURES[0][1])) == SIGNATURES[0][1]:
+            if self.raw(cand + GUEST_CODE, len(START)) == START:
                 return cand
         addr, m = 0, _MBI()
         while k32.VirtualQueryEx(self.h, ctypes.c_void_p(addr), ctypes.byref(m), ctypes.sizeof(m)):
             if m.State == 0x1000 and m.BaseAddress % 0x10000000 == 0 and m.RegionSize >= 0x20000:
                 for c in (m.BaseAddress, m.BaseAddress - 0x10000):
-                    if self.raw(c + GUEST_CODE, len(SIGNATURES[0][1])) == SIGNATURES[0][1]:
+                    if self.raw(c + GUEST_CODE, len(START)) == START:
                         return c
             addr = m.BaseAddress + max(m.RegionSize, 0x1000)
             if addr > 0x7fffffffffff:
@@ -360,12 +382,14 @@ class _Proc:
 
 class LiveReader:
     """keeps the RPCS3 handle between reads; every call reads the memory again (nothing is cached)"""
+    want = ''                          # serial of the version chosen in the app (every reader): the other one is not read
+    shift = 0                          # how far the classes of the running version are from the US ones
 
     def __init__(self):
         self.p = None
 
     def _attach(self):
-        if self.p and self.p.alive() and self.p.is_game(self.p.base):
+        if self.p and self.p.alive() and self.p.is_game(self.p.base) and self.want in ('', self.p.serial):
             return 'ok'
         if self.p:
             self.p.close()
@@ -374,7 +398,7 @@ class LiveReader:
         self.detail = ''
         if not pids:
             return 'no_rpcs3'
-        opened = 0
+        opened, other = 0, ''
         for pid in pids:
             p = _Proc(pid)
             if not p.h:
@@ -382,13 +406,18 @@ class LiveReader:
             opened += 1
             base = p.find_base()
             if base is not None and p.is_game(base):
-                p.base = base
-                self.p = p
-                return 'ok'
+                if self.want in ('', p.serial):
+                    p.base = base
+                    self.p, LiveReader.shift = p, p.shift
+                    return 'ok'
+                other = p.serial
             p.close()
         if not opened:
             # Windows does not let a normal program read one started as administrator
             return 'no_access'
+        if other:                       # the version that was not chosen in the app
+            self.detail = other
+            return 'not_chosen'
         # a game serial in RPCS3's window titles (e.g. "[BLES01015]"): another version is running
         serials = sorted({m for pid in pids for t in _titles(pid) for m in re.findall(r'\b([A-Z]{4}\d{5})\b', t)})
         if serials:
@@ -412,7 +441,7 @@ class LiveReader:
 
     def game_view(self, own_title=None):
         """(how much of the game's window can be seen on the screens, 0–1; work area of its monitor) or None.
-        The game window is RPCS3's visible window whose title names the game (BLUS30784), else its largest
+        The game window is RPCS3's visible window whose title names the game (its serial), else its largest
         window. Windows above it (in Windows' order, top first) cover it, except the overlay itself, hidden
         (cloaked) windows and empty ones; the share is measured on a grid of 24 × 14 spots."""
         if sys.platform != 'win32' or not self.p:
@@ -433,7 +462,7 @@ class LiveReader:
         def area(h):
             l, t, r, b = _rect(h)
             return max(0, r - l) * max(0, b - t)
-        named = [x for x in own if 'BLUS30784' in _title(x[1])]
+        named = [x for x in own if self.p.serial in _title(x[1])]
         k, game = max(named or own, key=lambda x: area(x[1]))
         gl, gt, gr, gb = _rect(game)
         if gr <= gl or gb <= gt:
@@ -530,6 +559,7 @@ class LiveReader:
                     out.append(dict(id=str(iid), n=n, up=0, at=place, eq=0))
                 continue
             cls, iid = struct.unpack('>II', s[:8])
+            cls = class_of(cls)
             if not iid:
                 continue
             n = struct.unpack('>I', s[12:16])[0] if cls == COUNTED_CLASS else 1

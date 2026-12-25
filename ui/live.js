@@ -8,9 +8,10 @@ const LV_MSG = {
   off: ['off', 'Live Is Off', 'Turn Live on in the top bar to read the game.'],
   unsupported: ['off', 'Not Available', 'Live reading works only on Windows.'],
   no_rpcs3: ['off', 'RPCS3 Is Not Running', 'Open RPCS3 and start White Knight Chronicles II.'],
-  no_game: ['warn', 'Game Not Running', 'RPCS3 is open, but White Knight Chronicles II (BLUS30784, v1.01) is not running. Only the US version with update 1.01 can be read for now.'],
+  no_game: ['warn', 'Game Not Running', 'RPCS3 is open, but White Knight Chronicles II is not running. The US (BLUS30784, update 1.01), European (BCES01085, update 1.01) and Japanese (BCJS30042, update 1.15) versions can be read.'],
   no_access: ['warn', 'Cannot Read RPCS3', 'RPCS3 runs as administrator, so Windows does not let this app read it. Start RPCS3 normally, or start this app as administrator too.'],
-  other_version: ['warn', 'Version Not Supported', 'RPCS3 runs another version of the game ({detail}). For now only the US version (BLUS30784) with update 1.01 can be read.'],
+  not_chosen: ['warn', 'Another Version Is Running', 'RPCS3 runs {detail}, not the version open in this app. Change the version in the top bar to read it.'],
+  other_version: ['warn', 'Version Not Supported', 'RPCS3 runs another version of the game ({detail}). The US (BLUS30784, update 1.01), European (BCES01085, update 1.01) and Japanese (BCJS30042, update 1.15) versions can be read.'],
   no_save: ['warn', 'Waiting for a Save', 'The game is running. Load your save to see your items.'],
   error: ['warn', 'Reading Failed', 'Something went wrong while reading the game. Trying again…'],
 };
@@ -92,7 +93,7 @@ P.live = () => {
     Only reads; nothing in the game or in your save is changed.</p>
     <div id="lvstatus">${lvStatus(LV.last || {state: 'no_rpcs3'})}</div>
     <div id="lvbody"></div>
-    <p class="note">Works with White Knight Chronicles II (BLUS30784, v1.01) in RPCS3 on Windows. Online Items are not read yet.
+    <p class="note">Works with White Knight Chronicles II (BLUS30784 v1.01, BCES01085 v1.01 or BCJS30042 v1.15) in RPCS3 on Windows. Online Items are not read yet.
     Character names come from a check against the game's Items menu, not from the game code ${PROV}.</p>`);
 };
 

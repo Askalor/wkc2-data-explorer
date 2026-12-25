@@ -14,14 +14,14 @@ const OP_ATK_EL = ['Fire', 'Water', 'Wind', 'Earth'];
 
 function opLoad() {
   let s = null;
-  try { s = JSON.parse(localStorage.getItem(OP_KEY) || 'null'); } catch (e) { s = null; }
+  try { s = JSON.parse(localStorage.getItem(OP_KEY + (window.WKVER || '')) || 'null'); } catch (e) { s = null; }
   OP = Object.assign({who: '', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 1, buf: {}}, s || {});
   if (!(OP.v >= 3)) Object.assign(OP, {time: true, src: 'all', ws: []});      // choices saved before: every item of the game is the default
   if (!(OP.v >= 6)) { if (OP.bm !== 'pick') OP.buf = {}; delete OP.bm; }      // no more None / Strongest / Choose: only the table
   if (!(OP.v >= 5)) Object.assign(OP, {tg: 'any', goal: 'items'});      // items first, skills only when asked for
   OP.v = 6;
 }
-function opSave() { try { localStorage.setItem(OP_KEY, JSON.stringify(OP)); } catch (e) { /* storage not available */ } }
+function opSave() { try { localStorage.setItem(OP_KEY + (window.WKVER || ''), JSON.stringify(OP)); } catch (e) { /* storage not available */ } }
 
 // the calculator's own state is put aside while its functions work on another character
 function opWith(state, fn) { const keep = DC; DC = state; try { return fn(); } finally { DC = keep; } }

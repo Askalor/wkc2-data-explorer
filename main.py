@@ -29,7 +29,7 @@ from core import anim                           # noqa: E402
 from core.minimap import minimap, pictures, map_blocks
 from core import mapmodel                      # noqa: E402
 from core import ocr                          # noqa: E402
-from core.vfs import GameFS, find_usrdir       # noqa: E402
+from core.vfs import GameFS, find_usrdir, read_sfo       # noqa: E402
 from core.live import (LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus,  # noqa: E402
                        window_rect, move_window, monitor_of, bring_front, cursor_pos, set_rect)
 from core import wishlist                      # noqa: E402
@@ -57,16 +57,32 @@ def _thumb_file(path):
     p = str(path or '').strip('/')
     if not p.startswith(('data/character/', PART_ROOT)) or '..' in p:
         return None
-    return os.path.join(CONF_DIR, 'thumbs', 'v%d' % THUMB_VER, re.sub(r'[^\w.-]', '_', p) + '.png')
+    return os.path.join(CONF_DIR, 'thumbs', 'v%d%s' % (THUMB_VER, '_' + LiveReader.want if LiveReader.want not in ('', VERSIONS['US']) else ''), re.sub(r'[^\w.-]', '_', p) + '.png')
+
+
+# the versions of the game the player chooses from when the app opens; each has its own folder, wishlist, towns and logs
+VERSIONS = {'US': 'BLUS30784', 'EU': 'BCES01085', 'JP': 'BCJS30042'}
+REGIONS = {'US': 'US', 'ES': 'EU', 'JS': 'JP', 'JM': 'JP'}     # 3rd and 4th letters of a disc's serial (BLUS, BCES, BCJS)
+OWN = ('folder', 'overrides', 'wishlist', 'wl_order')     # settings each version has for itself
+
+
+def version_of(folder):
+    """'US', 'EU' or 'JP' by the serial of the game in this folder; '' when it has none"""
+    usr = folder and os.path.isdir(folder) and find_usrdir(folder)
+    return REGIONS.get(str(read_sfo(os.path.join(os.path.dirname(usr), 'PARAM.SFO')).get('TITLE_ID') or '')[2:4], '') if usr else ''
 
 
 def load_conf():
+    c = {}
     for path in (CONF, OLD_CONF):
         try:
-            return json.load(open(path, encoding='utf-8'))
+            c = json.load(open(path, encoding='utf-8'))
+            break
         except (OSError, ValueError):
             continue
-    return {}
+    if 'versions' not in c:             # settings of 0.1.4-alpha.1 and older: one folder and one wishlist
+        c['versions'] = {version_of(c.get('folder')) or 'US': {k: c[k] for k in OWN if k in c}}
+    return c
 
 
 def save_conf(c):
@@ -266,6 +282,7 @@ class Api:
         self._dd = None
         self._state = dict(busy=False, msg='', error=None, ready=False)
         self._conf = load_conf()
+        self._ver = ''                      # version chosen: 'US', 'EU' or 'JP'
         self._live = LiveReader()
         self._live_lock = threading.Lock()
         self._hidden = False               # Ctrl + F10 hides the overlays until pressed again
@@ -278,21 +295,39 @@ class Api:
         self._feed, self._names = None, ({}, {})     # damage meter: its reader; names of quests and skills
 
     # ---------- settings ----------
+    @property
+    def _own(self):
+        """the settings of the version in use (its folder, swapped packages and wishlist)"""
+        return self._conf['versions'].setdefault(self._ver, {}) if self._ver else {}
+
+    def _dir(self, name):
+        """folder of the version in use inside the settings folder (the US one keeps the name it always had)"""
+        return os.path.join(CONF_DIR, name + ('' if self._ver in ('', 'US') else '_' + self._ver.lower()))
+
     def get_config(self):
-        return self._conf
+        return dict(self._own, ver=self._ver)
+
+    def get_versions(self):
+        """what the opening screen shows: [version, serial, folder, whether the folder is there]"""
+        out = []
+        for v, serial in VERSIONS.items():
+            f = self._conf['versions'].get(v, {}).get('folder') or ''
+            out.append([v, serial, f, self.check_folder(f)])
+        return out
 
     def app_version(self):
         return __version__
 
-    def choose_folder(self):
+    def choose_folder(self, ver=None):
         import webview
-        start = self._conf.get('folder') or os.path.expanduser('~')
+        v = self._conf['versions']
+        start = v.get(ver or self._ver, {}).get('folder') or next((x['folder'] for x in v.values() if x.get('folder')), '') or os.path.expanduser('~')
         r = self._window.create_file_dialog(webview.FOLDER_DIALOG, directory=start)
         return r[0] if r else None
 
     def choose_package(self):
         import webview
-        start = (self._fs and self._fs.usrdir) or self._conf.get('folder') or os.path.expanduser('~')
+        start = (self._fs and self._fs.usrdir) or self._own.get('folder') or os.path.expanduser('~')
         r = self._window.create_file_dialog(webview.OPEN_DIALOG, directory=start,
                                            file_types=('Game packages (*.psarc;*.sdat)', 'All files (*.*)'))
         return r[0] if r else None
@@ -301,26 +336,36 @@ class Api:
         return bool(folder and os.path.isdir(folder) and find_usrdir(folder))
 
     # ---------- loading ----------
-    def load(self, folder, overrides=None):
+    def load(self, folder, overrides=None, ver=None):
+        """ver: 'US', 'EU' or 'JP', the version chosen in the opening screen (None: the one in use)"""
         if self._state['busy']:
             return False
+        ver = ver if ver in VERSIONS else self._ver or 'US'
+        if overrides is None:               # the packages swapped before in this version
+            overrides = self._conf['versions'].get(ver, {}).get('overrides')
         self._state = dict(busy=True, msg='Opening folder…', error=None, ready=False)
-        threading.Thread(target=self._load, args=(folder, overrides or {}), daemon=True).start()
+        threading.Thread(target=self._load, args=(folder, overrides or {}, ver), daemon=True).start()
         return True
 
-    def _load(self, folder, overrides):
+    def _load(self, folder, overrides, ver):
         def progress(m):
             self._state['msg'] = m
         try:
             if self._fs:
                 self._fs.close()
             self._fs = GameFS(folder, overrides, progress)
+            if (version_of(folder) or ver) != ver or (self._fs.lang == 'ja') != (ver == 'JP'):
+                raise ValueError('This folder is not the %s version of the game (%s).' % (ver, self._fs.sfo.get('TITLE_ID') or 'unknown'))
             self._map_images = {}
             d = build(self._fs, progress)
             self._dd = d     # the same data as a dict (wishlist and overlay)
             self._data = json.dumps(d, ensure_ascii=False, separators=(',', ':'))
-            self._conf.update(folder=folder, overrides=overrides)
+            changed, self._ver = ver != self._ver, ver
+            LiveReader.want = VERSIONS[ver]
+            self._own.update(folder=folder, overrides=overrides)
             save_conf(self._conf)
+            if changed and self._feed:
+                self._feed.open(self._dir('meter'))
             self._state.update(busy=False, ready=True, msg='')
             self._meter_names()
         except Exception as e:  # show the error on screen instead of closing
@@ -437,7 +482,7 @@ class Api:
         return wishlist.searchable(self._dd) if self._dd else []
 
     def get_wishlist(self):
-        return self._conf.get('wishlist', [])
+        return self._own.get('wishlist', [])
 
     def set_wishlist(self, wishes):
         def base(b):
@@ -461,13 +506,13 @@ class Api:
             if bs:
                 d['bases'] = bs
             out.append(d)
-        self._conf['wishlist'] = out[:100]
+        self._own['wishlist'] = out[:100]
         save_conf(self._conf)
-        return self._conf['wishlist']
+        return self._own['wishlist']
 
     def set_order(self, key, keys):
         """the player's own order of one list (dragged in the Wishlist page or the overlay)"""
-        o = self._conf.setdefault('wl_order', {})
+        o = self._own.setdefault('wl_order', {})
         o[str(key)] = [str(k) for k in keys][:400]
         if len(o) > 500:                       # forget the oldest lists
             for k in list(o)[:len(o) - 500]:
@@ -479,10 +524,10 @@ class Api:
         live = self.live_inventory() if self._conf.get('live', True) else dict(state='off')
         if not self._dd:
             return dict(state=live.get('state'), wishes=[], mats=[], loaded=False)
-        wl = self._conf.get('wishlist', [])
+        wl = self._own.get('wishlist', [])
         if live.get('state') == 'ok':
             self._wl_follow(wl, live['items'])
-        v = wishlist.view(self._dd, wl, live, self._conf.get('wl_order', {}))
+        v = wishlist.view(self._dd, wl, live, self._own.get('wl_order', {}))
         # the copy a wish starts from was found again (maybe upgraded or moved): remember where it is now
         changed = False
         for w, r in zip(wl, v['wishes']):
@@ -537,7 +582,7 @@ class Api:
         if not q:
             return []
         items, icons = self._dd.get('items', {}), self._dd.get('item_icons', {})
-        have = {w['id'] for w in self._conf.get('wishlist', [])}
+        have = {w['id'] for w in self._own.get('wishlist', [])}
         out = []
         for i in self._wl_ids():
             it = items.get(i, {})
@@ -563,7 +608,7 @@ class Api:
             return self.get_wishlist()
         eq = it.get('g') == 'Equipment'
         craft = not eq and it.get('g') != 'Materials' and iid in wishlist.made_by(self._dd)
-        lst = self._conf.get('wishlist', [])
+        lst = self._own.get('wishlist', [])
         if eq or not any(w['id'] == iid for w in lst):
             lst = lst + [dict(id=iid, n=1, lv=0, path='base', craft=craft)]
         return self.set_wishlist(lst)
@@ -884,10 +929,10 @@ class Api:
     # each town is a JSON file in <settings folder>/towns, so it stays after the app or the PC is closed
     def _town_file(self, name):
         n = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', str(name or '').strip())[:80].strip('. ')
-        return os.path.join(CONF_DIR, 'towns', n + '.json') if n else None
+        return os.path.join(self._dir('towns'), n + '.json') if n else None
 
     def list_towns(self):
-        d = os.path.join(CONF_DIR, 'towns')
+        d = self._dir('towns')
         out = []
         try:
             for f in os.listdir(d):

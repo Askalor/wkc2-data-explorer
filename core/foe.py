@@ -1,4 +1,4 @@
-"""Reads the targeted enemy from RPCS3's memory (White Knight Chronicles II, BLUS30784 v01.01): name, level, HP, MP and
+"""Reads the targeted enemy from RPCS3's memory (White Knight Chronicles II; addresses as in the US version, see core.live.VERSIONS): name, level, HP, MP and
 the HP of its body parts. Read only, through core.live.
 
 From the EBOOT:
@@ -30,6 +30,7 @@ import traceback
 import zlib
 
 from core.live import LiveReader
+from core.live import class_of
 from core.meter import ACT, HIT, MGR, ROOT, UNITS, Meter
 
 TARGET, ENEMY = 0x14fb0fc, 0x13595c8
@@ -63,7 +64,7 @@ class Foe:
         b = self.read(t, n * 12) if 0 < n <= 152 else b''
         for i in range(len(b or b'') // 12):
             c, _k, obj = struct.unpack('>III', b[i * 12:i * 12 + 12])
-            if c == cid and obj and self.u32(obj) == ENEMY:
+            if c == cid and obj and class_of(self.u32(obj)) == ENEMY:
                 return obj
         return 0
 

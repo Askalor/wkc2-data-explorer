@@ -2550,42 +2550,58 @@ $('#palq').addEventListener('input', () => { palSel = 0; palRender(); });
 $('#pal').addEventListener('click', ev => { const it = ev.target.closest('[data-pi]'); if (it) palGo(+it.dataset.pi); else if (ev.target.id === 'pal') palClose(); });
 $('#searchbtn').innerHTML = `${icon('search', 'currentColor')}<span>Search…</span><kbd>Ctrl + K</kbd>`;
 $('#searchbtn').onclick = palOpen;
-$('#openbtn').innerHTML = `${icon('folder', 'currentColor')} Open Game Folder`;
+$('#openbtn').title = 'Change Version';
+$('#openbtn').hidden = true;
 if ($('#wlbtn')) {
   $('#wlbtn').innerHTML = `${icon('star', 'currentColor')} Wishlist`;
   $('#wlbtn').onclick = () => { location.hash = '#/wishlist'; };
 }
-$('#openbtn').onclick = () => chooseFolder();
+$('#openbtn').onclick = () => { location.hash = '#/'; location.reload(); };      // everything starts again from the opening screen
 
 // ======================================================================
 // loading a folder
 // ======================================================================
-function showSetup(err, folder) {
-  crumbs([]);
-  $('#view').innerHTML = `<div class="setup"><div class="panel"><h1>Open the Game</h1>
-    <p>Choose the White Knight Chronicles II folder. It can be the folder installed in RPCS3 (for example <code>dev_hdd0\\game\\BLUS30784</code>) or the <code>USRDIR</code> folder inside it.</p>
-    <p>The app only reads the files. Nothing in the game is changed.</p>
-    ${folder ? `<div class="path">${esc(folder)}</div>` : ''}
-    ${err ? `<div class="err">${esc(err)}</div>` : ''}
-    <button class="btn primary" onclick="chooseFolder()">${icon('folder', 'currentColor')} Choose Folder…</button></div></div>`;
+// the opening screen: which version of the game to use. Each one has its own folder, wishlist, towns and plans
+const GAME_VER = {US: 'US Version', EU: 'European Version', JP: 'Japanese Version'};
+async function showSetup(err, ver) {
+  D = null; renderFoot(); crumbs([]);
+  $('#openbtn').hidden = true;
+  const vs = await API.get_versions();
+  $('#view').innerHTML = `<div class="setup vers"><h1>Choose the Game Version</h1>
+    <div class="vercards">${vs.map(([v, id, folder, ok]) => `<div class="vercard"><button class="verpick" data-ver="${v}"><span class="flag">${v}</span><b>${GAME_VER[v]}</b><small>${id}</small></button>
+      ${ver === v && err ? `<div class="err">${esc(err)}</div>` : ''}
+      ${folder ? `<div class="path${ok ? '' : ' gone'}" title="${esc(folder)}">${esc(folder)}</div><button class="btn" data-verdir="${v}">${icon('folder', 'currentColor')} Change Folder…</button>`
+        : `<button class="btn primary" data-verdir="${v}">${icon('folder', 'currentColor')} Choose Folder…</button>`}</div>`).join('')}</div>
+    <p>The folder is the game installed in RPCS3 (for example <code>dev_hdd0\\game\\BLUS30784</code>) or the <code>USRDIR</code> inside it. The app only reads the files: nothing in the game is changed.</p></div>`;
 }
-async function chooseFolder() {
-  const f = await API.choose_folder();
+document.addEventListener('click', async ev => {
+  const p = ev.target.closest('[data-ver]'), d = ev.target.closest('[data-verdir]');
+  if (d) return chooseFolder(d.dataset.verdir);
+  if (!p) return;
+  const v = p.dataset.ver, [, , folder, ok] = (await API.get_versions()).find(x => x[0] === v);
+  if (!ok) return chooseFolder(v);
+  startLoad(folder, null, v);
+});
+let VER = '';      // version in use
+async function chooseFolder(ver = VER) {
+  const f = await API.choose_folder(ver);
   if (!f) return;
-  if (!(await API.check_folder(f))) return showSetup('No game packages (.psarc / .psarc.sdat) were found in this folder.', f);
-  startLoad(f, {});
+  if (!(await API.check_folder(f))) return showSetup('No game packages (.psarc / .psarc.sdat) were found in this folder.', ver);
+  startLoad(f, {}, ver);
 }
-async function startLoad(folder, overrides) {
+async function startLoad(folder, overrides, ver = VER) {      // overrides null: the ones kept for this version
   D = null; INSP = null; renderFoot();
   crumbs([['Loading', '']]);
-  await API.load(folder, overrides);
+  await API.load(folder, overrides, ver);
   const tick = async () => {
     const s = await API.status();
     if (s.busy) {
       $('#view').innerHTML = `<div class="setup"><div class="panel"><h1>Reading the Game</h1><p><span class="spin"></span>${esc(s.msg)}</p><div class="path">${esc(folder)}</div></div></div>`;
       return setTimeout(tick, 250);
     }
-    if (s.error) return showSetup(s.error, folder);
+    if (s.error) return showSetup(s.error, ver);
+    VER = ver; window.WKVER = ver === 'US' ? '' : '.' + ver.toLowerCase();
+    $('#openbtn').innerHTML = `${icon('swap', 'currentColor')} ${GAME_VER[ver]}`; $('#openbtn').hidden = false;
     D = JSON.parse(await API.get_data());
     buildIndex(); buildPalette(); renderFoot();
     route();
@@ -2598,9 +2614,7 @@ async function init() {
   if (typeof liveInit === 'function') liveInit();
   const ver = await API.app_version();
   document.querySelector('.brand span').textContent = 'Data Explorer v' + ver;
-  const conf = await API.get_config();
-  if (conf.folder && await API.check_folder(conf.folder)) startLoad(conf.folder, conf.overrides || {});
-  else showSetup(null, conf.folder);
+  showSetup();
 }
 if (window.pywebview?.api) init(); else window.addEventListener('pywebviewready', init);
 

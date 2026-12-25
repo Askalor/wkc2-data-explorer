@@ -2,6 +2,7 @@
 // The real item icons live in the game (PS3 textures) and will replace these once that format is decoded.
 const ICON_PATHS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  swap: '<path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   chev: '<path d="M6 9l6 6 6-6"/>',
   left: '<path d="M15 5l-7 7 7 7"/>',

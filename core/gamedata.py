@@ -54,7 +54,8 @@ CAT = {
 # names from main_menu_text_en; Cudgel confirmed in game (Phoenix Hammer)
 WEAPON_TYPE = {2: 'Sword', 1: 'Shortsword', 3: 'Cleaver', 18: 'Longsword', 22: 'Katana', 19: 'Axe', 26: 'Cudgel',
                5: 'Spear', 23: 'Bow', 4: 'Staff'}
-RX_WEIGHT = re.compile(r'Weight:\s*(Light|Medium|Heavy)')
+RX_WEIGHT = re.compile(r'(?:Weight:\s*|重さ[::]\s*)(Light|Medium|Heavy|軽|中|重)')
+WEIGHT_JA = {'軽': 'Light', '中': 'Medium', '重': 'Heavy'}
 # NPC shop type = the script command that opens it (EBOOT names table 0x142988c: 1 RunItemShop, 2 RunWeaponShop,
 # 3 RunBuildShop, 4 RunJewelShop, 5 RunGuildShop, …); labels by what each sells. 5 = the Adventurer's Guild counter
 # (its own list holds quests; menu title seen in game).
@@ -1175,9 +1176,9 @@ def build(fs, progress=lambda m: None):
                 elif kind[0] in (82, 83):     # armor, shields, accessories: group by the description's weight
                     m = RX_WEIGHT.search(cur.get('d') or '')
                     if m:
-                        cur['t'] = m.group(1)
+                        cur['t'] = WEIGHT_JA.get(m.group(1), m.group(1))
                     if cur.get('st'):
-                        cur['st']['wt'] = m.group(1) if m else None
+                        cur['st']['wt'] = cur['t'] if m else None
                 sub = subcategory(*kind, code=cur['k'] or '')
                 if sub:
                     cur['s'] = sub

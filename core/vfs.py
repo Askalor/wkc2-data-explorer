@@ -9,6 +9,11 @@ import struct
 
 from .archives import Psarc, hpk_entries
 
+# The European (BCES01085) and Japanese (BCJS30042) games have the same files and tables as the US one (BLUS30784); only their
+# texts and text pictures are named enuk or ja instead of en. They are opened under the en name, so the app reads one set of names.
+LANGS = {c: re.compile(r'(?<=_)%s(?=[_./]|$)|(?<=/)%s(?=/)' % (c, c)) for c in ('enuk', 'ja')}
+COMMON_TEXT = '/data/rc/pack/text/gd_common_text_%s_'
+
 PKG_RX = re.compile(r'^(?P<slot>(?P<kind>[dp])(?P<num>\d+)[a-z])\.psarc(\.sdat)?$', re.I)
 
 
@@ -82,9 +87,19 @@ class GameFS:
             self.archives.append(a)
             for nm in a.names:
                 self.files[nm.lower()] = (i, nm)
+        self.lang = 'en'
+        if not self._has('en'):
+            self.lang = next((c for c in LANGS if self._has(c)), 'en')
+        own = LANGS.get(self.lang)
+        if own:                 # a file with the game's own code takes the place of a leftover _en one
+            self.files.update({own.sub('en', k): v for k, v in self.files.items() if own.search(k)})
+            self.files = {k: v for k, v in self.files.items() if not own.search(k)}
         alt = os.path.join(self.usrdir, 'backup')
         self.alternatives = [dict(slot=s['slot'], path=s['path']) for s in scan(alt)] if os.path.isdir(alt) else []
         self._hpk = {}
+
+    def _has(self, lang):
+        return any(f.startswith(COMMON_TEXT % lang) for f in self.files)
 
     # ---------- files ----------
     def exists(self, path):
@@ -100,14 +115,17 @@ class GameFS:
 
     def list(self, prefix='', suffix=''):
         pre, suf = prefix.lower(), suffix.lower()
-        return sorted(nm for _, nm in self.files.values() if nm.lower().startswith(pre) and nm.lower().endswith(suf))
+        own = LANGS.get(self.lang)
+        return sorted(own.sub('en', nm) if own else nm for k, (_, nm) in self.files.items() if k.startswith(pre) and k.endswith(suf))
 
     def hpk(self, path):
         """contents of an .hpk -> {name: bytes}"""
         k = path.lower()
         if k not in self._hpk:
             d = self.read(path)
-            self._hpk[k] = dict(hpk_entries(d)) if d[:4] == b'01PH' else {}
+            e = dict(hpk_entries(d)) if d[:4] == b'01PH' else {}
+            own = LANGS.get(self.lang)
+            self._hpk[k] = {own.sub('en', n): b for n, b in e.items()} if own else e
         return self._hpk[k]
 
     def tables(self):

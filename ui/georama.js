@@ -526,19 +526,19 @@ async function copyText(t) {
 }
 async function townList() {
   if (hasTownApi()) { try { TOWNS = await API.list_towns(); } catch (e) { TOWNS = []; } }
-  else { let m = {}; try { m = JSON.parse(localStorage.getItem(TOWN_LS) || '{}'); } catch (e) { /* none */ } TOWNS = Object.keys(m).map(name => ({name, time: m[name].t || 0})).sort((a, b) => b.time - a.time); }
+  else { let m = {}; try { m = JSON.parse(localStorage.getItem(TOWN_LS + (window.WKVER || '')) || '{}'); } catch (e) { /* none */ } TOWNS = Object.keys(m).map(name => ({name, time: m[name].t || 0})).sort((a, b) => b.time - a.time); }
 }
 async function townSave(name, data) {
   if (hasTownApi()) return API.save_town(name, data);
-  try { const m = JSON.parse(localStorage.getItem(TOWN_LS) || '{}'); m[name] = {t: Date.now() / 1000, d: data}; localStorage.setItem(TOWN_LS, JSON.stringify(m)); return true; } catch (e) { return false; }
+  try { const m = JSON.parse(localStorage.getItem(TOWN_LS + (window.WKVER || '')) || '{}'); m[name] = {t: Date.now() / 1000, d: data}; localStorage.setItem(TOWN_LS + (window.WKVER || ''), JSON.stringify(m)); return true; } catch (e) { return false; }
 }
 async function townLoad(name) {
   if (hasTownApi()) return API.load_town(name);
-  try { return JSON.parse(localStorage.getItem(TOWN_LS) || '{}')[name]?.d || null; } catch (e) { return null; }
+  try { return JSON.parse(localStorage.getItem(TOWN_LS + (window.WKVER || '')) || '{}')[name]?.d || null; } catch (e) { return null; }
 }
 async function townDelete(name) {
   if (hasTownApi()) return API.delete_town(name);
-  try { const m = JSON.parse(localStorage.getItem(TOWN_LS) || '{}'); delete m[name]; localStorage.setItem(TOWN_LS, JSON.stringify(m)); return true; } catch (e) { return false; }
+  try { const m = JSON.parse(localStorage.getItem(TOWN_LS + (window.WKVER || '')) || '{}'); delete m[name]; localStorage.setItem(TOWN_LS + (window.WKVER || ''), JSON.stringify(m)); return true; } catch (e) { return false; }
 }
 function townsHtml() {
   if (TOWNS === null) { townList().then(() => gcRender()); return ''; }

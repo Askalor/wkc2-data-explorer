@@ -5,11 +5,11 @@ const ST_COL = {1: '#5b9bff', 2: '#a17cf0', 3: '#f0715f', 4: '#e0b45c', 5: '#4fc
 let ST = null, STL = {}, STV = {}, STH = 0;
 function stLoad() {
   ST = {c: 1, lv: 80, rb: 0, on: {}};
-  try { Object.assign(ST, JSON.parse(localStorage.getItem(ST_KEY) || '{}')); } catch (e) { /* storage not available */ }
+  try { Object.assign(ST, JSON.parse(localStorage.getItem(ST_KEY + (window.WKVER || '')) || '{}')); } catch (e) { /* storage not available */ }
   for (const i of Object.keys(ST.on)) if (!stBy()[i]) delete ST.on[i];
   stStart();
 }
-const stSave = () => { try { localStorage.setItem(ST_KEY, JSON.stringify(ST)); } catch (e) { /* storage not available */ } };
+const stSave = () => { try { localStorage.setItem(ST_KEY + (window.WKVER || ''), JSON.stringify(ST)); } catch (e) { /* storage not available */ } };
 const stBy = () => stBy.d === D ? stBy.m : (STL = {}, stBy.d = D, stBy.m = Object.fromEntries((D.skills?.list || []).filter(r => r.tr).map(r => [r.i, r])));
 const stOf = c => Object.values(stBy()).filter(r => r.c === c).sort((a, b) => a.o - b.o);
 const stTotal = () => (D.skills.points.lv[ST.lv - 1] || 0) + ST.rb * D.skills.points.rb;
