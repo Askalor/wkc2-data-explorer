@@ -5,7 +5,8 @@ From the EBOOT:
 - target: T = [[0x14fb0fc] + 100]; the record in use is [T + 548] while the target is held (byte T + 552 = 2 or 3), else
   [T + 540], which the game moves by itself; +0 of the record = character id. Same rule as the game's Target window
   (0x895d7c, 0x896318) and the fight (0x299748). Characters: see core.meter.
-- enemy object, class 0x13595c8: +20 chara_base id, +48 HP, +58 MP, +60 level, +61 targets, +62 parts, +64 targets of
+- enemy object, class 0x13595c8: +20 chara_base id, +28 id of its stats row (0x39d9a8), whose row 111 names the .cfp
+  (0x3baf34 -> 0x5a7b10), +48 HP, +58 MP, +60 level, +61 targets, +62 parts, +64 targets of
   8 bytes (name crc, address of its text), +128 parts of 28 bytes (+8 function point crc, +12 max HP), +672 max HP, +674 max MP.
   A max HP of 16 bits with the top bit set is 32767 + rest * 100 (0x438288); the parts' one is used as it is (0x3a1894).
 - parts in the fight (0x56dac4): side S = [[0x14ff6b4] + 127692]; list at S + 16: nodes of 16 bytes (part state, key,
@@ -175,10 +176,12 @@ class Foe:
 
     @staticmethod
     def _rule(o, top, data):
-        """the rules of this enemy's .cfp: the one of its model, else one with the same function points"""
-        r = data['r'].get(data['b'].get('%08x' % struct.unpack('>I', o[20:24])[0], ''))
-        fits = lambda x: x and {f[0] for f in x['f']} >= set(top)
-        return r if fits(r) else next((x for x in data['r'].values() if fits(x)), None)
+        """the rules of this enemy's .cfp: the one its stats row names. An id with two files: its model's one, else the first
+        with the same function points. None when it is not known: never the rules of another monster"""
+        base, _x, sid = struct.unpack('>III', o[20:32])
+        own, names = data['b'].get('%08x' % base, ''), data['s'].get('%08x' % sid, [])
+        names = [data['r'][n] for n in sorted(names, key=lambda n: n != own)]
+        return next((r for r in names if {f[0] for f in r['f']} >= set(top)), names[0] if names else None)
 
     def _parts(self, o, data):
         top = {}

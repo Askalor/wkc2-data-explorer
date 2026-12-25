@@ -1496,6 +1496,13 @@ def build(fs, progress=lambda m: None):
         foe_win['k']['%08x' % (crc(fp) & 0xffffffff)] = ks
         if nt and nm[0] in 'ek':
             foe_win['r'][nm.rsplit('.', 1)[0]] = foe_rules(t, nt.group(1))
+    # s: stats id -> .cfp files (row 111; a few ids name another file in another table)
+    foe_win['s'] = {}
+    for (_table, sid), st in stats.items():
+        n = (st.get('mdl') or '').rsplit('.', 1)[0]
+        own = foe_win['s'].setdefault('%08x' % (sid & 0xffffffff), [])
+        if n in foe_win['r'] and n not in own:
+            own.append(n)
 
     def part_names(st):
         tgn = {k: names['chara_text_en.cfg.bin'].get(t) for k, t in st.get('tg', [])}
