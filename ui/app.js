@@ -322,7 +322,7 @@ const NAV = [
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer'], ['Combos', '#/tools/combos'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer'], ['Combos', '#/tools/combos'], ['Skill Tree', '#/tools/skilltree'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
@@ -385,6 +385,7 @@ P.home = () => {
     ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
     ${card('#/tools/optimizer', icon('tool'), 'Damage Optimizer', 'The Best Weapon, Upgrades and Armor for a Skill')}
     ${card('#/tools/combos', icon('tool'), 'Combos', 'The Best Combo of Each Weapon for the AC You Want to Spend')}
+    ${card('#/tools/skilltree', icon('book'), 'Skill Tree', 'Plan Your Skill Points, With What Each Skill Needs')}
     ${card('#/tools/aggro', icon('table'), 'Aggro', 'Who the Enemy Attacks and the Hate of Every Skill')}
     ${card('#/tools/print', icon('tool'), '3D Print', 'An Enemy in Any Pose, for 3D Printers')}
     ${card('#/tools/export', icon('file'), 'Model Export', 'Enemy Models for Blender and Other 3D Programs')}
@@ -2025,8 +2026,8 @@ P.skills = c => {
     <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs">AC Cost</th><th>Effect</th><th>Description</th><th title="What the hit's attack is made of (see the note below)">Damage Formula</th><th title="How strong the hit's stagger is, from 1 to 4 (see the note below)">Stagger</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
     ${skillHpTable(rows)}
     <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
-      <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows fewer skills than the file has
-      (Sword 66 of 74, Axe 62 of 70: the last ones of each list). Which skills it hides, and why, was not found in the game code yet.</p>
+      <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows only the skills of its own
+      list (<code>learning_skill.cfg.bin</code>, <code>0x46e820</code>): ${rows.filter(r => r.tr).length} of these ${rows.length}. See the <a href="#/tools/skilltree">Skill Tree</a>.</p>
     <p class="note">Damage Formula: weapon skills — the attack of the hit is your stored ATK (weapon and accessories) plus your stats
       × the skill's weights (<code>HPダメージ</code> row <code>180</code>, each step 0.1×; a skill without the row uses STR 1×, <code>0x5a6d88</code>);
       then Damage = (Attack − 0.5 × enemy VIT) × (1 + m), then × the skill's multiplier (“× 1.2”: <code>battle_cmd</code> row <code>710</code>,
@@ -2442,6 +2443,7 @@ function route() {
       : a === 'skills' && b === 'debuffs' ? P.debuffs()
       : a === 'skills' ? P.skills(+b || 1)
       : a === 'tools' && b === 'combos' ? P.combos()
+      : a === 'tools' && b === 'skilltree' ? P.skillTree()
       : a === 'tools' && b === 'meter' ? P.meter()
       : a === 'tools' && b === 'enemy' ? P.enemyWindow()
       : a === 'tools' && b === 'aggro' ? P.aggro()

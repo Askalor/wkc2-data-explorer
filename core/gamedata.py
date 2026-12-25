@@ -3,6 +3,7 @@
 Each block names the table it comes from. Field meanings are in docs/FORMATS.md;
 anything only "likely" is marked that way in the interface too.
 """
+import base64
 import os
 import re
 import struct
@@ -636,6 +637,68 @@ def command_names(fs):
     return out
 
 
+def skill_tree(fs):
+    """what the skill menu lists and what each skill needs, plus the skill points of the avatar.
+    Tree: learning_skill.cfg.bin (newest gd_main_menu pack), one block per character (100 [key] ... 199; the avatar's is
+    avatar_hum_m, picked by 0x46e6a0; the menu 0x631b0c walks it with 0x46e820). A skill = 110 [name] (crc32 = its
+    player_skill id), 112 [condition], 120/121 [needed skills] - 0x3becb8 makes it learnable when every skill of a group is
+    learned and the condition holds. Every skill has at most one group.
+    The condition of 16 skills is the flag of an Adventure Book entry (adv_book_reqmemo 150 [?, flag], 140 [?, person, place, text, title]).
+    Points: chara_btl_param row 420 value 9 (record +24) at Lv. 1, chara_levelup row 520 last value (+6) at every level
+    (0x3c5b54, 0x346454); a rebirth (qs0001.stb calls 0x346454 with 60, 40, 4) adds 40, at most 4 times.
+    -> ({skill id: [needed ids, [title, person, place] or None]}, {'lv': points at each level, 'rb': 40, 'rn': 4})"""
+    crc = lambda t: zlib.crc32(t.encode()) & 0xffffffff
+    packs = [p for p in fs.list('/data/rc/pack/game/menu/', '.hpk') if 'gd_main_menu' in p and 'learning_skill.cfg.bin' in fs.hpk(p)]
+    if not packs:
+        return {}, None
+    pk = fs.hpk(packs[-1])
+    s, rows = cfg_parse(pk['learning_skill.cfg.bin'])
+    tree, cond, cur, on = {}, {}, None, False
+    for x in rows:
+        p = [s.get(v) if t == 0 else v for v, t in zip(x['params'], x['types'])]
+        if x['id'] == 100:
+            on = p[0] == 'avatar_hum_m'
+        elif on and x['id'] == 110:
+            cur = crc(p[0])
+            tree[cur] = [[], None]
+        elif on and x['id'] == 121:
+            tree[cur][0] += [crc(q) for q in p if q]
+        elif on and x['id'] == 112 and isinstance(p[0], str):
+            raw = base64.b64decode(p[0])
+            k = raw.find(b'\x02\x34')           # the argument of GetTxtAdvByteFlag
+            if k >= 0:
+                cond[struct.unpack('>I', raw[k + 2:k + 6])[0]] = cur
+    if cond and 'adv_book_reqmemo.cfg.bin' in pk:
+        text = {}
+        for p in fs.list('/data/', '.hpk'):
+            if '_en' in p and 'adventurebook_text_en.cfg.bin' in fs.hpk(p):
+                ts, te = cfg_parse(fs.hpk(p)['adventurebook_text_en.cfg.bin'])
+                for x in te:
+                    for v, t in zip(x['params'][1:], x['types'][1:]):
+                        if t == 0 and v in ts:
+                            text[x['params'][0] & 0xffffffff] = ts[v]
+                            break
+        entry = None
+        for x in cfg_parse(pk['adv_book_reqmemo.cfg.bin'])[1]:
+            v = [q & 0xffffffff for q in x['params']]
+            if x['id'] == 140 and len(v) > 4:
+                entry = [text.get(v[4], ''), text.get(v[1], ''), text.get(v[2], '')]
+            elif x['id'] == 150 and entry and len(v) > 1 and v[1] in cond:
+                tree[cond[v[1]]][1] = entry
+    base, lv, key = 0, [], None
+    for x in cfg_parse(fs.hpk(COMMON).get('chara_btl_param.cfg.bin') or b'')[1]:
+        if x['id'] == 410:
+            key = x['params'][0] & 0xffffffff
+        elif x['id'] == 420 and key == crc('avatar_hum_m_prm0001'):
+            base = x['params'][9]
+    for x in cfg_parse(fs.hpk(COMMON).get('chara_levelup.cfg.bin') or b'')[1]:
+        if x['id'] == 510:
+            key = x['params'][0] & 0xffffffff
+        elif x['id'] == 520 and key == crc('wk_lvup_avatar_hum_m'):
+            lv.append((lv[-1] if lv else base) + x['params'][11])
+    return tree, dict(lv=lv, rb=40, rn=4)
+
+
 def skills(fs):
     """player skills of the eight skill wheels (player_skill.cfg.bin of the newest battle_param pack). One entry runs
     from row 110 [skill id] to row 120: 130 [wheel 1-8, group] (record +17; the menu lists a wheel's skills by it),
@@ -911,6 +974,12 @@ def skills(fs):
                            # slot statuses are added with time 0 = no time limit (0x583ad4 → 0x5a38b4(0))
                            bf=[dict(b, t=-1) for b in buffs[sid]] if src == 'sub' and sid in buffs else buffs.get(sid)))
     knight.sort(key=lambda r: r['o'])
+    tree, points = skill_tree(fs)
+    for r in lst:       # rq = the skills it needs, tr = 1: the skill menu lists it, bk = the Adventure Book entry that unlocks it
+        if r['i'] in tree:
+            r.update(tr=1, rq=tree[r['i']][0])
+            if tree[r['i']][1]:
+                r['bk'] = tree[r['i']][1]
     # wheel names and their descriptions (main_menu_text_en)
     info = {}
     for p in fs.list('/data/', '.hpk'):
@@ -926,7 +995,7 @@ def skills(fs):
                     info[m.group(1)] = m.group(2)
         if info:
             break
-    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, knight=knight, cmd_dmg=cmd_dmg, defend=hate.get(0x85321ea4))      # 防御, the Defend command
+    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, points=points, knight=knight, cmd_dmg=cmd_dmg, defend=hate.get(0x85321ea4))      # 防御, the Defend command
 
 
 def story_chapters(fs, quests):

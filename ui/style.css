@@ -884,3 +884,29 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .eres .restbl td.lv{color:var(--text);white-space:normal;max-width:230px}.eres .chips{margin:4px 0 8px}
 .reslv{margin:0 0 6px}.gseg.reslv{display:flex}.gseg.reslv button{flex:none;padding:0 12px;white-space:nowrap}select.reslv{max-width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;color:var(--text);padding:6px 10px;font:inherit;font-size:13px}
 .ailgen{cursor:pointer}.ailgen:hover td.lv{color:var(--accent)}.ailgen svg{width:14px;height:14px;margin-right:6px;vertical-align:-2px;transform:rotate(-90deg)}.ailgen.open svg{transform:none}.eres .ailtbl td.sub2{padding-left:28px;color:var(--mute)}
+
+/* ---------- Skill Tree ---------- */
+.stpage{height:100%;display:flex;flex-direction:column;padding:20px 26px 22px}
+.sttop{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.sttop h1{margin:0 8px 0 0}.stpage .chips{margin:14px 0}
+.stpage .chip{cursor:pointer}.stpage .chip small:empty{display:none}
+#stsp{flex:1;min-width:260px;display:flex;align-items:center;gap:14px;white-space:nowrap;color:var(--mute)}#stsp b{color:var(--text);font-size:16px}
+#stsp .left b{color:var(--green)}#stsp .neg,#stsp .neg b{color:var(--red)}
+.stbar{flex:1;height:8px;border-radius:9px;background:var(--panel2);overflow:hidden}.stbar i{display:block;height:100%;background:var(--accent);border-radius:9px;transition:width .2s}.stbar.over i{background:var(--red)}
+#stsp.shake{animation:stshake .35s}@keyframes stshake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+#sttree{position:relative;flex:1;min-height:380px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:radial-gradient(circle at 50% 50%,#151b29,#0a0c11 75%);cursor:grab;touch-action:none;user-select:none}
+#sttree.drag{cursor:grabbing}#sttree svg#stsvg{width:100%;height:100%;display:block}
+.stl path{fill:none;stroke:#465068;stroke-width:2.5;transition:stroke .15s,opacity .15s}.stl .x{stroke-width:1.3;opacity:.5}.stl .bk{stroke-dasharray:3 7}
+.stl path.on{stroke:var(--c);opacity:1}.stl .x.on{opacity:.55}.stl path.want{stroke:#fff;opacity:1}.stl path.lose{stroke:var(--red);opacity:1}
+.stn{cursor:pointer}.stn .bd{fill:#141924;stroke:#3a4357;stroke-width:2;transition:stroke .15s,fill .15s}.stn image{opacity:.6;transition:opacity .15s;pointer-events:none}
+.stn .nm,.sth .nm{fill:#a3abbc;font-size:12px;text-anchor:middle;paint-order:stroke;stroke:#0b0d12;stroke-width:4px;stroke-linejoin:round}
+.stn .sp circle{fill:#0b0d12;stroke:#3a4357;stroke-width:1.2}.stn .sp text{fill:#c3c9d6;font-size:10px;font-weight:700;text-anchor:middle}
+.stn.can .bd{stroke:#93a0ba}.stn.can image{opacity:.9}.stn.can .nm{fill:#d5dae4}
+.stn.on .bd{fill:color-mix(in srgb,var(--c) 24%,#10141d);stroke:var(--c);stroke-width:2.6;filter:drop-shadow(0 0 7px color-mix(in srgb,var(--c) 60%,transparent))}
+.stn.on image{opacity:1}.stn.on .nm{fill:#fff}.stn.on .sp circle{fill:var(--c);stroke:var(--c)}.stn.on .sp text{fill:#0b0d12}
+.stn.want .bd{stroke:#fff}.stn.want image{opacity:1}.stn.want .nm{fill:#fff}.stn.lose .bd{stroke:var(--red)}
+.sth circle{fill:#141924;stroke:var(--c);stroke-width:2.6}.sth .nm{fill:#fff;font-size:13px;font-weight:600}
+#stinf{position:absolute;top:12px;right:12px;width:270px;background:#10141dee;border:1px solid var(--line2);border-radius:10px;padding:13px 15px;pointer-events:none;font-size:13px}
+#stinf[hidden]{display:none}#stinf.l{right:auto;left:12px}#stinf h3{margin:0 0 6px;font-size:15px;text-transform:none;letter-spacing:0;color:var(--text)}#stinf h4{margin:10px 0 4px;font-size:11.5px;color:var(--mute)}#stinf p{margin:4px 0}
+.stt{display:flex;gap:12px;color:var(--mute)}.stt b{color:var(--text)}.stq div{color:var(--mute);padding:3px 0}.stq .ok{color:var(--green)}
+.stc{display:flex;justify-content:space-between;gap:8px;margin-top:11px;padding-top:9px;border-top:1px solid var(--line2);color:var(--accent2)}.stc b{color:var(--text)}.stc.no,.stc.lose{color:var(--red)}
+.stz{position:absolute;left:12px;bottom:12px;display:flex;gap:5px}.stz button{width:30px;height:30px;border-radius:7px;border:1px solid var(--line2);background:var(--panel);cursor:pointer;font-size:16px;line-height:1}.stz button:hover{border-color:#3a4458}
