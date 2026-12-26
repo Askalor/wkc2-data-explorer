@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **How to Obtain** now covers the items the game's scripts give: Story, Quest and Map Event, with the chapter, quest or map on the item's page (Knight's Ark, passes, letters, quest ingredients).
 - **Costume pieces**: each costume lists the pieces the character is shown in, and each piece the costumes it belongs to.
 - Items with no way to get them say what the game uses them for (Costume Piece, Used in Quest, Worn by Characters), or No Known Source.
-- **Unreleased & Test Content** table on the item categories: 71 unnamed, placeholder, "Debug" and 配信用 items and unfinished Georama parts, apart from the others.
+- **Unreleased & Test Content** table on the item categories: 146 unnamed, placeholder, "Debug" and 配信用 items, unfinished Georama parts and the items of quests that the game does not list ("Dlc Material" and what is made of it), apart from the others.
 - **Guild Concierge** (Items menu): the 730 items the concierge of a guild trades for zodiac Quartz and Gems, with the price, the guild level and the guild ranking each one needs. The page of each item shows its trade too, and How to Obtain says Guild Concierge.
 - **Zodiac Stones** (Guild Concierge page and the page of each stone): the chance of every stone when a quest is cleared with Guild Tokens, by the quest's Required GR, the result rank and Designated Quests, with the Prestige Points of each one.
 - Damage Optimizer: **Change** on each piece of the build shows the five other pieces that deal the most damage in its place, with the rest as it is. Green and red show the stats gained and lost. A click wears it, and the damage, the stats, the saved build and the calculator follow.
@@ -24,12 +24,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Crowd Control (hate), Blind Swing (hit chance) and Shield Splitter (your DEF + VIT). The calculator has a field for each one.
 
 ### Changed
+- The calculators (Damage Calculator, Optimizer, Combos) offer only what the game really gives: no Debug Sword, costume pieces, items with no known source or monsters of quests that the game does not list. Your own copies always stay.
+- Website: the Damage Calculator has new data, without the skills that were never released.
 - Skill, Buff and Debuff pages: the skills that players can never learn are in a table of their own, "Unreleased & Test Content", and are no longer offered in the calculators.
 - Fixed: Damage Optimizer, Items Only: every weapon is worked out with both kinds of skills it has: the ones with no element (STR and DEX) and the ones with an element (STR and INT). Before, the Bow only counted STR and INT, and the others only STR and DEX.
 - Damage Optimizer: the skill table shows the Turn Gauge and the Pause, so the Time per Use adds up. Of the animation and the turn gauge only the longer one counts; the other is grey.
 - Fixed: Damage Optimizer: a spell holds the next command until its effect is over, now read from the effect files of the game. Eclipse Gate takes 5.12 s after the cast, not 4.10 s; Hurricane, Agni's Fury, Electrocution, Holy Light and others also changed.
 - Damage Optimizer: the Staff button says that it is the Magic build.
 - Fixed: Damage Optimizer, Items Only: the text under a Staff build spoke of STR and DEX. The numbers were already right (MAG ATK and INT).
+
+### Fixed
+- Website: the Town Calculator and the Damage Calculator open again (they stopped at the choice of the game version).
 
 ## [0.1.5-alpha.1] - 2026-12-26
 - **Simpler menu**: Overlays (Wishlist, Damage Meter, Enemy Window), Tools (the calculators and planners) and Misc (formulas, 3D and game files) replace the long Tools list. Quests moved to World; Crafting Recipes and Live Inventory moved to Items. The group of the open page opens by itself, and the home page has the same groups.

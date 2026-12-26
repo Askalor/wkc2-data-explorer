@@ -36,18 +36,19 @@ const EQ = id => D.calc?.eq?.[id];
 // Shield: only with a Shortsword, Sword, Cleaver or Spear (weapon types 1, 2, 3, 5) — the rule as it works in the game
 // (reported by a player); the check itself was not found in the game code (the equip routine 0x3b6030 has none).
 const DC_SHIELD_TYPES = new Set([1, 2, 3, 5]);
-function dcAll(slot) {
+// own: also the items that nothing in the game gives (a copy the player has all the same)
+function dcAll(slot, own) {
   const out = [], seen = new Set();
   for (const [id, e] of Object.entries(D.calc?.eq || {})) {
     const ok = slot === 'w' ? e.s === 'w' : slot === 'sh' ? e.s === 'sh' : slot.startsWith('ac') ? e.s === 'ac'
       : e.s === 'ar' && e.p === +slot.slice(2);
     const n = iname(id);
-    if (ok && n && !/^[?(]/.test(n) && !seen.has(n)) { seen.add(n); out.push([n, id]); }
+    if (ok && n && !/^[?(]/.test(n) && (own || inGame(id)) && !seen.has(n)) { seen.add(n); out.push([n, id]); }
   }
   return out.sort((a, b) => a[0].localeCompare(b[0]));
 }
-function dcChoices(slot) {
-  const all = dcAll(slot);
+function dcChoices(slot, own) {
+  const all = dcAll(slot, own);
   if (slot === 'w' && DC?.slots?.sh?.id) return all.filter(([, id]) => DC_SHIELD_TYPES.has(EQ(id)?.t));
   if (slot === 'sh' && DC?.slots?.w?.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t)) return [];
   return all;
@@ -100,7 +101,7 @@ function dcOwnSlot(o) {
 const dcOwn = slot => { const ids = new Set(dcFit(slot)); return (DCI?.items || []).filter(o => ids.has(o.id) && !/^[?(]/.test(iname(o.id))); };
 // ids that fit a slot, every copy of a name included
 function dcFit(slot) {
-  const names = new Set(dcChoices(slot).map(([n]) => n));
+  const names = new Set(dcChoices(slot, true).map(([n]) => n));
   return Object.entries(D.calc?.eq || {}).filter(([id, e]) => names.has(iname(id)) && (slot === 'w' ? e.s === 'w' : slot === 'sh' ? e.s === 'sh' : slot.startsWith('ac') ? e.s === 'ac' : e.s === 'ar' && e.p === +slot.slice(2))).map(([id]) => id);
 }
 // short text of what a slot's item adds
@@ -1017,7 +1018,7 @@ function ocrParse(words) {
   }
   // equipment: a line whose letters end with an item's name (a few stray letters from the icon may come first)
   const names = new Map();
-  for (const [k] of DC_SLOTS) for (const [n, id] of dcAll(k)) { const key = ocrNorm(n); if (key.length >= 4 && !names.has(key)) names.set(key, id); }
+  for (const [k] of DC_SLOTS) for (const [n, id] of [...dcAll(k), ...dcAll(k, true)]) { const key = ocrNorm(n); if (key.length >= 4 && !names.has(key)) names.set(key, id); }
   const items = [];
   for (const r of rows) {
     const raw = r.ws.map(w => w.t).join(' ');

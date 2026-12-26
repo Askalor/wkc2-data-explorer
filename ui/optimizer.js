@@ -301,7 +301,7 @@ function opPieces(slot, src = OP.src) {
   if (src === 'mine') return DCI.items.filter(o => EQ(o.id) && fit(EQ(o.id)) && !opTest(o.id) && opCan(o.id)).map(opOwnPiece).filter(p => !opBare(p, slot));
   const seen = new Set(), out = [];
   for (const [id, e] of Object.entries(D.calc?.eq || {})) {
-    if (!fit(e) || opTest(id) || !opCan(id)) continue;
+    if (!fit(e) || opTest(id) || !inGame(id) || !opCan(id)) continue;
     const p = opPiece({...dcEmpty(), id, lv: opMax(id)}), k = iname(id) + '|' + JSON.stringify([p.st, p.atk, p.mag, p.hit, p.crit, p.A, p.g, p.d]);
     if (!opBare(p, slot) && !seen.has(k)) { seen.add(k); out.push(p); }
   }
@@ -313,7 +313,7 @@ function opPieces(slot, src = OP.src) {
 function opAppraised(fit) {
   const g = new Map(), out = [];
   for (const [id, roll] of Object.entries(D.apr || {})) {
-    const e = EQ(id); if (!e || !fit(e) || opTest(id) || !opCan(id)) continue;
+    const e = EQ(id); if (!e || !fit(e) || opTest(id) || !inGame(id) || !opCan(id)) continue;
     const k = JSON.stringify([roll, e.hit]); if (g.has(k)) g.get(k).push([id, e, roll]); else g.set(k, [[id, e, roll]]);
   }
   const beats = (a, b) => a.d[0] >= b.d[0] && a.d[1] >= b.d[1] && (a.g || 0) <= (b.g || 0);

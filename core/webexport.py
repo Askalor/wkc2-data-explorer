@@ -61,7 +61,7 @@ def export_web(data_json, fs, out, app_version, progress=lambda m: None):
 
 
 # what the Damage Calculator page reads from the data (ui/damage.js and the parts of ui/app.js it uses)
-DAMAGE_KEEP = ('calc', 'enhance', 'formulas', 'skills', 'maps', 'icons')
+DAMAGE_KEEP = ('no', 'calc', 'enhance', 'formulas', 'skills', 'maps', 'icons')
 
 
 def export_damage(data_json, out, app_version):

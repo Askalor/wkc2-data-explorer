@@ -2722,7 +2722,7 @@ def build(fs, progress=lambda m: None):
     for c, v in (sk_all.pop('cmd_dmg', None) or {}).items():
         if items.get(c, {}).get('g') == 'Consumables':
             items[c]['ad'] = v
-    return dict(
+    data = dict(
         icons=icons, item_icons=item_icons, sub_order=sub_order,
         type_order=list(WEAPON_TYPE.values()) + ['Light', 'Medium', 'Heavy'],
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
@@ -2744,3 +2744,40 @@ def build(fs, progress=lambda m: None):
                   foes={n: {q: {k: sorted(v) for k, v in d.items()} for q, d in qs.items()} for n, qs in calc_foes.items()},
                   mons={n: {k: {p: sorted(v) for p, v in d.items()} for k, d in ks.items()} for n, ks in calc_mons.items()}),
     )
+    data['no'] = no_source(data)
+    in_game_foes(data)
+    return data
+
+
+def no_source(d):
+    """ids of the items that nothing in the game gives. A drop, chest, reward, gathering point or script of a quest that is not in the
+    game's list (quest_summary) does not count, and what is crafted or appraised counts only when what it is made from can be had"""
+    quest = lambda q: not q or q in d['quests']
+    ok = {str(i) for k in ('start', 'packs', 'gprod', 'gdio', 'statues') for i, v in (d.get(k) or {}).items() if v}
+    ok |= {str(i) for i in d['gifts']} | {i for i, v in d['items'].items() if v.get('c') == 'Trade Goods'}
+    ok |= {str(t[0]) for s in d['shops'].values() for t in s['it']} | {str(t[0]) for t in d['trades'].get('it', [])}
+    ok |= set(d['stones'].get('pts', {}))
+    ok |= {str(c[1]) for c in d['chests'] if quest(c[3])}
+    ok |= {str(r[0]) for q, l in d['rewards'].items() if quest(q) for r in l}
+    ok |= {str(x[0]) for t in d['gather'] if quest(t.get('q')) for x in t['it']}
+    ok |= {i for i, l in d['scripts']['given'].items() if any(c.startswith('map_') or quest(c) for c, _ in l)}
+    for e in d['enemies']:
+        for v in e['vars']:
+            if v['drop'] is not None and any(quest(p.get('q')) for p in v['places']):
+                ok |= {str(x[0]) for b in (d['drops'].get(v['drop']) or []) for x in b['it']}
+    more = True
+    while more:
+        n = len(ok)
+        ok |= {str(r) for i, l in d['appraise'].items() if str(i) in ok for r in l}
+        ok |= {str(r['out']) for r in d['recipes'] if all(str(m[0]) in ok for m in r['mats'])}
+        more = len(ok) > n
+    return sorted(i for i in d['items'] if '@' not in i and i not in ok)
+
+
+def in_game_foes(d):
+    """the monsters of the calculators: only where the game has them (maps, and quests of its list)"""
+    c = d['calc']
+    c['foes'] = {n: k for n, qs in c['foes'].items() if (k := {q: v for q, v in qs.items() if q in d['quests']})}
+    place = lambda p: not p.startswith('q:') or p[2:] in d['quests']
+    c['mons'] = {n: k for n, ks in c['mons'].items()
+                 if (k := {s: w for s, pl in ks.items() if (w := {p: v for p, v in pl.items() if place(p)})})}

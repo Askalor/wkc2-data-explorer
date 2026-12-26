@@ -30,7 +30,7 @@ const cbName = sl => iname(sl.id) + (sl.own ? dcMark(sl) : sl.lv ? `+${sl.lv}` :
 function cbWeapons(c, lv, up) {
   const seen = new Set(), out = [];
   for (const [id, e] of Object.entries(D.calc.eq)) {
-    if (e.s !== 'w' || !cbIs(id, c) || opTest(id) || !/[A-Za-z]/.test(iname(id)) || e.u?.[3] > lv) continue;
+    if (e.s !== 'w' || !cbIs(id, c) || opTest(id) || !inGame(id) || !/[A-Za-z]/.test(iname(id)) || e.u?.[3] > lv) continue;
     const sl = {...dcEmpty(), id, lv: up === '' ? opMax(id) : Math.min(+up, opMax(id))}, it = dcItem(sl), k = iname(id) + '|' + JSON.stringify([it.stats, it.atk, it.crit, it.kinds, it.el]);
     if (seen.has(k)) continue;
     seen.add(k); out.push({key: id, name: `${cbName(sl)} · ATK ${it.atk}`, sl, atk: it.atk, own: !e.u || !!e.u[1], st: cbState({w: sl}, null, '', lv), sk: null});

@@ -51,9 +51,9 @@ function buildIndex() {
     .forEach(s => (X.soldAt[id] ||= []).push({sid, sh: s, cond, own})));
   X.tradeOf = {}; (D.trades?.it || []).forEach(t => X.tradeOf[t[0]] = t);
   // items of the scripts (only of quests and chapters the game lists) and the pieces of the costumes
-  const inGame = c => c.startsWith('map_') || D.quests[c];
-  X.given = {}; Object.entries(D.scripts?.given || {}).forEach(([i, l]) => { l = l.filter(v => inGame(v[0]) && !(v[0] === 'qm1000' && (D.start?.[i] || []).some(x => x.startsWith('bag:')))); if (l.length) X.given[i] = l; });
-  X.scriptUse = {}; Object.entries(D.scripts?.used || {}).forEach(([i, l]) => { l = l.filter(inGame); if (l.length) X.scriptUse[i] = l; });
+  const listed = c => c.startsWith('map_') || D.quests[c];
+  X.given = {}; Object.entries(D.scripts?.given || {}).forEach(([i, l]) => { l = l.filter(v => listed(v[0]) && !(v[0] === 'qm1000' && (D.start?.[i] || []).some(x => x.startsWith('bag:')))); if (l.length) X.given[i] = l; });
+  X.scriptUse = {}; Object.entries(D.scripts?.used || {}).forEach(([i, l]) => { l = l.filter(listed); if (l.length) X.scriptUse[i] = l; });
   X.wornBy = {}; Object.entries(D.costumes || {}).forEach(([c, l]) => l.forEach(i => { if (I(i)) (X.wornBy[i] ||= []).push(c); }));
   X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {}; X.gift = new Set(D.gifts || []);
   (D.chests || []).forEach(([map, id, n, q, pct, run]) => (X.chestIn[id] ||= []).push({map, n, q, pct, run}));
@@ -438,10 +438,13 @@ function catIcon(c) {
 const SCRIPT_KIND = c => c.startsWith('map_') ? 'Map Event' : c.startsWith('qm') ? 'Story' : 'Quest';
 // no way to get it, but the game does something with it: '' when nothing is known
 const itemUse = id => X.wornBy[id] ? 'Costume Piece' : X.scriptUse[id] ? 'Used in ' + [...new Set(X.scriptUse[id].map(SCRIPT_KIND))].join(' · ') : D.carried?.[id] ? 'Worn by Characters' : '';
-// never finished or only for tests: no way to get it, and no name, a placeholder name, "Debug" or 配信用 ("for distribution"),
+// never finished or only for tests: no way to get it, and made or given only by content that is not in the game (the "Dlc Material" of quests
+// that the game does not list), or no name, a placeholder name, "Debug" or 配信用 ("for distribution"),
 // or a Georama part still described as "Job Part (? ? ?)"
-const itemUnreleased = id => { const n = I(id)?.n || ''; return !itemSources(id) && !X.wornBy[id] && (/Debug|デバッグ|配信用/.test(n) || I(id).c === 'Georama Parts' && /[?？]\s*[?？]\s*[?？]/.test(I(id).d || '') || !X.scriptUse[id] && (!n.trim() || /^Name_/.test(n))); };
+const itemUnreleased = id => { const n = I(id)?.n || ''; return !inGame(id) && !X.wornBy[id] && ((X.madeBy[id] || X.rewardOf[id]) && !X.scriptUse[id] || /Debug|デバッグ|配信用/.test(n) || I(id).c === 'Georama Parts' && /[?？]\s*[?？]\s*[?？]/.test(I(id).d || '') || !X.scriptUse[id] && (!n.trim() || /^Name_/.test(n))); };
+const inGame = id => !(X.no ||= new Set(D.no || [])).has(String(id));      // something in the game gives it (gamedata.no_source)
 function itemSources(id) {
+  if (!inGame(id)) return '';
   return [D.start?.[id] && (I(id)?.g === 'Equipment' ? 'Starting Equipment' : 'Starting Items'), (I(id)?.c === 'Trade Goods' || D.packs?.[id]) && 'Online Store', X.gift.has(String(id)) && 'Georama Gift',
     (D.gprod?.[id]?.length || D.gdio?.[id]) && 'Georama', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.tradeOf[id] && 'Guild Concierge', D.stones?.pts?.[id] && 'Guild Tokens', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
     X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting', ...new Set((X.given[id] || []).map(v => SCRIPT_KIND(v[0])))].filter(Boolean).join(' · ');
@@ -2694,7 +2697,7 @@ async function startLoad(folder, overrides, ver = VER) {      // overrides null:
     }
     if (s.error) return showSetup(s.error, ver);
     VER = ver; window.WKVER = ver === 'US' ? '' : '.' + ver.toLowerCase();
-    $('#openbtn').innerHTML = `${icon('swap', 'currentColor')} ${GAME_VER[ver]}`; $('#openbtn').hidden = false;
+    $('#openbtn').innerHTML = `${icon('swap', 'currentColor')} ${GAME_VER[ver]}`; $('#openbtn').hidden = WEB;
     D = JSON.parse(await API.get_data());
     buildIndex(); buildPalette(); renderFoot();
     route();
@@ -2707,7 +2710,7 @@ async function init() {
   if (typeof liveInit === 'function') liveInit();
   const ver = await API.app_version();
   document.querySelector('.brand span').textContent = 'Data Explorer v' + ver;
-  showSetup();
+  if (WEB) startLoad('web', null, 'US'); else showSetup();      // the website has the data of one version, with no folder to choose
 }
 if (window.pywebview?.api) init(); else window.addEventListener('pywebviewready', init);
 
