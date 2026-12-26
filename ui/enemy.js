@@ -1,7 +1,7 @@
 'use strict';
 // ======================================================================
 // Enemy: level, HP and body parts of the targeted enemy, read from the running game (core/foe.py).
-// Used by its window over the game (enemy.html) and by its page in the app (Tools → Enemy Window).
+// Used by its window over the game (enemy.html) and by its page in the app (Overlays → Enemy Window).
 // ======================================================================
 function enemyUI(el) {
   const E = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -52,7 +52,7 @@ function enemyUI(el) {
 // ---------- page in the app ----------
 if (typeof P !== 'undefined') {
   P.enemyWindow = () => {
-    crumbs([['Tools', '#/'], ['Enemy Window', '#/tools/enemy']]);
+    crumbs([['Overlays', '#/'], ['Enemy Window', '#/tools/enemy']]);
     setTimeout(() => {
       const el = $('#enbox');
       if (!el) return;

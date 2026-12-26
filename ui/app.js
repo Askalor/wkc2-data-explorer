@@ -315,20 +315,26 @@ document.addEventListener('click', ev => {
 // sidebar
 // ======================================================================
 const NAV = [
-  {t: 'Items', i: 'box', items: [['Weapons', '#/items/Weapons'], ['Armor', '#/items/Armor'], ['Shields', '#/items/Shields'], ['Accessories', '#/items/Accessories'], ['Consumables', '#/items/Consumables'], ['Materials', '#/items/Materials'], ['Others', '#/items/group/Other']]},
+  {t: 'Items', i: 'box', items: [['Weapons', '#/items/Weapons'], ['Armor', '#/items/Armor'], ['Shields', '#/items/Shields'], ['Accessories', '#/items/Accessories'], ['Consumables', '#/items/Consumables'], ['Materials', '#/items/Materials'], ['Others', '#/items/group/Other'], ['Crafting Recipes', '#/craft'], ['Live Inventory', '#/tools/live']]},
   {t: 'Knight', i: 'shield', items: [['Weapons', '#/items/Artifact%20Weapons'], ['Armor', '#/items/Artifact%20Armor'], ['Shields', '#/items/Artifact%20Shields'], ['Accessories', '#/items/Artifact%20Accessories']]},
-  {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather'], ['Enemies', '#/enemies']]},
-  {t: 'Quests', i: 'scroll', items: [['Quest List', '#/quests']]},
+  {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather'], ['Enemies', '#/enemies'], ['Quests', '#/quests']]},
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
-  {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer', 'Beta'], ['Combos', '#/tools/combos'], ['Skill Tree', '#/tools/skilltree'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Overlays', i: 'layers', items: [['Wishlist', '#/wishlist'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy']]},
+  {t: 'Tools', i: 'tool', items: [['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer', 'Beta'], ['Skill Tree', '#/tools/skilltree'], ['Combos', '#/tools/combos'], ['Town Calculator', '#/tools/georama']]},
+  {t: 'Misc', i: 'file', items: [['Game Formulas', '#/tools/formulas'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
-const navOpen = new Set(['Items', 'Knight', 'World']);
+const navOpen = new Set(['Items', 'Overlays']);
+let navAt = '';
 function renderNav() {
-  const h = location.hash || '#/';
+  const h = location.hash || '#/', on = href => h === href || h.startsWith(href + '/');
+  if (navAt !== h) {      // another page: its group opens by itself
+    navAt = h;
+    const g = NAV.find(x => x.items.some(i => on(i[1])));
+    if (g) navOpen.add(g.t);
+  }
   $('#nav').innerHTML = NAV.map(g => `<div class="grp${navOpen.has(g.t) ? ' open' : ''}"><button data-grp="${esc(g.t)}">${icon(g.i, 'currentColor')}<span>${esc(g.t)}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${ICON_PATHS.chev}</svg></button><ul>${
-    g.items.map(([l, href, tag]) => `<li><a href="${href}" class="${h === href || h.startsWith(href + '/') ? 'on' : ''}">${esc(l)}${tag ? `<span class="navtag">${tag}</span>` : ''}</a></li>`).join('')}</ul></div>`).join('');
+    g.items.map(([l, href, tag]) => `<li><a href="${href}" class="${on(href) ? 'on' : ''}">${esc(l)}${tag ? `<span class="navtag">${tag}</span>` : ''}</a></li>`).join('')}</ul></div>`).join('');
 }
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-grp]');
@@ -363,6 +369,8 @@ P.home = () => {
   ${sec('Items', '', 'var(--accent)')}<div class="cards">
     ${card('#/items', icon('sword'), 'Items', count(nItems, 'item', 'items'))}
     ${card('#/items/group/Artifacts', icon('shield'), 'Knight', 'Artifact Weapons, Armor, Shields, Accessories')}
+    ${card('#/craft', icon('hammer'), 'Crafting Recipes', count(D.recipes.length, 'recipe', 'recipes'))}
+    ${card('#/tools/live', icon('box'), 'Live Inventory', 'Your Items, Read From RPCS3 While You Play')}
   </div>
   ${sec('World', '', 'var(--green)')}<div class="cards">
     ${card('#/maps', icon('map'), 'Maps', count(Object.keys(X.maps).length, 'map', 'maps'))}
@@ -370,26 +378,26 @@ P.home = () => {
     ${card('#/enemies', icon('skull'), 'Enemies', count(D.enemies.length, 'enemy', 'enemies'))}
     ${card('#/quests', icon('scroll'), 'Quests', count(Object.keys(D.quests).filter(isQuest).length, 'quest', 'quests'))}
   </div>
-  ${sec('Items & Forge', '', 'var(--gold)')}<div class="cards">
-    ${card('#/craft', icon('hammer'), 'Crafting Recipes', count(D.recipes.length, 'recipe', 'recipes'))}
-  </div>
   ${sec('Georama', '', 'var(--accent)')}<div class="cards">
     ${card('#/georama', icon('house'), 'Georama', 'Residents, Houses, Job Parts, Stats')}
   </div>
-  ${sec('Tools', '', 'var(--violet)')}<div class="cards">
+  ${sec('Overlays', '', 'var(--red)')}<div class="cards">
     ${card('#/wishlist', icon('star'), 'Wishlist', 'What You Want to Make and the Materials Still Missing')}
-    ${card('#/tools/live', icon('box'), 'Live Inventory', 'Your Items, Read From RPCS3 While You Play')}
     ${card('#/tools/meter', icon('tool'), 'Damage Meter', 'Who Dealt, Took and Healed How Much, While You Play')}
     ${card('#/tools/enemy', icon('tool'), 'Enemy Window', 'Level, HP and Body Parts of Your Target, While You Play')}
-    ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama Stats Planner')}
+  </div>
+  ${sec('Tools', '', 'var(--violet)')}<div class="cards">
     ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
     ${card('#/tools/optimizer', icon('tool'), 'Damage Optimizer', 'The Best Weapon, Upgrades and Armor for a Skill')}
-    ${card('#/tools/combos', icon('tool'), 'Combos', 'The Best Combo of Each Weapon for the AC You Want to Spend')}
     ${card('#/tools/skilltree', icon('book'), 'Skill Tree', 'Plan Your Skill Points, With What Each Skill Needs')}
+    ${card('#/tools/combos', icon('tool'), 'Combos', 'The Best Combo of Each Weapon for the AC You Want to Spend')}
+    ${card('#/tools/georama', icon('tool'), 'Town Calculator', 'Georama Stats Planner')}
+  </div>
+  ${sec('Misc', '', 'var(--gold)')}<div class="cards">
+    ${card('#/tools/formulas', icon('table'), 'Game Formulas', 'Damage and Other Rules')}
     ${card('#/tools/aggro', icon('table'), 'Aggro', 'Who the Enemy Attacks and the Hate of Every Skill')}
     ${card('#/tools/print', icon('tool'), '3D Print', 'An Enemy in Any Pose, for 3D Printers')}
     ${card('#/tools/export', icon('file'), 'Model Export', 'Enemy Models for Blender and Other 3D Programs')}
-    ${card('#/tools/formulas', icon('table'), 'Game Formulas', 'Damage and Other Rules')}
     ${card('#/tools/files', icon('file'), 'Loaded Files', count(D.game.packages.length, 'package', 'packages'))}
     ${card('#/tools/inspector', icon('table'), 'Table Inspector', 'Raw Game Tables')}
   </div>`);
@@ -1613,7 +1621,7 @@ const MAPS3D = {
 };
 let MAP3D = null;
 P.map3d = code => {
-  crumbs([['Tools', ''], ['3D Maps (Test)', '']]);
+  crumbs([['Misc', '#/'], ['3D Maps (Test)', '']]);
   const cfg = MAPS3D[code];
   setTimeout(async () => {
     const box = document.getElementById('map3d'), pick = document.getElementById('m3pick');
@@ -1753,7 +1761,7 @@ function enemyPane(foes, maps, q) {
 const gatherPane = (maps, q) => maps.map(m => `<div class="qgmap" data-map="${m}"><div id="qgm-${m}"></div><div id="qgs-${m}"><span class="sub">…</span></div></div>` +
   loadMinimap(m, q, 'qgm-' + m, maps.length > 1 ? mname(m) : 'Map', null, {only: g => /^G\d+$/.test(g)}) + gatherSpots(m, q, 'qgs-' + m, '', true)).join('');
 P.quests = () => {
-  crumbs([['Quests', '#/'], ['Quest List', '#/quests']]);
+  crumbs([['World', '#/'], ['Quests', '#/quests']]);
   const rows = Object.entries(D.quests).filter(([q]) => isQuest(q)).map(([q, x]) => ({q, x, maps: [...(X.quests[q]?.maps || [])], type: QTYPE[x.k]}));
   return page(`<h1>Quests</h1><p class="lead">Quests registered in the game catalog (quest_summary), with the kind the game gives them.</p>` + table('qs', [
     ...questCols(true),
@@ -1764,7 +1772,7 @@ P.quests = () => {
 };
 P.quest = q => {
   const x = D.quests[q] || {}, qi = X.quests[q] || {maps: new Set(), enemies: [], gather: {}};
-  crumbs([['Quests', '#/'], ['Quest List', '#/quests'], [x.t || q, '']]);
+  crumbs([['World', '#/'], ['Quests', '#/quests'], [x.t || q, '']]);
   const qmap = (x.maps || []).find(m => m[0] === 'f') || (x.maps || [])[0] || [...qi.maps][0];
   const pic = x.img && qmap ? questPic(qmap, x.img) : '';
   const maps = [...new Set([...(x.maps || []).filter(m => D.maps[m] || X.maps[m]), ...qi.maps])];
@@ -1848,7 +1856,7 @@ function questRewards(q, rw) {
 
 // ---------- crafting ----------
 P.craft = () => {
-  crumbs([['Items & Forge', '#/'], ['Crafting Recipes', '#/craft']]);
+  crumbs([['Items', '#/'], ['Crafting Recipes', '#/craft']]);
   const rows = D.recipes.map((r, i) => ({...r, i}));
   // categories in the same order as the item groups; each chip shows the most common icon of its results
   const used = new Set(rows.map(r => I(r.out)?.c).filter(Boolean));
@@ -1866,7 +1874,7 @@ P.craft = () => {
 P.recipe = i => {
   const r = D.recipes[i];
   if (!r) return page('<h1>Recipe Not Found</h1>');
-  crumbs([['Items & Forge', '#/'], ['Crafting Recipes', '#/craft'], [iname(r.out), '']]);
+  crumbs([['Items', '#/'], ['Crafting Recipes', '#/craft'], [iname(r.out), '']]);
   return page(`<div class="hero"><div class="ic">${iicon(r.out)}</div><div><h1>${esc(iname(r.out))}${r.qty > 1 ? ' ×' + r.qty : ''}</h1><div class="meta"><span>Crafting Recipe</span>${r.cond ? `<span class="pill">${typeof r.cond === 'string' ? 'Unlocks: ' + esc(r.cond) : 'Has an unlock condition'}</span>` : ''}</div></div></div>
   <div class="stats"><div class="stat"><small>Cost</small><b>${fmtN(r.cost)} G</b></div>${r.rank ? `<div class="stat"><small>Binding Rank Needed</small><b>${r.rank}</b></div>` : ''}</div>
   <h3>Materials</h3>` + table('rm', [
@@ -1883,7 +1891,7 @@ P.recipe = i => {
 const fTb = (h, rows, w = 900) => `<div class="tbl" style="max-width:${w}px;margin:8px 0"><table><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const fFold = (t, h) => `<details class="fold" style="max-width:900px"><summary>${t}</summary>${h}</details>`;
 P.formulas = () => {
-  crumbs([['Tools', '#/'], ['Game Formulas', '#/tools/formulas']]);
+  crumbs([['Misc', '#/'], ['Game Formulas', '#/tools/formulas']]);
   const F = D.formulas || {};
   if (!F.dmg) return page('<h1>Game Formulas</h1><p class="sub">The formula constants were not found in the game files.</p>');
   return page(`<h1>Game Formulas</h1><p class="lead">How the game works out damage, step by step. To see it with your own equipment, use the
@@ -1903,7 +1911,7 @@ P.formulas = () => {
 // ---------- Aggro: the hate of every skill ----------
 // battle_cmd row 720 (r.ht = the two parts), the share of the damage and the fall with time from battle_base (D.formulas.hate)
 P.aggro = () => {
-  crumbs([['Tools', '#/'], ['Aggro', '#/tools/aggro']]);
+  crumbs([['Misc', '#/'], ['Aggro', '#/tools/aggro']]);
   const H = D.formulas?.hate, S = D.skills || {}, cls = S.classes || [], pct = H ? +(H.dmg * 100).toFixed(1) : 0;
   const tot = r => r.ht[0] + r.ht[1], sg = n => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtN(Math.abs(n)), nm = r => r.n;
   // the parts: r.ht[0] falls H.fall[0] a second, r.ht[1] (and the hate from damage) H.fall[1]; most a list keeps: 10,000 and 20,000 (0x570380)
@@ -2341,7 +2349,7 @@ function fDurability() {
       <code>0x3ef0ec</code>, <code>0x3e4f18</code>. What lowers it during play was not read.</p>`;
 }
 P.files = () => {
-  crumbs([['Tools', '#/'], ['Loaded Files', '#/tools/files']]);
+  crumbs([['Misc', '#/'], ['Loaded Files', '#/tools/files']]);
   const g = D.game, ov = g.packages.some(p => p.override);
   let h = `<h1>Loaded Files</h1><p class="lead">Packages read from the game folder, in layers: a file in a higher package replaces the same file in a lower one.</p>
   <div class="stats"><div class="stat"><small>Game</small><b>${esc(g.id || '?')}</b></div><div class="stat"><small>Version (PARAM.SFO)</small><b>${esc(g.ver || '?')}</b></div><div class="stat"><small>Packages</small><b>${g.packages.length}</b></div></div>
@@ -2366,14 +2374,14 @@ P.files = () => {
 };
 let INSP = null;
 P.inspector = (hpk, name) => {
-  crumbs([['Tools', '#/'], ['Table Inspector', '#/tools/inspector']]);
+  crumbs([['Misc', '#/'], ['Table Inspector', '#/tools/inspector']]);
   if (!INSP) {
     API.list_tables().then(t => { INSP = t; route(); });
     return page('<h1>Table Inspector</h1><p><span class="spin"></span>Listing tables…</p>');
   }
   if (name) {
     hpk = decodeURIComponent(hpk); name = decodeURIComponent(name);
-    crumbs([['Tools', '#/'], ['Table Inspector', '#/tools/inspector'], [name, '']]);
+    crumbs([['Misc', '#/'], ['Table Inspector', '#/tools/inspector'], [name, '']]);
     API.dump_table(hpk, name).then(t => {
       const el = $('#rawt'); if (!el) return;
       const rows = t.rows.map((r, i) => ({i, id: r[0], p: r[1], t: r[2]}));

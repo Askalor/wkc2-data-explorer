@@ -226,7 +226,7 @@ function wlSearch(q) {
 }
 
 P.wishlist = () => {
-  crumbs([['Wishlist', '#/wishlist']]);
+  crumbs([['Overlays', '#/'], ['Wishlist', '#/wishlist']]);
   if (!WL.ids) API.wishlist_items().then(ids => { WL.ids = ids; });
   API.get_wishlist().then(l => { WL.list = l; if ($('#wlrows')) $('#wlrows').dataset.sig = ''; wlTick(); });
   API.overlay_settings().then(o => { const c = $('#wlov'); if (c) c.checked = o.on; if ($('#wlop')) { $('#wlop').value = o.opacity; $('#wlopv').textContent = o.opacity + '%'; } });

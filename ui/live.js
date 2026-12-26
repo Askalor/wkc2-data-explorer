@@ -1,6 +1,6 @@
 'use strict';
 // ======================================================================
-// Live Inventory (Tools): the player's items read from RPCS3's memory while the game runs (read only).
+// Live Inventory (Items): the player's items read from RPCS3's memory while the game runs (read only).
 // Python side: core/live.py. Memory map: docs/FORMATS.md → Save file → In memory.
 // ======================================================================
 const LV = {timer: null, last: null, sig: '', places: ''};
@@ -83,7 +83,7 @@ function lvTick() {
 }
 
 P.live = () => {
-  crumbs([['Tools', '#/'], ['Live Inventory', '#/tools/live']]);
+  crumbs([['Items', '#/'], ['Live Inventory', '#/tools/live']]);
   LV.sig = ''; LV.places = '';
   if (!LV.timer) LV.timer = setInterval(lvTick, 2000);
   setTimeout(lvTick);

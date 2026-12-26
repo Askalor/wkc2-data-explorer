@@ -1,4 +1,4 @@
-// Tools → 3D Print and Model Export: pick an enemy, its look, a motion and a frame, the parts; save the file
+// Misc → 3D Print and Model Export: pick an enemy, its look, a motion and a frame, the parts; save the file
 // (main.py Api.export_model → core/export.py)
 let X3 = null;                                     // {view, model, motions, path}
 // "?" marks: hover (or click) to read what an option does
@@ -52,7 +52,7 @@ function x3all() {
 P.export3d = (mode, ei, mi) => {
   const print = mode === 'print';
   const title = print ? '3D Print' : 'Model Export';
-  crumbs([['Tools', '#/'], [title, '#/tools/' + mode]]);
+  crumbs([['Misc', '#/'], [title, '#/tools/' + mode]]);
   const list = x3all(), e = list.find(x => x.k === ei) || null, cur = e ? e.k : null;
   const look = e ? Math.min(+mi || 0, e.looks.length - 1) : 0;
   const tabs = `<div class="xptabs"><a class="${print ? 'on' : ''}" href="#/tools/print${cur !== null ? '/' + cur + '/' + look : ''}">3D Print</a>` +

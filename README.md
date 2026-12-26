@@ -121,7 +121,7 @@ pyinstaller --noconfirm --windowed --name "WKC2 Data Explorer" --add-data "ui;ui
 The app is created in `dist\WKC2 Data Explorer\` and runs without Python.
 </details>
 
-> **Tip:** point the app to a **copy** of the game folder instead of the one RPCS3 uses (copy `dev_hdd0\game\BLUS30784` somewhere else). The app never writes to the game files, but a copy keeps your installed game safe and lets you keep the original data even after you mod the game. If your installed game has been modded, you can still compare against the original using **Tools → Loaded Files**.
+> **Tip:** point the app to a **copy** of the game folder instead of the one RPCS3 uses (copy `dev_hdd0\game\BLUS30784` somewhere else). The app never writes to the game files, but a copy keeps your installed game safe and lets you keep the original data even after you mod the game. If your installed game has been modded, you can still compare against the original using **Misc → Loaded Files**.
 
 ## How It Works
 

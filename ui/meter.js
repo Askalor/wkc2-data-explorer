@@ -1,7 +1,7 @@
 'use strict';
 // ======================================================================
 // Damage Meter: who dealt, took and healed how much in the quest, read from the running game (core/meter.py).
-// Used by its window over the game (meter.html) and by its page in the app (Tools → Damage Meter).
+// Used by its window over the game (meter.html) and by its page in the app (Overlays → Damage Meter).
 // ======================================================================
 const DM_TABS = [['Damage', 'Damage'], ['Taken', 'Taken'], ['Healing', 'Healing'], ['MP', 'MP Restored']];
 // one color per player (core/meter.py COLORS = 8)
@@ -51,7 +51,7 @@ function meterUI(el) {
 // ---------- page in the app ----------
 if (typeof P !== 'undefined') {
   P.meter = () => {
-    crumbs([['Tools', '#/'], ['Damage Meter', '#/tools/meter']]);
+    crumbs([['Overlays', '#/'], ['Damage Meter', '#/tools/meter']]);
     setTimeout(() => {
       const el = $('#dmbox');
       if (!el) return;
