@@ -243,7 +243,7 @@ async function drawThumbs() {
 const TB = {};
 let NAVR = null;      // going back or forward: how the page was left (navState)
 function table(id, cols, rows, opt = {}) {
-  TB[id] = {cols, rows, opt, st: NAVR?.tb[id] || (opt.keep && TB[id]?.st) || {f2: opt.filter2?.def || '', k: opt.sort ?? null, d: opt.dir ?? 1, q: '', f: '', lim: opt.limit || 300}};
+  TB[id] = {cols, rows, opt, st: NAVR?.tb[id] || (opt.keep && TB[id]?.st) || {k: opt.sort ?? null, d: opt.dir ?? 1, q: '', f: '', lim: opt.limit || 300}};
   rows.forEach(r => { r._s ??= cols.map(c => c.s ? c.s(r) : (c.v ? c.v(r) : '')).join(' ').toLowerCase(); });
   const st = TB[id].st;
   // filter as chips (icon + name + count) instead of a drop-down when the filter gives icons
@@ -254,7 +254,7 @@ function table(id, cols, rows, opt = {}) {
   // a second filter, always as chips (e.g. enemy size)
   const fc2 = opt.filter2 ? `<div class="chips sm tchips">` + opt.filter2.opts.map(([v, l]) => {
     const n = v ? rows.filter(r => opt.filter2.fn(r, v)).length : rows.length;
-    return n || !v ? `<a class="chip${(st.f2 || '') === v ? ' on' : ''}" data-tc2="${id}" data-v="${v}">${esc(l)}${opt.filter2.def ? '' : ` <small>${fmtN(n)}</small>`}</a>` : '';
+    return n || !v ? `<a class="chip${(st.f2 || '') === v ? ' on' : ''}" data-tc2="${id}" data-v="${v}">${esc(l)} <small>${fmtN(n)}</small></a>` : '';
   }).join('') + `</div>` : '';
   const tools = opt.search === false ? fc + fc2 : fc + fc2 + `<div class="tools"><input data-tq="${id}" placeholder="${esc(opt.ph || 'Filter…')}" value="${esc(st.q)}">${
     opt.filter && !opt.filter.icon ? `<select data-tf="${id}">${opt.filter.opts.map(([v, l]) => `<option value="${v}"${st.f === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''
@@ -784,7 +784,7 @@ P.item = id => {
   const tr = X.tradeOf[id], zg = Object.keys(D.trades?.group || {}).find(g => D.trades.group[g].includes(+id));
   if (tr) h += `<h3>Guild Concierge</h3><p class="sub">Traded for zodiac stones by your guild's concierge. ${TRADE_DAY} <a href="#/concierge">See every trade</a></p>` + table('itrade', tradeCols(false), [tradeRow(tr)], {search: false});
   if (D.stones?.pts?.[id]) h += `<h3>Guild Tokens</h3><p class="sub">${STONE_HOW()} Chance of each stone to be this one, by the result of the quest:</p>` +
-    table('istones', [{l: 'Quest', h: g => stoneQuest(g)}, ...stoneRanks(g => [g, id])], D.stones.it, {search: false});
+    table('istones', [{l: 'Quest', h: g => stoneQuest(g)}, ...STONE_RANKS.map(([l, k]) => ({l, n: 1, h: g => stoneChance(g, k, id)}))], D.stones.it, {search: false});
   if (zg) h += `<h3>Used at the Guild Concierge</h3><p class="sub">One of the stones of Group ${zg}. <a href="#/concierge">See what it pays for</a></p>`;
   const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
   const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
@@ -1589,16 +1589,19 @@ const tradeCols = short => [
 const STONE_HOW = () => { const n = Object.entries(D.stones.n), [a, b] = n[0][1], most = n.at(-1);
   return `Clear a quest with Guild Tokens spent on it: ${a === b ? a : `${a}–${b}`} stones for 1 token, up to ${most[1][1]} for ${most[0]}.`; };
 const stoneQuest = g => `Required GR ${g[1] ? `${g[0]}–${g[1]}` : g[0] + '+'}${g[2] ? ' <span class="pill">Designated Quest</span>' : ''}`;
-// one column per result rank; pick: row -> [table of the quest, stone]
-const stoneRanks = pick => ['S', 'A', 'B', 'C', 'D'].map((l, k) => ({l, n: 1, h: r => {
-  const [g, id] = pick(r), rank = g[3][k] || [], w = rank.find(x => x[0] === +id)?.[1];
-  return w ? (100 * w / rank.reduce((a, x) => a + x[1], 0)).toFixed(1) + '%' : '<span class="sub">—</span>';
-}}));
+// one column per result rank, D to S. A table of the file has its rows from S to D
+const stoneChance = (g, k, id) => { const rank = g[3][k] || [], w = rank.find(x => x[0] === +id)?.[1];
+  return w ? (100 * w / rank.reduce((a, x) => a + x[1], 0)).toFixed(1) + '%' : '<span class="sub">—</span>'; };
+const STONE_RANKS = [['D', 4], ['C', 3], ['B', 2], ['A', 1], ['S', 0]];
+// every chance at once: the GR ranges side by side, a table for normal and one for designated quests
 function stonePane() {
-  const T = D.stones, ids = Object.values(D.trades.group).flat().filter(i => T.pts[i]), key = g => g[0] + '|' + g[2], gs = [...T.it].sort((a, b) => a[2] - b[2] || a[0] - b[0]);
-  return `<p class="sub">${STONE_HOW()} Chances by the result of the quest:</p>` +
-    table('stones', [{l: 'Stone', h: r => ilink(r.id)}, {l: 'Prestige', n: 1, h: r => T.pts[r.id]}, ...stoneRanks(r => [r.g, r.id])],
-      gs.flatMap(g => ids.map(id => ({g, id}))), {search: false, filter2: {def: key(gs[0]), opts: gs.map(g => [key(g), `${g[2] ? 'Designated · ' : ''}GR ${g[1] ? `${g[0]}–${g[1]}` : g[0] + '+'}`]), fn: (r, v) => key(r.g) === v}});
+  const T = D.stones, ids = Object.values(D.trades.group).flat().filter(i => T.pts[i]);
+  return `<p class="sub">${STONE_HOW()} Chance of each stone, by the quest's Required GR and its result:</p>` + [0, 1].map(des => {
+    const gs = T.it.filter(g => g[2] === des).sort((a, b) => a[0] - b[0]);
+    return `<h3>${des ? 'Designated Quests' : 'Normal Quests'}</h3><div class="tbl zst"><table><thead><tr><th rowspan="2">Stone</th><th rowspan="2" class="n">Prestige</th>${
+      gs.map(g => `<th colspan="5" class="gr">GR ${g[1] ? `${g[0]}–${g[1]}` : g[0] + '+'}</th>`).join('')}</tr><tr>${gs.map(() => STONE_RANKS.map(([l], i) => `<th class="n${i ? '' : ' gr'}">${l}</th>`).join('')).join('')}</tr></thead><tbody>${
+      ids.map(id => `<tr><td>${ilink(id)}</td><td class="n">${T.pts[id]}</td>${gs.map(g => STONE_RANKS.map(([, k], i) => `<td class="n${i ? '' : ' gr'}">${stoneChance(g, k, id)}</td>`).join('')).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }).join('');
 }
 P.concierge = () => {
   crumbs([['Items', '#/'], ['Guild Concierge', '']]);

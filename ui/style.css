@@ -921,3 +921,6 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .navtag{margin-left:8px;padding:1px 7px;border-radius:20px;background:var(--gold);color:#17130a;font-size:10.5px;font-weight:700}
 .wip{display:flex;align-items:center;gap:14px;margin:14px 0;padding:13px 16px;border:1px solid var(--gold);border-left-width:5px;border-radius:10px;background:color-mix(in srgb,var(--gold) 13%,transparent)}
 .wip b{color:var(--gold);font-size:15px;white-space:nowrap}
+/* Zodiac Stones: two GR ranges side by side */
+.zst th.gr[colspan]{text-align:center}
+.zst .gr{border-left:1px solid var(--line)}
