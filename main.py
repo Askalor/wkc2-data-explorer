@@ -925,14 +925,14 @@ class Api:
         except Exception:
             return False
 
-    # ---------- saved towns (Town Calculator) ----------
-    # each town is a JSON file in <settings folder>/towns, so it stays after the app or the PC is closed
-    def _town_file(self, name):
+    # ---------- saved towns (Town Calculator) and builds (Damage Optimizer) ----------
+    # each one is a JSON file in <settings folder>/towns or /builds, so it stays after the app or the PC is closed
+    def _saved_file(self, kind, name):
         n = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', str(name or '').strip())[:80].strip('. ')
-        return os.path.join(self._dir('towns'), n + '.json') if n else None
+        return os.path.join(self._dir(kind), n + '.json') if n else None
 
-    def list_towns(self):
-        d = self._dir('towns')
+    def _saved_list(self, kind):
+        d = self._dir(kind)
         out = []
         try:
             for f in os.listdir(d):
@@ -942,8 +942,8 @@ class Api:
             pass
         return sorted(out, key=lambda x: -x['time'])
 
-    def save_town(self, name, data):
-        f = self._town_file(name)
+    def _saved_write(self, kind, name, data):
+        f = self._saved_file(kind, name)
         if not f:
             return False
         os.makedirs(os.path.dirname(f), exist_ok=True)
@@ -951,27 +951,27 @@ class Api:
             json.dump(data, fh, ensure_ascii=False)
         return True
 
-    def load_town(self, name):
-        f = self._town_file(name)
+    def _saved_read(self, kind, name):
+        f = self._saved_file(kind, name)
         try:
             return json.load(open(f, encoding='utf-8')) if f else None
         except (OSError, ValueError):
             return None
 
-    def delete_town(self, name):
-        f = self._town_file(name)
+    def _saved_delete(self, kind, name):
+        f = self._saved_file(kind, name)
         try:
             os.remove(f)
             return True
         except (OSError, TypeError):
             return False
 
-    def export_town(self, name, data):
-        """save a town to a file the user picks (to keep it elsewhere or share it)"""
+    def _saved_export(self, what, name, data):
+        """save a town or a build to a file the user picks (to keep it elsewhere or share it)"""
         import webview
         r = self._window.create_file_dialog(webview.SAVE_DIALOG, directory=os.path.expanduser('~'),
-                                            save_filename=(str(name or 'Town').strip() or 'Town') + '.wkc2town.json',
-                                            file_types=('Town files (*.json)',))
+                                            save_filename='%s.wkc2%s.json' % (str(name or what).strip() or what, what.lower()),
+                                            file_types=('%s files (*.json)' % what,))
         path = r if isinstance(r, str) else (r[0] if r else None)
         if not path:
             return False
@@ -979,17 +979,53 @@ class Api:
             json.dump(data, fh, ensure_ascii=False, indent=1)
         return True
 
-    def import_town(self):
-        """read a town file the user picks; returns its data or None"""
+    def _saved_import(self, what):
+        """read a town or build file the user picks; returns its data or None"""
         import webview
         r = self._window.create_file_dialog(webview.OPEN_DIALOG, directory=os.path.expanduser('~'),
-                                            file_types=('Town files (*.json)', 'All files (*.*)'))
+                                            file_types=('%s files (*.json)' % what, 'All files (*.*)'))
         if not r:
             return None
         try:
             return json.load(open(r[0], encoding='utf-8'))
         except (OSError, ValueError):
             return None
+
+    def list_towns(self):
+        return self._saved_list('towns')
+
+    def save_town(self, name, data):
+        return self._saved_write('towns', name, data)
+
+    def load_town(self, name):
+        return self._saved_read('towns', name)
+
+    def delete_town(self, name):
+        return self._saved_delete('towns', name)
+
+    def export_town(self, name, data):
+        return self._saved_export('Town', name, data)
+
+    def import_town(self):
+        return self._saved_import('Town')
+
+    def list_builds(self):
+        return self._saved_list('builds')
+
+    def save_build(self, name, data):
+        return self._saved_write('builds', name, data)
+
+    def load_build(self, name):
+        return self._saved_read('builds', name)
+
+    def delete_build(self, name):
+        return self._saved_delete('builds', name)
+
+    def export_build(self, name, data):
+        return self._saved_export('Build', name, data)
+
+    def import_build(self):
+        return self._saved_import('Build')
 
     # ---------- screenshot reader (Damage Calculator) ----------
     def read_screenshot(self):

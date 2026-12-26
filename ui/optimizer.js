@@ -537,7 +537,10 @@ function opChosen(c) {
 const OP_OWN = dcOwn0();
 const opOwnTxt = r => !r ? '' : {press: `${OP_OWN.press} Presses`, dist: 'Next to the Enemy', hp: 'At Full HP', hate: `At ${OP_OWN.hate} Hate`, hit: `Hit Chance ${r[1]}%`}[r[0]];
 const opTick = () => new Promise(r => setTimeout(r, 0));
-async function opRun() {
+// what a result keeps about the run: the enemies and the choices it was made with
+const opInfo = (foes, rows, real, full, t0) => ({rowsAll: rows, alt: null, lost: OP.lose, foes: foes.length, names: new Set(foes.map(f => f.n)).size, rows: rows.length, full, ms: Date.now() - t0, el: OP.tm === 'one' || opIsNeutral() ? '' : OP.el, size: OP.tm === 'one' ? 'all' : OP.size, any: opIsAny(), items: opItems(), weak: opIsNeutral() ? opAsked().map(k => [k, -opWeakVal(foes, k)]) : null, real, foesOf: foes, who: OP.who, src: OP.src, up: OP.up, time: OP.time, pick: 0, cls: 0});
+// saved: a build put back (opLoadBuild): its own weapons and pieces, with no search
+async function opRun(saved = null) {
   const job = ++OPJ, t0 = Date.now(), say = t => { const e = document.getElementById('opmsg'); if (e) e.textContent = t; };
   const stop = () => job !== OPJ;
   OPR = {busy: true}; opRender(); await opTick();
@@ -550,7 +553,7 @@ async function opRun() {
   if (!foes.length) return fail(!opIsNeutral() && DC_ELEM.includes(OP.el) && OP.tm !== 'one' ? `No enemy weak to ${OP.el} in these levels.` : 'No enemy of a quest in these levels.');
   const weapons = opPieces('w'), P = [], fixed = OP.ws.length ? opPieces('w', 'all') : [], chosen = OP.ws.map(id => fixed.find(w => opWid(w) === id)).filter(Boolean), picks = chosen.length > 0;
   // one entry per weapon class (its best weapon is searched), or per fixed weapon when the user picked some
-  const list = picks ? chosen.map(w => ({c: DC_WCLASS[w.t], W: [w]})) : cls.map(c => ({c, W: weapons.filter(w => DC_WCLASS[w.t] === c)}));
+  const list = saved ? saved.ws.map(x => ({c: DC_WCLASS[x.w.t], W: [x.w]})) : picks ? chosen.map(w => ({c: DC_WCLASS[w.t], W: [w]})) : cls.map(c => ({c, W: weapons.filter(w => DC_WCLASS[w.t] === c)}));
   if (!list.length) return fail('Pick at least one weapon class.');
   for (const {c, W} of list) {
     const S = opItems() ? Object.assign(opPlains(c), {best: false}) : opGroup(opChosen(c), !opPicked(c)), name = opClassName(c);
@@ -562,6 +565,14 @@ async function opRun() {
   for (const k of ['sh', 'ar2', 'ar3', 'ar4', 'ar5', 'ac']) pool[k] = k === 'ac' ? opFrontAc(opPieces(k), allS) : opFront(opPieces(k), allS);
   const bases = {}, base = t => bases[t] = bases[t] || opBase(t);
   const mk = (w, S, m = 1) => ({w, S, m, B: base(w.t)});
+  if (saved) {
+    const jobsOf = (k, w) => ({w, S: P[k].S, m: 1, B: base(w.t)}), set = saved.set, all = [{set, d: 1, t: 0}];
+    const val = (p, w) => opScore(opBuild(base(w.t), w, opShield(w) ? set : {...set, sh: null}), p.S, full);
+    const ws = saved.ws.map((x, k) => ({k, c: P[k].c, w: x.w, v: val(P[k], x.w), part: x.part || 1}));
+    const res = P.map((p, k) => ({k, c: p.c, S: p.S, list: [{w: ws[k].w, set, v: ws[k].v, b: ws[k].v, all}]}));
+    OPR = {...opInfo(foes, rows, real, full, t0), res, jobsOf, saved: saved.name, now: P.length > 1 ? null : opNow(P, full, base), shared: P.length > 1 ? {set, ws, all, t: ws.reduce((t, x) => t + x.part, 0) / ws.length} : null};
+    return opRender();
+  }
   // the best weapons of one class, each with the pieces that suit it
   const solo = async (p, top) => {
     let W = p.W.map(w => ({w, v: opScore(opBuild(base(w.t), w, {}), p.S, R)})).sort((a, b) => b.v - a.v);
@@ -627,7 +638,7 @@ async function opRun() {
     await opTick(); if (stop()) return;
     const l = opAlts(o.ws ? o.ws.map(x => jobsOf(x.k, x.w)) : [jobsOf(0, o.w)], o.set, full, rows, need); o.all = l;
   }
-  OPR = {res, shared, rowsAll: rows, jobsOf, alt: null, lost: OP.lose, foes: foes.length, names: new Set(foes.map(f => f.n)).size, rows: rows.length, full, ms: Date.now() - t0, el: OP.tm === 'one' || opIsNeutral() ? '' : OP.el, size: OP.tm === 'one' ? 'all' : OP.size, any: opIsAny(), items: opItems(), weak: opIsNeutral() ? opAsked().map(k => [k, -opWeakVal(foes, k)]) : null, real, foesOf: foes, who: OP.who, src: OP.src, up: OP.up, time: OP.time, pick: 0, cls: 0, now: OP.src === 'mine' ? opNow(P, full, base) : null};
+  OPR = {...opInfo(foes, rows, real, full, t0), res, shared, jobsOf, now: OP.src === 'mine' ? opNow(P, full, base) : null};
   opRank(OPR);
   opRender();
 }
@@ -648,6 +659,75 @@ function opNow(P, full, base) {
   for (const o of on) { const p = opPiece(dcOwnSlot(o)), e = EQ(o.id); if (e.s === 'w') w = p; else set[e.s === 'sh' ? 'sh' : e.s === 'ac' ? (set.ac1 ? 'ac2' : 'ac1') : 'ar' + e.p] = p; }
   const p = w && P.find(x => x.c === DC_WCLASS[w.t]);
   return p ? {c: p.c, w, set, v: opScore(opBuild(base(w.t), w, set), p.S, full)} : null;
+}
+
+// ---------- saved builds: the build on the screen and the choices it was made with, kept as the saved towns are ----------
+const OPB_LS = 'wkc2.builds', opbApi = () => !!(API && API.list_builds);
+const OP_KEEP = ['who', 'sex', 'lv', 'gr', 'pas', 'src', 'cls', 'sk', 'tm', 'lo', 'hi', 'foe', 'flv', 'time', 'el', 'up', 'goal', 'tg', 'size', 'wk', 'we', 'lose', 'gap', 'buf', 'bal', 'minDef', 'minRes', 'apr'];
+let OPBL = null, OPB_MSG = '', OPB_NAME = '', OPB_OPEN = false, OPB_ASK = false;
+const opbAll = () => { try { return JSON.parse(localStorage.getItem(OPB_LS + (window.WKVER || '')) || '{}'); } catch (e) { return {}; } };
+const opbPut = m => { try { localStorage.setItem(OPB_LS + (window.WKVER || ''), JSON.stringify(m)); return true; } catch (e) { return false; } };
+async function opbList() {
+  if (opbApi()) { try { OPBL = await API.list_builds(); } catch (e) { OPBL = []; } }
+  else OPBL = Object.entries(opbAll()).map(([name, x]) => ({name, time: x.t || 0})).sort((a, b) => b.time - a.time);
+}
+const opbSave = (name, d) => opbApi() ? API.save_build(name, d) : opbPut({...opbAll(), [name]: {t: Date.now() / 1000, d}});
+const opbLoad = name => opbApi() ? API.load_build(name) : opbAll()[name]?.d || null;
+const opbDelete = name => { if (opbApi()) return API.delete_build(name); const m = opbAll(); delete m[name]; return opbPut(m); };
+function opbData() {
+  const V = opView(), set = {};
+  for (const [k, p] of Object.entries(V.alts[OPR.alt].set)) if (p) set[k] = p.sl;
+  return {v: 1, kind: 'build', game: D.game?.id || '', saved: new Date().toISOString(), opts: Object.fromEntries(OP_KEEP.map(k => [k, OP[k]])),
+    ws: OPR.shared ? OPR.shared.ws.map(x => ({sl: x.w.sl, part: x.part * V.alts[OPR.alt].d})) : [{sl: V.cur.w.sl}], set};
+}
+async function opLoadBuild(name, d) {
+  if (d?.kind !== 'build' || !Array.isArray(d.ws)) return 'This file is not a saved build.';
+  let lost = 0;
+  const piece = sl => { if (EQ(sl?.id)) return opPiece({...dcEmpty(), ...sl}); lost++; return null; };
+  const ws = d.ws.map(x => ({w: piece(x.sl), part: +x.part || 1})).filter(x => x.w && DC_WCLASS[x.w.t]), set = {sh: null, ac1: null, ac2: null};
+  if (!ws.length) return 'The weapon of this build is not in this version of the game.';
+  for (const k of [...OP_ARMOR, 'ac1', 'ac2']) if (d.set?.[k]) set[k] = piece(d.set[k]);
+  // only choices of the kind this page has
+  for (const k of OP_KEEP) if (d.opts?.[k] != null && typeof d.opts[k] === typeof OP[k] && Array.isArray(d.opts[k]) === Array.isArray(OP[k])) OP[k] = d.opts[k];
+  OP.ws = []; opDefaults(); opSave();
+  await opRun({name, ws, set});
+  return lost ? `Loaded, but ${lost} piece${lost > 1 ? 's' : ''} not found in this version of the game ${lost > 1 ? 'were' : 'was'} left out.` : '';
+}
+function opBuildsHtml() {
+  if (OPBL === null) { if (!OPB_ASK) { OPB_ASK = true; opbList().then(() => opRender()); } return ''; }
+  const when = t => t ? new Date(t * 1000).toLocaleString() : '', ready = !!OPR?.res;
+  return `<div class="dcbox"><div class="dch"><h3>Saved Builds</h3></div><div class="gcopt">
+      <label>Name <input type="text" data-opbn maxlength="60" placeholder="My Build" value="${esc(OPB_NAME)}" style="width:180px"></label>
+      <button class="btn" data-opbs${ready ? '' : ' disabled title="Find a build first"'}>Save</button>
+      <div class="gtdd"><button class="btn" data-opbo aria-expanded="${OPB_OPEN}">Load (${OPBL.length}) <span class="gtcar">▾</span></button>
+        ${OPB_OPEN ? `<div class="gtlist">${OPBL.length ? OPBL.map((t, i) => `<div class="gtrow${t.name === OPB_NAME ? ' on' : ''}">
+          <button class="gtpick" data-opbl="${i}" title="Load this build"><b>${esc(t.name)}</b><span class="sub">${esc(when(t.time))}</span></button>
+          <button class="gx" data-opbd="${i}" aria-label="Delete ${esc(t.name)}" title="Delete"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"></path></svg></button></div>`).join('')
+          : '<div class="sub gtnone">No saved builds yet. Type a name and press Save.</div>'}</div>` : ''}</div>
+      ${opbApi() ? `<button class="btn" data-opbe${ready ? '' : ' disabled title="Find a build first"'}>Export to File</button> <button class="btn" data-opbi>Import from File</button>` : ''}
+    </div>${OPB_MSG ? `<p class="sub">${esc(OPB_MSG)}</p>` : ''}</div>`;
+}
+function opBuildsBind(el) {
+  const $ = k => el.querySelector(`[data-opb${k}]`), msg = m => { OPB_MSG = m; opRender(); }, typed = () => ($('n').value || '').trim();
+  if (!$('n')) return;
+  $('n').oninput = e => { OPB_NAME = e.target.value; };
+  $('s').onclick = async () => {
+    const name = typed(); if (!name) return msg('Type a name first.');
+    if (OPBL.some(t => t.name === name) && !confirm(`Replace the saved build "${name}"?`)) return;
+    OPB_NAME = name; const ok = await opbSave(name, opbData()); await opbList(); msg(ok ? `Saved "${name}".` : 'Could not save.');
+  };
+  $('o').onclick = async () => { OPB_OPEN = !OPB_OPEN; if (OPB_OPEN) await opbList(); opRender(); };
+  el.querySelectorAll('[data-opbl]').forEach(b => b.onclick = async () => {
+    const name = OPBL[+b.dataset.opbl].name, d = await opbLoad(name); OPB_OPEN = false;
+    if (!d) return msg('Could not read that build.');
+    OPB_NAME = name; msg(await opLoadBuild(name, d) || `Loaded "${name}".`);
+  });
+  el.querySelectorAll('[data-opbd]').forEach(b => b.onclick = async () => {
+    const name = OPBL[+b.dataset.opbd].name; if (!confirm(`Delete the saved build "${name}"?`)) return;
+    await opbDelete(name); await opbList(); msg(`Deleted "${name}".`);
+  });
+  if ($('e')) $('e').onclick = async () => { if (await API.export_build(typed() || 'Build', opbData())) msg('Exported.'); };
+  if ($('i')) $('i').onclick = async () => { const d = await API.import_build(); if (d) msg(await opLoadBuild('', d) || 'Imported. Type a name and press Save to keep it in the list.'); };
 }
 
 // ---------- the page ----------
@@ -730,6 +810,7 @@ function opView() {
 const opOpen = (k, d) => OP.open[k] ?? d;
 const opBox = (k, title, d, body, sum = '', tip = '', cls = '') => `<details class="dcbox opfold ${cls}" data-opf="${k}"${opOpen(k, d) ? ' open' : ''} data-d="${+d}"><summary><h3>${title}</h3>${tip ? dcTip(tip) : ''}<span class="sub">${sum}</span></summary>${body}</details>`;
 function opAltHtml(V) {
+  if (OPR.saved != null) return '';      // a saved build is shown as it is
   const seg = [1, 2, 5, 10].map(n => `<button data-opl="${n}"${OP.lose === n ? ' class="on"' : ''}>${n}%</button>`).join('');
   const B = opBase(V.cur.w.t), KS = DC_SLOTS.slice(1).map(x => x[0]), same = (a, b) => a?.id === b?.id && a?.key === b?.key;
   const row = (x, i) => {
@@ -777,8 +858,8 @@ function opResult() {
   }
   const R0 = r.res[0], l = R0.list, V = opView(), x = V.cur, set = V.set, t = opSkillRows(R0.c, x.w, set);
   const now = r.now, xv = x.v * V.alts[r.alt].d, gain = now ? xv / now.v - 1 : 0;
-  return `<div class="dcbox"><div class="dch"><h3>Best Weapons</h3><span class="sub">${unit}, ${r.any ? 'average over every weakness' : 'each with its best armor'}</span>${opOpenBtn()}</div>
-      <div class="opws">${l.slice(0, 5).map((y, i) => `<button data-opi="${i}"${y === x ? ' class="on"' : ''}><i>${i + 1}</i>${iimg(y.w.id)}<span><b>${opName(y.w)}</b><small>${esc(opUp(y.w) || D.items[y.w.id]?.t || '')}</small></span><em>${fmtN(Math.round(y.b))}<small>${y.b < l[0].b ? '−' + dcNum((1 - y.b / l[0].b) * 100, 1) + '%' : 'Best'}</small></em></button>`).join('')}</div>
+  return `<div class="dcbox"><div class="dch"><h3>${r.saved != null ? 'Saved Build' : 'Best Weapons'}</h3><span class="sub">${unit}${r.any ? ', average over every weakness' : r.saved != null ? '' : ', each with its best armor'}</span>${opOpenBtn()}</div>
+      <div class="opws">${l.slice(0, 5).map((y, i) => `<button data-opi="${i}"${y === x ? ' class="on"' : ''}>${r.saved != null ? '' : `<i>${i + 1}</i>`}${iimg(y.w.id)}<span><b>${opName(y.w)}</b><small>${esc(opUp(y.w) || D.items[y.w.id]?.t || '')}</small></span><em>${fmtN(Math.round(y.b))}<small>${y.b < l[0].b ? '−' + dcNum((1 - y.b / l[0].b) * 100, 1) + '%' : r.saved != null ? '' : 'Best'}</small></em></button>`).join('')}</div>
       ${now ? `<p class="opnow">${esc(r.who)} now: ${opName(now.w)}, ${fmtN(Math.round(now.v))}. ${gain > 0.0005 ? `This build: <b>+${dcNum(gain * 100, 1)}%</b>.` : (r.alt ? 'More protection, less damage than now.' : 'Already the best with these choices.')}</p>` : ''}
       ${miss(V)}${opSetHtml(x.w, set)}${info}</div>${opAltHtml(V)}${opStatsHtml(t)}${opWeakHtml(V)}
     ${opBox('sk', `${esc(opClassName(R0.c))} Skills With This Build`, false, t.html, opBurdenHtml(t))}${opLearn(R0, x.w, set)}`;
@@ -841,7 +922,7 @@ function opRender() {
       ${OP.time ? `<div class="opl opgap"><span>Pause Between Attacks</span>${seg('gap', [[0, '0 s', 'No pause at all'], [0.5, '0.5 s'], [1, '1 s'], [2, '2 s']], OP.gap)}</div>` : ''}`, OP.time ? `Per Minute, ${OP.gap} s Pause` : 'Per Use', 'Damage per Minute: what counts in a long fight. One use takes the cast (spells and charged skills) plus the turn gauge (the weight of everything worn, which the game shows as Burden) or the animation, whichever is longer, and then your own pause: moving, getting staggered, choosing what to do. Air skills count the jump from the ground. Damage per Use: what one use deals on average, misses and criticals counted. Every stat of the armor and accessories counts in both (STR, DEX, AGI and the others, hit rate, critical, ATK). Only DEF and RES are not weighed, because they do not change the damage you deal; clothes without any DEF are left out.')}
     ${opBox('src', 'Items', false, `${seg('src', [['all', 'Every Item', 'Every item of the game at its highest enhancement'], ['mine', 'My Items', DCI.items.length ? `${DCI.items.length} pieces` : 'Open the game in RPCS3 to read your items', !DCI.items.length]], OP.src)}
       ${OP.src === 'mine' ? `<div class="opl"><span>Upgrades</span>${seg('up', [['max', 'Fully Upgraded', 'Which of your items is worth upgrading'], ['now', 'As They Are', 'What to wear today']], OP.up)}</div>` : ''}<p class="sub">${OP.src === 'mine' ? (OP.up === 'now' ? 'Your copies exactly as they are today.' : 'Your copies at their highest level, whatever level they have today. The element they already have and appraised copies stay as they are.') : 'Fully upgraded. Appraisal is random, so it is not counted.'}</p>`, OP.src === 'mine' ? 'My Items' : 'Every Item')}
-    <button class="btn opgo" data-opgo${OPR?.busy ? ' disabled' : ''}>Find the Best Build</button></aside><div class="opout">${out}</div></div>`;
+    <button class="btn opgo" data-opgo${OPR?.busy ? ' disabled' : ''}>Find the Best Build</button></aside><div class="opout">${opBuildsHtml()}${out}</div></div>`;
   const q = (s, f) => el.querySelectorAll(s).forEach(f), num = new Set(['lv', 'gr', 'lo', 'hi', 'flv', 'minDef', 'minRes']);
   // a new choice makes the old result wrong, so it goes
   const re = () => { OPJ++; OPR = null; opSave(); opRender(); };
@@ -854,7 +935,8 @@ function opRender() {
   q('[data-opkc]', b => b.onclick = () => { delete OP.sk[b.dataset.opkc]; re(); });
   q('[data-opd]', d => d.ontoggle = () => { DCM['op' + d.dataset.opd] = d.open; });
   q('[data-opf]', d => d.ontoggle = () => { const k = d.dataset.opf; if (opOpen(k, !!+d.dataset.d) !== d.open) { OP.open[k] = d.open; opSave(); } });
-  q('[data-opgo]', b => b.onclick = () => opRun());
+  q('[data-opgo]', b => b.onclick = () => { OPB_MSG = ''; opRun(); });
+  opBuildsBind(el);
   q('[data-opi]', b => b.onclick = () => { OPR.pick = +b.dataset.opi; OPR.alt = null; opRender(); });
   q('[data-opbuf]', i => i.onchange = () => { if (i.value) OP.buf[i.dataset.opbuf] = i.value; else delete OP.buf[i.dataset.opbuf]; re(); });
   q('[data-opl]', b => b.onclick = () => { OP.lose = +b.dataset.opl; OPR.alt = null; opRank(OPR); opSave(); opRender(); });

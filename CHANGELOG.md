@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Damage Optimizer: **Saved Builds**. Save the build on the screen with a name, load it later, or export it to a file. Works as the saved towns of the Town Calculator.
 - Damage Optimizer: a **Balanced** build, now the default: the armor and accessories that protect the most while giving up at most 5% of the damage. Most Damage is the other choice. Minimum DEF and Minimum RES can be set.
 - Damage Optimizer: **Appraised Armor** (off by default) also tries armor and shields that come from the appraiser with rank G and the three stats that help the most. Only pieces that can really be obtained.
 - Damage Optimizer: Detonator, Dauntless Charge, Twin Charge and Streak Rush now have their time and damage per minute. They showed "Not Worked Out".
