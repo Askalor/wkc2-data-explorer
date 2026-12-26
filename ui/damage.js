@@ -528,7 +528,7 @@ function dcMult(sk) {
 }
 // what a skill with a rule of its own adds to a hit x (dm.r, core.gamedata), like the other bonuses of 0x58f760 (added to the hit
 // after the critical, before the whole part). s: {press, dist: 0 near / 1 / 2 far, hp: share of HP left, hate}
-const dcOwn0 = () => ({press: 30, dist: 2, hp: 1, hate: 300});
+const dcOwn0 = () => ({press: 30, dist: 0, hp: 1, hate: 300});
 function dcOwnAdd(r, x, s) {
   if (!r || r[0] === 'hit') return 0;
   if (r[0] === 'press') return f32(x * f32(f32(Math.min(r[1], Math.trunc(s.press / 5) * 5) / 100) * r[2]));

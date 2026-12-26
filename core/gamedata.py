@@ -211,8 +211,9 @@ def skill_motions(fs):
     seconds]. From the motion lists of the battle packages (MOT_INFO_START "name", speed, blend, first, last): the game
     turns frames into time with (last - first) / (2 x speed x 30) (0x271188, 0x508f9c; 30 = frame rate, 0x73c9c). The fighter
     keeps the state until the motion reaches its last frame (0x207f20, 0x252700, 0x2605c0). Names that
-    data/rc/action/editchara.sact plays as a sequence: the sum of its motions, or nothing when a script moves the character
-    (dashes, whose time depends on the distance). Two more keys:
+    data/rc/action/editchara.sact plays as a sequence: the sum of its motions. Skills that run to the target (script Dash and
+    DashAttack) -> dict(b, e: seconds of the motions before and after the run, v: [first speed, highest, acceleration] when the
+    run has a length of its own, see dash_time). Two more keys:
     'air'   seconds an air skill (PlayAbilityAir, editchara.nut) spends before its own motion: the jump motion to its end and
             the rise of at least 10 units at 150 units a second (3 frames of 1/30 s)
     'magic' a spell once cast: state 54 plays its motion, then state 55 lasts 1,000 ms (0x24a15c, 0x251bb0)"""
@@ -248,6 +249,18 @@ def skill_motions(fs):
                 h = t + spell[x][1] if spell[x][1] else h
                 t += spell[x][0]
             out[key(n)] = [round(t, 3), round(h, 3)]
+        # Dash with id 0 runs the reach of the command (row 640, second value), through the target (movMoveToTarget, common.nut)
+        d = re.search(r'ACT_CALL_SCRIPT\s*"Dash"\s*,\s*1\s*,\s*0\s*,\s*"([^"]+)"\s*,\s*"[^"]+"\s*,\s*"([^"]+)"\s*,\s*\d+\s*,\s*"[^"]+"\s*,\s*"([^"]+)"', body)
+        if d and d[1] in spell and d[2] in spell:
+            m = re.search(r'ACT_PARAM_START\s*"%s"(.*?)ACT_PARAM_END' % re.escape(d[3]), act, re.S)
+            v = [re.search(r'%s\s+(-?[\d.]+)' % k, m[1]) if m else None for k in ('ACT_MOVE_INIT_SPEED', 'ACT_MOVE_SPEED', 'ACT_MOVE_ACCEL')]
+            if all(v):
+                out[key(n)] = dict(b=spell[d[1]][0], e=spell[d[2]][0], v=[float(x[1]) for x in v])
+        # DashAttack stops at the target: next to it there is no run, only the two motions (up to 80 away, editchara.nut)
+        d = re.search(r'ACT_CALL_SCRIPT\s*"DashAttack"\s*,\s*1\s*,\s*(\d)', body)
+        a, b = ('ダッシュ攻撃0%s%s' % (d[1], x) for x in ('入', '発動')) if d else ('', '')
+        if a in spell and b in spell:
+            out[key(n)] = dict(b=spell[a][0], e=spell[b][0], v=None)
     if '攻撃魔法01発動' in spell:
         t = spell['攻撃魔法01発動'][0]
         out['magic'] = [round(t + 1, 3), round(t, 3)]
@@ -260,6 +273,17 @@ def skill_motions(fs):
             first, last = struct.unpack('>2I', d[0x28:0x30])
             out['air'] = round((last - first) / (60 * float(m[2])) + 0.1, 3)
     return out
+
+
+def dash_time(m, length):
+    """[seconds, last hit] of a skill that runs (skill_motions): motion before + run + motion after"""
+    run = 0
+    if m['v']:
+        v0, top, acc = m['v']
+        t = (top - v0) / acc if acc > 0 else 0
+        far = v0 * t + acc * t * t / 2              # what it covers until the highest speed
+        run = ((v0 * v0 + 2 * acc * length) ** 0.5 - v0) / acc if t and length < far else t + (length - far) / top
+    return [round(m['b'] + run + m['e'], 3), round(m['b'] + run, 3)]
 
 
 def _hp_enc(v):
@@ -782,6 +806,7 @@ def skills(fs):
                 e[670] = x['params'][0] & 0xffffffff
             elif x['id'] == 640 and e is not None and 640 not in e:   # [?, ?, 3 = used in the air]
                 e[640] = (x['params'] + [0] * 3)[2]
+                e['len'] = num(x, 1)
             elif x['id'] == 720 and e is not None and 720 not in e:   # hate of one use [part +12, part +16], read as floats (0x42f994)
                 e[720] = [int(struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0]) if t == 2 else i32(v)
                           for t, v in zip(x['types'], x['params'])][:2]
@@ -812,6 +837,8 @@ def skills(fs):
             e, m = ent[n], mot.get(ent[n].get(670))
             if c in magic:
                 m = mot.get('magic')
+            elif isinstance(m, dict):
+                m = dash_time(m, e.get('len', 0))
             elif e.get(640) == 3:                    # used in the air: it jumps first
                 m = [round(v + mot['air'], 3) for v in m] if m and 'air' in mot else None
             if m:

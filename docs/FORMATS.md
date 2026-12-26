@@ -400,7 +400,12 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
 - **Spells** — Confirmed (game code): state 54 (ATK_MAGIC_START) plays 攻撃魔法01発動 (0.83 s), then the table at TOC−16280 (`0x249ca8`; 54 → `0x24a15c`) goes to state 55 (ATK_MAGIC_LOOP) with a limit of 1,000 ms: 1.83 s in all.
 - **Air skills** — `PlayAbilityAir` (`editchara.nut`), from the ground: the jump motion ジャ発01 to its end (frames 52–65 at 0.5 = 0.43 s, header `+0x28` / `+0x2c` of `mot_ex01_01_1.p3ask` in `mot_edit_rig_base.hpk`), then a rise at 150 units/s
   until at least 10 units up and near the target's height, then the skill's own motion. Likely: the rise counted as 0.1 s (3 frames), the shortest it can be; a target higher up takes longer. A character still in the air skips the jump.
-- **Dashes** (Twin Charge, Streak Rush, Detonator, Dauntless Charge): `Dash` in `common.nut` = starting motion, run to the target (100 → 600 or 1,000 units/s, at most 5 s), ending motion. The run depends on the distance, so there is no fixed time.
+- **Skills that run** (2026-12-26, scripts `common.nut` `Dash` / `movMoveToTarget`, `editchara.nut` `DashAttack`, `editchara.sact`; not timed in game):
+  - Detonator, Dauntless Charge: `Dash` id 0 = motion before (0.767 / 1.833 s), run through the target until the length of the command is covered (`ACT_CHARA_UTIL_CMD_ATTACK_LENGTH` = 0x1f → action record `+164`, `0x27e8f0`,
+    written from entry `+12` = row `640` value 2 at `0x247f0c`; 100 for both), motion after (1.667 / 1.367 s). Speed 100 → 1,000, acceleration 1,000. Likely: the acceleration is per second (the routine that applies it was not found;
+    the jump uses −98 in the same field), so the run is 0.36 s. In all 2.79 and 3.56 s.
+  - Twin Charge, Streak Rush: `DashAttack` 1 / 2. Target up to 80 away: motion before (0.167 s), run (100 → 600) until it touches, motion after (1.0 / 1.533 s). Farther: battle run (50 units/s) until 80 away, then another motion
+    (1.25 / 1.944 s). The app counts a target next to you, with no run: 1.17 and 1.70 s, and the multiplier of up to 80.
 - `battle_cmd 630[1]` of weapon skills: time added to the moment the result is due (`0x54f884`), not an extra wait of the gauge.
 - **Skills with a rule of their own** — Confirmed (game code + files, 2026-12-26; not tested in game). All 245 attack skills were compared row by row, and the code was searched for every skill id. Only these differ from the common formula
   (each amount is added to the hit D in `0x58f760`, like the combo bonus, before row `710`). App: `dm.r` / `dm.df`.

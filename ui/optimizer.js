@@ -535,7 +535,7 @@ function opChosen(c) {
 
 // skills with a rule of their own (dm.r): how they are used here, and the words under their name
 const OP_OWN = dcOwn0();
-const opOwnTxt = r => !r ? '' : {press: `${OP_OWN.press} Presses`, dist: `From Over ${r[5]} Away`, hp: 'At Full HP', hate: `At ${OP_OWN.hate} Hate`, hit: `Hit Chance ${r[1]}%`}[r[0]];
+const opOwnTxt = r => !r ? '' : {press: `${OP_OWN.press} Presses`, dist: 'Next to the Enemy', hp: 'At Full HP', hate: `At ${OP_OWN.hate} Hate`, hit: `Hit Chance ${r[1]}%`}[r[0]];
 const opTick = () => new Promise(r => setTimeout(r, 0));
 async function opRun() {
   const job = ++OPJ, t0 = Date.now(), say = t => { const e = document.getElementById('opmsg'); if (e) e.textContent = t; };
