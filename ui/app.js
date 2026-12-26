@@ -322,13 +322,13 @@ const NAV = [
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Items & Forge', i: 'anvil', items: [['Crafting Recipes', '#/craft']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer'], ['Combos', '#/tools/combos'], ['Skill Tree', '#/tools/skilltree'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Wishlist', '#/wishlist'], ['Live Inventory', '#/tools/live'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy'], ['Town Calculator', '#/tools/georama'], ['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer', 'Beta'], ['Combos', '#/tools/combos'], ['Skill Tree', '#/tools/skilltree'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Game Formulas', '#/tools/formulas'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Knight', 'World']);
 function renderNav() {
   const h = location.hash || '#/';
   $('#nav').innerHTML = NAV.map(g => `<div class="grp${navOpen.has(g.t) ? ' open' : ''}"><button data-grp="${esc(g.t)}">${icon(g.i, 'currentColor')}<span>${esc(g.t)}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${ICON_PATHS.chev}</svg></button><ul>${
-    g.items.map(([l, href]) => `<li><a href="${href}" class="${h === href || h.startsWith(href + '/') ? 'on' : ''}">${esc(l)}</a></li>`).join('')}</ul></div>`).join('');
+    g.items.map(([l, href, tag]) => `<li><a href="${href}" class="${h === href || h.startsWith(href + '/') ? 'on' : ''}">${esc(l)}${tag ? `<span class="navtag">${tag}</span>` : ''}</a></li>`).join('')}</ul></div>`).join('');
 }
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-grp]');

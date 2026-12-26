@@ -585,7 +585,7 @@ P.optimizer = () => {
   if (!DC) dcLoad();
   dcInvLoad(); if (!OP) opLoad();
   setTimeout(async () => { if (OP.who) opRender(); await dcInvRead(); if (document.getElementById('dopt') && !OPR?.busy) opRender(); }, 0);
-  return page(`<h1>Damage Optimizer <span class="pill">Beta</span></h1><p class="lead">Finds the weapon, upgrades, armor and accessories that deal the most damage to the real enemies of the quests. Every rule is the one of the <a href="#/tools/damage">Damage Calculator</a>.</p><div id="dopt"></div>`);
+  return page(`<h1>Damage Optimizer</h1><div class="wip"><b>Beta · Work in Progress</b></div><p class="lead">Finds the weapon, upgrades, armor and accessories that deal the most damage to the real enemies of the quests. Every rule is the one of the <a href="#/tools/damage">Damage Calculator</a>.</p><div id="dopt"></div>`);
 };
 function opDefaults() {
   const ppl = Object.keys(DCI.people || {});

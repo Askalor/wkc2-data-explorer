@@ -913,3 +913,8 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .stt{display:flex;gap:12px;color:var(--mute)}.stt b{color:var(--text)}.stq div{color:var(--mute);padding:3px 0}.stq .ok{color:var(--green)}
 .stc{display:flex;justify-content:space-between;gap:8px;margin-top:11px;padding-top:9px;border-top:1px solid var(--line2);color:var(--accent2)}.stc b{color:var(--text)}.stc.no,.stc.lose{color:var(--red)}
 .stz{position:absolute;right:12px;top:12px;display:flex;gap:5px}.stz button{width:30px;height:30px;border-radius:7px;border:1px solid var(--line2);background:var(--panel);cursor:pointer;font-size:16px;line-height:1}.stz button:hover{border-color:#3a4458}
+
+/* a page still being worked on: tag in the menu and notice at its top */
+.navtag{margin-left:8px;padding:1px 7px;border-radius:20px;background:var(--gold);color:#17130a;font-size:10.5px;font-weight:700}
+.wip{display:flex;align-items:center;gap:14px;margin:14px 0;padding:13px 16px;border:1px solid var(--gold);border-left-width:5px;border-radius:10px;background:color-mix(in srgb,var(--gold) 13%,transparent)}
+.wip b{color:var(--gold);font-size:15px;white-space:nowrap}
