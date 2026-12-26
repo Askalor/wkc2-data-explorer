@@ -65,13 +65,14 @@ const opBufOf = () => OP.buf || {};      // the ones picked in the table; nothin
 let OPBC = {};
 function opBuffSum(c) {
   if (OPBC[c]) return OPBC[c];
-  const g = opBuffSkills(), o = {atk: [], mag: [], own: [], hit: 0, crit: 0, haste: 1, def: [], mdef: [], el: OP_RES.map(() => 0), n: 0, l: []};
+  const g = opBuffSkills(), o = {atk: [], mag: [], own: [], hit: 0, crit: 0, haste: 1, def: [], mdef: [], el: OP_RES.map(() => 0), eva: 0, n: 0, l: []};
   for (const [j, key] of Object.entries(opBufOf())) {
     const x = (g[j] || []).find(y => y.key === key), d = OP_BUFF[j]; if (!x) continue;
     const v = x.b.v; o.n++; if (opBufShown(c, j)) o.l.push(x.n);
     if (d.atk) o.atk.push([v[d.atk[1]], v[d.atk[2]] || 0]); if (d.mag) o.mag.push([v[d.mag[1]], v[d.mag[2]] || 0]);
     if (d.own) o.own.push([d.own[0] * v[d.own[1]], d.own[0] * (v[d.own[2]] || 0)]);
     if (d.hit) o.hit += v[d.hit[1]] / 100; if (d.crit) o.crit += v[d.crit[1]] / 100; if (d.haste) o.haste -= v[0] / 100;
+    if (j === '命中率UP、回避率DOWN') o.eva -= v[1] / 100;      // the player's own evasion (0x59e810)
     if (d.k === 'eva') o.hit += v[0] / 100; if (d.k === 'def' || d.k === 'mdef') o[d.k].push([v[0], v[1] || 0]);
     if (d.k === 'el') o.el[OP_RES.indexOf(d.e)] += v[0];
   }
@@ -774,10 +775,17 @@ function opSwaps(V, k) {
   for (const x of l) { if (seen.has(x.p.id) || low && opShort(jobs, {...V.full, [k]: x.p}, need) > 0) continue; seen.add(x.p.id); out.push(x); if (out.length === 5) break; }
   return [...(now ? [{p: now, d: 1, on: true}] : []), ...out];
 }
+// what the player gains and loses with the piece q in the place of p
+const opGuard = p => [p?.it.e.d?.[2] || 0, p?.it.e.s === 'sh' ? p.it.e.d[3] || 0 : 0];      // block chance and, shields only, damage blocked (row 1311)
+function opDiff(p, q) {
+  const v = x => x ? [x.hp, x.mp, ...x.st, x.def, x.res, ...(x.it.eld || [0, 0, 0, 0]), x.atk, x.mag, x.hit, x.crit / 255 * 100, ...opGuard(x)] : [], a = v(p), b = v(q);
+  const n = ['HP', 'MP', ...OP_ST, 'DEF', 'RES', ...DC_ELEM, 'ATK', 'MAG ATK', '% Hit', '% Critical', '% Block', '% Damage Blocked'];
+  return n.map((s, i) => { const d = (b[i] || 0) - (a[i] || 0); return Math.abs(d) < 0.005 ? '' : `<span class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : '−'}${dcNum(Math.abs(d), 2)}${s[0] === '%' ? '' : ' '}${s}</span>`; }).join('');
+}
 function opSwapHtml(k, label) {
   OPR.swaps = opSwaps(opView(), k);
   const pc = d => Math.abs(d - 1) < 5e-5 ? 'Same' : `${d > 1 ? '+' : '−'}${dcNum(Math.abs(d - 1) * 100, 2)}%`;
-  return `<div class="opsw"><div class="opws">${OPR.swaps.map((x, i) => `<button data-opsp="${i}"${x.on ? ' class="on"' : ''}>${iimg(x.p.id)}<span><b>${opName(x.p)}</b><small>${esc(dcSum(x.p.it))}</small></span><em class="${x.on ? '' : x.d > 1 + 5e-5 ? 'up' : x.d < 1 - 5e-5 ? 'dn' : ''}">${x.on ? 'Worn' : pc(x.d)}</em></button>`).join('')}</div></div>`;
+  return `<div class="opsw"><div class="opws">${OPR.swaps.map((x, i) => `<button data-opsp="${i}"${x.on ? ' class="on"' : ''}>${iimg(x.p.id)}<span><b>${opName(x.p)}</b><small>${esc(dcSum(x.p.it))}</small>${x.on ? '' : `<span class="opdf">${opDiff(OPR.swaps[0].on ? OPR.swaps[0].p : null, x.p)}</span>`}</span><em class="${x.on ? '' : x.d > 1 + 5e-5 ? 'up' : x.d < 1 - 5e-5 ? 'dn' : ''}">${x.on ? 'Worn' : pc(x.d)}</em></button>`).join('')}</div></div>`;
 }
 // the skills of a build, one by one
 function opSkillRows(c, w, set) {
@@ -793,15 +801,25 @@ function opSkillRows(c, w, set) {
 const OP_ST = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'];
 const opHitC = (b, R) => { const e = 0.2 * b.st[4] + 0.8 * b.st[5]; let t = 0; for (let i = 0; i < R.n; i++) t += R.w[i] * Math.max(0, Math.min(1, 0.9 + 0.001 * (e - R.c[2][i]) + b.hitB)); return t; };
 const opScales = s => s.df ? 'DEF ×1 · VIT ×1' : s.mg ? (s.holy ? '' : 'INT ×1 · MAG ATK') : s.w.map((v, j) => v > 0.001 ? `${OP_ST[j]} ×${dcNum(v, 1)}` : '').filter(Boolean).join(' · ');
+// the player against the attacks of these enemies: dodge = 1 − the enemy's hit chance (0x5ab034; enemies have no hit bonus), then block when the
+// hit lands (0x5abe1c): 0.05^(1 − (evasion − hit) ÷ 200) + the equipment and, with a shield, Shield Prowess (values add up, 0x42c5d8)
+function opDodge(b, set) {
+  const eva = 0.8 * b.st[4] + 0.2 * b.st[5], on = opState().pas, l = OPR.foesOf || [], cut = x => Math.max(0, Math.min(1, x)); let g = Object.values(set).reduce((t, p) => t + opGuard(p)[0], 0), d = 0, k = 0;
+  if (set.sh) for (const n of new Set((D.skills?.list || []).filter(r => on[r.c + '|' + r.o]).map(r => r.b?.a))) g += +(/^\+(\d+)% Guard Chance/.exec(n || '')?.[1] || 0);
+  for (const f of l) { const e = 0.2 * f.AGI + 0.8 * f.DEX; d += 1 - cut(0.9 + 0.001 * (e - eva) - b.bf.eva); k += cut(0.05 ** (1 - (eva - e) / 200) + g / 100); }
+  return l.length ? [d / l.length, k / l.length] : [0, 0];
+}
 function opStatsHtml(t) {
   const {b, top} = t, plain = OPR.items; if (!top && !plain) return '';
   const S = plain ? opPlains(DC_WCLASS[OPR.wt]) : [{...top.s, n: 1}], s = S[0], who = plain ? 'a plain hit' : top.x.n.replace(/^\+/, ''), F = OPR.full, dm = x => S.reduce((t, q) => t + q.n * opDmg(x, q, F), 0), v0 = dm(b);
   const up = OP_ST.map((n, j) => { const st = b.st.slice(); st[j] += 10; return [n, v0 ? dm({...b, st}) / v0 - 1 : 0, j]; });
   const most = Math.max(...up.map(u => u[1]));
+  const V = opView(), B = opBase(V.cur.w.t), all = k => fmtN(Math.max(1, Math.trunc(B[k] + V.cur.w[k] + Object.values(V.set).reduce((t, p) => t + (p?.[k] || 0), 0)))), [dodge, block] = opDodge(b, V.set);
   const tile = (n, v, x, c = '') => `<div class="${c}"><small>${n}</small><b>${v}</b>${x ? `<em>${x}</em>` : ''}</div>`;
   return opBox('stats', 'Stats With This Build', true, `<div class="opst">${tile('Hit Chance', dcNum(opHitC(b, F) * 100, 1) + '%', '', 'k')}${s.mg ? tile('MAG ATK', fmtN(Math.round(b.mag)), '', 'k') : tile('Critical Chance', dcNum(Math.min(1, b.crit) * 100, 1) + '%', '', 'k') + tile('ATK', fmtN(Math.round(b.atk)), b.bf.atk.length ? 'Buffed' : '', 'k')}
-    ${tile('DEF', fmtN(b.def + b.st[1]), '', 'k')}${tile('RES', fmtN(b.res + b.st[3]), '', 'k')}
-    ${up.map(([n, g, j]) => tile(n, fmtN(b.st[j]), g > 0.00005 ? `+${dcNum(g * 100, 2)}%` : '', g === most && g > 0 ? 'm' : '')).join('')}</div>`, `For ${esc(who)}${opScales(s) ? `: ${S.map(opScales).join(' and ')}` : ''}`, `Your stats with everything worn. The green figure is how much more ${who} would deal with 10 more points of that stat: the points of its own formula plus, for AGI and DEX, the hit chance. Hit Chance: 90% + 0.1% × (0.2 AGI + 0.8 DEX − enemy evasion) + the hit rate of the equipment, averaged over these enemies.`);
+    ${tile('DEF', fmtN(b.def + b.st[1]), '', 'k')}${tile('RES', fmtN(b.res + b.st[3]), '', 'k')}${tile('Evasion', dcNum(dodge * 100, 1) + '%', '', 'k')}${tile('Block', dcNum(block * 100, 1) + '%', '', 'k')}
+    ${tile('HP', all('hp'))}${tile('MP', all('mp'))}
+    ${up.map(([n, g, j]) => tile(n, fmtN(b.st[j]), g > 0.00005 ? `+${dcNum(g * 100, 2)}%` : '', g === most && g > 0 ? 'm' : '')).join('')}</div>`, `For ${esc(who)}${opScales(s) ? `: ${S.map(opScales).join(' and ')}` : ''}`, `Your stats with everything worn. The green figure is how much more ${who} would deal with 10 more points of that stat: the points of its own formula plus, for AGI and DEX, the hit chance. Hit Chance: 90% + 0.1% × (0.2 AGI + 0.8 DEX − enemy evasion) + the hit rate of the equipment, averaged over these enemies. Evasion: 100% less the chance of these enemies to hit you. Block: how often a hit that lands is blocked (AGI and DEX against the enemy, plus the equipment; critical hits and spells cannot be blocked).`);
 }
 // passives not learned yet that would raise the score of this build
 function opLearn(r, w, set) {
