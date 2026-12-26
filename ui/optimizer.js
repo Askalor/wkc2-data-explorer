@@ -768,12 +768,25 @@ function opShare(V, a, b) {
   const l = OPR.shared ? OPR.shared.ws : [{k: 0, w: V.cur.w}], v = (x, s) => { const j = OPR.jobsOf(x.k, x.w); return opScore(opBuild(j.B, x.w, opShield(x.w) ? s : {...s, sh: null}), j.S, OPR.full); };
   return l.reduce((t, x) => t + v(x, a) / v(x, b), 0) / l.length;
 }
-// other pieces for one place of the build, the rest as it is: the piece worn and the five that deal the most, one of each item
+// other pieces for one place of the build, the rest as it is: the piece worn and eight more. Accessories: the ones that deal the most. Armor and
+// shields: by damage and protection together (1% of the damage counts as 1% of the build's DEF + RES + VIT + SPR; Most Damage: a tenth of it),
+// at most OP.lose % less damage, and one piece of each kind (the stats it raises, heavy or light on protection), so that five boots with the
+// same INT do not hide the ones with STR or DEX. The one that deals the most is always there
 function opSwaps(V, k) {
   const ac = k.startsWith('ac'), other = k === 'ac1' ? V.full.ac2 : k === 'ac2' ? V.full.ac1 : null, now = V.full[k], need = opNeed(), jobs = (OPR.shared ? OPR.shared.ws : [{k: 0, w: V.cur.w}]).map(x => OPR.jobsOf(x.k, x.w));
   const low = (need[0] || need[1]) && !V.at.all.short, seen = new Set([now?.id]), out = [];
   const l = opPieces(ac ? 'ac' : k).filter(p => !(ac && opClash(p, other))).map(p => ({p, d: opShare(V, {...V.full, [k]: p}, V.full)})).sort((a, b) => Math.abs(b.d - a.d) > 1e-6 ? b.d - a.d : opTough(b.p) - opTough(a.p));
-  for (const x of l) { if (seen.has(x.p.id) || low && opShort(jobs, {...V.full, [k]: x.p}, need) > 0) continue; seen.add(x.p.id); out.push(x); if (out.length === 5) break; }
+  if (ac) for (const x of l) { if (seen.has(x.p.id) || low && opShort(jobs, {...V.full, [k]: x.p}, need) > 0) continue; seen.add(x.p.id); out.push(x); if (out.length === 8) break; }
+  else {
+    const all = Object.values(V.full).reduce((t, p) => t + (p ? opTough(p) : 0), 0) || 1, t0 = now ? opTough(now) : 0, w = OP.bal === 'dmg' ? 0.1 : 1;
+    const ok = l.filter(x => x.d >= 1 - OP.lose / 100 && !seen.has(x.p.id)).map(x => ({...x, u: x.d - 1 + w * (opTough(x.p) - t0) / all})), kinds = new Set();
+    for (const x of [...ok.slice(0, 1), ...ok.slice(1).sort((a, b) => b.u - a.u)]) {
+      const kind = x.p.st.map(v => v > 0 ? 1 : 0).join('') + (opTough(x.p) > 0.6 * t0 ? 'h' : 'l');
+      if (kinds.has(kind) || seen.has(x.p.id) || low && opShort(jobs, {...V.full, [k]: x.p}, need) > 0) continue;
+      kinds.add(kind); seen.add(x.p.id); out.push(x); if (out.length === 8) break;
+    }
+    out.sort((a, b) => b.d - a.d);
+  }
   return [...(now ? [{p: now, d: 1, on: true}] : []), ...out];
 }
 // what the player gains and loses with the piece q in the place of p
