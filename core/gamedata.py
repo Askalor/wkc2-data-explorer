@@ -390,6 +390,75 @@ def guild_trades(fs):
     return out
 
 
+def script_items(fs, items):
+    """items named by the story, quest and map scripts (.stb):
+    given   item -> [[script, quantity], ...]   native 210 (0x34d2a4) puts them in the inventory
+    used    item -> [script, ...]               only for items no script gives: the script asks for them, takes them or works out
+                                                their id (211 take 0x34ca08, 212 has 0x34c494, 213 count 0x34a5d0, 153 id of a code 0x361160)
+    A call is pushed as [150 + native, arguments...] and made by op 21 with the number of values (FORMATS -> .stb scripts)"""
+    code = {}
+    for i, it in items.items():
+        if isinstance(i, int) and it.get('k'):
+            code.setdefault(it['k'], i)
+    given, used = {}, {}
+    for p in fs.list('/data/', '.stb'):
+        try:
+            d = fs.read(p)
+        except Exception:
+            continue
+        name = p.rsplit('/', 1)[-1][:-4]
+        if d[:3] != b'SB2' or not re.match(r'q[mse]|map_', name):
+            continue
+        base = struct.unpack('<I', d[8:12])[0]
+        for start in (base, base + 4, base + 8):       # the 12-byte steps of the code can start on any word
+            st = []
+            for op, a, b in struct.iter_unpack('<Iii', d[start:start + (len(d) - start) // 12 * 12]):
+                if op == 3 and a in (1, 2, 3):
+                    v = b if a == 1 else None
+                    if a == 3 and 0 <= b < len(d) - base and (b == 0 or d[base + b - 1] == 0):
+                        v = d[base + b:d.find(b'\0', base + b)].decode('utf8', 'replace')
+                    st.append(v)
+                elif op in (1, 2):
+                    st.append(None)
+                elif op == 6 and len(st) > 1:
+                    y, x = st.pop(), st.pop()
+                    st.append(x + y if type(x) is int and type(y) is int else None)
+                elif op == 21:
+                    w = st[-a:] if 0 < a < 40 else []
+                    st = []
+                    if len(w) < 2 or w[0] not in (150 + 60, 150 + 61, 150 + 62, 150 + 63, 153):
+                        continue
+                    i = code.get(w[1]) if type(w[1]) is str else w[1] & 0xffffffff if type(w[1]) is int else None
+                    if i not in items:
+                        continue
+                    if w[0] == 210:
+                        q = w[2] if len(w) > 2 and type(w[2]) is int else 0
+                        if [name, q] not in given.setdefault(i, []):
+                            given[i].append([name, q])
+                    elif name not in used.setdefault(i, []):
+                        used[i].append(name)
+                elif op in (4, 5, 15, 16, 17, 19):
+                    st = []
+    return dict(given={str(i): sorted(v) for i, v in given.items()}, used={str(i): sorted(v) for i, v in used.items() if i not in given})
+
+
+def costumes(fs, items):
+    """costume (accessory) -> the pieces the character is shown in while it is worn: accessory row 1217 names a set of the table
+    1702 [set, ?], 1704 [four armor pieces], 1705 [two accessories] (0x46977c, read when the character's looks are built, 0x332474)"""
+    sets, of, cur = {}, {}, None
+    for x in cfg_parse(fs.hpk(COMMON)['item_accessory.cfg.bin'])[1]:
+        p = [i32(v) & 0xffffffff if isinstance(v, int) else v for v in x['params']]
+        if x['id'] == 1000:
+            cur = p[0]
+        elif x['id'] == 1217 and p and p[0]:
+            of[cur] = p[0]
+        elif x['id'] == 1702:
+            cur = sets[p[0]] = []
+        elif x['id'] in (1704, 1705) and isinstance(cur, list):
+            cur.extend(v for v in p if v in items)
+    return {str(i): sets[s] for i, s in of.items() if sets.get(s)}
+
+
 def guild_stones(fs, prestige):
     """the zodiac stones a quest gives for the Guild Tokens spent on it (guild_token_result, 0x8c0544):
     n    tokens spent -> [fewest, most] stones (row 230)
@@ -2659,7 +2728,7 @@ def build(fs, progress=lambda m: None):
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests, story=story_chapters(fs, quests),
-        enemies=enemies, spawns=spawns, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, trades=guild_trades(fs), stones=guild_stones(fs, prestige), chests=chests, rewards=rewards,
+        enemies=enemies, spawns=spawns, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, trades=guild_trades(fs), stones=guild_stones(fs, prestige), scripts=script_items(fs, items), costumes=costumes(fs, items), chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()}, apr={str(k): v for k, v in apr.items()},
         enhance={str(k): v for k, v in enhance.items()},
         enhance_tiers=tiers,

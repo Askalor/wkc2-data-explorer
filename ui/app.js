@@ -50,6 +50,11 @@ function buildIndex() {
   for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond, own]) => (sh.at ? sh.at.map(([map, npc]) => ({...sh, map: ['t04l', 't04r'].includes(map) ? 't04c' : map, npc})) : [sh])
     .forEach(s => (X.soldAt[id] ||= []).push({sid, sh: s, cond, own})));
   X.tradeOf = {}; (D.trades?.it || []).forEach(t => X.tradeOf[t[0]] = t);
+  // items of the scripts (only of quests and chapters the game lists) and the pieces of the costumes
+  const inGame = c => c.startsWith('map_') || D.quests[c];
+  X.given = {}; Object.entries(D.scripts?.given || {}).forEach(([i, l]) => { l = l.filter(v => inGame(v[0]) && !(v[0] === 'qm1000' && (D.start?.[i] || []).some(x => x.startsWith('bag:')))); if (l.length) X.given[i] = l; });
+  X.scriptUse = {}; Object.entries(D.scripts?.used || {}).forEach(([i, l]) => { l = l.filter(inGame); if (l.length) X.scriptUse[i] = l; });
+  X.wornBy = {}; Object.entries(D.costumes || {}).forEach(([c, l]) => l.forEach(i => { if (I(i)) (X.wornBy[i] ||= []).push(c); }));
   X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {}; X.gift = new Set(D.gifts || []);
   (D.chests || []).forEach(([map, id, n, q, pct, run]) => (X.chestIn[id] ||= []).push({map, n, q, pct, run}));
   for (const [q, list] of Object.entries(D.rewards || {})) list.forEach(([id, w]) => (X.rewardOf[id] ||= []).push({q, w}));
@@ -429,10 +434,16 @@ function catIcon(c) {
   const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
   return k && D.item_icons?.[k] ? `<img class="big" src="${D.item_icons[k]}" alt="">` : icon(CAT_ICON[c.name] || 'box');
 }
+// where a script belongs: story chapter, quest or something that happens on a map
+const SCRIPT_KIND = c => c.startsWith('map_') ? 'Map Event' : c.startsWith('qm') ? 'Story' : 'Quest';
+// no way to get it, but the game does something with it: '' when nothing is known
+const itemUse = id => X.wornBy[id] ? 'Costume Piece' : X.scriptUse[id] ? 'Used in ' + [...new Set(X.scriptUse[id].map(SCRIPT_KIND))].join(' · ') : D.carried?.[id] ? 'Worn by Characters' : '';
+// never finished or only for tests: no way to get it, and no name, a placeholder name, "Debug" or 配信用 ("for distribution")
+const itemUnreleased = id => { const n = I(id)?.n || ''; return !itemSources(id) && !X.wornBy[id] && (/Debug|デバッグ|配信用/.test(n) || !X.scriptUse[id] && (!n.trim() || /^Name_/.test(n))); };
 function itemSources(id) {
   return [D.start?.[id] && (I(id)?.g === 'Equipment' ? 'Starting Equipment' : 'Starting Items'), (I(id)?.c === 'Trade Goods' || D.packs?.[id]) && 'Online Store', X.gift.has(String(id)) && 'Georama Gift',
     (D.gprod?.[id]?.length || D.gdio?.[id]) && 'Georama', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.tradeOf[id] && 'Guild Concierge', D.stones?.pts?.[id] && 'Guild Tokens', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
-    X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
+    X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting', ...new Set((X.given[id] || []).map(v => SCRIPT_KIND(v[0])))].filter(Boolean).join(' · ');
 }
 // icon shown for a group of items: the most common game icon among them
 function groupIcon(ids, cls = 'ii') {
@@ -512,11 +523,12 @@ P.cat = (name, sub, typ) => {
         {l: 'Effect', v: r => I(r.id).d || '', h: r => `<span class="sub">${nl(I(r.id).d || '')}</span>`},
       ]),
     ] : []),
-    {l: 'How to Obtain', v: r => itemSources(r.id), h: r => `<span class="sub">${itemSources(r.id) || '—'}</span>`},
+    {l: 'How to Obtain', v: r => itemSources(r.id) || itemUse(r.id) || 'No Known Source', h: r => `<span class="sub">${itemSources(r.id) || itemUse(r.id) || 'No Known Source'}</span>`},
   ];
   const heroIcon = (sub && groupIcon(groups[sub], 'big')) || catIcon(c);
   return page(`<div class="hero"><div class="ic">${heroIcon}</div><div><h1>${esc(sub || name)}</h1><div class="meta">${sub ? esc(name) : esc(c.g)} · ${count(ids.length, 'item', 'items')}</div></div></div>` +
-    chips + chips2 + table('cat', cols, rows, {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id}));
+    chips + chips2 + table('cat', cols, rows.filter(r => !itemUnreleased(r.id)), {ph: 'Filter by name or code…', rowlink: r => '#/item/' + r.id}) +
+    (rows.some(r => itemUnreleased(r.id)) ? `<h3>${UNREL}</h3>` + table('catun', cols.slice(0, -1), rows.filter(r => itemUnreleased(r.id)), {search: false, rowlink: r => '#/item/' + r.id}) : ''));
 };
 // ---------- equipment stats (item_weapon rows; see docs/FORMATS.md) ----------
 // Laid out like the game's Information window: page 1 = ATK/MAG + elemental damage + stat bonuses,
@@ -790,6 +802,16 @@ P.item = id => {
   const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
   if (pk) h += `<h3>Online Store</h3><p>Comes in these Online Store packs: ${pk.map(ilink).join(' · ')}</p>` +
     (D.pack_max?.[id] ? `<p class="sub">With the packs, you own at most <b>${D.pack_max[id]}</b> of this part: the game gives the count of the largest pack you have; packs do not add up.</p>` : '');
+  // the scripts: who gives it, or what uses it; and the costumes it is a piece of (or the pieces of this costume)
+  const sw = c => c.startsWith('map_') ? mlink(c.slice(4)) : qlink(c);
+  if (X.given[id]) h += `<h3>Story and Quests</h3>` + table('igiven', [
+    {l: 'Given In', h: r => sw(r[0])},
+    {l: 'Type', h: r => SCRIPT_KIND(r[0])},
+    {l: 'Quantity', n: 1, h: r => r[1] || ''},
+  ], X.given[id], {search: false});
+  else if (X.scriptUse[id]) h += `<h3>Used In</h3><p>${X.scriptUse[id].map(sw).join(' · ')}</p>`;
+  if (X.wornBy[id]) h += `<h3>Costume Piece</h3><p>Worn with ${X.wornBy[id].map(ilink).join(' · ')}</p>`;
+  if (D.costumes?.[id]) h += `<h3>Costume Pieces</h3><p>${D.costumes[id].filter(I).map(ilink).join(' · ')}</p>`;
   // what owning this item unlocks (every game condition that checks for it, and the parts its pack gives)
   const ul = D.unlocks?.[id];
   if (ul?.length) {
@@ -849,7 +871,7 @@ P.item = id => {
   if (uu.length) h += `<h3>Used to Enhance</h3><p class="sub">How many of this material each item needs, in total, across the levels listed.</p>` +
     table('iupg', uuCols, uu, {search: uu.length > 12, sort: uuCols.length - 1, dir: -1, ph: 'Filter items…'});
   const cb = D.carried?.[id];
-  if (!stG && !store && !pk && gp === undefined && stat === undefined && !gift && !so.length && !tr && !D.stones?.pts?.[id] && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id])
+  if (!stG && !store && !pk && gp === undefined && stat === undefined && !gift && !so.length && !tr && !D.stones?.pts?.[id] && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id] && !X.given[id] && !X.scriptUse[id] && !X.wornBy[id])
     h += `<div class="note">No way to obtain it was found in the game tables${cb ? `. It is only seen equipped on ${cb.map(esc).join(', ')}` : ' (it may be given in a story event, or be unused)'}.</div>`;
   if (dr.length) h += `<div class="note">${WEIGHT_NOTE}</div>`;
   return page(h);

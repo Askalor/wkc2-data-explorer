@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **How to Obtain** now covers the items the game's scripts give: Story, Quest and Map Event, with the chapter, quest or map on the item's page (Knight's Ark, passes, letters, quest ingredients).
+- **Costume pieces**: each costume lists the pieces the character is shown in, and each piece the costumes it belongs to.
+- Items with no way to get them say what the game uses them for (Costume Piece, Used in Quest, Worn by Characters), or No Known Source.
+- **Unreleased & Test Content** table on the item categories: 60 unnamed, placeholder, "Debug" and 配信用 items, apart from the others.
 - **Guild Concierge** (Items menu): the 730 items the concierge of a guild trades for zodiac Quartz and Gems, with the price, the guild level and the guild ranking each one needs. The page of each item shows its trade too, and How to Obtain says Guild Concierge.
 - **Zodiac Stones** (Guild Concierge page and the page of each stone): the chance of every stone when a quest is cleared with Guild Tokens, by the quest's Required GR, the result rank and Designated Quests, with the Prestige Points of each one.
 - Damage Optimizer: **Change** on each piece of the build shows the five other pieces that deal the most damage in its place, with the rest as it is. Green and red show the stats gained and lost. A click wears it, and the damage, the stats, the saved build and the calculator follow.
