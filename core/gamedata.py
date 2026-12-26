@@ -12,6 +12,7 @@ from collections import Counter
 
 from .conditions import describe, grade_set, parse as cond_parse
 from . import minimap
+from .archives import hpk_entries
 from .minimap import npc_path
 from .cfg import cfg_parse, crc, val
 from .mapmodel import parts as part_models
@@ -275,14 +276,66 @@ def skill_motions(fs):
     return out
 
 
-# Seconds from the release of a spell until its command is over, for the spells that last longer than the character's motion. No other
-# command can be given before (0x26a4d4 keeps unit flag 54 on while a command is open, 0x2a0fc8 refuses with it on). The end comes from
-# the spell's effect, which is not read: these were timed in the running game (2026-12-26, tools/spell_timer), so a spell that is not here may last longer too
-SPELL_OVER = {0xadb29561: 5.12,     # Eclipse Gate (19 casts, 5.08 to 5.14)
-              0xfdd256c2: 2.76,     # Holy Light (2)
-              0xa3691d53: 2.55,     # Conflagration (1)
-              0xcd751c84: 2.5,      # +Final Apocalypse (1)
-              0x3ccfe2c7: 2.3}      # Dragonfire (5, 1.90 to 2.45)
+# Seconds between the release of a spell (state 53 -> 54) and the start of its effect: timed in the running game (2026-12-26, tools/spell_timer),
+# the same for Eclipse Gate, Holy Light, Conflagration, +Final Apocalypse, +Comet and Rock Skewer (0.97 to 1.03). The motion asks for the effect at 0.75 s
+SPELL_START = 1.0
+# Dragonfire's effect travels to the target, so its time depends on the distance: timed (5 casts, 1.90 to 2.45)
+SPELL_OVER = {0x3ccfe2c7: 2.3}
+
+
+def spell_over(fs, magic):
+    """command -> seconds from the release of a spell until its command is over; no other command can be given before (0x26a4d4 keeps
+    unit flag 54 on while a command is open, 0x2a0fc8 refuses with it on). efspt_cmdinfo 520 [command, effect] -> effect_config 102
+    [name, crc, 1, file, script, ...]. The scripts ishit.stb and range_hit.stb end the command at the HIT of the effect's motion, or
+    after 5 s (ishit) or the seconds of row 590[1] (range_hit) when that comes first. Other scripts: the effect travels (not worked out)"""
+    out = dict(SPELL_OVER)
+    try:
+        h = fs.hpk('/data/rc/pack/gd_common_0_29g.hpk')
+        (_s, info), (ps, conf) = cfg_parse(h['efspt_cmdinfo.cfg.bin']), cfg_parse(h['effect_config.cfg.bin'])
+    except Exception:
+        return out
+    files = {r['params'][1] & 0xffffffff: (ps.get(r['params'][3]), ps.get(r['params'][4])) for r in conf if r['id'] == 102 and len(r['params']) > 4}
+    use, cur = {}, None
+    for r in info:
+        if r['id'] == 520:
+            cur = r['params'][0] & 0xffffffff
+            use[cur] = [r['params'][1] & 0xffffffff, 0]
+        elif r['id'] == 590 and cur in use and len(r['params']) > 1:
+            v = r['params'][1]
+            use[cur][1] = struct.unpack('>f', struct.pack('>I', v & 0xffffffff))[0] if r['types'][1] == 2 else float(v)
+    for c in magic:
+        path, script = files.get(use.get(c, [0])[0], (None, None))
+        if script not in ('ishit.stb', 'range_hit.stb') or not path:
+            continue
+        try:
+            pack = dict(fs.hpk('/data/effect/' + path))
+            for n in [n for n in pack if n.endswith('.hpk')]:
+                pack.update(hpk_entries(pack[n]))
+            hit = next((t for n, d in pack.items() if n.endswith('.cfg') and '/mot_' in '/' + n for t in [effect_hit(d, pack)] if t is not None), None)
+        except Exception:
+            continue
+        end = 5 if script == 'ishit.stb' else use[c][1]
+        if hit is not None or pack:
+            out[c] = round(SPELL_START + min(end, hit if hit is not None else end), 2)
+    return out
+
+
+def effect_hit(cfg, pack):
+    """seconds until the HIT of the first motion of an effect (.cfg of its motions), or None"""
+    t = cfg.decode('cp932', 'replace')
+    m = re.search(r'MOT_INFO_START\s*"[^"]*"\s*,\s*([\d.]+)\s*,[^,;]*(?:,\s*(\d+)\s*,\s*(\d+))?\s*;(.*?)MOT_INFO_END', t, re.S)
+    hit = m and re.search(r'^\s*MOT_EVENT\s*"HIT"\s*,\s*([\d.]+)', m[4], re.M)
+    if not hit or not float(m[1]):
+        return None
+    if m[2]:
+        first, last = int(m[2]), int(m[3])
+    else:                                   # no frames given: the whole motion file (header +0x28, +0x2c)
+        f = re.search(r'MOTION_FILE\s*"([^"]+)"', t)
+        d = next((d for n, d in pack.items() if f and n.rsplit('/', 1)[-1] == f[1]), None)
+        if not d:
+            return None
+        first, last = struct.unpack('>2I', d[0x28:0x30])
+    return (last - first) / (60 * float(m[1])) * float(hit[1])
 
 
 def dash_time(m, length):
@@ -779,7 +832,7 @@ def skills(fs):
                 first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
     # base MP cost: battle_cmd 261 [n] (command +14) -> entry n of the 610…620 table (TOC table +2900, 28 bytes each,
     # 0x4259a8), whose row 680 is the MP cost byte +25 (handler 0x42a024) read by 0x550710 / 0x55fb70
-    mp, ac, dmg, buffs, anim, cast, stag, cmd_dmg, hate, steal = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
+    mp, ac, dmg, buffs, anim, cast, stag, cmd_dmg, hate, steal, over = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
     if cdata:
         ent, e, c261, cur = [], None, {}, None
 
@@ -841,6 +894,7 @@ def skills(fs):
         hate = {c: ent[n].get(720, [0, 0]) for c, n in c261.items() if 0 <= n < len(ent)}
         # an = [seconds from the start of the motion to its end, last hit]; ct = [cast seconds, seconds added to the turn gauge]
         mot = skill_motions(fs)
+        over = spell_over(fs, magic) if mot else {}
         for c, n in c261.items():
             if not 0 <= n < len(ent):
                 continue
@@ -965,8 +1019,8 @@ def skills(fs):
             lst[-1].update(cc=cc[k[110][0]], cm=k.get(170, [0])[0])
         if k[110][0] in anim:
             lst[-1]['an'] = anim[k[110][0]]
-        if k[110][0] in SPELL_OVER:
-            lst[-1]['ov'] = SPELL_OVER[k[110][0]]
+        if k[110][0] in over and k[110][0] in dmg:
+            lst[-1]['ov'] = over[k[110][0]]
         if k[110][0] in cast:
             lst[-1]['ct'] = cast[k[110][0]]
         if k[110][0] in hate:

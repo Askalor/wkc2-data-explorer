@@ -400,9 +400,15 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
 - **Spells** — Confirmed (game code): state 54 (ATK_MAGIC_START) plays 攻撃魔法01発動 (0.83 s), then the table at TOC−16280 (`0x249ca8`; 54 → `0x24a15c`) goes to state 55 (ATK_MAGIC_LOOP) with a limit of 1,000 ms: 1.83 s in all.
 - **A command must be over before the next one** — Confirmed (game code + timed in game, 2026-12-26): every frame `0x26a4d4` clears unit flag 54 (`+16`) and sets it again (`0x26aaf0`, `0x26ac20`, `0x26af08`) for each command record of the
   unit that is not over (mask 1 of record `+134`, `0x266fb8`); a new command is not issued while it is on (`0x2a0280`, `0x2a0fc8`). For most skills the record is over with the last hit, before the motion ends. Spells whose effect goes on hold
-  it longer. Seconds from the release (state 53 → 54) until the record is over: **Eclipse Gate 5.12** (19 casts, 5.08–5.14), Holy Light 2.76 (2), Conflagration 2.55 (1), +Final Apocalypse 2.50 (1), Dragonfire 2.30 (5, 1.90–2.45), +Comet 1.80 (1),
-  Lightning Bolt 0.21 and 1.42, Rock Skewer 1.03 (1), Slow 1.0. The others were not timed. Unknown: where the files say it (the spell's effect, `efspt_cmdinfo 520` → `effect_config 102`, in `d00h`; not read).
-  App: `SPELL_OVER` in `gamedata.py` → `ov`; time per use = cast + max(gauge, animation, ov).
+  it longer.
+  - **When a spell is over** — Confirmed (files + scripts + timed in game): `efspt_cmdinfo 520 [command, effect]` → `effect_config 102 [name, crc, 1, file under /data/effect/, script, …]`; the script (`data/rc/script/effect/*.stb`) tells the game that the
+    hit is over (→ `0x23dce8`, mask 0x20 of the record). `ishit.stb` does it at the `MOT_EVENT "HIT"` of the effect's own motion (`mot_<name>.cfg` inside its `.hpk`, in `d00h`; share of (last − first) ÷ (60 × speed)), or at 5 s if that comes first
+    (+Agni's Fury: 5.33 s). `range_hit.stb`: the same, with the seconds of row `590[1]` as the limit (0 = at once: Slow, Fatigue, Mollify). The effect starts 1.0 s after the release: timed, the same for six spells (its motion asks for it at 0.75 s, `PLAY_EFFECT` 0.9).
+  - Worked out / timed in game: Eclipse Gate 5.12 / 5.12 (19 casts), Holy Light 2.76 / 2.76 (2), Conflagration 2.58 / 2.55, +Final Apocalypse 2.51 / 2.50, +Comet 1.80 / 1.80, Rock Skewer 1.00 / 1.03, Slow 1.00 / 1.01. Not timed: +Agni's Fury 6.00, +Cocytus Flood 4.96,
+    +Hurricane 4.79, Electrocution 4.44, +Meteor 4.29, Inundation 4.20, +Gaea's Pressure 4.20, Disintegration 3.97.
+  - Effects that travel (Fireball, Flame Lance, Lightning Bolt, Dragonfire, Crosswind, +Thunderstorm, +Glacial Horn, Icebolt): the time depends on the distance, not worked out. Timed: Dragonfire 2.30 (5, 1.90–2.45), Lightning Bolt 1.42.
+  - Weapon skills, buffs and debuffs: in the log of 2026-12-26 14:21, 126 uses of 29 skills, the record was always over before the character was free, so none of them held the next command.
+  - App: `spell_over` in `gamedata.py` → `ov`; time per use = cast + max(gauge, animation, ov).
 - **Gauge checked in game** (2026-12-26, weight 2.10 s, no Haste, offline): full 4.10–4.11 s after the release with extra 2, 3.09–3.11 with 1, 2.15 with 0, 5.09 with 3: the formula plus one or two frames.
 - **State longer than the motion** — Likely (timed, cause not read): the character is free about 0.2–0.35 s after the length worked out from the motion (spells 2.09–2.19 s for 1.83; 1.5 → 1.74; 4.19 → 4.44). Not in the app yet.
 - **Air skills** — `PlayAbilityAir` (`editchara.nut`), from the ground: the jump motion ジャ発01 to its end (frames 52–65 at 0.5 = 0.43 s, header `+0x28` / `+0x2c` of `mot_ex01_01_1.p3ask` in `mot_edit_rig_base.hpk`), then a rise at 150 units/s
