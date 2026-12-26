@@ -10,13 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Damage Optimizer: a **Balanced** build, now the default: the armor and accessories that protect the most while giving up at most 5% of the damage. Most Damage is the other choice. Minimum DEF and Minimum RES can be set.
 - Damage Optimizer: **Appraised Armor** (off by default) also tries armor and shields that come from the appraiser with rank G and the three stats that help the most. Only pieces that can really be obtained.
-- Damage Optimizer, Items Only: **Skills You Use** picks between the skills with no element (STR and DEX) and the ones with an element (STR and INT), which every weapon has.
 - Skills with a rule of their own are now worked out in the Damage Calculator and the Damage Optimizer: Deadeye Blade and Demon Wrath (button presses), Twin Charge and Streak Rush (distance), Twin Edge (HP left),
   Crowd Control (hate), Blind Swing (hit chance) and Shield Splitter (your DEF + VIT). The calculator has a field for each one.
 
 ### Changed
 - Skill, Buff and Debuff pages: the skills that players can never learn are in a table of their own, "Unreleased & Test Content", and are no longer offered in the calculators.
-- Fixed: Damage Optimizer, Items Only: the Bow was worked out with the stats of its element skills (STR and INT) instead of STR and DEX.
+- Fixed: Damage Optimizer, Items Only: every weapon is worked out with both kinds of skills it has: the ones with no element (STR and DEX) and the ones with an element (STR and INT). Before, the Bow only counted STR and INT, and the others only STR and DEX.
+- Damage Optimizer: the table of every skill with its damage is open by default.
 - Damage Optimizer: the Staff button says that it is the Magic build.
 
 ## [0.1.5-alpha.1] - 2026-12-26

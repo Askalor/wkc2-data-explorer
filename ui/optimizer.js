@@ -15,7 +15,7 @@ const OP_ATK_EL = ['Fire', 'Water', 'Wind', 'Earth'];
 function opLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(OP_KEY + (window.WKVER || '')) || 'null'); } catch (e) { s = null; }
-  OP = Object.assign({who: '', bal: 'bal', minDef: 0, minRes: 0, apr: 'off', pel: 'no', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 1, buf: {}}, s || {});
+  OP = Object.assign({who: '', bal: 'bal', minDef: 0, minRes: 0, apr: 'off', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 1, buf: {}}, s || {});
   if (!(OP.v >= 3)) Object.assign(OP, {time: true, src: 'all', ws: []});      // choices saved before: every item of the game is the default
   if (!(OP.v >= 6)) { if (OP.bm !== 'pick') OP.buf = {}; delete OP.bm; }      // no more None / Strongest / Choose: only the table
   if (!(OP.v >= 5)) Object.assign(OP, {tg: 'any', goal: 'items'});      // items first, skills only when asked for
@@ -165,12 +165,13 @@ function opSkill(sk) {
 }
 // the multiplier of each landed hit when 1, 2 … h of them land, in the game's single floats (as dcHit)
 const opLand = (k, h) => h < 2 ? [k] : Array.from({length: h}, (_, i) => i < 1 ? 1 : f32(f32(f32(f32(k - 1) * i) / (h - 1)) + 1));
-// Items Only: a plain hit, with no skill. Physical: the stat weights of the skills it stands for, as the player picks (OP.pel): the ones
-// with no element (STR × 0.8 + DEX × 0.3 for every weapon) or the ones with an element (STR × 0.7 + INT × 0.4), the weapon's own best kind (Slash, Strike or Thrust) and nothing added. Staff: a spell of power 128 with no element
+// Items Only: a plain hit, with no skill. Physical: two hits that count the same, because every weapon has both kinds of skills: one with
+// the stat weights of its skills with no element (STR × 0.8 + DEX × 0.3) and one with those of its skills with an element (STR × 0.7 + INT × 0.4), the weapon's own best kind (Slash, Strike or Thrust) and nothing added. Staff: a spell of power 128 with no element
 // of its own. No animation and no cast: the turn gauge alone sets the pace
-function opPlain(c) {
+const opPlains = c => c === 6 ? [opPlain(6)] : [opPlain(c, false), opPlain(c, true)].map(s => ({...s, n: 0.5}));
+function opPlain(c, el = false) {
   const mg = c === 6, wt = D.formulas?.wt || [], n = {}; let w = DC_W0;
-  if (!mg) for (const s of opSkillsOf(c)) { const x = s.dm.w; if (!x || s.dm.mg || s.dm.v.slice(4).some(v => v > 0) !== (OP.pel === 'el')) continue; const k = x.join(); n[k] = (n[k] || 0) + 1; if (n[k] > (n[w.join()] || 0)) w = x; }
+  if (!mg) for (const s of opSkillsOf(c)) { const x = s.dm.w; if (!x || s.dm.mg || s.dm.v.slice(4).some(v => v > 0) !== el) continue; const k = x.join(); n[k] = (n[k] || 0) + 1; if (n[k] > (n[w.join()] || 0)) w = x; }
   return {plain: true, mg, w: mg ? [0, 0, 0, 0, 0, 0] : w.map(v => f32(wt[v] ?? v / 10)), kind: -1, kv: 0, ei: -1, ev: 0, mv: 0, p: mg ? 128 : 0, k0: 1, k1: 1, h: 1, holy: false, an: 0, ct: 0, gx: 0, div: 0, ch: [1], f0: [1], f1: [1], n: 1};
 }
 // rows that are equal for a kind and an element (enemy VIT, evasion and the sum of the two resistances) are joined once;
@@ -552,7 +553,7 @@ async function opRun() {
   const list = picks ? chosen.map(w => ({c: DC_WCLASS[w.t], W: [w]})) : cls.map(c => ({c, W: weapons.filter(w => DC_WCLASS[w.t] === c)}));
   if (!list.length) return fail('Pick at least one weapon class.');
   for (const {c, W} of list) {
-    const S = opItems() ? Object.assign([opPlain(c)], {best: true}) : opGroup(opChosen(c), !opPicked(c)), name = opClassName(c);
+    const S = opItems() ? Object.assign(opPlains(c), {best: false}) : opGroup(opChosen(c), !opPicked(c)), name = opClassName(c);
     if (!S.length) return fail(OP.time ? `No ${name} skill picked has a known animation time.` : `Pick a ${name} skill.`);
     if (!W.length) return fail(OP.src === 'mine' ? `No ${name} weapon that ${OP.who} can equip among your items.` : `No ${name} weapon that ${OP.who} can equip at this level.`);
     P.push({k: P.length, c, S, W});
@@ -695,13 +696,13 @@ const opHitC = (b, R) => { const e = 0.2 * b.st[4] + 0.8 * b.st[5]; let t = 0; f
 const opScales = s => s.df ? 'DEF ×1 · VIT ×1' : s.mg ? (s.holy ? '' : 'INT ×1 · MAG ATK') : s.w.map((v, j) => v > 0.001 ? `${OP_ST[j]} ×${dcNum(v, 1)}` : '').filter(Boolean).join(' · ');
 function opStatsHtml(t) {
   const {b, top} = t, plain = OPR.items; if (!top && !plain) return '';
-  const s = plain ? opPlain(DC_WCLASS[OPR.wt]) : top.s, who = plain ? 'a plain hit' : top.x.n.replace(/^\+/, ''), F = OPR.full, v0 = opDmg(b, s, F);
-  const up = OP_ST.map((n, j) => { const st = b.st.slice(); st[j] += 10; return [n, v0 ? opDmg({...b, st}, s, F) / v0 - 1 : 0, j]; });
+  const S = plain ? opPlains(DC_WCLASS[OPR.wt]) : [{...top.s, n: 1}], s = S[0], who = plain ? 'a plain hit' : top.x.n.replace(/^\+/, ''), F = OPR.full, dm = x => S.reduce((t, q) => t + q.n * opDmg(x, q, F), 0), v0 = dm(b);
+  const up = OP_ST.map((n, j) => { const st = b.st.slice(); st[j] += 10; return [n, v0 ? dm({...b, st}) / v0 - 1 : 0, j]; });
   const most = Math.max(...up.map(u => u[1]));
   const tile = (n, v, x, c = '') => `<div class="${c}"><small>${n}</small><b>${v}</b>${x ? `<em>${x}</em>` : ''}</div>`;
   return opBox('stats', 'Stats With This Build', true, `<div class="opst">${tile('Hit Chance', dcNum(opHitC(b, F) * 100, 1) + '%', '', 'k')}${s.mg ? tile('MAG ATK', fmtN(Math.round(b.mag)), '', 'k') : tile('Critical Chance', dcNum(Math.min(1, b.crit) * 100, 1) + '%', '', 'k') + tile('ATK', fmtN(Math.round(b.atk)), b.bf.atk.length ? 'Buffed' : '', 'k')}
     ${tile('DEF', fmtN(b.def + b.st[1]), '', 'k')}${tile('RES', fmtN(b.res + b.st[3]), '', 'k')}
-    ${up.map(([n, g, j]) => tile(n, fmtN(b.st[j]), g > 0.00005 ? `+${dcNum(g * 100, 2)}%` : '', g === most && g > 0 ? 'm' : '')).join('')}</div>`, `For ${esc(who)}${opScales(s) ? `: ${opScales(s)}` : ''}`, `Your stats with everything worn. The green figure is how much more ${who} would deal with 10 more points of that stat: the points of its own formula plus, for AGI and DEX, the hit chance. Hit Chance: 90% + 0.1% × (0.2 AGI + 0.8 DEX − enemy evasion) + the hit rate of the equipment, averaged over these enemies.`);
+    ${up.map(([n, g, j]) => tile(n, fmtN(b.st[j]), g > 0.00005 ? `+${dcNum(g * 100, 2)}%` : '', g === most && g > 0 ? 'm' : '')).join('')}</div>`, `For ${esc(who)}${opScales(s) ? `: ${S.map(opScales).join(' and ')}` : ''}`, `Your stats with everything worn. The green figure is how much more ${who} would deal with 10 more points of that stat: the points of its own formula plus, for AGI and DEX, the hit chance. Hit Chance: 90% + 0.1% × (0.2 AGI + 0.8 DEX − enemy evasion) + the hit rate of the equipment, averaged over these enemies.`);
 }
 // passives not learned yet that would raise the score of this build
 function opLearn(r, w, set) {
@@ -764,7 +765,7 @@ function opWeakHtml(V) {
 function opResult() {
   const miss = V => V.at.all.short ? '<p class="opnow"><b>No set reaches these minimums with this weapon.</b> This is the closest one.</p>' : '';
   const r = OPR, unit = r.items ? (r.time ? 'Plain Hit Damage per Minute' : 'Average Plain Hit') : r.time ? 'Damage per Minute' : 'Average Damage per Use';
-  const against = r.items && r.weak ? `Items only: a plain hit with no skill${opView().cur.c === 6 ? '' : `, with the stats of the skills ${OP.pel === 'el' ? 'that have an element' : 'with no element'}`}, against a neutral enemy (no weakness, no resistance). ` : r.items ? 'Items only: a plain hit with no skill. ' : r.any ? 'The average against neutral enemies weak to nothing, to Slash, Strike, Thrust and to each element, each hit with the best skill for it. ' : r.weak ? `Against a ${r.weak.length ? `neutral enemy weak to ${r.weak.map(([k, v]) => `${k} (${v}%)`).join(' and ')}, hit on the weak spot` : 'neutral enemy, with no weakness and no resistance'}. ` : '';
+  const against = r.items && r.weak ? `Items only: a plain hit with no skill${opView().cur.c === 6 ? '' : `, half with the stats of the skills with no element (STR and DEX) and half with those of the element ones (STR and INT)`}, against a neutral enemy (no weakness, no resistance). ` : r.items ? 'Items only: a plain hit with no skill. ' : r.any ? 'The average against neutral enemies weak to nothing, to Slash, Strike, Thrust and to each element, each hit with the best skill for it. ' : r.weak ? `Against a ${r.weak.length ? `neutral enemy weak to ${r.weak.map(([k, v]) => `${k} (${v}%)`).join(' and ')}, hit on the weak spot` : 'neutral enemy, with no weakness and no resistance'}. ` : '';
   r.wt = opView().cur.w.t;
   const V0 = opBuffSum(DC_WCLASS[opView().cur.w.t]).l;
   const info = `<p class="sub">${against}Average over ${fmtN(r.foes)} real ${r.size === 'all' ? '' : r.size + ' '}enemies${DC_ELEM.includes(r.el) ? ` weak to ${r.el}` : ''} (${fmtN(r.names)} kinds, each level and stats table counted once)${r.weak ? '' : ' and all their body parts'}. ${V0.length ? `Always up: ${V0.map(esc).join(', ')}. ` : ''}Worked out in ${dcNum(r.ms / 1000, 1)} s.</p>`;
@@ -772,7 +773,7 @@ function opResult() {
     const s = r.shared, V = opView(), cur = V.cur, set = V.set, t = opSkillRows(cur.c, cur.w, set);
     return `<div class="dcbox"><div class="dch"><h3>One Set of Armor for ${s.ws.length} Weapons</h3>${dcTip('Every weapon counts the same: the set is the one that keeps the highest share of what each weapon could do with armor of its own.')}<span class="sub">${dcNum(s.t * V.alts[r.alt].d * 100, 1)}% of the damage each would have with its own armor</span>${opOpenBtn()}</div>
       <div class="opws">${s.ws.map(y => { const j = r.jobsOf(y.k, y.w), v = opScore(opBuild(j.B, y.w, opShield(y.w) ? V.alts[r.alt].set : {...V.alts[r.alt].set, sh: null}), j.S, r.full); return {...y, v, part: y.part * v / y.v}; }).map(x => `<button data-opw="${x.k}"${x.k === cur.k ? ' class="on"' : ''}>${iimg(x.w.id)}<span><b>${opName(x.w)}</b><small>${esc(opUp(x.w) || opClassName(x.c))}</small></span><em>${fmtN(Math.round(x.v))}<small>${dcNum(x.part * 100, 1)}%</small></em></button>`).join('')}</div>${miss(V)}${opSetHtml(cur.w, set)}${info}</div>${opAltHtml(V)}${opStatsHtml(t)}${opWeakHtml(V)}
-      ${opBox('sk', `${esc(opClassName(cur.c))} Skills With This Build`, false, t.html, opBurdenHtml(t))}${opLearn(r.res[cur.k], cur.w, set)}`;
+      ${opBox('sk', `${esc(opClassName(cur.c))} Skills With This Build`, true, t.html, opBurdenHtml(t))}${opLearn(r.res[cur.k], cur.w, set)}`;
   }
   const R0 = r.res[0], l = R0.list, V = opView(), x = V.cur, set = V.set, t = opSkillRows(R0.c, x.w, set);
   const now = r.now, xv = x.v * V.alts[r.alt].d, gain = now ? xv / now.v - 1 : 0;
@@ -780,7 +781,7 @@ function opResult() {
       <div class="opws">${l.slice(0, 5).map((y, i) => `<button data-opi="${i}"${y === x ? ' class="on"' : ''}><i>${i + 1}</i>${iimg(y.w.id)}<span><b>${opName(y.w)}</b><small>${esc(opUp(y.w) || D.items[y.w.id]?.t || '')}</small></span><em>${fmtN(Math.round(y.b))}<small>${y.b < l[0].b ? '−' + dcNum((1 - y.b / l[0].b) * 100, 1) + '%' : 'Best'}</small></em></button>`).join('')}</div>
       ${now ? `<p class="opnow">${esc(r.who)} now: ${opName(now.w)}, ${fmtN(Math.round(now.v))}. ${gain > 0.0005 ? `This build: <b>+${dcNum(gain * 100, 1)}%</b>.` : (r.alt ? 'More protection, less damage than now.' : 'Already the best with these choices.')}</p>` : ''}
       ${miss(V)}${opSetHtml(x.w, set)}${info}</div>${opAltHtml(V)}${opStatsHtml(t)}${opWeakHtml(V)}
-    ${opBox('sk', `${esc(opClassName(R0.c))} Skills With This Build`, false, t.html, opBurdenHtml(t))}${opLearn(R0, x.w, set)}`;
+    ${opBox('sk', `${esc(opClassName(R0.c))} Skills With This Build`, true, t.html, opBurdenHtml(t))}${opLearn(R0, x.w, set)}`;
 }
 const opBurdenHtml = t => `Burden: <b>${opBurden(t.b.g)}</b> · Turn Gauge ${t.turn.toFixed(2)} s${t.b.bf.haste < 1 ? ' With Haste' : ''}${OPR.time && OP.gap ? ` · Pause ${dcNum(OP.gap, 1)} s` : ''}`;
 const opOpenBtn = () => `<button class="btn sm r" data-opcalc>Open in Damage Calculator</button>`;
@@ -811,8 +812,7 @@ function opRender() {
   const out = !OPR ? '<div class="dcbox opempty"><p class="sub">Choose the character, the weapon and the enemies, then press <b>Find the Best Build</b>.</p></div>'
     : OPR.busy ? '<div class="dcbox opempty"><p id="opmsg" class="sub">Working it out…</p></div>' : OPR.err ? `<div class="dcbox opempty"><p class="sub">${esc(OPR.err)}</p></div>` : opResult();
   el.innerHTML = `<datalist id="dl-opf">${dcFoeNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist><div class="oplay"><aside class="opset"><div class="dcbox"><div class="dch"><h3>Optimize</h3>${dcTip('Items Only: finds the weapon, armor and accessories by their own stats, with a plain hit and no skill, so no skill decides the result. How each skill does with the build is shown under it. Items + Skills: the skills decide too, each with its own stats, multiplier, animation and cast, and you can choose skills and weaknesses.')}</div>
-      ${seg('goal', [['items', 'Items Only'], ['skills', 'Items + Skills']], opItems() ? 'items' : 'skills')}
-      ${opItems() && useC.some(c => c !== 6) ? `<div class="opl2">Skills You Use</div>${seg('pel', [['no', 'No Element<small>STR + DEX</small>'], ['el', 'Element<small>STR + INT</small>']], OP.pel === 'el' ? 'el' : 'no')}` : ''}</div>
+      ${seg('goal', [['items', 'Items Only'], ['skills', 'Items + Skills']], opItems() ? 'items' : 'skills')}</div>
     ${opBox('bal', 'Build', true, `${seg('bal', [['bal', 'Balanced'], ['dmg', 'Most Damage']], OP.bal === 'dmg' ? 'dmg' : 'bal')}
       <div class="gcopt"><label>Minimum DEF <input type="number" min="0" max="2000" data-opv="minDef" value="${OP.minDef || ''}" placeholder="Any"></label><label>Minimum RES <input type="number" min="0" max="2000" data-opv="minRes" value="${OP.minRes || ''}" placeholder="Any"></label></div>
       ${OP.src === 'mine' ? '' : `<div class="opl"><span>Appraised Armor</span>${seg('apr', [['off', 'Off'], ['on', 'On', 'Armor and shields of rank G with the best three stats']], OP.apr)}</div>`}`,
