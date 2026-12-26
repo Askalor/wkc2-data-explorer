@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed: Damage Optimizer, Items Only: the text under a Staff build spoke of STR and DEX. The numbers were already right (MAG ATK and INT).
 
 ### Fixed
-- Website: the Town Calculator and the Damage Calculator open again (they stopped at the choice of the game version).
+- Website: the Town Calculator and the Damage Calculator open again (they stopped at the choice of the game version), and the damage panel of the Damage Calculator is shown.
 
 ## [0.1.5-alpha.1] - 2026-12-26
 - **Simpler menu**: Overlays (Wishlist, Damage Meter, Enemy Window), Tools (the calculators and planners) and Misc (formulas, 3D and game files) replace the long Tools list. Quests moved to World; Crafting Recipes and Live Inventory moved to Items. The group of the open page opens by itself, and the home page has the same groups.
