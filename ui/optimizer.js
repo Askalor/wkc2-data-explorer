@@ -378,22 +378,33 @@ function opArmorFor(job, pool, R, full, start) {
   const top = sets.map(x => ({x, v: val(x)})).sort((x, y) => y.v - x.v)[0], c = opArmor([few([...tops])], pool, R, top.x), v = val(c.set);
   return v > top.v ? {set: c.set, v} : {set: top.x, v: top.v};
 }
-// how much a piece protects: physical defence is DEF + VIT (0x5aabf8), magic defence RES + SPR. RES counts half (user, 2026-12-26: "too much RES"):
-// in the battle logs of 18 GR 26 quests 70% of the damage taken was physical, and a spell never deals less than its power × 1.2 (0x5aba94), so
-// past about 300 RES a point of it saves less and less (half of a point of DEF, or nothing in many quests)
-const opTough = p => p.def + p.st[1] + 0.5 * (p.res + p.st[3]);
+// How much a build protects against the enemies picked, in points of DEF. A hit takes half of DEF + VIT off the enemy's STR (0x5aabf8), so DEF stops
+// at 2 × STR; a spell takes 1.275 × (RES + SPR) off its INT, but never deals less than its power × 1.2 (0x5aba94), so RES stops counting at the
+// enemy's INT less a few points (0.157 × the power: 3 for the common spells of power 20). Each enemy counts the same. OP_MAG: spells for each
+// physical hit, the average of 7 quests in the battle logs (0 to 1.3, 2026-12-26); which attack each enemy uses is not read from the files yet
+const OP_MAG = 0.5;
+let OPT = null;
+function opProtReady(foes) {
+  // table of the mean of min(x, cap) over the enemies, for every whole x
+  const mean = (caps, n) => { const t = new Float64Array(n + 1), at = new Float64Array(n + 2); for (const c of caps) at[Math.max(0, Math.min(n + 1, Math.ceil(c)))]++;
+    let left = caps.length; for (let x = 1; x <= n; x++) { left -= at[x - 1]; t[x] = t[x - 1] + left / caps.length; } return t; };
+  OPT = {d: mean(foes.map(f => 2 * f.STR), 3000), r: mean(foes.map(f => f.INT - 3), 3000)};
+}
+const opProt = (def, res) => { const k = v => Math.max(0, Math.min(3000, Math.round(v))); return OPT.d[k(def)] + OP_MAG * 1.275 / 0.5 * OPT.r[k(res)]; };
+// of a whole set, for the weapons that share it
+const opTough = (jobs, s) => jobs.reduce((t, j) => { const b = opBuild(j.B, j.w, opShield(j.w) ? s : {...s, sh: null}); return t + opProt(b.def + b.st[1], b.res + b.st[3]); }, 0) / jobs.length;
 // two accessories that cannot be worn together: the same type, a ring and earrings, a helm and glasses… (item table row 1211)
 const opClash = (a, b) => !!a && !!b && (a.no.includes(b.y) || b.no.includes(a.y) || a.id === b.id);
 // accessories are only compared with others of the same type and the same clashes
-function opFrontAc(ps, S, tough) {
+function opFrontAc(ps, S, tough = false) {
   const m = new Map();
   for (const p of ps) { const k = p.y + '|' + p.no.join(); if (m.has(k)) m.get(k).push(p); else m.set(k, [p]); }
   return [...m.values()].flatMap(l => opFront(l, S, 1, tough));
 }
 // leave out what another piece beats in everything. keep: how many pieces must beat it
-// tough: a piece also stays when it protects more
+// tough: a piece also stays when it has more DEF or RES
 function opFront(ps, S, keep = 1, tough = false) {
-  const L = ps.map(p => ({p, v: tough === 'both' ? [...opVec(p, S), p.def + p.st[1], p.res + p.st[3]] : tough ? [...opVec(p, S), opTough(p)] : opVec(p, S)})).sort((a, b) => b.p.d - a.p.d), out = [];
+  const L = ps.map(p => ({p, v: tough ? [...opVec(p, S), p.def + p.st[1], p.res + p.st[3]] : opVec(p, S)})).sort((a, b) => b.p.d - a.p.d), out = [];
   L.forEach((a, i) => {
     let n = 0;
     for (let j = 0; j < L.length && n < keep; j++) {
@@ -473,10 +484,10 @@ function opAlts(jobs, set0, full, rows, need = null) {
   const sh = jobs.some(j => opShield(j.w)), S = Object.assign(jobs.flatMap(j => [...j.S]), {best: false});
   // only the skills that count: with no skill picked, the best one of each weapon
   const J = jobs.map(j => { const b = opBuild(j.B, j.w, opShield(j.w) ? set0 : {...set0, sh: null}); return {...j, S: j.S.best ? opTops(b, j.S, full, 1) : j.S}; });
-  const pool = {}; for (const k of [...OP_ARMOR, 'ac']) pool[k] = k === 'sh' && !sh ? [] : k === 'ac' ? opFrontAc(opPieces(k), S, need ? 'both' : true) : opFront(opPool(k), S, 1, need ? 'both' : true);
+  const pool = {}; for (const k of [...OP_ARMOR, 'ac']) pool[k] = k === 'sh' && !sh ? [] : k === 'ac' ? opFrontAc(opPieces(k), S, true) : opFront(opPool(k), S, 1, true);
   const share = (l, R) => { const v0 = l.map(j => opScore(opBuild(j.B, j.w, opShield(j.w) ? set0 : {...set0, sh: null}), j.S, R)); return s => l.reduce((t, j, i) => t + opScore(opBuild(j.B, j.w, opShield(j.w) ? s : {...s, sh: null}), j.S, R) / v0[i], 0) / l.length; };
   const quick = share(J, opReady(opSample(rows, 60))), real = share(jobs, full), KS = [...(sh ? ['sh'] : []), 'ar2', 'ar3', 'ar4', 'ar5', 'ac1', 'ac2'];
-  const T = s => KS.reduce((t, k) => t + (s[k] ? opTough(s[k]) : 0), 0), met = new Map(), id = s => KS.map(k => s[k] ? s[k].id + '/' + s[k].key : '').join('|');
+  const T = s => opTough(jobs, s), met = new Map(), id = s => KS.map(k => s[k] ? s[k].id + '/' + s[k].key : '').join('|');
   let near0 = {m: Infinity, s: null};
   // with a minimum: first a growing price on what was asked, which leads to sets on both sides of it, then, from the best of
   // those that reach it, only sets that reach it (hard)
@@ -577,6 +588,7 @@ async function opRun(saved = null) {
   OPR = {busy: true}; opRender(); await opTick();
   OPBC = {}; OPB = opBuffSum(OP.cls[0]);
   const foes = opFoes(), real = opRows(foes), rows = opIsNeutral() ? opNeutral(real, opAsked(), foes) : real;
+  if (foes.length) opProtReady(foes);
   OPWV = Object.fromEntries(OP_RES.map(k => [k, opWeakVal(foes, k)]));
   const full = opReady(rows), R = opReady(opSample(rows, 120));
   const cls = OP.cls.filter(c => OP_CLASSES.includes(c));
@@ -805,14 +817,14 @@ function opShare(V, a, b) {
 function opSwaps(V, k) {
   const ac = k.startsWith('ac'), other = k === 'ac1' ? V.full.ac2 : k === 'ac2' ? V.full.ac1 : null, now = V.full[k], need = opNeed(), jobs = (OPR.shared ? OPR.shared.ws : [{k: 0, w: V.cur.w}]).map(x => OPR.jobsOf(x.k, x.w));
   const low = (need[0] || need[1]) && !V.at.all.short, seen = new Set([now?.id]), out = [];
-  const l = opPool(ac ? 'ac' : k).filter(p => !(ac && opClash(p, other))).map(p => ({p, d: opShare(V, {...V.full, [k]: p}, V.full)})).sort((a, b) => Math.abs(b.d - a.d) > 1e-6 ? b.d - a.d : opTough(b.p) - opTough(a.p));
+  const l = opPool(ac ? 'ac' : k).filter(p => !(ac && opClash(p, other))).map(p => ({p, d: opShare(V, {...V.full, [k]: p}, V.full), t: opTough(jobs, {...V.full, [k]: p})})).sort((a, b) => Math.abs(b.d - a.d) > 1e-6 ? b.d - a.d : b.t - a.t);
   if (ac) for (const x of l) { if (seen.has(x.p.id) || low && opShort(jobs, {...V.full, [k]: x.p}, need) > 0) continue; seen.add(x.p.id); out.push(x); if (out.length === 8) break; }
   else {
-    const all = Object.values(V.full).reduce((t, p) => t + (p ? opTough(p) : 0), 0) || 1, t0 = now ? opTough(now) : 0, w = OP.bal === 'dmg' ? 0.1 : 1, mage = jobs.some(j => j.S.some(s => s.mg));
-    const ok = l.filter(x => x.d >= 1 - OP.lose / 100 && !seen.has(x.p.id)).map(x => ({...x, u: x.d - 1 + w * (opTough(x.p) - t0) / all})), kinds = new Set();
+    const t0 = opTough(jobs, V.full) || 1, own = p => p ? p.def + 0.5 * p.res : 0, w = OP.bal === 'dmg' ? 0.1 : 1, mage = jobs.some(j => j.S.some(s => s.mg));
+    const ok = l.filter(x => x.d >= 1 - OP.lose / 100 && !seen.has(x.p.id)).map(x => ({...x, u: x.d - 1 + w * (x.t - t0) / t0})), kinds = new Set();
     for (const x of [...ok.slice(0, 1), ...ok.slice(1).sort((a, b) => b.u - a.u)]) {
       if (!mage && x.p.st[2] > 0 && x.p.st[2] >= Math.max(...x.p.st)) continue;      // pieces made for INT: only for a mage
-      const kind = x.p.st.map(v => v > 0 ? 1 : 0).join('') + (opTough(x.p) > 0.6 * t0 ? 'h' : 'l');
+      const kind = x.p.st.map(v => v > 0 ? 1 : 0).join('') + (own(x.p) > 0.6 * own(now) ? 'h' : 'l');
       if (kinds.has(kind) || seen.has(x.p.id) || low && opShort(jobs, {...V.full, [k]: x.p}, need) > 0) continue;
       kinds.add(kind); seen.add(x.p.id); out.push(x); if (out.length === 8) break;
     }
@@ -987,7 +999,7 @@ function opRender() {
     ${opBox('bal', 'Build', true, `${seg('bal', [['bal', 'Balanced'], ['dmg', 'Most Damage']], OP.bal === 'dmg' ? 'dmg' : 'bal')}
       <div class="gcopt"><label>Minimum DEF <input type="number" min="0" max="2000" data-opv="minDef" value="${OP.minDef || ''}" placeholder="Any"></label><label>Minimum RES <input type="number" min="0" max="2000" data-opv="minRes" value="${OP.minRes || ''}" placeholder="Any"></label></div>
       ${OP.src === 'mine' ? '' : `<div class="opl"><span>Appraised Armor</span>${seg('apr', [['off', 'Off'], ['on', 'On', 'Armor and shields of rank G with the best three stats']], OP.apr)}</div>`}`,
-      OP.bal === 'dmg' ? 'Most Damage' : `Up to ${OP.lose}% Less Damage`, 'Balanced: the armor and accessories that protect the most while giving up only a little damage (5%, or what you choose in Similar Builds). RES counts half as much as DEF, because most of the damage taken is physical. Minimum DEF and RES: the numbers of the Status screen (with VIT and SPR). Every build shown reaches them. Appraised Armor: also tries armor and shields that come from the appraiser with rank G and the three stats that help the most. The three stats are drawn at random, so such a set is a goal, not something you can craft.')}
+      OP.bal === 'dmg' ? 'Most Damage' : `Up to ${OP.lose}% Less Damage`, 'Balanced: the armor and accessories that protect the most while giving up only a little damage (5%, or what you choose in Similar Builds). RES stops counting where it no longer lowers the spells of the enemies picked. Minimum DEF and RES: the numbers of the Status screen (with VIT and SPR). Every build shown reaches them. Appraised Armor: also tries armor and shields that come from the appraiser with rank G and the three stats that help the most. The three stats are drawn at random, so such a set is a goal, not something you can craft.')}
     ${opBox('who', 'Character', true, `
       <div class="dcchars">${names.map(n => `<button class="btn sm${OP.who === n ? ' on' : ''}" data-opwho="${esc(n)}">${dcFace(n)}${esc(n)}</button>`).join('')}</div>
       <div class="gcopt"><label>Level <select data-opv="lv">${Array.from({length: L}, (_, i) => `<option${i + 1 === +OP.lv ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>
