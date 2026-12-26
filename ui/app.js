@@ -438,8 +438,9 @@ function catIcon(c) {
 const SCRIPT_KIND = c => c.startsWith('map_') ? 'Map Event' : c.startsWith('qm') ? 'Story' : 'Quest';
 // no way to get it, but the game does something with it: '' when nothing is known
 const itemUse = id => X.wornBy[id] ? 'Costume Piece' : X.scriptUse[id] ? 'Used in ' + [...new Set(X.scriptUse[id].map(SCRIPT_KIND))].join(' · ') : D.carried?.[id] ? 'Worn by Characters' : '';
-// never finished or only for tests: no way to get it, and no name, a placeholder name, "Debug" or 配信用 ("for distribution")
-const itemUnreleased = id => { const n = I(id)?.n || ''; return !itemSources(id) && !X.wornBy[id] && (/Debug|デバッグ|配信用/.test(n) || !X.scriptUse[id] && (!n.trim() || /^Name_/.test(n))); };
+// never finished or only for tests: no way to get it, and no name, a placeholder name, "Debug" or 配信用 ("for distribution"),
+// or a Georama part still described as "Job Part (? ? ?)"
+const itemUnreleased = id => { const n = I(id)?.n || ''; return !itemSources(id) && !X.wornBy[id] && (/Debug|デバッグ|配信用/.test(n) || I(id).c === 'Georama Parts' && /[?？]\s*[?？]\s*[?？]/.test(I(id).d || '') || !X.scriptUse[id] && (!n.trim() || /^Name_/.test(n))); };
 function itemSources(id) {
   return [D.start?.[id] && (I(id)?.g === 'Equipment' ? 'Starting Equipment' : 'Starting Items'), (I(id)?.c === 'Trade Goods' || D.packs?.[id]) && 'Online Store', X.gift.has(String(id)) && 'Georama Gift',
     (D.gprod?.[id]?.length || D.gdio?.[id]) && 'Georama', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.tradeOf[id] && 'Guild Concierge', D.stones?.pts?.[id] && 'Guild Tokens', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
