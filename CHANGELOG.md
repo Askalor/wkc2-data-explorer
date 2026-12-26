@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Skill, Buff and Debuff pages: the skills that players can never learn are in a table of their own, "Unreleased & Test Content", and are no longer offered in the calculators.
 - Fixed: Damage Optimizer, Items Only: every weapon is worked out with both kinds of skills it has: the ones with no element (STR and DEX) and the ones with an element (STR and INT). Before, the Bow only counted STR and INT, and the others only STR and DEX.
+- Damage Optimizer: the skill table shows the Turn Gauge and the Pause, so the Time per Use adds up. Of the animation and the turn gauge only the longer one counts; the other is grey.
 - Damage Optimizer: the Staff button says that it is the Magic build.
 - Fixed: Damage Optimizer, Items Only: the text under a Staff build spoke of STR and DEX. The numbers were already right (MAG ATK and INT).
 
