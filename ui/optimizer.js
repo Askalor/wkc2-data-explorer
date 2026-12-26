@@ -15,7 +15,7 @@ const OP_ATK_EL = ['Fire', 'Water', 'Wind', 'Earth'];
 function opLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(OP_KEY + (window.WKVER || '')) || 'null'); } catch (e) { s = null; }
-  OP = Object.assign({who: '', bal: 'bal', minDef: 0, minRes: 0, sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 1, buf: {}}, s || {});
+  OP = Object.assign({who: '', bal: 'bal', minDef: 0, minRes: 0, apr: 'off', pel: 'no', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 1, buf: {}}, s || {});
   if (!(OP.v >= 3)) Object.assign(OP, {time: true, src: 'all', ws: []});      // choices saved before: every item of the game is the default
   if (!(OP.v >= 6)) { if (OP.bm !== 'pick') OP.buf = {}; delete OP.bm; }      // no more None / Strongest / Choose: only the table
   if (!(OP.v >= 5)) Object.assign(OP, {tg: 'any', goal: 'items'});      // items first, skills only when asked for
@@ -165,12 +165,12 @@ function opSkill(sk) {
 }
 // the multiplier of each landed hit when 1, 2 … h of them land, in the game's single floats (as dcHit)
 const opLand = (k, h) => h < 2 ? [k] : Array.from({length: h}, (_, i) => i < 1 ? 1 : f32(f32(f32(f32(k - 1) * i) / (h - 1)) + 1));
-// Items Only: a plain hit, with no skill. Physical: the stat weights that most skills of the weapon use (STR × 0.8 + DEX × 0.3; the bow
-// STR × 0.7 + INT × 0.4), the weapon's own best kind (Slash, Strike or Thrust) and nothing added. Staff: a spell of power 128 with no element
+// Items Only: a plain hit, with no skill. Physical: the stat weights of the skills it stands for, as the player picks (OP.pel): the ones
+// with no element (STR × 0.8 + DEX × 0.3 for every weapon) or the ones with an element (STR × 0.7 + INT × 0.4), the weapon's own best kind (Slash, Strike or Thrust) and nothing added. Staff: a spell of power 128 with no element
 // of its own. No animation and no cast: the turn gauge alone sets the pace
 function opPlain(c) {
   const mg = c === 6, wt = D.formulas?.wt || [], n = {}; let w = DC_W0;
-  if (!mg) for (const s of opSkillsOf(c)) { const x = s.dm.w; if (!x || s.dm.mg) continue; const k = x.join(); n[k] = (n[k] || 0) + 1; if (n[k] > (n[w.join()] || 0)) w = x; }
+  if (!mg) for (const s of opSkillsOf(c)) { const x = s.dm.w; if (!x || s.dm.mg || s.dm.v.slice(4).some(v => v > 0) !== (OP.pel === 'el')) continue; const k = x.join(); n[k] = (n[k] || 0) + 1; if (n[k] > (n[w.join()] || 0)) w = x; }
   return {plain: true, mg, w: mg ? [0, 0, 0, 0, 0, 0] : w.map(v => f32(wt[v] ?? v / 10)), kind: -1, kv: 0, ei: -1, ev: 0, mv: 0, p: mg ? 128 : 0, k0: 1, k1: 1, h: 1, holy: false, an: 0, ct: 0, gx: 0, div: 0, ch: [1], f0: [1], f1: [1], n: 1};
 }
 // rows that are equal for a kind and an element (enemy VIT, evasion and the sum of the two resistances) are joined once;
@@ -302,8 +302,31 @@ function opPieces(slot, src = OP.src) {
     const p = opPiece({...dcEmpty(), id, lv: opMax(id)}), k = iname(id) + '|' + JSON.stringify([p.st, p.atk, p.mag, p.hit, p.crit, p.A, p.g, p.d]);
     if (!opBare(p, slot) && !seen.has(k)) { seen.add(k); out.push(p); }
   }
+  return OP.apr === 'on' && (slot === 'sh' || slot.startsWith('ar')) ? out.concat(opAppraised(fit)) : out;
+}
+// appraised armor and shields of rank G (D.apr, 0x4249ec): DEF, RES and three of the eight stats, each at the middle of its range.
+// Every choice of three among STR … DEX is tried; the copy does not have the item's own bonuses. Two pieces with the same ranges
+// differ only in DEF, RES and Burden, so the ones that another beats in all three are left out first
+function opAppraised(fit) {
+  const g = new Map(), out = [];
+  for (const [id, roll] of Object.entries(D.apr || {})) {
+    const e = EQ(id); if (!e || !fit(e) || opTest(id) || !opCan(id)) continue;
+    const k = JSON.stringify([roll, e.hit]); if (g.has(k)) g.get(k).push([id, e, roll]); else g.set(k, [[id, e, roll]]);
+  }
+  const beats = (a, b) => a.d[0] >= b.d[0] && a.d[1] >= b.d[1] && (a.g || 0) <= (b.g || 0);
+  for (const l of g.values()) l.forEach(([id, e, [n, v]], i) => {
+    if (l.some(([, f], j) => j !== i && beats(f, e) && (j < i || !beats(e, f)))) return;
+    const mid = v.map(([a, b]) => Math.round((a + b) / 2)), pick = (from, got) => {
+      if (got.length === n) {
+        const b = [0, 0, 0, 0, 0, 0, 0, 0]; got.forEach(j => { b[j] = mid[j + 2]; });
+        out.push(opPiece({...dcEmpty(), id, lv: 10, own: {id, up: 10, at: '', sn: 'G' + id + got.join(''), apr: got, x: {s: 3, a: mid.slice(0, 2), b, e: [0, 0, 0, 0], c: 0, k: 0, n: 0, d: 1}}}));
+      } else for (let j = from; j < 8; j++) pick(j + 1, [...got, j]);
+    };
+    pick(2, []);
+  });
   return out;
 }
+const opAprTxt = o => o.apr.map(j => BONUS_KEYS[j]).join(', ');
 // what of a piece can change the score, for these skills
 function opVec(p, S) {
   const v = [], phys = S.some(s => !s.mg), mg = S.some(s => s.mg);
@@ -649,10 +672,10 @@ const opName = p => esc(iname(p.id) + (p.sl.own ? dcMark(p.sl) : p.sl.lv ? `+${p
 const opUp = p => p.sl.own || !p.sl.lv ? '' : p.sl.el ? `${p.sl.elv} ${p.sl.el}${p.sl.lv - p.sl.elv ? ` + ${p.sl.lv - p.sl.elv} Normal` : ''}` : `${p.sl.lv} Normal`;
 function opPieceHtml(label, p) {
   if (!p) return `<div class="dceq none"><div class="dceq-h"><span>${label}</span></div><span class="sub">${OP.src === 'mine' ? 'None Among Your Items' : 'Nothing Adds Damage'}</span></div>`;
-  const u = EQ(p.id).u || [], up = opUp(p), of = p.sl.own || p.sl.from, where = of && of.at !== OP.who ? of.at : '';
+  const u = EQ(p.id).u || [], up = opUp(p), of = p.sl.own || p.sl.from, where = of && !of.apr && of.at !== OP.who ? of.at : '';
   return `<div class="dceq"><div class="dceq-h"><span>${label}</span></div><a class="dcpb" href="#/item/${p.id}">${iimg(p.id)}<b>${opName(p)}</b></a>
     ${p.A && up ? `<div class="opup">${p.sl.el && D.icons?.[DC_ELEM_IC[p.sl.el]] ? `<img src="${D.icons[DC_ELEM_IC[p.sl.el]]}" alt="">` : ''}Upgrades: <b>${esc(up)}</b></div>` : ''}
-    <div class="dcsum sub">${esc(dcSum(p.it))}</div>
+    ${of?.apr ? `<div class="opup" title="The appraiser draws three of the eight stats at random. The numbers are the middle of what each can be.">Appraised With: <b>${esc(opAprTxt(of))}</b></div>` : ''}<div class="dcsum sub">${esc(dcSum(p.it))}</div>
     ${where || u[2] ? `<div class="dceq-x">${where ? `<span class="pill">In: ${esc(where)}</span>` : ''}${u[2] ? `<span class="pill" title="Likely: this item asks for the skill class to be mastered">Needs ${esc(opClassName(u[2]))} Mastered</span>` : ''}</div>` : ''}</div>`;
 }
 const opSetHtml = (w, set) => `<div class="dceqs">${w ? opPieceHtml('Weapon', w) : ''}${DC_SLOTS.slice(1).filter(([k]) => k !== 'sh' || set.sh).map(([k, l]) => opPieceHtml(l, set[k])).join('')}</div>`;
@@ -741,7 +764,7 @@ function opWeakHtml(V) {
 function opResult() {
   const miss = V => V.at.all.short ? '<p class="opnow"><b>No set reaches these minimums with this weapon.</b> This is the closest one.</p>' : '';
   const r = OPR, unit = r.items ? (r.time ? 'Plain Hit Damage per Minute' : 'Average Plain Hit') : r.time ? 'Damage per Minute' : 'Average Damage per Use';
-  const against = r.items && r.weak ? 'Items only: a plain hit with no skill, against a neutral enemy (no weakness, no resistance). ' : r.items ? 'Items only: a plain hit with no skill. ' : r.any ? 'The average against neutral enemies weak to nothing, to Slash, Strike, Thrust and to each element, each hit with the best skill for it. ' : r.weak ? `Against a ${r.weak.length ? `neutral enemy weak to ${r.weak.map(([k, v]) => `${k} (${v}%)`).join(' and ')}, hit on the weak spot` : 'neutral enemy, with no weakness and no resistance'}. ` : '';
+  const against = r.items && r.weak ? `Items only: a plain hit with no skill${opView().cur.c === 6 ? '' : `, with the stats of the skills ${OP.pel === 'el' ? 'that have an element' : 'with no element'}`}, against a neutral enemy (no weakness, no resistance). ` : r.items ? 'Items only: a plain hit with no skill. ' : r.any ? 'The average against neutral enemies weak to nothing, to Slash, Strike, Thrust and to each element, each hit with the best skill for it. ' : r.weak ? `Against a ${r.weak.length ? `neutral enemy weak to ${r.weak.map(([k, v]) => `${k} (${v}%)`).join(' and ')}, hit on the weak spot` : 'neutral enemy, with no weakness and no resistance'}. ` : '';
   r.wt = opView().cur.w.t;
   const V0 = opBuffSum(DC_WCLASS[opView().cur.w.t]).l;
   const info = `<p class="sub">${against}Average over ${fmtN(r.foes)} real ${r.size === 'all' ? '' : r.size + ' '}enemies${DC_ELEM.includes(r.el) ? ` weak to ${r.el}` : ''} (${fmtN(r.names)} kinds, each level and stats table counted once)${r.weak ? '' : ' and all their body parts'}. ${V0.length ? `Always up: ${V0.map(esc).join(', ')}. ` : ''}Worked out in ${dcNum(r.ms / 1000, 1)} s.</p>`;
@@ -788,10 +811,12 @@ function opRender() {
   const out = !OPR ? '<div class="dcbox opempty"><p class="sub">Choose the character, the weapon and the enemies, then press <b>Find the Best Build</b>.</p></div>'
     : OPR.busy ? '<div class="dcbox opempty"><p id="opmsg" class="sub">Working it out…</p></div>' : OPR.err ? `<div class="dcbox opempty"><p class="sub">${esc(OPR.err)}</p></div>` : opResult();
   el.innerHTML = `<datalist id="dl-opf">${dcFoeNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist><div class="oplay"><aside class="opset"><div class="dcbox"><div class="dch"><h3>Optimize</h3>${dcTip('Items Only: finds the weapon, armor and accessories by their own stats, with a plain hit and no skill, so no skill decides the result. How each skill does with the build is shown under it. Items + Skills: the skills decide too, each with its own stats, multiplier, animation and cast, and you can choose skills and weaknesses.')}</div>
-      ${seg('goal', [['items', 'Items Only'], ['skills', 'Items + Skills']], opItems() ? 'items' : 'skills')}</div>
+      ${seg('goal', [['items', 'Items Only'], ['skills', 'Items + Skills']], opItems() ? 'items' : 'skills')}
+      ${opItems() && useC.some(c => c !== 6) ? `<div class="opl2">Skills You Use</div>${seg('pel', [['no', 'No Element<small>STR + DEX</small>'], ['el', 'Element<small>STR + INT</small>']], OP.pel === 'el' ? 'el' : 'no')}` : ''}</div>
     ${opBox('bal', 'Build', true, `${seg('bal', [['bal', 'Balanced'], ['dmg', 'Most Damage']], OP.bal === 'dmg' ? 'dmg' : 'bal')}
-      <div class="gcopt"><label>Minimum DEF <input type="number" min="0" max="2000" data-opv="minDef" value="${OP.minDef || ''}" placeholder="Any"></label><label>Minimum RES <input type="number" min="0" max="2000" data-opv="minRes" value="${OP.minRes || ''}" placeholder="Any"></label></div>`,
-      OP.bal === 'dmg' ? 'Most Damage' : `Up to ${OP.lose}% Less Damage`, 'Balanced: the armor and accessories that protect the most while giving up only a little damage (5%, or what you choose in Similar Builds). Minimum DEF and RES: the numbers of the Status screen (with VIT and SPR). Every build shown reaches them.')}
+      <div class="gcopt"><label>Minimum DEF <input type="number" min="0" max="2000" data-opv="minDef" value="${OP.minDef || ''}" placeholder="Any"></label><label>Minimum RES <input type="number" min="0" max="2000" data-opv="minRes" value="${OP.minRes || ''}" placeholder="Any"></label></div>
+      ${OP.src === 'mine' ? '' : `<div class="opl"><span>Appraised Armor</span>${seg('apr', [['off', 'Off'], ['on', 'On', 'Armor and shields of rank G with the best three stats']], OP.apr)}</div>`}`,
+      OP.bal === 'dmg' ? 'Most Damage' : `Up to ${OP.lose}% Less Damage`, 'Balanced: the armor and accessories that protect the most while giving up only a little damage (5%, or what you choose in Similar Builds). Minimum DEF and RES: the numbers of the Status screen (with VIT and SPR). Every build shown reaches them. Appraised Armor: also tries armor and shields that come from the appraiser with rank G and the three stats that help the most. The three stats are drawn at random, so such a set is a goal, not something you can craft.')}
     ${opBox('who', 'Character', true, `
       <div class="dcchars">${names.map(n => `<button class="btn sm${OP.who === n ? ' on' : ''}" data-opwho="${esc(n)}">${dcFace(n)}${esc(n)}</button>`).join('')}</div>
       <div class="gcopt"><label>Level <select data-opv="lv">${Array.from({length: L}, (_, i) => `<option${i + 1 === +OP.lv ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>

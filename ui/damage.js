@@ -677,7 +677,7 @@ function dcRender() {
     const it = c.its[k];
     let extra = '';
     if (sl.own) {
-      extra += `<span class="pill on" title="One of your copies (${esc(sl.own.at)}), with the numbers it has in the game">Yours${sl.el ? ` · ${sl.el} ${sl.elv}` : ''}${sl.own.x?.s ? ' · Appraised' : ''}</span>` +
+      extra += sl.own.apr ? `<span class="pill on" title="Rank G with these three stats, each at the middle of what the appraiser can give">Appraised · ${esc(opAprTxt(sl.own))}</span>` : `<span class="pill on" title="One of your copies (${esc(sl.own.at)}), with the numbers it has in the game">Yours${sl.el ? ` · ${sl.el} ${sl.elv}` : ''}${sl.own.x?.s ? ' · Appraised' : ''}</span>` +
         (ups.length && !sl.own.x?.s ? `<a href="javascript:void 0" data-ded="${k}" title="Try another enhancement on this item (as an item of the game, not your copy)">Change Enhancement</a>` : '');
     } else if (e && ups.length) {
       extra += `<label>Enhancement <select data-dlv="${k}">${Array.from({length: ups.length + 1}, (_, i) => `<option value="${i}"${i === it.n ? ' selected' : ''}>+${i}</option>`).join('')}</select></label>`;

@@ -456,6 +456,7 @@ td.thc{width:52px;padding:3px 6px}
 .gseg{display:flex;gap:3px}.gseg button{flex:1;min-width:30px;height:30px;border-radius:6px;border:1px solid var(--line2);background:var(--bg);color:var(--mute);font-family:inherit;font-weight:600;font-size:12px;line-height:1;cursor:pointer}
 .gseg button:hover{border-color:#3a4458;color:var(--text)}
 .gseg button.on,.gpill.on{border-color:var(--accent);background:#172a4d;color:#dbe8ff}
+.gseg button[data-ops="pel"]{height:auto;padding:7px 4px}.gseg button[data-ops="pel"] small{display:block;margin-top:4px;font-weight:400;font-size:11px;opacity:.75}
 .gstep{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:8px;overflow:hidden;width:max-content}
 .gstep button{width:30px;height:30px;border:0;background:var(--bg);color:var(--mute);font-size:15px;cursor:pointer}.gstep button:hover{color:var(--text);background:var(--hover)}
 .gstep span{min-width:38px;text-align:center;font-weight:600;font-size:13px}.gstep.off{opacity:.4;pointer-events:none}

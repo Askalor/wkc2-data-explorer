@@ -2165,7 +2165,7 @@ def build(fs, progress=lambda m: None):
         s, e = table('/data/rc/pack/game/menu/gd_itemappraise_menu_0_01.hpk', 'item_appraise.cfg.bin')
     except Exception:
         e = []
-    lots, grp, src_item = {}, None, None
+    lots, grp, src_item, rng, rolls, rank = {}, None, None, {}, [], None
     for x in e:
         p = x['params']
         if x['id'] == 220:
@@ -2176,6 +2176,14 @@ def build(fs, progress=lambda m: None):
             src_item = p[0] if p[0] in items else None
         elif x['id'] == 370 and src_item is not None:
             appraise.setdefault(src_item, []).append(p[0])
+            rolls.append([src_item, p[0], None])
+        elif x['id'] == 120:                    # [number, lowest, highest]
+            rng[p[0]] = [p[1], p[2]]
+        elif x['id'] == 350:                    # [rank, how many of the eight stats, element chance of 255, weight, ?]
+            rank = p
+        elif x['id'] == 340 and rank and rank[0] == 3 and rolls and rolls[-1][0] == src_item:
+            rolls[-1][2] = [rank[1], [rng.get(n, [0, 0]) for n in p[:10]]]
+    apr_lots = dict(lots)
     appraise = {i: sorted({r for g in gs for r in lots.get(g, [])}) for i, gs in appraise.items()}
     appraise = {i: r for i, r in appraise.items() if r}
 
@@ -2445,6 +2453,18 @@ def build(fs, progress=lambda m: None):
     for r in recipes:
         r.pop('_c', None)
 
+    # ---------------- the best rank (G) of appraised armor and shields ----------------
+    # result -> [how many stats, [[lowest, highest] of DEF, RES, HP, MP, STR, VIT, INT, SPR, AGI, DEX]], only from unidentified
+    # items that something gives (the "? ? ?" of Lv. 50 to 70 are in no table)
+    given = {i for q in rewards.values() for i, _ in q} | {r['out'] for r in recipes} | {c[1] for c in chests}
+    given |= {i[0] for v in drops.values() for b in v for i in b['it']} | {i[0] for g in gather for i in g['it']} | {i[0] for v in shops.values() for i in v['it']}
+    apr = {}
+    for src_item, lot, roll in rolls:
+        if src_item in given and roll:
+            for i in apr_lots.get(lot, []):
+                if items.get(i, {}).get('c') in ('Armor', 'Shields') and sum(v[1] for v in roll[1]) > sum(v[1] for v in apr.get(i, [0, []])[1]):
+                    apr[i] = roll
+
     # ---------------- packages ----------------
     pkgs = [dict(slot=p['slot'], file=os.path.basename(p['path']), path=p['path'], size=p['size'],
                  encrypted=p.get('encrypted'), count=p.get('count'), error=p.get('error'),
@@ -2472,7 +2492,7 @@ def build(fs, progress=lambda m: None):
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests, story=story_chapters(fs, quests),
         enemies=enemies, spawns=spawns, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
-        appraise={str(k): v for k, v in appraise.items()},
+        appraise={str(k): v for k, v in appraise.items()}, apr={str(k): v for k, v in apr.items()},
         enhance={str(k): v for k, v in enhance.items()},
         enhance_tiers=tiers,
         start={str(k): v for k, v in start.items() if v}, carried={str(k): v for k, v in carried.items() if v},
