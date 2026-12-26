@@ -15,12 +15,14 @@ const OP_ATK_EL = ['Fire', 'Water', 'Wind', 'Earth'];
 function opLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(OP_KEY + (window.WKVER || '')) || 'null'); } catch (e) { s = null; }
-  OP = Object.assign({who: '', bal: 'bal', minDef: 0, minRes: 0, apr: 'off', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [3], sk: {}, tm: 'range', lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 1, buf: {}}, s || {});
+  OP = Object.assign({who: '', bal: 'bal', minDef: 0, minRes: 0, apr: 'off', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [], sk: {}, tm: 'gr', glo: 26, ghi: 26, lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 0.5, buf: {}}, s || {});
   if (!(OP.v >= 3)) Object.assign(OP, {time: true, src: 'all', ws: []});      // choices saved before: every item of the game is the default
   if (!(OP.v >= 6)) { if (OP.bm !== 'pick') OP.buf = {}; delete OP.bm; }      // no more None / Strongest / Choose: only the table
   if (!(OP.v >= 5)) Object.assign(OP, {tg: 'any', goal: 'items'});      // items first, skills only when asked for
   if (!(OP.v >= 7)) OP.lose = 5;      // Balanced: at most 5% of the damage
-  OP.v = 7;
+  if (!(OP.v >= 8)) Object.assign(OP, {tm: 'gr', gap: 0.5});      // enemies by the GR of the quests, and a pause of 0.5 s
+  OP.v = 8;
+  if (!OP.ws.length) OP.cls = [];      // no weapon class is picked beforehand (user, 2026-12-26)
 }
 function opSave() { try { localStorage.setItem(OP_KEY + (window.WKVER || ''), JSON.stringify(OP)); } catch (e) { /* storage not available */ } }
 
@@ -84,8 +86,10 @@ const opPct = (l, v) => { const t = Math.trunc(v); return l.reduce((x, [p, f]) =
 
 // ---------- the enemies ----------
 // every enemy of a quest once per level and stats table (D.calc.foes), as the calculator's "By Quest"
+// Required GR of a quest (quest_summary 307). GR 1 with a high Suggested Level is a quest with no GR of its own, as on the enemy pages
+const opGr = Q => Q.gr === 1 && (Q.lv || 0) > 20 ? 0 : Q.gr || 0;
 function opFoes() {
-  const out = [], seen = new Set(), one = OP.tm === 'one', big = new Map((D.enemies || []).map(e => [e.n, e.size]));
+  const out = [], seen = new Set(), one = OP.tm === 'one', byGr = OP.tm === 'gr', big = new Map((D.enemies || []).map(e => [e.n, e.size]));
   for (const [n, qs] of Object.entries(D.calc?.foes || {})) {
     if (one && n !== OP.foe) continue;
     // size class of the game (chara_visual 330): 0 small, 1 and 2 large
@@ -93,9 +97,10 @@ function opFoes() {
     for (const [q, by] of Object.entries(qs)) {
       const Q = D.quests?.[q];
       if (!Q || !DC_QUEST_KINDS.has(Q.k)) continue;
+      if (byGr && !(opGr(Q) >= OP.glo && opGr(Q) <= OP.ghi)) continue;
       for (const [sk, lvs] of Object.entries(by)) for (const lv of lvs) {
         const key = n + '|' + sk + '|' + lv;
-        if (seen.has(key) || (one ? lv !== +OP.flv : lv < OP.lo || lv > OP.hi)) continue;
+        if (seen.has(key) || (one ? lv !== +OP.flv : !byGr && (lv < OP.lo || lv > OP.hi))) continue;
         seen.add(key);
         const f = dcFoe(sk, lv);
         if (f && (one || opTg() !== 'real' || !DC_ELEM.includes(OP.el) || opWeak(f, OP.el))) out.push({n, lv, sk, ...f});
@@ -321,6 +326,12 @@ function opPieces(slot, src = OP.src) {
   }
   return OP.apr === 'on' && (slot === 'sh' || slot.startsWith('ar')) ? out.concat(opAppraised(fit)) : out;
 }
+// Balanced: armor with less than half the DEF + RES of the best piece of its place is not a choice (user, 2026-12-26: boots of DEF 48
+// make no sense in the last quests, whatever they deal)
+function opPool(slot) {
+  const l = opPieces(slot); if (OP.bal === 'dmg' || !slot.startsWith('ar')) return l;
+  const top = l.reduce((t, p) => Math.max(t, p.d), 0); return l.filter(p => p.d >= top / 2);
+}
 // appraised armor and shields of rank G (D.apr, 0x4249ec): DEF, RES and three of the eight stats, each at the middle of its range.
 // Every choice of three among STR … DEX is tried; the copy does not have the item's own bonuses. Two pieces with the same ranges
 // differ only in DEF, RES and Burden, so the ones that another beats in all three are left out first
@@ -458,7 +469,7 @@ function opAlts(jobs, set0, full, rows, need = null) {
   const sh = jobs.some(j => opShield(j.w)), S = Object.assign(jobs.flatMap(j => [...j.S]), {best: false});
   // only the skills that count: with no skill picked, the best one of each weapon
   const J = jobs.map(j => { const b = opBuild(j.B, j.w, opShield(j.w) ? set0 : {...set0, sh: null}); return {...j, S: j.S.best ? opTops(b, j.S, full, 1) : j.S}; });
-  const pool = {}; for (const k of [...OP_ARMOR, 'ac']) pool[k] = k === 'sh' && !sh ? [] : k === 'ac' ? opFrontAc(opPieces(k), S, need ? 'both' : true) : opFront(opPieces(k), S, 1, need ? 'both' : true);
+  const pool = {}; for (const k of [...OP_ARMOR, 'ac']) pool[k] = k === 'sh' && !sh ? [] : k === 'ac' ? opFrontAc(opPieces(k), S, need ? 'both' : true) : opFront(opPool(k), S, 1, need ? 'both' : true);
   const share = (l, R) => { const v0 = l.map(j => opScore(opBuild(j.B, j.w, opShield(j.w) ? set0 : {...set0, sh: null}), j.S, R)); return s => l.reduce((t, j, i) => t + opScore(opBuild(j.B, j.w, opShield(j.w) ? s : {...s, sh: null}), j.S, R) / v0[i], 0) / l.length; };
   const quick = share(J, opReady(opSample(rows, 60))), real = share(jobs, full), KS = [...(sh ? ['sh'] : []), 'ar2', 'ar3', 'ar4', 'ar5', 'ac1', 'ac2'];
   const T = s => KS.reduce((t, k) => t + (s[k] ? opTough(s[k]) : 0), 0), met = new Map(), id = s => KS.map(k => s[k] ? s[k].id + '/' + s[k].key : '').join('|');
@@ -566,7 +577,8 @@ async function opRun(saved = null) {
   const full = opReady(rows), R = opReady(opSample(rows, 120));
   const cls = OP.cls.filter(c => OP_CLASSES.includes(c));
   const fail = t => { OPR = {err: t}; opRender(); };
-  if (!foes.length) return fail(!opIsNeutral() && DC_ELEM.includes(OP.el) && OP.tm !== 'one' ? `No enemy weak to ${OP.el} in these levels.` : 'No enemy of a quest in these levels.');
+  if (!saved && !cls.length && !OP.ws.length) return fail('Pick at least one weapon class.');
+  if (!foes.length) return fail(!opIsNeutral() && DC_ELEM.includes(OP.el) && OP.tm !== 'one' ? `No enemy weak to ${OP.el} in these quests.` : 'No quest has such an enemy.');
   const weapons = opPieces('w'), P = [], fixed = OP.ws.length ? opPieces('w', 'all') : [], chosen = OP.ws.map(id => fixed.find(w => opWid(w) === id)).filter(Boolean), picks = chosen.length > 0;
   // one entry per weapon class (its best weapon is searched), or per fixed weapon when the user picked some
   const list = saved ? saved.ws.map(x => ({c: DC_WCLASS[x.w.t], W: [x.w]})) : picks ? chosen.map(w => ({c: DC_WCLASS[w.t], W: [w]})) : cls.map(c => ({c, W: weapons.filter(w => DC_WCLASS[w.t] === c)}));
@@ -578,7 +590,7 @@ async function opRun(saved = null) {
     P.push({k: P.length, c, S, W});
   }
   const allS = P.flatMap(p => [...p.S]), pool = {};
-  for (const k of ['sh', 'ar2', 'ar3', 'ar4', 'ar5', 'ac']) pool[k] = k === 'ac' ? opFrontAc(opPieces(k), allS) : opFront(opPieces(k), allS);
+  for (const k of ['sh', 'ar2', 'ar3', 'ar4', 'ar5', 'ac']) pool[k] = k === 'ac' ? opFrontAc(opPieces(k), allS) : opFront(opPool(k), allS);
   const bases = {}, base = t => bases[t] = bases[t] || opBase(t);
   const mk = (w, S, m = 1) => ({w, S, m, B: base(w.t)});
   if (saved) {
@@ -679,7 +691,7 @@ function opNow(P, full, base) {
 
 // ---------- saved builds: the build on the screen and the choices it was made with, kept as the saved towns are ----------
 const OPB_LS = 'wkc2.builds', opbApi = () => !!(API && API.list_builds);
-const OP_KEEP = ['who', 'sex', 'lv', 'gr', 'pas', 'src', 'cls', 'sk', 'tm', 'lo', 'hi', 'foe', 'flv', 'time', 'el', 'up', 'goal', 'tg', 'size', 'wk', 'we', 'lose', 'gap', 'buf', 'bal', 'minDef', 'minRes', 'apr'];
+const OP_KEEP = ['who', 'sex', 'lv', 'gr', 'pas', 'src', 'cls', 'sk', 'tm', 'glo', 'ghi', 'lo', 'hi', 'foe', 'flv', 'time', 'el', 'up', 'goal', 'tg', 'size', 'wk', 'we', 'lose', 'gap', 'buf', 'bal', 'minDef', 'minRes', 'apr'];
 let OPBL = null, OPB_MSG = '', OPB_NAME = '', OPB_OPEN = false, OPB_ASK = false;
 const opbAll = () => { try { return JSON.parse(localStorage.getItem(OPB_LS + (window.WKVER || '')) || '{}'); } catch (e) { return {}; } };
 const opbPut = m => { try { localStorage.setItem(OPB_LS + (window.WKVER || ''), JSON.stringify(m)); return true; } catch (e) { return false; } };
@@ -789,7 +801,7 @@ function opShare(V, a, b) {
 function opSwaps(V, k) {
   const ac = k.startsWith('ac'), other = k === 'ac1' ? V.full.ac2 : k === 'ac2' ? V.full.ac1 : null, now = V.full[k], need = opNeed(), jobs = (OPR.shared ? OPR.shared.ws : [{k: 0, w: V.cur.w}]).map(x => OPR.jobsOf(x.k, x.w));
   const low = (need[0] || need[1]) && !V.at.all.short, seen = new Set([now?.id]), out = [];
-  const l = opPieces(ac ? 'ac' : k).filter(p => !(ac && opClash(p, other))).map(p => ({p, d: opShare(V, {...V.full, [k]: p}, V.full)})).sort((a, b) => Math.abs(b.d - a.d) > 1e-6 ? b.d - a.d : opTough(b.p) - opTough(a.p));
+  const l = opPool(ac ? 'ac' : k).filter(p => !(ac && opClash(p, other))).map(p => ({p, d: opShare(V, {...V.full, [k]: p}, V.full)})).sort((a, b) => Math.abs(b.d - a.d) > 1e-6 ? b.d - a.d : opTough(b.p) - opTough(a.p));
   if (ac) for (const x of l) { if (seen.has(x.p.id) || low && opShort(jobs, {...V.full, [k]: x.p}, need) > 0) continue; seen.add(x.p.id); out.push(x); if (out.length === 8) break; }
   else {
     const all = Object.values(V.full).reduce((t, p) => t + (p ? opTough(p) : 0), 0) || 1, t0 = now ? opTough(now) : 0, w = OP.bal === 'dmg' ? 0.1 : 1, mage = jobs.some(j => j.S.some(s => s.mg));
@@ -937,7 +949,7 @@ function opResult() {
     ${opBox('sk', `${esc(opClassName(R0.c))} Skills With This Build`, false, t.html, opBurdenHtml(t))}${opLearn(R0, x.w, set)}`;
 }
 const opBurdenHtml = t => `Burden: <b>${opBurden(t.b.g)}</b> · Turn Gauge ${t.turn.toFixed(2)} s${t.b.bf.haste < 1 ? ' With Haste' : ''}${OPR.time && OP.gap ? ` · Pause ${dcNum(OP.gap, 1)} s` : ''}`;
-const opOpenBtn = () => `${Object.keys(OPR.swap || {}).length ? '<button class="btn sm r" data-opback>Undo Changes</button>' : ''}<button class="btn sm r" data-opcalc>Open in Damage Calculator</button>`;
+const opOpenBtn = () => `${Object.keys(OPR.swap || {}).length || OPR.saved == null && OPR.alt !== opPick(opView().alts) ? '<button class="btn sm r" data-opback>Undo Changes</button>' : ''}<button class="btn sm r" data-opcalc>Open in Damage Calculator</button>`;
 // the skill to open in the calculator: the first one of the list
 function opCalcSkill(x) { const c = DC_WCLASS[x.w.t]; return opSkillRows(c, x.w, x.set).top?.x.key || DC.sk; }
 function opCurrent() {
@@ -982,12 +994,12 @@ function opRender() {
     ${opBox('wp', 'Weapons', true, `
       <div class="dcpc opcl">${cls.map(c => `<button data-opc="${c}"${OP.cls.includes(c) ? ' class="on"' : ''}>${D.icons?.[DC_CLASS_IC[c]] ? `<img src="${D.icons[DC_CLASS_IC[c]]}" alt="">` : ''}${esc(opClassName(c))}${c === 6 ? ' (Magic)' : ''}</button>`).join('')}</div>
       <p class="sub">${useW.length ? `Only the ${useW.length} fixed weapon${useW.length > 1 ? 's' : ''} below ${useW.length > 1 ? 'are' : 'is'} used.` : 'Every weapon of the game of these types is searched.'}</p>
-      <details class="dcmore opskp" data-opd="ws"${DCM.opws || useW.length ? ' open' : ''}><summary>Fixed Weapons (Optional)${useW.length ? `: ${useW.length}` : ''}</summary>${wList()}</details>${opItems() ? '' : useC.map(skPick).join('')}`, useW.length ? `${useW.length} Fixed` : OP.cls.map(c => esc(opClassName(c))).join(', '), 'Pick more than one to find one set of armor and accessories that suits all of them. With a fixed weapon, only that one is used. Two accessories of the same type are never worn together, nor a ring with earrings: the game takes the other one off.')}
-    ${opBox('foe', 'Enemies', false, `${seg('tm', [['range', 'Level Range'], ['one', 'One Enemy']], OP.tm)}
-      ${OP.tm === 'range' ? `<div class="opl"><span>Size</span>${seg('size', [['large', 'Large', 'Bosses and the big enemies that take time to defeat'], ['small', 'Small'], ['all', 'All']], OP.size)}</div>` : ''}
-      <div class="gcopt">${OP.tm === 'range' ? `<label>Level <input type="number" min="1" max="200" data-opv="lo" value="${OP.lo}"></label><label>to <input type="number" min="1" max="200" data-opv="hi" value="${OP.hi}"></label>`
-        : `<label class="w"><input list="dl-opf" data-opfoe value="${esc(OP.foe)}"></label><label>Level <select data-opv="flv">${lvs.map(l => `<option${l === +OP.flv ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`}</div>`, OP.tm === 'one' ? `${esc(OP.foe)}, Level ${OP.flv}` : `${{large: 'Large', small: 'Small', all: 'All Sizes'}[OP.size]}, Level ${OP.lo} to ${OP.hi}`)}
-    ${OP.tm === 'range' && !opItems() ? `<div class="dcbox"><div class="dch"><h3>Weakness</h3>${dcTip('Every Weakness: finds one set that does well against all of them, so it does not hang on one skill. One Weakness: a neutral enemy with no weakness and no resistance, so no kind of attack is favoured; the VIT, SPR and evasion are those of the real enemies. Pick a weakness to find the best skill and upgrades against it. Its strength is the usual one of these enemies at their weakest body part, so it assumes that you hit the weak spot. Real Enemies: the real weaknesses and resistances of every enemy, averaged.')}</div>
+      <details class="dcmore opskp" data-opd="ws"${DCM.opws || useW.length ? ' open' : ''}><summary>Fixed Weapons (Optional)${useW.length ? `: ${useW.length}` : ''}</summary>${wList()}</details>${opItems() ? '' : useC.map(skPick).join('')}`, useW.length ? `${useW.length} Fixed` : OP.cls.map(c => esc(opClassName(c))).join(', ') || 'None Picked', 'Pick more than one to find one set of armor and accessories that suits all of them. With a fixed weapon, only that one is used. Two accessories of the same type are never worn together, nor a ring with earrings: the game takes the other one off.')}
+    ${opBox('foe', 'Enemies', false, `${seg('tm', [['gr', 'Quest GR'], ['range', 'Enemy Level'], ['one', 'One Enemy']], OP.tm)}
+      ${OP.tm !== 'one' ? `<div class="opl"><span>Size</span>${seg('size', [['large', 'Large', 'Bosses and the big enemies that take time to defeat'], ['small', 'Small'], ['all', 'All']], OP.size)}</div>` : ''}
+      <div class="gcopt">${OP.tm === 'gr' ? `<label>GR <input type="number" min="1" max="26" data-opv="glo" value="${OP.glo}"></label><label>to <input type="number" min="1" max="26" data-opv="ghi" value="${OP.ghi}"></label>` : OP.tm === 'range' ? `<label>Level <input type="number" min="1" max="200" data-opv="lo" value="${OP.lo}"></label><label>to <input type="number" min="1" max="200" data-opv="hi" value="${OP.hi}"></label>`
+        : `<label class="w"><input list="dl-opf" data-opfoe value="${esc(OP.foe)}"></label><label>Level <select data-opv="flv">${lvs.map(l => `<option${l === +OP.flv ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`}</div>`, OP.tm === 'one' ? `${esc(OP.foe)}, Level ${OP.flv}` : `${{large: 'Large', small: 'Small', all: 'All Sizes'}[OP.size]}, ${OP.tm === 'gr' ? `GR ${OP.glo}${OP.ghi > OP.glo ? ` to ${OP.ghi}` : ''}` : `Level ${OP.lo} to ${OP.hi}`}`)}
+    ${OP.tm !== 'one' && !opItems() ? `<div class="dcbox"><div class="dch"><h3>Weakness</h3>${dcTip('Every Weakness: finds one set that does well against all of them, so it does not hang on one skill. One Weakness: a neutral enemy with no weakness and no resistance, so no kind of attack is favoured; the VIT, SPR and evasion are those of the real enemies. Pick a weakness to find the best skill and upgrades against it. Its strength is the usual one of these enemies at their weakest body part, so it assumes that you hit the weak spot. Real Enemies: the real weaknesses and resistances of every enemy, averaged.')}</div>
       ${seg('tg', [['any', 'Every Weakness', 'One set of armor that suits every weakness'], ['neutral', 'One Weakness'], ['real', 'Real Enemies']], OP.tg)}
       ${OP.tg === 'any' ? '<p class="sub">The best set of armor for every weakness together, each with its best skill.</p>' : OP.tg === 'real' ? `<div class="dcpc opcl">${[['Normal', 'All Round', 'Every upgrade Normal, every enemy'], ...DC_ELEM.map(e => [e, `${gameIcon(DC_ELEM_IC[e], e)}${e}`, `Enemies weak to ${e}`]), ['mix', 'Any Element', 'Any split of normal and element levels, every enemy']].map(([v, l, t]) => `<button data-ops="el" data-v="${v}" title="${t}"${OP.el === v ? ' class="on"' : ''}>${l}</button>`).join('')}</div>` : `<div class="opl2">Weak To</div>
       ${[['wk', DC_KINDS], ['we', Object.entries(DC_ELEM_IC)]].map(([k, l]) => `<div class="dcpc">${[['', ''], ...l].map(([n, ic]) => `<button data-ops="${k}" data-v="${n}"${OP[k] === n ? ' class="on"' : ''}>${n ? gameIcon(ic, n) + n : 'None'}</button>`).join('')}</div>`).join('')}`}</div>` : ''}
@@ -997,14 +1009,14 @@ function opRender() {
     ${opBox('src', 'Items', false, `${seg('src', [['all', 'Every Item', 'Every item of the game at its highest enhancement'], ['mine', 'My Items', DCI.items.length ? `${DCI.items.length} pieces` : 'Open the game in RPCS3 to read your items', !DCI.items.length]], OP.src)}
       ${OP.src === 'mine' ? `<div class="opl"><span>Upgrades</span>${seg('up', [['max', 'Fully Upgraded', 'Which of your items is worth upgrading'], ['now', 'As They Are', 'What to wear today']], OP.up)}</div>` : ''}<p class="sub">${OP.src === 'mine' ? (OP.up === 'now' ? 'Your copies exactly as they are today.' : 'Your copies at their highest level, whatever level they have today. The element they already have and appraised copies stay as they are.') : 'Fully upgraded. Appraisal is random, so it is not counted.'}</p>`, OP.src === 'mine' ? 'My Items' : 'Every Item')}
     <button class="btn opgo" data-opgo${OPR?.busy ? ' disabled' : ''}>Find the Best Build</button></aside><div class="opout">${opBuildsHtml()}${out}</div></div>`;
-  const q = (s, f) => el.querySelectorAll(s).forEach(f), num = new Set(['lv', 'gr', 'lo', 'hi', 'flv', 'minDef', 'minRes']);
+  const q = (s, f) => el.querySelectorAll(s).forEach(f), num = new Set(['lv', 'gr', 'lo', 'hi', 'glo', 'ghi', 'flv', 'minDef', 'minRes']);
   // a new choice makes the old result wrong, so it goes
   const re = () => { OPJ++; OPR = null; opSave(); opRender(); };
   q('[data-opwho]', b => b.onclick = async () => { await dcInvRead(); OP.who = b.dataset.opwho; const p = opPerson(); if (p) { OP.lv = p.lv; OP.pas = p.sk ? 'game' : 'all'; } re(); });
-  q('[data-ops]', b => b.onclick = () => { const k = b.dataset.ops, v = b.dataset.v; if (k === 'bal') { OP.bal = v; if (OPR?.res) { OPR.alt = null; OPR.swap = {}; opRank(OPR); } opSave(); return opRender(); } OP[k] = k === 'time' ? v === 'true' : k === 'sex' || k === 'gap' ? +v : v; re(); });
-  q('[data-opv]', i => i.onchange = () => { const k = i.dataset.opv; OP[k] = num.has(k) ? Math.max(0, Math.trunc(+i.value) || 0) : i.value; if (OP.hi < OP.lo) OP[k === 'lo' ? 'hi' : 'lo'] = OP[k]; re(); });
+  q('[data-ops]', b => b.onclick = () => { const k = b.dataset.ops, v = b.dataset.v; if (k === 'bal') { OP.bal = v; opSave(); return OPR?.res && OPR.saved == null ? opRun() : opRender(); } OP[k] = k === 'time' ? v === 'true' : k === 'sex' || k === 'gap' ? +v : v; re(); });
+  q('[data-opv]', i => i.onchange = () => { const k = i.dataset.opv; OP[k] = num.has(k) ? Math.max(0, Math.trunc(+i.value) || 0) : i.value; if (OP.hi < OP.lo) OP[k === 'lo' ? 'hi' : 'lo'] = OP[k]; if (OP.ghi < OP.glo) OP[k === 'glo' ? 'ghi' : 'glo'] = OP[k]; re(); });
   q('[data-opfoe]', i => i.onchange = () => { if (D.calc?.foes?.[i.value.trim()]) { OP.foe = i.value.trim(); OP.flv = 0; } re(); });
-  q('[data-opc]', b => b.onclick = () => { const c = +b.dataset.opc; OP.cls = OP.cls.includes(c) ? (OP.cls.length > 1 ? OP.cls.filter(x => x !== c) : OP.cls) : [...OP.cls, c].sort(); re(); });
+  q('[data-opc]', b => b.onclick = () => { const c = +b.dataset.opc; OP.cls = OP.cls.includes(c) ? OP.cls.filter(x => x !== c) : [...OP.cls, c].sort(); re(); });
   q('[data-opk]', b => b.onclick = () => { const c = b.dataset.opk, l = OP.sk[c] || [], v = b.dataset.v; OP.sk[c] = l.includes(v) ? l.filter(x => x !== v) : [...l, v]; re(); });
   q('[data-opkc]', b => b.onclick = () => { delete OP.sk[b.dataset.opkc]; re(); });
   q('[data-opd]', d => d.ontoggle = () => { DCM['op' + d.dataset.opd] = d.open; });
@@ -1017,7 +1029,7 @@ function opRender() {
   q('[data-opa]', b => b.onclick = () => { OPR.alt = +b.dataset.opa; OPR.swap = {}; opRender(); });
   q('[data-opsw]', b => b.onclick = () => { OPR.open = OPR.open === b.dataset.opsw ? null : b.dataset.opsw; opRender(); });
   q('[data-opsp]', b => b.onclick = () => { const k = OPR.open, x = OPR.swaps[+b.dataset.opsp]; if (x.on) return; OPR.swap = {...OPR.swap, [k]: x.p}; opSame(); opRender(); });
-  q('[data-opback]', b => b.onclick = () => { OPR.swap = {}; opRender(); });
+  q('[data-opback]', b => b.onclick = () => { OPR.swap = {}; OPR.alt = null; opRender(); });
   q('[data-opwx]', b => b.onclick = () => { const v = b.dataset.opwx, y = el.querySelector('.opwl')?.scrollTop; OP.ws = OP.ws.includes(v) ? OP.ws.filter(x => x !== v) : [...OP.ws, v].slice(-8); re(); const l = el.querySelector('.opwl'); if (l) l.scrollTop = y || 0; });
   const find = () => q('.opwl [data-n]', b => { b.hidden = !b.dataset.n.includes(OPF.trim().toLowerCase()); });
   q('[data-opfind]', i => { find(); i.oninput = () => { OPF = i.value; find(); }; });
