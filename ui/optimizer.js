@@ -773,7 +773,7 @@ function opResult() {
     const s = r.shared, V = opView(), cur = V.cur, set = V.set, t = opSkillRows(cur.c, cur.w, set);
     return `<div class="dcbox"><div class="dch"><h3>One Set of Armor for ${s.ws.length} Weapons</h3>${dcTip('Every weapon counts the same: the set is the one that keeps the highest share of what each weapon could do with armor of its own.')}<span class="sub">${dcNum(s.t * V.alts[r.alt].d * 100, 1)}% of the damage each would have with its own armor</span>${opOpenBtn()}</div>
       <div class="opws">${s.ws.map(y => { const j = r.jobsOf(y.k, y.w), v = opScore(opBuild(j.B, y.w, opShield(y.w) ? V.alts[r.alt].set : {...V.alts[r.alt].set, sh: null}), j.S, r.full); return {...y, v, part: y.part * v / y.v}; }).map(x => `<button data-opw="${x.k}"${x.k === cur.k ? ' class="on"' : ''}>${iimg(x.w.id)}<span><b>${opName(x.w)}</b><small>${esc(opUp(x.w) || opClassName(x.c))}</small></span><em>${fmtN(Math.round(x.v))}<small>${dcNum(x.part * 100, 1)}%</small></em></button>`).join('')}</div>${miss(V)}${opSetHtml(cur.w, set)}${info}</div>${opAltHtml(V)}${opStatsHtml(t)}${opWeakHtml(V)}
-      ${opBox('sk', `${esc(opClassName(cur.c))} Skills With This Build`, true, t.html, opBurdenHtml(t))}${opLearn(r.res[cur.k], cur.w, set)}`;
+      ${opBox('sk', `${esc(opClassName(cur.c))} Skills With This Build`, false, t.html, opBurdenHtml(t))}${opLearn(r.res[cur.k], cur.w, set)}`;
   }
   const R0 = r.res[0], l = R0.list, V = opView(), x = V.cur, set = V.set, t = opSkillRows(R0.c, x.w, set);
   const now = r.now, xv = x.v * V.alts[r.alt].d, gain = now ? xv / now.v - 1 : 0;
@@ -781,7 +781,7 @@ function opResult() {
       <div class="opws">${l.slice(0, 5).map((y, i) => `<button data-opi="${i}"${y === x ? ' class="on"' : ''}><i>${i + 1}</i>${iimg(y.w.id)}<span><b>${opName(y.w)}</b><small>${esc(opUp(y.w) || D.items[y.w.id]?.t || '')}</small></span><em>${fmtN(Math.round(y.b))}<small>${y.b < l[0].b ? '−' + dcNum((1 - y.b / l[0].b) * 100, 1) + '%' : 'Best'}</small></em></button>`).join('')}</div>
       ${now ? `<p class="opnow">${esc(r.who)} now: ${opName(now.w)}, ${fmtN(Math.round(now.v))}. ${gain > 0.0005 ? `This build: <b>+${dcNum(gain * 100, 1)}%</b>.` : (r.alt ? 'More protection, less damage than now.' : 'Already the best with these choices.')}</p>` : ''}
       ${miss(V)}${opSetHtml(x.w, set)}${info}</div>${opAltHtml(V)}${opStatsHtml(t)}${opWeakHtml(V)}
-    ${opBox('sk', `${esc(opClassName(R0.c))} Skills With This Build`, true, t.html, opBurdenHtml(t))}${opLearn(R0, x.w, set)}`;
+    ${opBox('sk', `${esc(opClassName(R0.c))} Skills With This Build`, false, t.html, opBurdenHtml(t))}${opLearn(R0, x.w, set)}`;
 }
 const opBurdenHtml = t => `Burden: <b>${opBurden(t.b.g)}</b> · Turn Gauge ${t.turn.toFixed(2)} s${t.b.bf.haste < 1 ? ' With Haste' : ''}${OPR.time && OP.gap ? ` · Pause ${dcNum(OP.gap, 1)} s` : ''}`;
 const opOpenBtn = () => `<button class="btn sm r" data-opcalc>Open in Damage Calculator</button>`;
