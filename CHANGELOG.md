@@ -6,12 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.1.5-alpha.1] - 2026-12-26
 - **Simpler menu**: Overlays (Wishlist, Damage Meter, Enemy Window), Tools (the calculators and planners) and Misc (formulas, 3D and game files) replace the long Tools list. Quests moved to World; Crafting Recipes and Live Inventory moved to Items. The group of the open page opens by itself, and the home page has the same groups.
 - Damage Optimizer: a Beta tag in the menu and a clear Work in Progress notice on its page.
 - **European (BCES01085) and Japanese (BCJS30042) versions**: the app now asks which version of the game to use when it opens. Each one is separate, with its own folder, wishlist, saved towns, plans and Damage Meter history. The button at the top right changes the version. Live Inventory, the overlays, the Damage Meter and the Enemy Window read the version that is open in the app (US 1.01, EU 1.01, JP 1.15).
 - **Skill Tree (Tools)**: plan the skill points of an avatar. Each of the eight skill classes is a family tree: the first skill at the top and, below each skill, the ones that follow from it. Everything a skill needs lights up under the mouse. Click a skill to learn it together with everything it needs, click it again to remove it and what depends on it. Shows the points used and left for your level and number of rebirths, and the Adventure Book entry that unlocks each special skill. Drag to move, wheel to zoom. The 13 skills every avatar starts with are already learned. The plan is kept.
-- **Damage Meter (Tools)**: a small window over the game with the damage dealt, damage taken, HP healed and MP restored by each player of the quest, read from RPCS3 (nothing in the game is changed). Click a name to see each skill. It starts again with every quest (cleared, failed, abandoned or disconnected) and keeps the last 5. Each player keeps the same color in every tab. Opacity, text size, corner and when it shows can be set, as in the wishlist overlay. Off until you turn it on in Tools → Damage Meter. Poison and MP drained from enemies are not counted.
-- **Enemy Window (Tools)**: a small window over the game with the name, level, HP and MP of the enemy you are targeting, and the HP of its body parts, read from RPCS3 (nothing in the game is changed). It follows the same target as the game's own Target window, also between two enemies of the same name. Each part shows what breaking it does right now: Drop, Stagger, Cancel (the attack being charged), Regen Off, Barrier Off, Attack Off or Other. Parts that do nothing when broken are not listed; a part that cancels an attack shows up, with full HP, while the attack charges (what that part does otherwise waits, dimmed). A bar blinks at 25 % or less. Online, when another player's console runs the fight, the parts are worked out from the hits, starting when the window is turned on. Click the bar to show or hide the parts. Off until you turn it on in Tools → Enemy Window.
+- **Damage Meter (Overlays)**: a small window over the game with the damage dealt, damage taken, HP healed and MP restored by each player of the quest, read from RPCS3 (nothing in the game is changed). Click a name to see each skill. It starts again with every quest (cleared, failed, abandoned or disconnected) and keeps the last 5. Each player keeps the same color in every tab. Opacity, text size, corner and when it shows can be set, as in the wishlist overlay. Off until you turn it on in Overlays → Damage Meter. Poison and MP drained from enemies are not counted.
+- **Enemy Window (Overlays)**: a small window over the game with the name, level, HP and MP of the enemy you are targeting, and the HP of its body parts, read from RPCS3 (nothing in the game is changed). It follows the same target as the game's own Target window, also between two enemies of the same name. Each part shows what breaking it does right now: Drop, Stagger, Cancel (the attack being charged), Regen Off, Barrier Off, Attack Off or Other. Parts that do nothing when broken are not listed; a part that cancels an attack shows up, with full HP, while the attack charges (what that part does otherwise waits, dimmed). A bar blinks at 25 % or less. Online, when another player's console runs the fight, the parts are worked out from the hits, starting when the window is turned on. Click the bar to show or hide the parts. Off until you turn it on in Overlays → Enemy Window.
 - **Game Formulas**: new Status Effects section, how resistance to Poison, Paralysis, Sleep and Silence works, how much makes you immune (100) and the highest value of each kind of item. Accessory pages show their resistance values.
 - **Georama statues in 3D**: every statue's page shows its 3D model, ready to 3D print or export (STL, 3MF, OBJ, glTF). 3D Print and Model Export list the statues too, and an enemy with a statue has it among its models.
 - **Back and Forward** return to where you were: same scroll position, filter, order, rows shown, open sections and tab.
@@ -22,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Chapter tags**: story and Free Roaming entries show their chapter next to the code (enemy, item, map and quest pages). Point at the tag to see where the chapter starts and ends, its maps and enemy levels. Read from the game's own story scripts. The tags never name a boss, and the lists only say that there is one, to avoid spoilers.
 - **Maps, Story, Free Roaming and lobbies show enemies and gathering like quests do**: map pages have tabs (Map, Enemies, Gathering, Shops, Quests, Story & Lobbies) instead of one long page, with the spawn points of each enemy and the gathering points on the map. The enemies of a map change along the story, so a list picks the moment (Free Roaming, story chapter or the Target Monsters). Story chapters, Free Roaming and lobby entries open straight on their enemies or gathering, without an empty Rewards tab, and their lists say how many enemies each one has, their levels, if there is a boss and if there is gathering.
 - **Combos (Tools)**: an optimizer that finds the best combo of each weapon for the AC you want to spend, following the game's own order rules. It works with every weapon of the game, without the game open, and finds the best one by itself; My Character uses your own weapon, equipment and learned skills. There is also the option to pick a damage type and leave skills out. The page also explains which skill can follow which, the bonus of each position, the final hit and what spamming the button costs.
-- **Aggro (Tools)**: how enemies choose who to attack, the hate of every skill, and what takes, steals or lowers it (Provoke, Decoy, Defend, Camouflage…).
+- **Aggro (Misc)**: how enemies choose who to attack, the hate of every skill, and what takes, steals or lowers it (Provoke, Decoy, Defend, Camouflage…).
 - **Game Formulas rewritten**: damage step by step with an example checked in the game, details in sections that open with a click, and the parts that were missing (skill multipliers, skills with several hits, buffs and debuffs, combo bonus, Crowd Control, fallen enemies). It no longer says that weapon skills have no power of their own.
 - **Game Formulas, combos and blocking**: hits in a combo never miss and are never blocked, extra button presses lower the bonus of the next skill, blocking works without a shield, and enemies can block too. The final hit of a combo (Combo Complete) and the bonus of spells are explained too.
 - Skills: the damage formula of Crowd Control includes its hate bonus (up to × 4 at 300 hate).
@@ -72,7 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Damage Calculator: Max HP and Max MP are worked out too (level, gear, passives), and Final Stand asks for the HP you have
   left, as the game shows it (HP Left 300 / 850), not a percentage. Its bonus is shown for the chosen skill, as the game
   works it out.
-- Tools → 3D Maps (Test): any map with 3D files in your game folder, built from the game's own models, textures and
+- Misc → 3D Maps (Test): any map with 3D files in your game folder, built from the game's own models, textures and
   positions, starting at the map's entry point. Fly with drag + W A S D; Blocks shows or hides pieces of the map.
   Guild HomeTown has its building stages (1–10); Gido Hollow (f22, not in the released game) its laboratory and boss map.
   Collision (on / off): the camera stops at walls and floors, from the game's own collision; Show Collision draws it.
@@ -101,7 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the game files: Sun God Tear, Moonlight God's Tear, Earth Mother's Tear, Yshrenian Ore, dyes…) are a piece of the
   tree with have / need; the ones you own are used and the materials to craft the rest are added to the totals.
 - Live: when the game cannot be read, the status says why — RPCS3 runs as administrator (Cannot Read RPCS3), or
-  another version of the game runs (Version Not Supported, with its serial); only BLUS30784 with update 1.01 is read.
+  another version of the game runs (Version Not Supported, with its serial).
 
 ## [0.1.4-alpha.1] - 2026-12-17
 - Item lists: model pictures show again (the empty-picture check looked at the 3D canvas after the browser had
@@ -438,7 +440,9 @@ First preview release (early development).
 - Table inspector for any raw `.cfg.bin` table in the game.
 - Documentation of the game data formats (`docs/FORMATS.md`).
 
-[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.3-alpha.1...HEAD
+[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.5-alpha.1...HEAD
+[0.1.5-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.4-alpha.1...v0.1.5-alpha.1
+[0.1.4-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.3-alpha.1...v0.1.4-alpha.1
 [0.1.3-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.2-alpha.1...v0.1.3-alpha.1
 [0.1.2-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.1-alpha...v0.1.2-alpha.1
 [0.1.1-beta.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.0-alpha.1...v0.1.1-beta.1

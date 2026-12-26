@@ -54,8 +54,13 @@ The app is **read-only**: it never modifies game files. Editing support (a moddi
 - **Skills** — every skill wheel with the damage formula of each skill, plus Buffs and Debuffs.
 - **Georama** — residents, houses, job, scenery and foundation parts, Polyn costs, statue bonuses and packs.
 - **Crafting recipes** — results, materials, required upgrade level (e.g. *Adamant Greathammer +5*) and cost.
-- **Tools**
+- **Overlays** — the wishlist, a **Damage Meter** (damage, damage taken, healing and MP of each player) and an **Enemy Window** (level, HP and body parts of your target), small windows over the game.
+- **Three versions** — US, European and Japanese, chosen when the app opens and kept separate.
+- **Tools and Misc**
   - **Damage Calculator** — your equipment, stats, a skill and an enemy at its quest level: hit, critical and damage on each body part.
+  - **Damage Optimizer** (beta) — the equipment that deals the most damage.
+  - **Skill Tree** — plan your skill points; a click learns everything a skill needs.
+  - **Combos** — the best combo of each weapon for the AC you want to spend.
   - **Town Calculator** — the cheapest mix of residents, parts and statues for the Georama stats you want.
   - **3D Print** and **Model Export** — any enemy in any pose as STL / 3MF / OBJ for 3D printers, or glTF with skeleton and motions for Blender, Unity and Unreal.
   - **Game Formulas** — damage, hit, critical, guard, durability and magic, from the game code.
