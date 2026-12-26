@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed: Damage Optimizer, Items Only: every weapon is worked out with both kinds of skills it has: the ones with no element (STR and DEX) and the ones with an element (STR and INT). Before, the Bow only counted STR and INT, and the others only STR and DEX.
 - Damage Optimizer: the skill table shows the Turn Gauge and the Pause, so the Time per Use adds up. Of the animation and the turn gauge only the longer one counts; the other is grey.
 - Fixed: Damage Optimizer: a spell holds the next command until its effect is over, now read from the effect files of the game. Eclipse Gate takes 5.12 s after the cast, not 4.10 s; Hurricane, Agni's Fury, Electrocution, Holy Light and others also changed.
+- Damage Optimizer: for every class but the Staff, the INT of the equipment counts only a tenth when the pieces are chosen, and Change no longer offers pieces made for INT. The damage shown for each skill still uses all of it.
 - Damage Optimizer: the Staff button says that it is the Magic build.
 - Fixed: Damage Optimizer, Items Only: the text under a Staff build spoke of STR and DEX. The numbers were already right (MAG ATK and INT).
 
