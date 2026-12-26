@@ -275,6 +275,16 @@ def skill_motions(fs):
     return out
 
 
+# Seconds from the release of a spell until its command is over, for the spells that last longer than the character's motion. No other
+# command can be given before (0x26a4d4 keeps unit flag 54 on while a command is open, 0x2a0fc8 refuses with it on). The end comes from
+# the spell's effect, which is not read: these were timed in the running game (2026-12-26, tools/spell_timer), so a spell that is not here may last longer too
+SPELL_OVER = {0xadb29561: 5.12,     # Eclipse Gate (19 casts, 5.08 to 5.14)
+              0xfdd256c2: 2.76,     # Holy Light (2)
+              0xa3691d53: 2.55,     # Conflagration (1)
+              0xcd751c84: 2.5,      # +Final Apocalypse (1)
+              0x3ccfe2c7: 2.3}      # Dragonfire (5, 1.90 to 2.45)
+
+
 def dash_time(m, length):
     """[seconds, last hit] of a skill that runs (skill_motions): motion before + run + motion after"""
     run = 0
@@ -955,6 +965,8 @@ def skills(fs):
             lst[-1].update(cc=cc[k[110][0]], cm=k.get(170, [0])[0])
         if k[110][0] in anim:
             lst[-1]['an'] = anim[k[110][0]]
+        if k[110][0] in SPELL_OVER:
+            lst[-1]['ov'] = SPELL_OVER[k[110][0]]
         if k[110][0] in cast:
             lst[-1]['ct'] = cast[k[110][0]]
         if k[110][0] in hate:

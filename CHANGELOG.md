@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Skill, Buff and Debuff pages: the skills that players can never learn are in a table of their own, "Unreleased & Test Content", and are no longer offered in the calculators.
 - Fixed: Damage Optimizer, Items Only: every weapon is worked out with both kinds of skills it has: the ones with no element (STR and DEX) and the ones with an element (STR and INT). Before, the Bow only counted STR and INT, and the others only STR and DEX.
 - Damage Optimizer: the skill table shows the Turn Gauge and the Pause, so the Time per Use adds up. Of the animation and the turn gauge only the longer one counts; the other is grey.
+- Fixed: Damage Optimizer: Eclipse Gate, Holy Light, Conflagration, Final Apocalypse and Dragonfire hold the next command until their effect is over (timed in game). Eclipse Gate takes 5.12 s after the cast, not 4.10 s, so its damage per minute is lower.
 - Damage Optimizer: the Staff button says that it is the Magic build.
 - Fixed: Damage Optimizer, Items Only: the text under a Staff build spoke of STR and DEX. The numbers were already right (MAG ATK and INT).
 

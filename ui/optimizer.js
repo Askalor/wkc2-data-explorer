@@ -161,7 +161,7 @@ function opSkill(sk) {
   const wt = D.formulas?.wt || [], v = sk.dm.v, ki = v.slice(0, 4).findIndex(x => x), kind = ki < 0 ? 0 : ki, ei = v.slice(4).findIndex(x => x > 0);
   const [k0, k1] = dcMult(sk), h = Math.max(1, sk.dm.h || 1);
   return {sk, mg: !!sk.dm.mg, w: (sk.dm.w || DC_W0).map(n => f32(wt[n] ?? n / 10)), kind, kv: v[kind], ei, ev: ei < 0 ? 0 : v[4 + ei], mv: v[3], p: sk.dm.p,
-    r: sk.dm.r, df: !!sk.dm.df, k0, k1, h, holy: sk.i === 0xfdd256c2 || sk.i === 0x64db0778, an: sk.an?.[0] || 0, ct: sk.ct?.[0] || 0, gx: sk.ct?.[1] || 0, div: sk.c === 8 ? 1 : 0,
+    r: sk.dm.r, df: !!sk.dm.df, k0, k1, h, holy: sk.i === 0xfdd256c2 || sk.i === 0x64db0778, an: sk.an ? Math.max(sk.an[0] || 0, sk.ov || 0) : 0, ct: sk.ct?.[0] || 0, gx: sk.ct?.[1] || 0, div: sk.c === 8 ? 1 : 0,
     ch: Array.from({length: h}, (_, i) => OP_CH[h] / (OP_CH[i + 1] * OP_CH[h - i - 1])), f0: opLand(k0, h), f1: opLand(k1, h)};
 }
 // the multiplier of each landed hit when 1, 2 … h of them land, in the game's single floats (as dcHit)
@@ -236,7 +236,8 @@ function opDmg(b, s, R) {
 }
 // Seconds between two uses. The turn gauge needs the weight of everything worn ÷ 100 (0x3b0fe0: record byte +44; base value 0 for
 // people) plus the seconds some spells add (battle_cmd 730) and fills while the skill is being performed (0x29727c lets it run once
-// the motion has begun). The next command starts when the motion has ended (0x2605c0), so the longer counts. Before the motion comes
+// the motion has begun). The next command starts when the motion has ended (0x2605c0), so the longer counts; a spell
+// whose effect outlasts the motion holds the next command until it is over (0x26a4d4, `ov` in gamedata.py). Before the motion comes
 // the cast, with the gauge held at 0: spells take × 0.8 with a staff (0x5a5818) and less with the Prowess passives (0x55cc28)
 const opTurn = (b, x = 0) => Math.max(0.1, (b.g / 100 + x) * b.bf.haste);
 const opCast = (b, s) => s.ct * (s.mg ? b.ct[s.div] : 1);
@@ -794,7 +795,7 @@ function opSkillRows(c, w, set) {
   l.sort((p, q) => T ? (q.sec ? q.d / q.sec : 0) - (p.sec ? p.d / p.sec : 0) || q.d - p.d : q.d - p.d);
   const ok = new Set(opChosen(c).map(s => s.key)), on = opPicked(c) ? ok : new Set(l.filter(r => ok.has(r.x.key)).slice(0, 1).map(r => r.x.key));
   const time = l.some(r => r.s.an), cast = l.some(r => r.cast);
-  return {b, turn, top: l.find(r => on.has(r.x.key)), html: `<table class="t opsk"><thead><tr><th>Skill</th><th class="num">Average Damage</th>${time ? `${cast ? '<th class="num">Cast</th>' : ''}<th class="num">Animation</th><th class="num" title="Fills during the animation, so only the longer of the two counts">Turn Gauge</th>${+OP.gap ? '<th class="num">Pause</th>' : ''}<th class="num">Time per Use</th><th class="num">Damage per Minute</th>` : ''}</tr></thead><tbody>
+  return {b, turn, top: l.find(r => on.has(r.x.key)), html: `<table class="t opsk"><thead><tr><th>Skill</th><th class="num">Average Damage</th>${time ? `${cast ? '<th class="num">Cast</th>' : ''}<th class="num" title="Until the skill is over. Some spells last longer than the character's own motion">Animation</th><th class="num" title="Fills during the animation, so only the longer of the two counts">Turn Gauge</th>${+OP.gap ? '<th class="num">Pause</th>' : ''}<th class="num">Time per Use</th><th class="num">Damage per Minute</th>` : ''}</tr></thead><tbody>
     ${l.map(r => `<tr class="${OPR.items || on.has(r.x.key) ? '' : 'off'}"><td>${skIco(r.x)} ${esc(r.x.n.replace(/^\+/, ''))} ${dcVals(r.x)}<small class="opw">${opScales(r.s)}${r.x.dm.r ? ' · ' + opOwnTxt(r.x.dm.r) : ''}</small></td><td class="num"><b>${fmtN(Math.round(r.d))}</b></td>${time ? (r.s.an ? `${cast ? `<td class="num">${r.cast ? r.cast.toFixed(2) + ' s' : '–'}</td>` : ''}<td class="num${r.s.an > r.wait ? '' : ' opno'}">${r.s.an.toFixed(2)} s</td><td class="num${r.s.an > r.wait ? ' opno' : ''}">${r.wait.toFixed(2)} s</td>${+OP.gap ? `<td class="num">${(+OP.gap).toFixed(2)} s</td>` : ''}<td class="num">${r.sec.toFixed(2)} s</td><td class="num"><b>${fmtN(Math.round(r.d * 60 / r.sec))}</b></td>` : `<td class="num sub" colspan="${3 + (cast ? 1 : 0) + 1 + (+OP.gap ? 1 : 0)}" title="A dash: its time depends on how far the enemy is">Not Worked Out</td>`) : ''}</tr>`).join('')}</tbody></table>`};
 }
 // what the build ends up with: the character's stats with everything worn, ATK, hit and critical chance, and what +10 of each stat would add
