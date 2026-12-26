@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Guild Concierge** (Items menu): the 730 items the concierge of a guild trades for zodiac Quartz and Gems, with the price, the guild level and the guild ranking each one needs. The page of each item shows its trade too, and How to Obtain says Guild Concierge.
 - Damage Optimizer: **Change** on each piece of the build shows the five other pieces that deal the most damage in its place, with the rest as it is. Green and red show the stats gained and lost. A click wears it, and the damage, the stats, the saved build and the calculator follow.
 - Damage Optimizer: HP, MP, Evasion and Block in Stats With This Build. Evasion and Block are against the attacks of the enemies picked.
 - Damage Optimizer: **Saved Builds**. Save the build on the screen with a name, load it later, or export it to a file. Works as the saved towns of the Town Calculator.

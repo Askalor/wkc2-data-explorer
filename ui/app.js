@@ -49,6 +49,7 @@ function buildIndex() {
   // a shop at every Adventurer's Guild counter (Dahlia Exchange): one row per counter clerk, like other shops
   for (const [sid, sh] of Object.entries(D.shops || {})) sh.it.forEach(([id, cond, own]) => (sh.at ? sh.at.map(([map, npc]) => ({...sh, map: ['t04l', 't04r'].includes(map) ? 't04c' : map, npc})) : [sh])
     .forEach(s => (X.soldAt[id] ||= []).push({sid, sh: s, cond, own})));
+  X.tradeOf = {}; (D.trades?.it || []).forEach(t => X.tradeOf[t[0]] = t);
   X.chestIn = {}; X.rewardOf = {}; X.appraisedFrom = {}; X.gift = new Set(D.gifts || []);
   (D.chests || []).forEach(([map, id, n, q, pct, run]) => (X.chestIn[id] ||= []).push({map, n, q, pct, run}));
   for (const [q, list] of Object.entries(D.rewards || {})) list.forEach(([id, w]) => (X.rewardOf[id] ||= []).push({q, w}));
@@ -315,7 +316,7 @@ document.addEventListener('click', ev => {
 // sidebar
 // ======================================================================
 const NAV = [
-  {t: 'Items', i: 'box', items: [['Weapons', '#/items/Weapons'], ['Armor', '#/items/Armor'], ['Shields', '#/items/Shields'], ['Accessories', '#/items/Accessories'], ['Consumables', '#/items/Consumables'], ['Materials', '#/items/Materials'], ['Others', '#/items/group/Other'], ['Crafting Recipes', '#/craft'], ['Live Inventory', '#/tools/live']]},
+  {t: 'Items', i: 'box', items: [['Weapons', '#/items/Weapons'], ['Armor', '#/items/Armor'], ['Shields', '#/items/Shields'], ['Accessories', '#/items/Accessories'], ['Consumables', '#/items/Consumables'], ['Materials', '#/items/Materials'], ['Others', '#/items/group/Other'], ['Crafting Recipes', '#/craft'], ['Guild Concierge', '#/concierge'], ['Live Inventory', '#/tools/live']]},
   {t: 'Knight', i: 'shield', items: [['Weapons', '#/items/Artifact%20Weapons'], ['Armor', '#/items/Artifact%20Armor'], ['Shields', '#/items/Artifact%20Shields'], ['Accessories', '#/items/Artifact%20Accessories']]},
   {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather'], ['Enemies', '#/enemies'], ['Quests', '#/quests']]},
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
@@ -370,6 +371,7 @@ P.home = () => {
     ${card('#/items', icon('sword'), 'Items', count(nItems, 'item', 'items'))}
     ${card('#/items/group/Artifacts', icon('shield'), 'Knight', 'Artifact Weapons, Armor, Shields, Accessories')}
     ${card('#/craft', icon('hammer'), 'Crafting Recipes', count(D.recipes.length, 'recipe', 'recipes'))}
+    ${D.trades?.it?.length ? card('#/concierge', icon('swap'), 'Guild Concierge', count(D.trades.it.length, 'trade', 'trades')) : ''}
     ${card('#/tools/live', icon('box'), 'Live Inventory', 'Your Items, Read From RPCS3 While You Play')}
   </div>
   ${sec('World', '', 'var(--green)')}<div class="cards">
@@ -429,7 +431,7 @@ function catIcon(c) {
 }
 function itemSources(id) {
   return [D.start?.[id] && (I(id)?.g === 'Equipment' ? 'Starting Equipment' : 'Starting Items'), (I(id)?.c === 'Trade Goods' || D.packs?.[id]) && 'Online Store', X.gift.has(String(id)) && 'Georama Gift',
-    (D.gprod?.[id]?.length || D.gdio?.[id]) && 'Georama', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
+    (D.gprod?.[id]?.length || D.gdio?.[id]) && 'Georama', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.tradeOf[id] && 'Guild Concierge', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
     X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
 }
 // icon shown for a group of items: the most common game icon among them
@@ -779,6 +781,9 @@ P.item = id => {
     {l: 'Price', n: 1, v: r => shopPrice(r.sh, id, r.own)[0], h: r => shopPrice(r.sh, id, r.own)[1]},
     {l: 'Availability', v: r => r.cond || '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? esc(r.cond) : `<span class="sub">After a condition</span>`},
   ], so, {search: false, sort: 1});
+  const tr = X.tradeOf[id], zg = Object.keys(D.trades?.group || {}).find(g => D.trades.group[g].includes(+id));
+  if (tr) h += `<h3>Guild Concierge</h3><p class="sub">Traded for zodiac stones by your guild's concierge. ${TRADE_DAY} <a href="#/concierge">See every trade</a></p>` + table('itrade', tradeCols(false), [tradeRow(tr)], {search: false});
+  if (zg) h += `<h3>Used at the Guild Concierge</h3><p class="sub">One of the stones of Group ${zg}. <a href="#/concierge">See what it pays for</a></p>`;
   const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
   const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
   if (pk) h += `<h3>Online Store</h3><p>Comes in these Online Store packs: ${pk.map(ilink).join(' · ')}</p>` +
@@ -842,7 +847,7 @@ P.item = id => {
   if (uu.length) h += `<h3>Used to Enhance</h3><p class="sub">How many of this material each item needs, in total, across the levels listed.</p>` +
     table('iupg', uuCols, uu, {search: uu.length > 12, sort: uuCols.length - 1, dir: -1, ph: 'Filter items…'});
   const cb = D.carried?.[id];
-  if (!stG && !store && !pk && gp === undefined && stat === undefined && !gift && !so.length && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id])
+  if (!stG && !store && !pk && gp === undefined && stat === undefined && !gift && !so.length && !tr && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id])
     h += `<div class="note">No way to obtain it was found in the game tables${cb ? `. It is only seen equipped on ${cb.map(esc).join(', ')}` : ' (it may be given in a story event, or be unused)'}.</div>`;
   if (dr.length) h += `<div class="note">${WEIGHT_NOTE}</div>`;
   return page(h);
@@ -1559,6 +1564,35 @@ P.shop = sid => {
       {l: 'Availability', v: r => typeof r.cond === 'string' ? r.cond : r.cond ? 'Condition' : '', h: r => !r.cond ? 'Always' : typeof r.cond === 'string' ? esc(r.cond) : '<span class="sub">After a condition</span>'},
     ], rows, {ph: 'Filter items…'}));
 };
+// ---------- guild concierge: items traded for zodiac Quartz and Gems (core/gamedata.guild_trades) ----------
+const TRADE_DAY = 'What is there changes every day and depends on the guild.';
+const tradeRow = t => ({id: String(t[0]), n: t[1], lo: t[2], hi: t[3], top: t[4], pay: D.trades.price[t[5]] || []});
+const tradeLv = r => r.lo === r.hi ? r.lo : r.hi >= 10 ? r.lo > 1 ? r.lo + '+' : 'Any' : `${r.lo}–${r.hi}`;
+// short: the group's number (the page lists the groups); long: the names of the stones, any of them
+function tradePay(r, long) {
+  const name = g => (D.trades.group[g] || []).map(i => ilink(i)).join(', ');
+  if (!long) return r.pay.map(([g, q]) => `<span class="pill" title="${esc((D.trades.group[g] || []).map(iname).join(', '))}">${q}× Group ${g}</span>`).join(' + ');
+  return r.pay.length > 1 && r.pay.every(p => p[0] === r.pay[0][0]) ? `${r.pay.map(p => p[1]).join(' + ')} of two different ones: ${name(r.pay[0][0])}`
+    : r.pay.map(([g, q]) => `<div>${q}× one of ${name(g)}</div>`).join('');
+}
+const tradeCols = short => [
+  ...(short ? [{l: 'Item', v: r => iname(r.id), s: r => iname(r.id) + ' ' + (I(r.id)?.k || ''), h: r => ilink(r.id)},
+    {l: 'Category', v: r => I(r.id)?.s || I(r.id)?.c || '', h: r => `<span class="sub">${esc(I(r.id)?.s || I(r.id)?.c || '')}</span>`}] : []),
+  {l: 'Quantity', n: 1, v: r => r.n, h: r => '×' + r.n},
+  {l: 'Price', v: r => r.pay.map(p => p[0] + '' + p[1]).sort().reverse().join(' '), s: r => r.pay.map(p => 'group ' + p[0]).join(' '), h: r => tradePay(r, !short)},
+  {l: 'Guild Level', n: 1, v: r => r.lo * 100 + r.hi, s: () => '', h: tradeLv},
+  {l: 'Guild Ranking', n: 1, v: r => r.top || 999, s: () => '', h: r => r.top ? 'Top ' + r.top : 'Any'},
+];
+P.concierge = () => {
+  crumbs([['Items', '#/'], ['Guild Concierge', '']]);
+  const T = D.trades, rows = (T?.it || []).map(tradeRow), kinds = [...new Set(rows.map(r => I(r.id)?.c).filter(Boolean))];
+  if (!rows.length) return page('<h1>Guild Concierge</h1><p class="lead">The concierge\'s trades were not found in the loaded files.</p>');
+  return page(`<h1>Guild Concierge</h1><p class="lead">Items the concierge at the ${D.maps.g01 ? mlink('g01') : 'Guild HomeTown'} trades for zodiac stones. ${TRADE_DAY}</p>` +
+    table('tgroups', [{l: 'Stones', h: g => `<b>Group ${g}</b>`}, {l: 'Any of These', h: g => T.group[g].map(i => ilink(i)).join(' · ')}], Object.keys(T.group).sort().map(g => new String(g)), {search: false}) +
+    `<p class="sub">“2× Group 1 + 2× Group 1” asks for two different stones of Group 1, two of each. Which ones is also random.</p>` +
+    table('trades', tradeCols(true), rows, {ph: 'Filter items…', limit: 1000,
+      filter2: {opts: [['', 'All'], ...['Weapons', 'Shields', 'Armor', 'Accessories', 'Consumables', 'Materials'].filter(k => kinds.includes(k)).map(k => [k, k])], fn: (r, v) => I(r.id)?.c === v}}));
+};
 // ---------- a map's enemies and gathering at each point of the game ----------
 // The map's own enemy list holds only its Target Monsters: its spawn points are named eg_tm<number> and sit by the map icons
 // MiniMapIcon_tm<number>. The other enemies come with the story chapter or the Free Roaming entry (their own ene_gen files).
@@ -1594,15 +1628,15 @@ P.map = code => {
   if (!m) return page('<h1>Map Not Found</h1>');
   crumbs([['World', '#/'], ['Maps', '#/maps'], [mname(code), '']]);
   let h = `${loadMapPics()}${loadMinimap(code)}<div class="hero">${mapPic(code, `<div class="ic">${icon('map')}</div>`)}<div><h1>${esc(mname(code))}</h1><div class="meta"><span>Code <code>${code}</code></span>${[...m.quests].some(isQuest) ? `<span>${count([...m.quests].filter(isQuest).length, 'quest', 'quests')}</span>` : ''}${!D.maps[code] && X.mapGuess[code] ? `<span>Name taken from quest descriptions ${PROV}</span>` : ''}</div></div></div>`;
-  const shops = [code, ...(code === 't04c' ? GREEDE_PARTS : [])].flatMap(c => X.maps[c]?.shops || []);
+  const shops = [code, ...(code === 't04c' ? GREEDE_PARTS : [])].flatMap(c => X.maps[c]?.shops || []).concat(code === 'g01' && D.trades?.it?.length ? [{sid: '', kind: 'Guild Concierge', it: D.trades.it}] : []);
   const realQ = [...m.quests].filter(isQuest), other = [...m.quests].filter(q => !isQuest(q));
   const tabs = [['map', 'Map', '', '<div id="minimap"></div>'],
     ...['enemies', 'gather'].filter(k => mapWhen(code, k).length).map(k => [k, k === 'enemies' ? 'Enemies' : 'Gathering', '', `<div data-mapv="${k}|${code}">${mapAt(code, k)}</div>`]),
     ...(shops.length ? [['shops', 'Shops', shops.length, table('mshop', [
-      {l: 'Shop', v: r => r.kind || r.sid, h: r => `${esc(r.kind || 'Shop')} <span class="pill">${esc(r.sid)}</span>`},
-      {l: 'Merchant', v: r => r.npc || '', h: r => `<a href="#/shop/${r.sid}">${esc(r.npc || r.sid)}</a>`},
+      {l: 'Shop', v: r => r.kind || r.sid, h: r => `${esc(r.kind || 'Shop')}${r.sid ? ` <span class="pill">${esc(r.sid)}</span>` : ''}`},
+      {l: 'Merchant', v: r => r.npc || '', h: r => `<a href="#/${r.sid ? 'shop/' + r.sid : 'concierge'}">${esc(r.npc || r.sid || 'Concierge')}</a>`},
       {l: 'Items', n: 1, v: r => r.it.length, h: r => fmtN(r.it.length)},
-    ], shops, {search: false, sort: 0, rowlink: r => '#/shop/' + r.sid})]] : []),
+    ], shops, {search: false, sort: 0, rowlink: r => r.sid ? '#/shop/' + r.sid : '#/concierge'})]] : []),
     ...(realQ.length ? [['quests', 'Quests', realQ.length, table('mq', questCols(false), realQ.sort().map(q => ({q})), {ph: 'Filter quests…', sort: 2, rowlink: r => '#/quest/' + r.q})]] : []),
     ...(other.length ? [['story', 'Story & Lobbies', other.length, `<p class="sub">This map at each point of the story, and its online lobbies. Open one to see its enemies and gathering points.</p>` + internalQuests(other, entryCols(false))]] : [])];
   h += tabBox('m', tabs);
@@ -2439,6 +2473,7 @@ function route() {
       : a === 'maps' ? P.maps()
       : a === 'map' ? P.map(b)
       : a === 'shop' ? P.shop(b)
+      : a === 'concierge' ? P.concierge()
       : a === 'gather' ? P.gather()
       : a === 'quests' ? P.quests()
       : a === 'quest' ? P.quest(b)

@@ -404,9 +404,9 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
   - **When a spell is over** — Confirmed (files + scripts + timed in game): `efspt_cmdinfo 520 [command, effect]` → `effect_config 102 [name, crc, 1, file under /data/effect/, script, …]`; the script (`data/rc/script/effect/*.stb`) tells the game that the
     hit is over (→ `0x23dce8`, mask 0x20 of the record). `ishit.stb` does it at the `MOT_EVENT "HIT"` of the effect's own motion (`mot_<name>.cfg` inside its `.hpk`, in `d00h`; share of (last − first) ÷ (60 × speed)), or at 5 s if that comes first
     (+Agni's Fury: 5.33 s). `range_hit.stb`: the same, with the seconds of row `590[1]` as the limit (0 = at once: Slow, Fatigue, Mollify). The effect starts 1.0 s after the release: timed, the same for six spells (its motion asks for it at 0.75 s, `PLAY_EFFECT` 0.9).
-  - Worked out / timed in game: Eclipse Gate 5.12 / 5.12 (19 casts), Holy Light 2.76 / 2.76 (2), Conflagration 2.58 / 2.55, +Final Apocalypse 2.51 / 2.50, +Comet 1.80 / 1.80, Rock Skewer 1.00 / 1.03, Slow 1.00 / 1.01. Not timed: +Agni's Fury 6.00, +Cocytus Flood 4.96,
-    +Hurricane 4.79, Electrocution 4.44, +Meteor 4.29, Inundation 4.20, +Gaea's Pressure 4.20, Disintegration 3.97.
-  - Effects that travel (Fireball, Flame Lance, Lightning Bolt, Dragonfire, Crosswind, +Thunderstorm, +Glacial Horn, Icebolt): the time depends on the distance, not worked out. Timed: Dragonfire 2.30 (5, 1.90–2.45), Lightning Bolt 1.42.
+  - Worked out / timed in game: Eclipse Gate 5.12 / 5.12 (19 casts), Holy Light 2.76 / 2.76 (2), Conflagration 2.58 / 2.55, +Final Apocalypse 2.51 / 2.50, +Comet 1.80 / 1.80, Rock Skewer 1.00 / 1.03, +Hurricane 4.79 / 4.75 (1), Electrocution 4.44 / 4.42 (1), +Agni's Fury 6.00 / 6.02 (1; its HIT alone would be 6.33, so the 5 s limit is real), Slow 1.00 / 1.01. Not timed: +Cocytus Flood 4.96,
+    +Meteor 4.29, Inundation 4.20, +Gaea's Pressure 4.20, Disintegration 3.97.
+  - Effects that travel (Fireball, Flame Lance, Lightning Bolt, Dragonfire, Crosswind, +Thunderstorm, +Glacial Horn, Icebolt): the time depends on the distance, not worked out. Timed: Dragonfire 2.30 (5, 1.90–2.45), Lightning Bolt 1.28–1.44 (4).
   - Weapon skills, buffs and debuffs: in the log of 2026-12-26 14:21, 126 uses of 29 skills, the record was always over before the character was free, so none of them held the next command.
   - App: `spell_over` in `gamedata.py` → `ov`; time per use = cast + max(gauge, animation, ov).
 - **Gauge checked in game** (2026-12-26, weight 2.10 s, no Haste, offline): full 4.10–4.11 s after the release with extra 2, 3.09–3.11 with 1, 2.15 with 0, 5.09 with 3: the formula plus one or two frames.
@@ -434,9 +434,9 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
   except those with no row = STR 1 (4, 8, 10, 3, 2: Arm Breaker, Magic Ward, Demon Wrath…). Staff attacks: element STR 0.5 + INT 0.6 (16), no element STR 0.8 + DEX 0.3 (9). DEX also counts for the chance to hit of every skill.
 - **Skills never released** — Confirmed (files, 2026-12-26): 80 skills, always the last of each wheel (Sword 8, Longsword 12, Axe 8, Spear 11, Bow 11, Staff 9, Elemental 10, Divine 11), are in no character's block of the newest `learning_skill`
   (`gd_main_menu_0_30`), the list the skill menu shows. 40 of them (reserve, the empty stat ups, Conservation) were still in `0_29e`. Their stat ups have no effect in `battle_cmd`. The attacks and buffs among them cost 15 AC. App: `skReal`.
-- **Items with no source** (search of 10,543 config and script files + EBOOT, 2026-12-26): of 445 items that no table gives, about 200 are named by no other file (the "Set: …" costumes, 全身用…, "… V" armor…); 28 more only by `grade_item`
-  (the "… R" sets, Golden Lion, Lv. 10 gems); 67 are in story or quest scripts; 33 are the "? ? ?" Lv. 50–70 that only the appraisal list names; 46 are Artifacts named only by their own skill. Not read yet: what `grade_item` and
-  `tradeitem_shop` do, and the EBOOT's own item lists (Hero's, Warlock, Whitesteel…).
+- **Items with no source** (search of 10,543 config and script files + EBOOT, 2026-12-26): 447 that the app gives no source for. 4 are the Vessels of the guild concierge (`tradeitem_shop`). Of the other 443: 100 have a twin of the same name with a source (the worn pieces of the costumes,
+  Hero's, Warlock, Scutum… whose two codes stand together in the EBOOT); 41 have no name or a placeholder one; 50 are Japanese or "Debug"; 33 are "? ? ?" Lv. 50–70, only in the appraisal list; 61 are in story or quest scripts; 30 end in " V"; 12 are the zodiac Quartz / Gems
+  (named by the `guild_token_result` menu); 116 are left. `grade_item` is the enhancement table: being in it is not a source.
   - **Crowd Control** — Confirmed (game code, 2026-12-23): hate `0x972ac21c`, row `160 [300, 300]`. In the damage effect (`0x58fc94`…`0x58fd34`)
     the target's hate entry for the attacker is read (`0x570074`: entry `+12` + `+16`) and `0x433b10` gives bonus = damage × (v1 / 100) × min(1, hate / v2),
     added to the damage. So the damage is × 1 at hate 0 and × 4 from hate 300. It is the hate of the enemy that is hit, not the number of foes.
@@ -811,7 +811,17 @@ Shop `210`, `combined_item 114`, `combined_jewel 113` and many other tables hold
 - Artifact binding: `combined_jewel` (package `gd_combinedjewel_menu`) and Georama part creation: `combined_diorama_parts` (`gd_dioramaparts`) — `111 [result code, qty]`, `112 [cost]`, `113 [condition]`, then `[material code, qty]` rows — same layout as `combined_item`.
 - Georama: `diorama_shop` — `120 [resource type, Georama level?]` + `150 [items]` = what residents produce (types: 1 flowers, 2 cotton, 3 mushrooms, 4 ore…, as the resident specialties in `target_menu_text`); `310`/`320 [statue part, price]` = monster statues to commission. `npc_present` `230 [item, weight]` = resident gifts — Likely.
 - Online store: `item_commerce` items (`cmc_*`). Packs named "Part (n)" give that Georama part.
-- `tradeitem_shop` (`gd_tradeitem_menu`): 78 lists and 730 `[item]` entries with rank ranges; its use is unknown and it is not shown.
+- **Guild concierge's trades: `tradeitem_shop`** (`gd_tradeitem_menu0_01`) — Confirmed (file + game code `0x421e68`, `CGDDTradeItemShopStatus`; matches a player's picture, 2026-12-26). 730 items traded for zodiac Quartz / Gems; the same in US, EU and JP. App: `guild_trades` in `gamedata.py` → `D.trades`, page `#/concierge`.
+  - 78 line-ups: `120 [guild level from, to]`, `130 [ranking at most, at least]` ([10, 1] = top 10; [−1, 11] = 11th or lower; [−1, −1] = not ranked; test `0x4abe78`), `140` condition (online data flag 564: 69 line-ups with 0, 9 with 1),
+    `150 [weapons, armor and shields, costumes, consumables, materials]` = how many of each (order from the table `0x11b27b8`). One of the line-ups that fit is drawn.
+  - 730 items: `210 [item]`, `220 [quantity]`, `230 [guild level from, to]`, `240 [30, 1]` = only a guild in the top 30 (130 items; test `0x4ab94c`), `250 [kind]` 81 weapons, 82 armor, 83 costumes, 32 consumables, 48 materials, `270 [price]`. Each kind is drawn with equal
+    chances, without repeats (`0x421c3c`).
+  - Prices: `310 [price]`, `320 [group of each material]`, `330 [quantity of each]` (up to 3, −1 = none). Materials `410 [item]`, `420 [group]`: 1 Aries, Taurus, Gemini, Libra, Scorpio, Sagittarius; 2 Cancer, Leo, Capricorn, Aquarius; 3 Virgo, Pisces.
+    Each material is drawn inside its group, never the same twice in one trade (`0x42228c`…`0x422328`).
+  - The draw uses a seed made of the date, the guild level and the guild id (`0x3e4320`: year × 10000 + (level + month) × 100 + day, then one step per guild id), so the list is the same all day. Likely: the day changes 4 hours before midnight UTC (the network time + 4 h; the import was not named).
+  - Only with a guild (every shop, trade, recipe and appraisal followed, 2026-12-26): 119 items. Sold by the guild's shops: Shambhala, Formal, Parade, Cyclas, Gilded, Spectral, Lightwing, the Disguises Ⅱ–Ⅵ, Gilded Capes and Circlet, nine costumes. Made only from those or from the Vessels:
+    Agartha, Ceremonial, Formal Ⅱ, Formal Hat and the True King's weapons and shield.
+  - Without it the app gives no source for Vessel of Truth, Order, Freedom and Paradise; the other 726 items have one more source.
 - Still without a source: story/errand items (keys, letters, quest ingredients), costume variants ending in " V" and " R", knight weapons and some test/unused items (`配信用…`, `ハリセン`).
 - Appraised gear: of the 750 pieces the lots name, 583 can come from an unidentified item that something gives; the other 167 (Tactician's, Hachiman's, Goddess' Shield…) only from "? ? ?" Lv. 50–70, which nothing gives (2026-12-26).
 - Appraisal: `item_appraise` (package `gd_itemappraise_menu`): `320 [unappraised item, …]` followed by `370 [lot]`; lots are `220 [lot, …]`

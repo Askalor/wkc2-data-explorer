@@ -48,7 +48,7 @@ def craft_only(data):
             elif isinstance(v, str) and v.isdigit():
                 seen.add(v)
         for k in ('drops', 'gather', 'shops', 'chests', 'rewards', 'appraise', 'start', 'carried', 'gifts', 'gprod',
-                  'quests'):
+                  'quests', 'trades'):
             walk(data.get(k))
         items = data.get('items', {})
         _CRAFT_ONLY.clear()

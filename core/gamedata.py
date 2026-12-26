@@ -349,6 +349,47 @@ def dash_time(m, length):
     return [round(m['b'] + run + m['e'], 3), round(m['b'] + run, 3)]
 
 
+def guild_trades(fs):
+    """what the concierge of a guild trades for zodiac Quartz and Gems (tradeitem_shop, 0x421e68):
+    it      [item, quantity, lowest guild level, highest, lowest guild ranking that sees it or 0, price]
+    price   per price: [[material group, quantity], ...] (rows 320 and 330; each material is another one of its group)
+    group   material group -> [items] (rows 410 and 420)
+    Which of them are there changes every day: a line-up of the guild's level (rows 110-150) says how many of each kind are drawn"""
+    out = dict(it=[], price=[], group={})
+    for p in fs.list('/data/rc/pack/game/menu/', '.hpk'):
+        if 'tradeitem' not in p or 'tradeitem_shop.cfg.bin' not in fs.hpk(p):
+            continue
+        out, cur, pay, mat, num = dict(it=[], price=[], group={}), None, None, None, {}
+        for x in cfg_parse(fs.hpk(p)['tradeitem_shop.cfg.bin'])[1]:
+            v = [i32(a) for a in x['params']]
+            if x['id'] == 210:
+                cur = [v[0] & 0xffffffff, 1, 1, 10, 0, None]
+                out['it'].append(cur)
+            elif x['id'] == 220 and cur:
+                cur[1] = v[0]
+            elif x['id'] == 230 and cur:
+                cur[2:4] = v[:2]
+            elif x['id'] == 240 and cur:
+                cur[4] = max(0, v[0])
+            elif x['id'] == 270 and cur:
+                cur[5] = v[0] & 0xffffffff
+            elif x['id'] == 310:
+                num[v[0] & 0xffffffff], pay = len(out['price']), []
+                out['price'].append(pay)
+            elif x['id'] == 320 and pay is not None:
+                pay.extend([g, 0] for g in v if g > 0)
+            elif x['id'] == 330 and pay is not None:
+                for m, q in zip(pay, v):
+                    m[1] = q
+            elif x['id'] == 410:
+                mat = v[0] & 0xffffffff
+            elif x['id'] == 420 and mat:
+                out['group'].setdefault(str(v[0]), []).append(mat)
+        for t in out['it']:
+            t[5] = num.get(t[5])
+    return out
+
+
 def _hp_enc(v):
     """the game keeps HP in 16 bits: above 32767 as 0x8000 | (HP - 32767) / 100 (EBOOT 0x43825c)"""
     return v if v <= 32767 else 0x8000 | ((v - 32767) // 100)
@@ -2584,7 +2625,7 @@ def build(fs, progress=lambda m: None):
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests, story=story_chapters(fs, quests),
-        enemies=enemies, spawns=spawns, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, chests=chests, rewards=rewards,
+        enemies=enemies, spawns=spawns, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, trades=guild_trades(fs), chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()}, apr={str(k): v for k, v in apr.items()},
         enhance={str(k): v for k, v in enhance.items()},
         enhance_tiers=tiers,
