@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Damage Optimizer: a **Balanced** build, now the default: the armor and accessories that protect the most while giving up at most 5% of the damage. Most Damage is the other choice. Minimum DEF and Minimum RES can be set.
 - Skills with a rule of their own are now worked out in the Damage Calculator and the Damage Optimizer: Deadeye Blade and Demon Wrath (button presses), Twin Charge and Streak Rush (distance), Twin Edge (HP left),
   Crowd Control (hate), Blind Swing (hit chance) and Shield Splitter (your DEF + VIT). The calculator has a field for each one.
 

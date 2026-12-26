@@ -793,6 +793,7 @@ Shop `210`, `combined_item 114`, `combined_jewel 113` and many other tables hold
 - Online store: `item_commerce` items (`cmc_*`). Packs named "Part (n)" give that Georama part.
 - `tradeitem_shop` (`gd_tradeitem_menu`): 78 lists and 730 `[item]` entries with rank ranges; its use is unknown and it is not shown.
 - Still without a source: story/errand items (keys, letters, quest ingredients), costume variants ending in " V" and " R", knight weapons and some test/unused items (`配信用…`, `ハリセン`).
+- Appraised gear: of the 750 pieces the lots name, 583 can come from an unidentified item that something gives; the other 167 (Tactician's, Hachiman's, Goddess' Shield…) only from "? ? ?" Lv. 50–70, which nothing gives (2026-12-26).
 - Appraisal: `item_appraise` (package `gd_itemappraise_menu`): `320 [unappraised item, …]` followed by `370 [lot]`; lots are `220 [lot, …]`
   followed by `240 [result, weight]`. After each `370`: `350 [rank, stats, element chance of 255, weight, ?]` and `340` = 14 numbers of ranges in
   `120 [number, min, max]`, in the order ATK or DEF, MAG ATK or RES, HP, MP, STR, VIT, INT, SPR, AGI, DEX and four elements (`0x4249ec`: rolls the
