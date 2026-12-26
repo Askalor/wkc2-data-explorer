@@ -436,7 +436,7 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
   (`gd_main_menu_0_30`), the list the skill menu shows. 40 of them (reserve, the empty stat ups, Conservation) were still in `0_29e`. Their stat ups have no effect in `battle_cmd`. The attacks and buffs among them cost 15 AC. App: `skReal`.
 - **Items with no source** (search of 10,543 config and script files + EBOOT, 2026-12-26): 447 that the app gives no source for. 4 are the Vessels of the guild concierge (`tradeitem_shop`). Of the other 443: 100 have a twin of the same name with a source (the worn pieces of the costumes,
   Hero's, Warlock, Scutum… whose two codes stand together in the EBOOT); 41 have no name or a placeholder one; 50 are Japanese or "Debug"; 33 are "? ? ?" Lv. 50–70, only in the appraisal list; 61 are in story or quest scripts; 30 end in " V"; 12 are the zodiac Quartz / Gems
-  (named by the `guild_token_result` menu); 116 are left. `grade_item` is the enhancement table: being in it is not a source.
+  (since then in the app: they come from Guild Tokens, `guild_token_result`); 116 are left. `grade_item` is the enhancement table: being in it is not a source.
   - **Crowd Control** — Confirmed (game code, 2026-12-23): hate `0x972ac21c`, row `160 [300, 300]`. In the damage effect (`0x58fc94`…`0x58fd34`)
     the target's hate entry for the attacker is read (`0x570074`: entry `+12` + `+16`) and `0x433b10` gives bonus = damage × (v1 / 100) × min(1, hate / v2),
     added to the damage. So the damage is × 1 at hate 0 and × 4 from hate 300. It is the hate of the enemy that is hit, not the number of foes.
@@ -819,6 +819,12 @@ Shop `210`, `combined_item 114`, `combined_jewel 113` and many other tables hold
   - Prices: `310 [price]`, `320 [group of each material]`, `330 [quantity of each]` (up to 3, −1 = none). Materials `410 [item]`, `420 [group]`: 1 Aries, Taurus, Gemini, Libra, Scorpio, Sagittarius; 2 Cancer, Leo, Capricorn, Aquarius; 3 Virgo, Pisces.
     Each material is drawn inside its group, never the same twice in one trade (`0x42228c`…`0x422328`).
   - The draw uses a seed made of the date, the guild level and the guild id (`0x3e4320`: year × 10000 + (level + month) × 100 + day, then one step per guild id), so the list is the same all day. Likely: the day changes 4 hours before midnight UTC (the network time + 4 h; the import was not named).
+- **Zodiac stones from Guild Tokens — Confirmed (game code and files, 2026-12-26).** `guild_token_result.cfg.bin` in `/data/menu/pack/result_menu_03_<lang>.hpk`, drawn by `0x8c0544` (record: `+20` 32 × [item, count], `+276` kinds, `+280` Prestige Points). The same in US, EU and JP. App: `guild_stones` → `D.stones`.
+  - `120 [crc, highest Required GR, designated quest]` then five `130 [item, weight] × 12`, one per result rank S–D (`0x49a458` gives 1–5; the row is that − 1). The groups are sorted from high to low GR (`0x8bf90c`) and compared with the quest's Required GR (`+1288` of the
+    current quest, from `quest_summary 307`): GR 1–19 uses the group 19, GR 20 and more the group 30. The guild help text says the same.
+  - Designated: the variable `ConciergeQuestIDCRC` equals the quest's crc. It is picked at random (`0x815684`) from the quests of kind 2, 3 or 7 that are open and within the player's Guild Rank (`0x8154d0`).
+  - `230 [tokens, fewest, most]` = 3 stones per token, 3–15 (`0x8bf928`). Tokens spent: `0x3e402c`, capped at 5. Each stone is its own draw by weight (`0x8bfbb8`). Tokens change only how many stones, not the chances.
+  - Prestige Points: item row `1105` (`0x463848` → item `+32`) × count, summed: 20 for Aries, Taurus, Gemini, Libra, Scorpio, Sagittarius; 50 for Cancer, Leo, Capricorn, Aquarius; 100 for Virgo, Pisces.
   - Only with a guild (every shop, trade, recipe and appraisal followed, 2026-12-26): 119 items. Sold by the guild's shops: Shambhala, Formal, Parade, Cyclas, Gilded, Spectral, Lightwing, the Disguises Ⅱ–Ⅵ, Gilded Capes and Circlet, nine costumes. Made only from those or from the Vessels:
     Agartha, Ceremonial, Formal Ⅱ, Formal Hat and the True King's weapons and shield.
   - Without it the app gives no source for Vessel of Truth, Order, Freedom and Paradise; the other 726 items have one more source.

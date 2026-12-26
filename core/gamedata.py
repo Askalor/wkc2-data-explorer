@@ -390,6 +390,37 @@ def guild_trades(fs):
     return out
 
 
+def guild_stones(fs, prestige):
+    """the zodiac stones a quest gives for the Guild Tokens spent on it (guild_token_result, 0x8c0544):
+    n    tokens spent -> [fewest, most] stones (row 230)
+    it   [lowest Required GR, highest or 0, designated quest, [per result rank S-D: [[item, weight], ...]]] (rows 120 and 130)
+    pts  item -> Prestige Points (item row 1105)
+    Row 120 holds the highest GR it is for: the game sorts the rows from high to low and keeps the last one that still covers the
+    quest's Required GR; above the highest one it keeps that one. Every stone is its own draw by weight (0x8bfbb8)"""
+    for p in fs.list('/data/menu/pack/', '.hpk'):
+        if 'result_menu' not in p:
+            continue
+        f = next((k for k in fs.hpk(p) if k.endswith('guild_token_result.cfg.bin')), None)
+        if not f:
+            continue
+        n, it = {}, []
+        for x in cfg_parse(fs.hpk(p)[f])[1]:
+            v = [i32(a) for a in x['params']]
+            if x['id'] == 120:
+                it.append([1, v[1], int(v[2] == 1), []])
+            elif x['id'] == 130 and it:
+                it[-1][3].append([[a & 0xffffffff, w] for a, w in zip(v[::2], v[1::2]) if a and w])
+            elif x['id'] == 230:
+                n[str(v[0])] = v[1:3]
+        tops = sorted({g[1] for g in it})
+        for g in it:
+            k = tops.index(g[1])
+            g[0], g[1] = tops[k - 1] + 1 if k else 1, 0 if g[1] == tops[-1] else g[1]
+        ids = {i for g in it for rank in g[3] for i, _ in rank}
+        return dict(n=n, it=it, pts={str(i): prestige[i] for i in ids if i in prestige})
+    return {}
+
+
 def _hp_enc(v):
     """the game keeps HP in 16 bits: above 32767 as 0x8000 | (HP - 32767) / 100 (EBOOT 0x43825c)"""
     return v if v <= 32767 else 0x8000 | ((v - 32767) // 100)
@@ -1240,6 +1271,7 @@ def build(fs, progress=lambda m: None):
         knight.setdefault(h, p)
         knight.setdefault(h ^ 0xffffffff, p)
     part_mdl = part_models(fs)
+    prestige = {}   # material -> Prestige Points it gives the guild (the zodiac stones)
     eqraw = {}   # equipment rows the Damage Calculator needs (see calc_equipment)
     for nm in sorted(fs.hpk(COMMON)):
         key = nm[:-8]
@@ -1259,6 +1291,8 @@ def build(fs, progress=lambda m: None):
                 continue
             if key in EQ_KEYS and x['id'] in EQ_ROWS:
                 eqraw.setdefault(p_id, {'key': key})[x['id']] = [i32(v) for v in p]
+            if key == 'item_material' and x['id'] == 1105 and p and p[0]:
+                prestige[p_id] = p[0]
             if x['id'] == 1102:
                 cur['d'] = descs['item_text_en.cfg.bin'].get(p[0])
             elif key == 'item_dioramaparts' and x['id'] == 1505 and len(p) > 2:   # [job, ?, residents - 1]
@@ -2625,7 +2659,7 @@ def build(fs, progress=lambda m: None):
         game=dict(id=fs.sfo.get('TITLE_ID'), title=fs.sfo.get('TITLE'), ver=fs.sfo.get('APP_VER'),
                   usrdir=fs.usrdir, packages=pkgs, alternatives=fs.alternatives, sources=src),
         items={str(k): v for k, v in items.items()}, maps=maps, quests=quests, story=story_chapters(fs, quests),
-        enemies=enemies, spawns=spawns, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, trades=guild_trades(fs), chests=chests, rewards=rewards,
+        enemies=enemies, spawns=spawns, drops=drops, gather=gather, gcat=gcat, gdio=gdio, residents=residents, glv=glv, sbonus=sbonus, sgroups=sgroups, gstats=gstats, gjobs=gjobs, recipes=recipes, shops=shops, trades=guild_trades(fs), stones=guild_stones(fs, prestige), chests=chests, rewards=rewards,
         appraise={str(k): v for k, v in appraise.items()}, apr={str(k): v for k, v in apr.items()},
         enhance={str(k): v for k, v in enhance.items()},
         enhance_tiers=tiers,

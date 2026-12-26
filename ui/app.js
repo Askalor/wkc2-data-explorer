@@ -243,7 +243,7 @@ async function drawThumbs() {
 const TB = {};
 let NAVR = null;      // going back or forward: how the page was left (navState)
 function table(id, cols, rows, opt = {}) {
-  TB[id] = {cols, rows, opt, st: NAVR?.tb[id] || (opt.keep && TB[id]?.st) || {k: opt.sort ?? null, d: opt.dir ?? 1, q: '', f: '', lim: opt.limit || 300}};
+  TB[id] = {cols, rows, opt, st: NAVR?.tb[id] || (opt.keep && TB[id]?.st) || {f2: opt.filter2?.def || '', k: opt.sort ?? null, d: opt.dir ?? 1, q: '', f: '', lim: opt.limit || 300}};
   rows.forEach(r => { r._s ??= cols.map(c => c.s ? c.s(r) : (c.v ? c.v(r) : '')).join(' ').toLowerCase(); });
   const st = TB[id].st;
   // filter as chips (icon + name + count) instead of a drop-down when the filter gives icons
@@ -254,7 +254,7 @@ function table(id, cols, rows, opt = {}) {
   // a second filter, always as chips (e.g. enemy size)
   const fc2 = opt.filter2 ? `<div class="chips sm tchips">` + opt.filter2.opts.map(([v, l]) => {
     const n = v ? rows.filter(r => opt.filter2.fn(r, v)).length : rows.length;
-    return n || !v ? `<a class="chip${(st.f2 || '') === v ? ' on' : ''}" data-tc2="${id}" data-v="${v}">${esc(l)} <small>${fmtN(n)}</small></a>` : '';
+    return n || !v ? `<a class="chip${(st.f2 || '') === v ? ' on' : ''}" data-tc2="${id}" data-v="${v}">${esc(l)}${opt.filter2.def ? '' : ` <small>${fmtN(n)}</small>`}</a>` : '';
   }).join('') + `</div>` : '';
   const tools = opt.search === false ? fc + fc2 : fc + fc2 + `<div class="tools"><input data-tq="${id}" placeholder="${esc(opt.ph || 'Filter…')}" value="${esc(st.q)}">${
     opt.filter && !opt.filter.icon ? `<select data-tf="${id}">${opt.filter.opts.map(([v, l]) => `<option value="${v}"${st.f === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''
@@ -431,7 +431,7 @@ function catIcon(c) {
 }
 function itemSources(id) {
   return [D.start?.[id] && (I(id)?.g === 'Equipment' ? 'Starting Equipment' : 'Starting Items'), (I(id)?.c === 'Trade Goods' || D.packs?.[id]) && 'Online Store', X.gift.has(String(id)) && 'Georama Gift',
-    (D.gprod?.[id]?.length || D.gdio?.[id]) && 'Georama', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.tradeOf[id] && 'Guild Concierge', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
+    (D.gprod?.[id]?.length || D.gdio?.[id]) && 'Georama', D.statues?.[id] !== undefined && 'Statue Commission', X.soldAt[id] && 'Shop', X.tradeOf[id] && 'Guild Concierge', D.stones?.pts?.[id] && 'Guild Tokens', X.chestIn[id] && 'Chest', X.rewardOf[id] && 'Quest Reward', X.appraisedFrom[id] && 'Appraisal',
     X.dropBy[id] && 'Drop', X.gatherAt[id] && 'Gathering', X.madeBy[id] && 'Crafting'].filter(Boolean).join(' · ');
 }
 // icon shown for a group of items: the most common game icon among them
@@ -783,6 +783,8 @@ P.item = id => {
   ], so, {search: false, sort: 1});
   const tr = X.tradeOf[id], zg = Object.keys(D.trades?.group || {}).find(g => D.trades.group[g].includes(+id));
   if (tr) h += `<h3>Guild Concierge</h3><p class="sub">Traded for zodiac stones by your guild's concierge. ${TRADE_DAY} <a href="#/concierge">See every trade</a></p>` + table('itrade', tradeCols(false), [tradeRow(tr)], {search: false});
+  if (D.stones?.pts?.[id]) h += `<h3>Guild Tokens</h3><p class="sub">${STONE_HOW()} Chance of each stone to be this one, by the result of the quest:</p>` +
+    table('istones', [{l: 'Quest', h: g => stoneQuest(g)}, ...stoneRanks(g => [g, id])], D.stones.it, {search: false});
   if (zg) h += `<h3>Used at the Guild Concierge</h3><p class="sub">One of the stones of Group ${zg}. <a href="#/concierge">See what it pays for</a></p>`;
   const ch = X.chestIn[id] || [], rw = X.rewardOf[id] || [], ap = X.appraisedFrom[id] || [], apTo = D.appraise?.[id] || [];
   const stG = D.start?.[id], gift = X.gift.has(String(id)), store = it.c === 'Trade Goods', pk = D.packs?.[id];
@@ -847,7 +849,7 @@ P.item = id => {
   if (uu.length) h += `<h3>Used to Enhance</h3><p class="sub">How many of this material each item needs, in total, across the levels listed.</p>` +
     table('iupg', uuCols, uu, {search: uu.length > 12, sort: uuCols.length - 1, dir: -1, ph: 'Filter items…'});
   const cb = D.carried?.[id];
-  if (!stG && !store && !pk && gp === undefined && stat === undefined && !gift && !so.length && !tr && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id])
+  if (!stG && !store && !pk && gp === undefined && stat === undefined && !gift && !so.length && !tr && !D.stones?.pts?.[id] && !ch.length && !rw.length && !ap.length && !dr.length && !ga.length && !X.madeBy[id])
     h += `<div class="note">No way to obtain it was found in the game tables${cb ? `. It is only seen equipped on ${cb.map(esc).join(', ')}` : ' (it may be given in a story event, or be unused)'}.</div>`;
   if (dr.length) h += `<div class="note">${WEIGHT_NOTE}</div>`;
   return page(h);
@@ -1583,15 +1585,31 @@ const tradeCols = short => [
   {l: 'Guild Level', n: 1, v: r => r.lo * 100 + r.hi, s: () => '', h: tradeLv},
   {l: 'Guild Ranking', n: 1, v: r => r.top || 999, s: () => '', h: r => r.top ? 'Top ' + r.top : 'Any'},
 ];
+// the stones themselves: rewards of a quest cleared with Guild Tokens (core/gamedata.guild_stones)
+const STONE_HOW = () => { const n = Object.entries(D.stones.n), [a, b] = n[0][1], most = n.at(-1);
+  return `Clear a quest with Guild Tokens spent on it: ${a === b ? a : `${a}–${b}`} stones for 1 token, up to ${most[1][1]} for ${most[0]}.`; };
+const stoneQuest = g => `Required GR ${g[1] ? `${g[0]}–${g[1]}` : g[0] + '+'}${g[2] ? ' <span class="pill">Designated Quest</span>' : ''}`;
+// one column per result rank; pick: row -> [table of the quest, stone]
+const stoneRanks = pick => ['S', 'A', 'B', 'C', 'D'].map((l, k) => ({l, n: 1, h: r => {
+  const [g, id] = pick(r), rank = g[3][k] || [], w = rank.find(x => x[0] === +id)?.[1];
+  return w ? (100 * w / rank.reduce((a, x) => a + x[1], 0)).toFixed(1) + '%' : '<span class="sub">—</span>';
+}}));
+function stonePane() {
+  const T = D.stones, ids = Object.values(D.trades.group).flat().filter(i => T.pts[i]), key = g => g[0] + '|' + g[2], gs = [...T.it].sort((a, b) => a[2] - b[2] || a[0] - b[0]);
+  return `<p class="sub">${STONE_HOW()} Chances by the result of the quest:</p>` +
+    table('stones', [{l: 'Stone', h: r => ilink(r.id)}, {l: 'Prestige', n: 1, h: r => T.pts[r.id]}, ...stoneRanks(r => [r.g, r.id])],
+      gs.flatMap(g => ids.map(id => ({g, id}))), {search: false, filter2: {def: key(gs[0]), opts: gs.map(g => [key(g), `${g[2] ? 'Designated · ' : ''}GR ${g[1] ? `${g[0]}–${g[1]}` : g[0] + '+'}`]), fn: (r, v) => key(r.g) === v}});
+}
 P.concierge = () => {
   crumbs([['Items', '#/'], ['Guild Concierge', '']]);
   const T = D.trades, rows = (T?.it || []).map(tradeRow), kinds = [...new Set(rows.map(r => I(r.id)?.c).filter(Boolean))];
   if (!rows.length) return page('<h1>Guild Concierge</h1><p class="lead">The concierge\'s trades were not found in the loaded files.</p>');
-  return page(`<h1>Guild Concierge</h1><p class="lead">Items the concierge at the ${D.maps.g01 ? mlink('g01') : 'Guild HomeTown'} trades for zodiac stones. ${TRADE_DAY}</p>` +
-    table('tgroups', [{l: 'Stones', h: g => `<b>Group ${g}</b>`}, {l: 'Any of These', h: g => T.group[g].map(i => ilink(i)).join(' · ')}], Object.keys(T.group).sort().map(g => new String(g)), {search: false}) +
+  const head = `<h1>Guild Concierge</h1><p class="lead">Items the concierge at the ${D.maps.g01 ? mlink('g01') : 'Guild HomeTown'} trades for zodiac stones. ${TRADE_DAY}</p>`;
+  const list = table('tgroups', [{l: 'Stones', h: g => `<b>Group ${g}</b>`}, {l: 'Any of These', h: g => T.group[g].map(i => ilink(i)).join(' · ')}], Object.keys(T.group).sort().map(g => new String(g)), {search: false}) +
     `<p class="sub">“2× Group 1 + 2× Group 1” asks for two different stones of Group 1, two of each. Which ones is also random.</p>` +
     table('trades', tradeCols(true), rows, {ph: 'Filter items…', limit: 1000,
-      filter2: {opts: [['', 'All'], ...['Weapons', 'Shields', 'Armor', 'Accessories', 'Consumables', 'Materials'].filter(k => kinds.includes(k)).map(k => [k, k])], fn: (r, v) => I(r.id)?.c === v}}));
+      filter2: {opts: [['', 'All'], ...['Weapons', 'Shields', 'Armor', 'Accessories', 'Consumables', 'Materials'].filter(k => kinds.includes(k)).map(k => [k, k])], fn: (r, v) => I(r.id)?.c === v}});
+  return page(head + (D.stones?.it ? tabBox('cg', [['trades', 'Trades', rows.length, list], ['stones', 'Zodiac Stones', '', stonePane()]]) : list));
 };
 // ---------- a map's enemies and gathering at each point of the game ----------
 // The map's own enemy list holds only its Target Monsters: its spawn points are named eg_tm<number> and sit by the map icons
