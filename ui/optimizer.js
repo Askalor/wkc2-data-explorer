@@ -168,12 +168,14 @@ function opSkill(sk) {
 const opLand = (k, h) => h < 2 ? [k] : Array.from({length: h}, (_, i) => i < 1 ? 1 : f32(f32(f32(f32(k - 1) * i) / (h - 1)) + 1));
 // Items Only: a plain hit, with no skill. Physical: two hits that count the same, because every weapon has both kinds of skills: one with
 // the stat weights of its skills with no element (STR × 0.8 + DEX × 0.3) and one with those of its skills with an element (STR × 0.7 + INT × 0.4), the weapon's own best kind (Slash, Strike or Thrust) and nothing added. Staff: a spell of power 128 with no element
-// of its own. No animation and no cast: the turn gauge alone sets the pace
+// of its own
 const opPlains = c => c === 6 ? [opPlain(6)] : [opPlain(c, false), opPlain(c, true)].map(s => ({...s, n: 0.5}));
 function opPlain(c, el = false) {
   const mg = c === 6, wt = D.formulas?.wt || [], n = {}; let w = DC_W0;
   if (!mg) for (const s of opSkillsOf(c)) { const x = s.dm.w; if (!x || s.dm.mg || s.dm.v.slice(4).some(v => v > 0) !== el) continue; const k = x.join(); n[k] = (n[k] || 0) + 1; if (n[k] > (n[w.join()] || 0)) w = x; }
-  return {plain: true, mg, w: mg ? [0, 0, 0, 0, 0, 0] : w.map(v => f32(wt[v] ?? v / 10)), kind: -1, kv: 0, ei: -1, ev: 0, mv: 0, p: mg ? 128 : 0, k0: 1, k1: 1, h: 1, holy: false, an: 0, ct: 0, gx: 0, div: 0, ch: [1], f0: [1], f1: [1], n: 1};
+  const m = new Map(), all = opSkillsOf(c).filter(x => x.dm.w || x.dm.mg).filter(x => !!x.dm.mg === mg && (mg || x.dm.v.slice(4).some(v => v > 0) === el)).map(opSkill).filter(q => q.an);
+  for (const q of all) { const k = [q.an, q.ct, q.gx, q.div].join(); if (m.has(k)) m.get(k).n += 1 / all.length; else m.set(k, {mg, an: q.an, ct: q.ct, gx: q.gx, div: q.div, n: 1 / all.length}); }
+  return {ts: [...m.values()], plain: true, mg, w: mg ? [0, 0, 0, 0, 0, 0] : w.map(v => f32(wt[v] ?? v / 10)), kind: -1, kv: 0, ei: -1, ev: 0, mv: 0, p: mg ? 128 : 0, k0: 1, k1: 1, h: 1, holy: false, an: 0, ct: 0, gx: 0, div: 0, ch: [1], f0: [1], f1: [1], n: 1};
 }
 // rows that are equal for a kind and an element (enemy VIT, evasion and the sum of the two resistances) are joined once;
 // kind 4 = magic: SPR in place of VIT, and no resistance but the element's
@@ -243,7 +245,15 @@ function opDmg(b, s, R, int = b.st[2]) {
 const opTurn = (b, x = 0) => Math.max(0.1, (b.g / 100 + x) * b.bf.haste);
 const opCast = (b, s) => s.ct * (s.mg ? b.ct[s.div] : 1);
 // OP.gap: the player's own pause before each attack (moving, a stagger, choosing), added on top: nobody attacks on the exact frame
-const opSecs = (b, s) => opCast(b, s) + Math.max(opTurn(b, s.gx), s.an) + (+OP.gap || 0);
+// A plain hit (Items Only) stands for every skill of the class: its pace is the mean pace of them (ts: the cast, motion and extra gauge of each, with
+// how many skills have them). So a heavier piece costs time only in the skills whose gauge outlasts the motion
+const opSecs1 = (b, s) => opCast(b, s) + Math.max(opTurn(b, s.gx), s.an) + (+OP.gap || 0);
+function opSecs(b, s) {
+  if (!s.ts?.length) return opSecs1(b, s);
+  const k = b.g + '|' + b.bf.haste + '|' + OP.gap + '|' + b.ct, m = s.pace || (s.pace = new Map()); let v = m.get(k);
+  if (v == null) { v = 1 / s.ts.reduce((t, x) => t + x.n / opSecs1(b, x), 0); m.set(k, v); }
+  return v;
+}
 // The score of a build. Nobody but a mage dresses for INT (user, 2026-12-26), although the skills with an element do use it (INT × 0.4): in a
 // physical hit the INT of the equipment counts OP_INT of what it is worth. exact: with all of it, for the numbers shown of one skill
 const OP_INT = 0.1;
@@ -799,7 +809,8 @@ const opGuard = p => [p?.it.e.d?.[2] || 0, p?.it.e.s === 'sh' ? p.it.e.d[3] || 0
 function opDiff(p, q) {
   const v = x => x ? [x.hp, x.mp, ...x.st, x.def, x.res, ...(x.it.eld || [0, 0, 0, 0]), x.atk, x.mag, x.hit, x.crit / 255 * 100, ...opGuard(x)] : [], a = v(p), b = v(q);
   const n = ['HP', 'MP', ...OP_ST, 'DEF', 'RES', ...DC_ELEM, 'ATK', 'MAG ATK', '% Hit', '% Critical', '% Block', '% Damage Blocked'];
-  return n.map((s, i) => { const d = (b[i] || 0) - (a[i] || 0); return Math.abs(d) < 0.005 ? '' : `<span class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : '−'}${dcNum(Math.abs(d), 2)}${s[0] === '%' ? '' : ' '}${s}</span>`; }).join('');
+  const g = OP.time ? ((q?.g || 0) - (p?.g || 0)) / 100 : 0;      // the turn gauge: seconds of Burden (0x3b0fe0)
+  return n.map((s, i) => { const d = (b[i] || 0) - (a[i] || 0); return Math.abs(d) < 0.005 ? '' : `<span class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : '−'}${dcNum(Math.abs(d), 2)}${s[0] === '%' ? '' : ' '}${s}</span>`; }).join('') + (g ? `<span class="${g < 0 ? 'up' : 'dn'}">${g > 0 ? '+' : '−'}${dcNum(Math.abs(g), 2)} s Turn Gauge</span>` : '');
 }
 function opSwapHtml(k, label) {
   OPR.swaps = opSwaps(opView(), k);
@@ -905,7 +916,7 @@ function opWeakHtml(V) {
 function opResult() {
   const miss = V => V.at.all.short ? '<p class="opnow"><b>No set reaches these minimums with this weapon.</b> This is the closest one.</p>' : '';
   const r = OPR, unit = r.items ? (r.time ? 'Plain Hit Damage per Minute' : 'Average Plain Hit') : r.time ? 'Damage per Minute' : 'Average Damage per Use';
-  const against = r.items && r.weak ? `Items only: a plain hit with no skill${DC_WCLASS[opView().cur.w.t] === 6 ? '' : `, half with the stats of the skills with no element (STR and DEX) and half with those of the element ones (STR and INT, with the INT of the equipment at a tenth)`}, against a neutral enemy (no weakness, no resistance). ` : r.items ? 'Items only: a plain hit with no skill. ' : r.any ? 'The average against neutral enemies weak to nothing, to Slash, Strike, Thrust and to each element, each hit with the best skill for it. ' : r.weak ? `Against a ${r.weak.length ? `neutral enemy weak to ${r.weak.map(([k, v]) => `${k} (${v}%)`).join(' and ')}, hit on the weak spot` : 'neutral enemy, with no weakness and no resistance'}. ` : '';
+  const against = r.items && r.weak ? `Items only: a plain hit with no skill${DC_WCLASS[opView().cur.w.t] === 6 ? '' : `, half with the stats of the skills with no element (STR and DEX) and half with those of the element ones (STR and INT, with the INT of the equipment at a tenth)`}${r.time ? ', at the average pace of the skills of the class' : ''}, against a neutral enemy (no weakness, no resistance). ` : r.items ? `Items only: a plain hit with no skill${r.time ? ', at the average pace of the skills of the class' : ''}. ` : r.any ? 'The average against neutral enemies weak to nothing, to Slash, Strike, Thrust and to each element, each hit with the best skill for it. ' : r.weak ? `Against a ${r.weak.length ? `neutral enemy weak to ${r.weak.map(([k, v]) => `${k} (${v}%)`).join(' and ')}, hit on the weak spot` : 'neutral enemy, with no weakness and no resistance'}. ` : '';
   r.wt = opView().cur.w.t;
   const V0 = opBuffSum(DC_WCLASS[opView().cur.w.t]).l;
   const info = `<p class="sub">${against}Average over ${fmtN(r.foes)} real ${r.size === 'all' ? '' : r.size + ' '}enemies${DC_ELEM.includes(r.el) ? ` weak to ${r.el}` : ''} (${fmtN(r.names)} kinds, each level and stats table counted once)${r.weak ? '' : ' and all their body parts'}. ${V0.length ? `Always up: ${V0.map(esc).join(', ')}. ` : ''}Worked out in ${dcNum(r.ms / 1000, 1)} s.</p>`;
@@ -920,7 +931,7 @@ function opResult() {
   const real = (w, s) => { const b = opBuild(opBase(w.t), w, opShield(w) ? s : {...s, sh: null}); return r.items ? 1 : opScore(b, R0.S, r.full, true) / (opScore(b, R0.S, r.full) || 1); };
   const now = r.now, xv = x.v * V.d, gain = now ? xv / now.v - 1 : 0;
   return `<div class="dcbox"><div class="dch"><h3>${r.saved != null ? 'Saved Build' : 'Best Weapons'}</h3><span class="sub">${unit}${r.any ? ', average over every weakness' : r.saved != null ? '' : ', each with its best armor'}</span>${opOpenBtn()}</div>
-      <div class="opws">${l.slice(0, 5).map(y => y === x && r.swap && Object.keys(r.swap).length ? {...y, me: 1, b: xv} : y).map((y, i) => `<button data-opi="${i}"${y === x || y.me ? ' class="on"' : ''}>${r.saved != null ? '' : `<i>${i + 1}</i>`}${iimg(y.w.id)}<span><b>${opName(y.w)}</b><small>${esc(opUp(y.w) || D.items[y.w.id]?.t || '')}</small></span><em>${fmtN(Math.round(y.b * real(y.w, y === x || y.me ? V.full : opAltShow(y.all)[opPick(opAltShow(y.all))].set)))}<small>${y.b > l[0].b * 1.0005 ? '+' + dcNum((y.b / l[0].b - 1) * 100, 1) + '%' : y.b < l[0].b * 0.9995 ? '−' + dcNum((1 - y.b / l[0].b) * 100, 1) + '%' : r.saved != null ? '' : 'Best'}</small></em></button>`).join('')}</div>
+      <div class="opws">${l.slice(0, 5).map(y => y === x && (Object.keys(r.swap || {}).length || r.alt !== opPick(V.alts)) ? {...y, me: 1, b: xv} : y).map((y, i) => `<button data-opi="${i}"${y === x || y.me ? ' class="on"' : ''}>${r.saved != null ? '' : `<i>${i + 1}</i>`}${iimg(y.w.id)}<span><b>${opName(y.w)}</b><small>${esc(opUp(y.w) || D.items[y.w.id]?.t || '')}</small></span><em>${fmtN(Math.round(y.b * real(y.w, y === x || y.me ? V.full : opAltShow(y.all)[opPick(opAltShow(y.all))].set)))}<small>${y.b > l[0].b * 1.0005 ? '+' + dcNum((y.b / l[0].b - 1) * 100, 1) + '%' : y.b < l[0].b * 0.9995 ? '−' + dcNum((1 - y.b / l[0].b) * 100, 1) + '%' : r.saved != null ? '' : 'Best'}</small></em></button>`).join('')}</div>
       ${now ? `<p class="opnow">${esc(r.who)} now: ${opName(now.w)}, ${fmtN(Math.round(now.v * real(now.w, now.set)))}. ${gain > 0.0005 ? `This build: <b>+${dcNum(gain * 100, 1)}%</b>.` : (r.alt ? 'More protection, less damage than now.' : 'Already the best with these choices.')}</p>` : ''}
       ${miss(V)}${opSetHtml(x.w, set)}${info}</div>${opAltHtml(V)}${opStatsHtml(t)}${opWeakHtml(V)}
     ${opBox('sk', `${esc(opClassName(R0.c))} Skills With This Build`, false, t.html, opBurdenHtml(t))}${opLearn(R0, x.w, set)}`;
