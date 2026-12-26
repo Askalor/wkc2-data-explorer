@@ -328,11 +328,11 @@ function opPieces(slot, src = OP.src) {
   }
   return OP.apr === 'on' && (slot === 'sh' || slot.startsWith('ar')) ? out.concat(opAppraised(fit)) : out;
 }
-// Balanced: armor with less than half the DEF + RES of the best piece of its place is not a choice (user, 2026-12-26: boots of DEF 48
+// Balanced: armor with less than half the protection (DEF + RES ÷ 2) of the best piece of its place is not a choice (user, 2026-12-26: boots of DEF 48
 // make no sense in the last quests, whatever they deal)
 function opPool(slot) {
   const l = opPieces(slot); if (OP.bal === 'dmg' || !slot.startsWith('ar')) return l;
-  const top = l.reduce((t, p) => Math.max(t, p.d), 0); return l.filter(p => p.d >= top / 2);
+  const d = p => p.def + 0.5 * p.res, top = l.reduce((t, p) => Math.max(t, d(p)), 0); return l.filter(p => d(p) >= top / 2);
 }
 // appraised armor and shields of rank G (D.apr, 0x4249ec): DEF, RES and three of the eight stats, each at the middle of its range.
 // Every choice of three among STR … DEX is tried; the copy does not have the item's own bonuses. Two pieces with the same ranges
@@ -378,8 +378,10 @@ function opArmorFor(job, pool, R, full, start) {
   const top = sets.map(x => ({x, v: val(x)})).sort((x, y) => y.v - x.v)[0], c = opArmor([few([...tops])], pool, R, top.x), v = val(c.set);
   return v > top.v ? {set: c.set, v} : {set: top.x, v: top.v};
 }
-// how much a piece protects: physical defence is DEF + VIT (0x5aabf8), magic defence RES + SPR
-const opTough = p => p.def + p.res + p.st[1] + p.st[3];
+// how much a piece protects: physical defence is DEF + VIT (0x5aabf8), magic defence RES + SPR. RES counts half (user, 2026-12-26: "too much RES"):
+// in the battle logs of 18 GR 26 quests 70% of the damage taken was physical, and a spell never deals less than its power × 1.2 (0x5aba94), so
+// past about 300 RES a point of it saves less and less (half of a point of DEF, or nothing in many quests)
+const opTough = p => p.def + p.st[1] + 0.5 * (p.res + p.st[3]);
 // two accessories that cannot be worn together: the same type, a ring and earrings, a helm and glasses… (item table row 1211)
 const opClash = (a, b) => !!a && !!b && (a.no.includes(b.y) || b.no.includes(a.y) || a.id === b.id);
 // accessories are only compared with others of the same type and the same clashes
@@ -797,7 +799,7 @@ function opShare(V, a, b) {
   return l.reduce((t, x) => t + v(x, a) / v(x, b), 0) / l.length;
 }
 // other pieces for one place of the build, the rest as it is: the piece worn and eight more. Accessories: the ones that deal the most. Armor and
-// shields: by damage and protection together (1% of the damage counts as 1% of the build's DEF + RES + VIT + SPR; Most Damage: a tenth of it),
+// shields: by damage and protection together (1% of the damage counts as 1% of the build's protection, opTough; Most Damage: a tenth of it),
 // at most OP.lose % less damage, and one piece of each kind (the stats it raises, heavy or light on protection), so that five boots with the
 // same INT do not hide the ones with STR or DEX. The one that deals the most is always there
 function opSwaps(V, k) {
@@ -985,7 +987,7 @@ function opRender() {
     ${opBox('bal', 'Build', true, `${seg('bal', [['bal', 'Balanced'], ['dmg', 'Most Damage']], OP.bal === 'dmg' ? 'dmg' : 'bal')}
       <div class="gcopt"><label>Minimum DEF <input type="number" min="0" max="2000" data-opv="minDef" value="${OP.minDef || ''}" placeholder="Any"></label><label>Minimum RES <input type="number" min="0" max="2000" data-opv="minRes" value="${OP.minRes || ''}" placeholder="Any"></label></div>
       ${OP.src === 'mine' ? '' : `<div class="opl"><span>Appraised Armor</span>${seg('apr', [['off', 'Off'], ['on', 'On', 'Armor and shields of rank G with the best three stats']], OP.apr)}</div>`}`,
-      OP.bal === 'dmg' ? 'Most Damage' : `Up to ${OP.lose}% Less Damage`, 'Balanced: the armor and accessories that protect the most while giving up only a little damage (5%, or what you choose in Similar Builds). Minimum DEF and RES: the numbers of the Status screen (with VIT and SPR). Every build shown reaches them. Appraised Armor: also tries armor and shields that come from the appraiser with rank G and the three stats that help the most. The three stats are drawn at random, so such a set is a goal, not something you can craft.')}
+      OP.bal === 'dmg' ? 'Most Damage' : `Up to ${OP.lose}% Less Damage`, 'Balanced: the armor and accessories that protect the most while giving up only a little damage (5%, or what you choose in Similar Builds). RES counts half as much as DEF, because most of the damage taken is physical. Minimum DEF and RES: the numbers of the Status screen (with VIT and SPR). Every build shown reaches them. Appraised Armor: also tries armor and shields that come from the appraiser with rank G and the three stats that help the most. The three stats are drawn at random, so such a set is a goal, not something you can craft.')}
     ${opBox('who', 'Character', true, `
       <div class="dcchars">${names.map(n => `<button class="btn sm${OP.who === n ? ' on' : ''}" data-opwho="${esc(n)}">${dcFace(n)}${esc(n)}</button>`).join('')}</div>
       <div class="gcopt"><label>Level <select data-opv="lv">${Array.from({length: L}, (_, i) => `<option${i + 1 === +OP.lv ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>

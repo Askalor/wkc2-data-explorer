@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed: Damage Optimizer: the damage of the weapon on top now follows the Similar Build picked.
 - Damage Optimizer: Change shows how much each piece adds to or takes from the turn gauge.
 - Damage Optimizer: the enemies are now picked by the Required GR of their quests (GR 26 by default). Enemy Level and One Enemy are still there.
-- Damage Optimizer: Balanced leaves out armor with less than half the DEF + RES of the best piece of its place.
+- Damage Optimizer: Balanced counts RES half as much as DEF (most of the damage taken is physical), and leaves out armor with less than half the protection of the best piece of its place.
 - Damage Optimizer: no weapon class is picked beforehand, and the Pause Between Attacks starts at 0.5 s.
 - Fixed: Damage Optimizer: Undo Changes goes back to the recommended build, not to the Similar Build picked last.
 - Damage Optimizer: damage per second (DPS) in place of damage per minute.
