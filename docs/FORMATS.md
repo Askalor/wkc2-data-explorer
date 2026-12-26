@@ -402,8 +402,21 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
   until at least 10 units up and near the target's height, then the skill's own motion. Likely: the rise counted as 0.1 s (3 frames), the shortest it can be; a target higher up takes longer. A character still in the air skips the jump.
 - **Dashes** (Twin Charge, Streak Rush, Detonator, Dauntless Charge): `Dash` in `common.nut` = starting motion, run to the target (100 → 600 or 1,000 units/s, at most 5 s), ending motion. The run depends on the distance, so there is no fixed time.
 - `battle_cmd 630[1]` of weapon skills: time added to the moment the result is due (`0x54f884`), not an extra wait of the gauge.
-- Skills with a rule of their own (row `250` effects): HPダメージ補正 by distance `0x0e2393a6` (Twin Charge, Streak Rush) and HP left `0xe02df28a`
-  (Twin Edge) — numbers not worked out in the app yet.
+- **Skills with a rule of their own** — Confirmed (game code + files, 2026-12-26; not tested in game). All 245 attack skills were compared row by row, and the code was searched for every skill id. Only these differ from the common formula
+  (each amount is added to the hit D in `0x58f760`, like the combo bonus, before row `710`). App: `dm.r` / `dm.df`.
+  - **Twin Charge, Streak Rush** (`0x0e2393a6`, row `160 [a, b, c]` = 80/120/160 and 80/140/200): D × a, b or c % by the distance to the target when the command is issued (`0x54f95c` → `0x5aa3f4` nearest target point → `0x434d54` → `0x428988`;
+    kept at `ctx + 16`, used at `0x58fac4`). Limits = battle_base `0x63b2bc91` [80, 120, 0] (`0x42bc30` → G `+1816…`): up to 80, up to 120, farther.
+  - **Twin Edge** (`0xe02df28a` [200]): + trunc(D × v1 % × (1 − HP ÷ Max HP)) (`0x55a698` → `0x433a50`): × 1 at full HP, near × 3 at the end.
+  - **Deadeye Blade, Demon Wrath** (and the Knight's Divine Pummel; the three ids tested by `0x427618`): k = 1 + min(n, 30) ÷ 100 × 6.667 (TOC+6320). Each press of the button adds 1 (`0x699398` → `0x558d18` → `0x558c64`);
+    `0x574698` keeps presses ÷ 5 (whole, at most 100) and `0x573154` gives it back × 5 = n. So + 1/3 for every 5 presses, × 3 from 30.
+  - **Shield Splitter** (id `0x9fe98e81`): own defence `+84` (DEF + VIT) over the attack `+76` after the attacker's statuses (`0x58bdbc` → `0x58bedc`): ATK, Prowess and ATK buffs do nothing.
+  - **Last Resort, Soulscratcher** ("lands a critical hit" in the text): no special critical. HP消費 [0, 15] (15%; whether of Max HP or of the HP left was not traced) is runtime effect 18, after the damage (`0x58e24c`, priority 11), and the critical handler `0x58a63c` does not look at the command.
+  - A skill that also lowers DEF, SPR or an element (Shield Breaker, Conflagration…) does not profit from it in the same hit: the status is effect 31 with priority 13, the damage has priority 10 (`0x58d728`).
+- **Skills never released** — Confirmed (files, 2026-12-26): 80 skills, always the last of each wheel (Sword 8, Longsword 12, Axe 8, Spear 11, Bow 11, Staff 9, Elemental 10, Divine 11), are in no character's block of the newest `learning_skill`
+  (`gd_main_menu_0_30`), the list the skill menu shows. 40 of them (reserve, the empty stat ups, Conservation) were still in `0_29e`. Their stat ups have no effect in `battle_cmd`. The attacks and buffs among them cost 15 AC. App: `skReal`.
+- **Items with no source** (search of 10,543 config and script files + EBOOT, 2026-12-26): of 445 items that no table gives, about 200 are named by no other file (the "Set: …" costumes, 全身用…, "… V" armor…); 28 more only by `grade_item`
+  (the "… R" sets, Golden Lion, Lv. 10 gems); 67 are in story or quest scripts; 33 are the "? ? ?" Lv. 50–70 that only the appraisal list names; 46 are Artifacts named only by their own skill. Not read yet: what `grade_item` and
+  `tradeitem_shop` do, and the EBOOT's own item lists (Hero's, Warlock, Whitesteel…).
   - **Crowd Control** — Confirmed (game code, 2026-12-23): hate `0x972ac21c`, row `160 [300, 300]`. In the damage effect (`0x58fc94`…`0x58fd34`)
     the target's hate entry for the attacker is read (`0x570074`: entry `+12` + `+16`) and `0x433b10` gives bonus = damage × (v1 / 100) × min(1, hate / v2),
     added to the damage. So the damage is × 1 at hate 0 and × 4 from hate 300. It is the hate of the enemy that is hit, not the number of foes.

@@ -261,8 +261,11 @@ const BONUS_KEYS = ['HP', 'MP', 'STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'];
 // the player's stats without equipment from the level (D.calc.lv, see core.gamedata.player_levels): start values
 // (chara_btl_param 420) + the level-up rows 1…level (chara_levelup 520), + the Stat Up passives checked (+5 each)
 const DC_STAT_UP = /^\+(\d+) (STR|VIT|INT|SPR|AGI|DEX)$/;
+// skills a player can learn: the ones of the skill menu (tr, learning_skill.cfg.bin). The others (the last ones of each class) are
+// leftovers. A passive the loaded character really has always counts
+const skReal = r => !!r.tr || !D.skills?.points;
 function dcStatUps() {
-  return (D.skills?.list || []).filter(r => r.k === 3 && DC_STAT_UP.test(r.b?.a || ''))
+  return (D.skills?.list || []).filter(r => r.k === 3 && (skReal(r) || DC.sup[r.c + '|' + r.o]) && DC_STAT_UP.test(r.b?.a || ''))
     .map(r => { const m = r.b.a.match(DC_STAT_UP); return {...r, key: r.c + '|' + r.o, st: m[2], v: +m[1]}; });
 }
 // Max HP and Max MP passives: [HP, MP]
@@ -338,6 +341,12 @@ function dcChar() {
 // from the attack before any status (0x59f87c reads the source block)
 const DC_W0 = [10, 0, 0, 0, 0, 0];
 function dcAtk(c, sk) {
+  // Shield Splitter: your DEF + VIT takes the place of the whole attack (0x58bedc copies block +84 over +76, after the
+  // statuses), so ATK, Prowess and ATK buffs do nothing, and what a buff takes from or adds to your DEF counts
+  if (sk?.dm?.df) {
+    const b = Object.values(c.its).reduce((t, it) => t + (it?.def || 0), 0) + c.st.VIT, bAdd = dcBuffAdd(c, 'own', b);
+    return {b, w: [0, 1, 0, 0, 0, 0], fsAdd: 0, bAdd, atk: f32(b + bAdd), df: b - c.st.VIT};
+  }
   const wt = D.formulas?.wt || [];
   const w = (sk?.dm?.w || DC_W0).map(n => f32(wt[n] ?? n / 10));
   const s = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'].map(k => c.st[k]);
@@ -354,8 +363,7 @@ const DC_WCLASS = {1: 1, 2: 1, 3: 1, 6: 2, 18: 2, 22: 2, 19: 3, 26: 3, 5: 4, 21:
 // Magic (wheels 7 and 8): the skill check 0x3ae474 has no weapon test for them, so every damage spell is listed
 function dcSkills(wt) {
   const cl = DC_WCLASS[wt];
-  // Shield Splitter (dm.df) hits with your DEF + VIT, which the calculator does not compute yet: not listed
-  return (D.skills?.list || []).filter(r => r.dm && !r.dm.df && r.k !== 3 && r.n !== 'reserve' && (r.dm.mg ? r.c === 7 || r.c === 8 : r.c === cl))
+  return (D.skills?.list || []).filter(r => r.dm && skReal(r) && r.k !== 3 && r.n !== 'reserve' && (r.dm.mg ? r.c === 7 || r.c === 8 : r.c === cl))
     .map(r => ({...r, key: r.c + '|' + r.o}));
 }
 const DC_V = ['Slash', 'Strike', 'Thrust', 'Magic', 'Fire', 'Water', 'Wind', 'Earth', 'Holy'];
@@ -369,8 +377,8 @@ const DC_V = ['Slash', 'Strike', 'Thrust', 'Magic', 'Fire', 'Water', 'Wind', 'Ea
 // status that raises one thing and lowers another sets both flags in the game (table 0x1417018), so it has two icons
 const DC_BUFF = {
   '物理攻撃力UP': {l: 'ATK Up', ic: 'atk_up', atk: [1, 0, 1]},
-  '物理攻撃力UP、物理防御力DOWN': {l: 'ATK Up, DEF Down', ic: 'atk_up def_down', atk: [1, 0, 2]},
-  '物理防御力UP、物理攻撃力DOWN': {l: 'DEF Up, ATK Down', ic: 'def_up atk_down', atk: [-1, 0, 2]},
+  '物理攻撃力UP、物理防御力DOWN': {l: 'ATK Up, DEF Down', ic: 'atk_up def_down', atk: [1, 0, 2], own: [-1, 1, 2]},
+  '物理防御力UP、物理攻撃力DOWN': {l: 'DEF Up, ATK Down', ic: 'def_up atk_down', atk: [-1, 0, 2], own: [1, 0, 2]},
   '魔法力UP、魔法防御力DOWN': {l: 'MAG Up, MAG DEF Down', ic: 'mag_up mdef_down', mag: [1, 0, 2]},
   '魔法防御力UP、魔法力DOWN': {l: 'MAG DEF Up, MAG Down', ic: 'mdef_up mag_down', mag: [-1, 1, 2]},
   '命中率UP、回避率DOWN': {l: 'Hit Up, Evasion Down', ic: 'hit_up eva_down', hit: [1, 0]},
@@ -381,7 +389,7 @@ const DC_BUFF = {
 function dcBuffSkills() {
   const g = {};
   for (const r of D.skills?.list || []) for (const b of r.bf || []) {
-    if (!DC_BUFF[b.j] || r.n === 'reserve') continue;
+    if (!DC_BUFF[b.j] || r.n === 'reserve' || !skReal(r)) continue;
     const l = g[b.j] = g[b.j] || [];
     if (!l.some(x => x.n === r.n.replace(/^\+/, '')) && !l.some(x => x.n === r.n)) l.push({n: r.n, key: r.c + '|' + r.o, b});
   }
@@ -445,7 +453,7 @@ function dcDebuffSkills() {
     const l = g[b.j] = g[b.j] || [];
     if (!l.some(x => x.n === r.n.replace(/^\+/, '')) && !l.some(x => x.n === r.n)) l.push({n: r.n, key, b});
   };
-  for (const r of D.skills?.list || []) for (const b of r.bf || []) add(r, b, r.c + '|' + r.o);
+  for (const r of D.skills?.list || []) if (skReal(r)) for (const b of r.bf || []) add(r, b, r.c + '|' + r.o);
   for (const r of D.skills?.knight || []) for (const b of r.bf || []) add(r, b, 'k|' + r.i);
   for (const l of Object.values(g)) l.sort((x, y) => y.b.v[0] - x.b.v[0] || y.b.v[1] - x.b.v[1]);
   return g;
@@ -478,7 +486,7 @@ const dcStage = c => Math.min(100, Math.max(1, 100 - Math.floor(100 * dcHpLeft(c
 // passive skills of D.skills that work with this weapon type and change physical damage or critical
 function dcPassives(wt) {
   if (!wt) return [];
-  return (D.skills?.list || []).filter(r => r.b?.wt?.includes(wt) && (r.b.pw || r.b.hp?.k === 'atk'))
+  return (D.skills?.list || []).filter(r => r.b?.wt?.includes(wt) && (r.b.pw || r.b.hp?.k === 'atk') && (skReal(r) || DC.pas[r.c + '|' + r.o]))
     .map(r => ({...r, key: r.c + '|' + r.o}))
     .filter((r, i, a) => a.findIndex(x => x.n === r.n) === i);
 }
@@ -518,6 +526,16 @@ function dcMult(sk) {
   if (!b) return [a, a];
   return [Math.min(a, b), Math.max(a, b)];
 }
+// what a skill with a rule of its own adds to a hit x (dm.r, core.gamedata), like the other bonuses of 0x58f760 (added to the hit
+// after the critical, before the whole part). s: {press, dist: 0 near / 1 / 2 far, hp: share of HP left, hate}
+const dcOwn0 = () => ({press: 30, dist: 2, hp: 1, hate: 300});
+function dcOwnAdd(r, x, s) {
+  if (!r || r[0] === 'hit') return 0;
+  if (r[0] === 'press') return f32(x * f32(f32(Math.min(r[1], Math.trunc(s.press / 5) * 5) / 100) * r[2]));
+  if (r[0] === 'dist') return f32(x * f32(r[1 + s.dist] / 100)) - x;
+  if (r[0] === 'hp') return Math.trunc(f32(f32(r[1] / 100) * f32(f32(1 - s.hp) * x)));
+  return Math.trunc(f32(f32(r[1] / 100) * f32(Math.min(1, s.hate / r[2]) * x)));
+}
 const dcTimes = (n, k) => Math.min(9999, Math.trunc(f32(n * k)));
 function dcMultTxt(sk) {
   const [a, b] = dcMult(sk), r = x => +x.toFixed(2);
@@ -545,7 +563,8 @@ function dcHit(c, foe, part, sk, atkB) {
   // Twin Blades (二刀流): + whole part of D × value 1 ÷ 100 (0x58fa98 → 0x5a2048, D = the hit as dealt, normal or
   // critical, after the spread: f30 from 0x567e1c); Slayer adds 0.1 × D; the sum is truncated
   const tw = dcTwin();
-  const slay = x => { let t = x; if (tw) t += Math.trunc(f32(x * f32(tw / 100))); if (DC.slayer) t = f32(t + f32(0.1 * x)); return Math.trunc(t); };
+  const own = {...dcOwn0(), ...DC.own, hp: dcHpLeft(c) / c.hpMax};
+  const slay = x => { let t = x + dcOwnAdd(sk.dm.r, x, own); if (tw) t += Math.trunc(f32(x * f32(tw / 100))); if (DC.slayer) t = f32(t + f32(0.1 * x)); return Math.trunc(t); };
   const n = fix(d), nc = fix(cr);
   const [k0, k1] = dcMult(sk), h = sk.dm.h || 1;
   const r = {m, kind, elem, base, k: [k0, k1], n: dcTimes(slay(n), k1), lo: dcTimes(slay(n >= 3 ? n - 1 : n), k0),
@@ -762,12 +781,13 @@ function dcRender() {
   q('[data-dlv]', s => s.onchange = () => { const x = DC.slots[s.dataset.dlv]; x.lv = +s.value; x.elv = Math.max(1, Math.min(x.elv, x.lv)); if (!x.lv) { x.el = ''; x.elv = 0; } re(); });
   q('[data-del]', s => s.onchange = () => { const x = DC.slots[s.dataset.del]; x.el = s.value; x.elv = s.value ? x.lv : 0; re(); });
   q('[data-delv]', s => s.onchange = () => { DC.slots[s.dataset.delv].elv = +s.value; re(); });
+  q('[data-down]', s => s.onchange = () => { DC.own = {...DC.own, [s.dataset.down]: Math.max(0, Math.trunc(+s.value) || 0)}; re(); });
   q('[data-dbr]', s => s.onchange = () => { DC.slots[s.dataset.dbr].broken = s.checked; re(); });
   q('[data-dplv]', s => s.onchange = () => { DC.plv = +s.value; re(); });
   q('[data-dsup]', s => s.onchange = () => { DC.sup[s.dataset.dsup] = DC.pas[s.dataset.dsup] = s.checked; re(); });
   q('[data-dpall]', b => b.onclick = () => {
     const on = b.dataset.dpall === '1';
-    for (const r of D.skills?.list || []) if (r.k === 3) DC.sup[r.c + '|' + r.o] = DC.pas[r.c + '|' + r.o] = on;
+    for (const r of D.skills?.list || []) if (r.k === 3 && (!on || skReal(r))) DC.sup[r.c + '|' + r.o] = DC.pas[r.c + '|' + r.o] = on;
     re();
   });
   q('[data-dpcl]', b => b.onclick = () => {
@@ -833,7 +853,7 @@ function dcPhysRes(c, foe, pick, sk) {
   const pct = x => num(x * 100, 2) + '%';
   const A = dcAtk(c, sk);
   const ws = ['STR', 'VIT', 'INT', 'SPR', 'AGI', 'DEX'].map((k, j) => A.w[j] ? `${num(A.w[j], 1)} × ${k} ${c.st[k]}` : '').filter(Boolean).join(' + ');
-  const hitC = Math.max(0, Math.min(1, f32(0.9 + f32(0.001 * f32(c.hit - foe.eva)) + c.hitB)));
+  const hitC = Math.max(0, Math.min(1, f32(0.9 + f32(0.001 * f32(c.hit - foe.eva)) + c.hitB + (sk.dm.r?.[0] === 'hit' ? sk.dm.r[1] / 100 : 0))));
   const tiles = [['Hit Chance', pct(hitC), `Your hit value ${num(c.hit)}, enemy evasion ${num(foe.eva)}`], ['Critical Chance', pct(c.critP)], ['ATK of This Skill', num(A.atk), `ATK on the Status screen: ${fmtN(c.menuAtk)}`]];
   let e0 = null;
   const rows = foe.parts.map((p, i) => {
@@ -846,17 +866,27 @@ function dcPhysRes(c, foe, pick, sk) {
       a: h.h > 1 ? rg(h.byL[0][1], h.byL[0][2]) : rg(h.lo, h.n), b: h.h > 1 ? rg(h.byLc[0][1], h.byLc[0][2]) : rg(h.loc, h.nc),
       l: h.h > 1 ? [byLHtml(h.byL, 'hit'), byLHtml(h.byLc, 'critical')] : null};
   });
-  return {tiles, parts: rows, line: `${sk.dm.w ? ws : ws + ' (Default)'}`, det: `<p class="sub">One hit of ${esc(sk.n)}, outside a combo, with the buffs you chose and no other statuses. Each hit lands on one body part; its values change the damage.
+  return {tiles, parts: rows, extra: dcOwnHtml(c, sk), line: sk.dm.df ? `DEF ${fmtN(A.df)} + VIT ${c.st.VIT}` : `${sk.dm.w ? ws : ws + ' (Default)'}`, det: `<p class="sub">One hit of ${esc(sk.n)}, outside a combo, with the buffs you chose and no other statuses. Each hit lands on one body part; its values change the damage.
     Part names: the game's lock-on targets that hold each part (<code>.cfp</code> TARGET_FP); a target with two parts shows (1) and (2) —
     the first is used while its condition holds (for example before the head is broken, or while the enemy charges an attack).
     Kind: <b>${e0.kind}</b>${e0.elem ? ` · Element: <b>${e0.elem}</b>${sk.dm.v[DC_V.indexOf(e0.elem)] ? '' : ' (your weapon\'s, because the skill has none)'}` : ''}.</p>
-    <div class="fbox"><div>ATK of this skill = stored ATK ${fmtN(c.atk)} + ${esc(ws)} = ${num(A.b)}${c.pAtk ? ` + ${fmtN(c.pAtk)} (Prowess)` : ''}${A.fsAdd ? ` + ${fmtN(A.fsAdd)} (Final Stand)` : ''}${A.bAdd ? ` ${A.bAdd > 0 ? '+' : '−'} ${fmtN(Math.abs(A.bAdd))} (Buffs)` : ''} = ${num(A.atk)}</div>
+    <div class="fbox"><div>ATK of this skill = ${sk.dm.df ? `your DEF ${fmtN(A.df)} + VIT ${c.st.VIT}` : `stored ATK ${fmtN(c.atk)} + ${esc(ws)}`} = ${num(A.b)}${c.pAtk && !sk.dm.df ? ` + ${fmtN(c.pAtk)} (Prowess)` : ''}${A.fsAdd ? ` + ${fmtN(A.fsAdd)} (Final Stand)` : ''}${A.bAdd ? ` ${A.bAdd > 0 ? '+' : '−'} ${fmtN(Math.abs(A.bAdd))} (Buffs)` : ''} = ${num(A.atk)}</div>
       <div>Base = ${num(A.atk)} − 0.5 × ${foe.B80 !== foe.VIT ? `(VIT ${foe.VIT} − ${foe.VIT - foe.B80} Debuffs)` : `VIT ${foe.VIT}`} = ${num(e0.base)}</div>
       <div>m = 0.01 × (your ${e0.kind} + the skill's ${e0.kind}${e0.elem ? ` + your ${e0.elem} + the skill's ${e0.elem}` : ''} − the part's values for both${dcElemDown(e0.elem) ? ` + ${dcElemDown(e0.elem)} (${e0.elem} Defence Debuff)` : ''}), kept between −0.5 and +1</div>
       <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div>${dcTwin() ? `
       <div>Then + the whole part of ${dcTwin()}% of it (Twin Blades)${DC.slayer ? ' and + 10% (Slayer)' : ''}</div>` : ''}
       <div>Then the skill's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div>${(sk.dm.h || 1) > 1 ? `
       <div>Each hit rolls its own critical: a critical hit counts as landed and gets the same multiplier, so with some critical and some normal hits the total is the sum of each hit's own value</div>` : ''}</div>`};
+}
+// the choice that belongs to a skill with a rule of its own
+function dcOwnHtml(c, sk) {
+  const r = sk.dm.r, s = {...dcOwn0(), ...DC.own}; if (!r) return '';
+  const k = x => '× ' + dcNum(x, 2), now = v => `<span class="sub">${v}</span>`;
+  if (r[0] === 'press') return `<label class="dchp">Button Presses <input type="number" min="0" max="99" value="${s.press}" data-down="press">${now(k(1 + dcOwnAdd(r, 1, s)))}</label>`;
+  if (r[0] === 'dist') return `<label class="dchp">Distance <select data-down="dist">${[`Up to ${r[4]}`, `${r[4]} to ${r[5]}`, `Over ${r[5]}`].map((n, i) => `<option value="${i}"${i === +s.dist ? ' selected' : ''}>${n} (${k(r[1 + i] / 100)})</option>`).join('')}</select></label>`;
+  if (r[0] === 'hate') return `<label class="dchp">Hate on You <input type="number" min="0" max="9999" value="${s.hate}" data-down="hate">${now(k(1 + r[1] / 100 * Math.min(1, s.hate / r[2])))}</label>`;
+  if (r[0] === 'hp') return `<label class="dchp">HP Left <input type="number" min="1" max="${c.hpMax}" value="${dcHpLeft(c)}" data-dhpl> / ${c.hpMax}${now(k(1 + r[1] / 100 * (1 - dcHpLeft(c) / c.hpMax)))}</label>`;
+  return `<p class="sub">Hit Chance ${r[1]}% Included</p>`;
 }
 // ---- result: one spell ----
 function dcMagicRes(c, foe, pick, sk) {
@@ -888,7 +918,7 @@ function dcMagicRes(c, foe, pick, sk) {
 // the damage panel: the picked body part in large figures, every part under it (a click picks it)
 function dcResHtml(c, r, sk) {
   const P = r.parts, i = P[DC.part] ? DC.part : 0, p = P[i];
-  const fsr = sk.dm.mg ? [] : dcPassives(c.wt).filter(x => DC.pas[x.key] && x.b.hp?.k === 'atk');
+  const fsr = sk.dm.mg || sk.dm.df ? [] : dcPassives(c.wt).filter(x => DC.pas[x.key] && x.b.hp?.k === 'atk');
   const hp = fsr.map(x => `<label class="dchp">${esc(x.n)}: HP Left <input type="number" min="1" max="${c.hpMax}" value="${dcHpLeft(c)}" data-dhpl> / ${c.hpMax}<span class="sub">+${fmtN(dcAtk(c, sk).fsAdd)} ATK</span></label>`).join('');
   return `<div class="dch"><h3>Damage</h3><button class="dcskb" data-dtab="sk" title="Choose another skill">${skIco(sk)}${esc(sk.n)}${dcVals(sk)}</button></div>
     ${p ? `<div class="dcbig"><div><span>${esc(p.n)}${p.h > 1 ? ` · ${p.h} Hits` : ''}</span><b>${p.a}</b></div>${p.b ? `<div class="cr"><span>Critical</span><b>${p.b}</b></div>` : ''}</div>
@@ -905,7 +935,7 @@ function dcPassHtml(c) {
     c.pAtk ? `ATK +${c.pAtk}` : '', c.pCrit ? `Critical +${c.pCrit}%` : '', ...on.filter(r => r.b.hp).map(r => r.n)].filter(Boolean);
   // one row per skill class, in the order of its list in the game: HP, MP and stats, and what the weapon in hand
   // can use (Prowess, Final Stand); those of other weapons do nothing now, so they are left out
-  const use = r => r.k === 3 && r.b && r.n !== 'reserve' && (/^\+\d+ Max (HP|MP)$/.test(r.b.a || '') || (!DC.shot && DC_STAT_UP.test(r.b.a || '')) || now.has(r.c + '|' + r.o));
+  const use = r => r.k === 3 && r.b && r.n !== 'reserve' && (skReal(r) || DC.sup[r.c + '|' + r.o]) && (/^\+\d+ Max (HP|MP)$/.test(r.b.a || '') || (!DC.shot && DC_STAT_UP.test(r.b.a || '')) || now.has(r.c + '|' + r.o));
   const groups = (D.skills?.classes || []).map(k => [k, (D.skills?.list || []).filter(r => r.c === k.id && use(r)).map(r => ({...r, key: r.c + '|' + r.o}))]).filter(([, l]) => l.length);
   const pill = r => {
     return `<label${r.b.c ? ` title="${esc(r.b.c)}"` : ''}><input type="checkbox" data-dsup="${esc(r.key)}"${DC.sup[r.key] || DC.pas[r.key] ? ' checked' : ''}><b>${esc(r.n.replace(/\(Lv\. (\d+)\)/, '$1'))}</b> ${esc(now.has(r.key) ? r.b.a : r.b.a.split(' ')[0])}</label>`;

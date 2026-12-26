@@ -20,7 +20,7 @@ const cbPart = r => r.g === 1 && !r.cm ? 'Finisher' : CB_GROUP[r.g] || '?';
 // ---------- who hits, and with what ----------
 function cbState(sl, g, at, lv) {
   const has = g?.sk ? new Set(g.sk) : null, pas = {}, st = {slots: {}, plv: g?.lv || lv || 80, sup: pas, pas, game: g ? {at, ...g} : null, shot: null, hpc: null, buf: {}, dbf: {}, twin: false, slayer: false, undead: false, any: true};
-  for (const x of D.skills?.list || []) if (x.k === 3 && (!has || has.has(x.x))) pas[x.c + '|' + x.o] = true;
+  for (const x of D.skills?.list || []) if (x.k === 3 && (has ? has.has(x.x) : skReal(x))) pas[x.c + '|' + x.o] = true;
   for (const [k] of DC_SLOTS) st.slots[k] = sl[k] || dcEmpty();
   if (st.slots.sh.id && !DC_SHIELD_TYPES.has(EQ(st.slots.w.id)?.t)) st.slots.sh = dcEmpty();
   return st;
@@ -61,7 +61,7 @@ function cbHits(c, setup) {
     return {A: ch.A, lv, list: cbSkills(c).map(x => { const h = dcHit(ch, foe, {}, x.r, dcAtk(ch, x.r).atk), a = h.byL ? h.byL[0] : [0, h.lo, h.n]; return {...x, s: (a[1] + a[2]) / 2}; })};
   });
 }
-const cbSkills = c => (D.skills?.list || []).filter(r => r.c === c && r.cc && r.dm && !r.dm.mg && !(r.k & 1) && r.n !== 'reserve').map(r => ({r, id: r.i, ac: r.cc}));
+const cbSkills = c => (D.skills?.list || []).filter(r => r.c === c && r.cc && r.dm && !r.dm.mg && !(r.k & 1) && r.n !== 'reserve' && skReal(r)).map(r => ({r, id: r.i, ac: r.cc}));
 // how many skills fit in a combo: 2, and one more for each Master skill learned (0x5f03ec)
 const cbLen = (c, sk) => !sk ? 7 : Math.min(7, 2 + (D.skills?.list || []).filter(r => r.c === c && r.k === 3 && /Allows \w+-hit combos/.test(r.d || '') && sk.includes(r.x)).length);
 // The best combo for each AC total. The bonus never falls along a combo, so inside a group the weaker skills go first: adding the skills from

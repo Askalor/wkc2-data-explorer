@@ -1916,8 +1916,7 @@ P.aggro = () => {
   const tot = r => r.ht[0] + r.ht[1], sg = n => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtN(Math.abs(n)), nm = r => r.n;
   // the parts: r.ht[0] falls H.fall[0] a second, r.ht[1] (and the hate from damage) H.fall[1]; most a list keeps: 10,000 and 20,000 (0x570380)
   const gone = r => Math.max(Math.abs(r.ht[0]) / H.fall[0], Math.abs(r.ht[1]) / H.fall[1]), part = v => v ? sg(v) : '<span class="sub">—</span>';
-  // 15 AC marks skills that players cannot use (see FORMATS); passives are not used
-  const l = (S.list || []).filter(r => r.ht && r.k !== 3 && r.ac !== 15 && r.n !== 'reserve' && (tot(r) || r.dm || r.hs));
+  const l = (S.list || []).filter(r => r.ht && r.k !== 3 && skReal(r) && r.n !== 'reserve' && (tot(r) || r.dm || r.hs));
   if (!H || !l.some(tot)) return page('<h1>Aggro</h1><p class="sub">The hate values were not found in the game files.</p>');
   const up = l.filter(r => !r.dm && tot(r) >= 300), down = l.filter(r => tot(r) < 0), st = l.filter(r => r.hs);
   const df = (S.defend || [0, 0]).reduce((a, b) => a + b, 0);
@@ -2002,8 +2001,11 @@ function skillFormula(r) {
   if (dm.df) return `DEF + VIT${vals ? `<div class="sub">${esc(vals)}</div>` : ''}`;
   const wt = D.formulas?.wt || [];
   const w = dm.w || [10, 0, 0, 0, 0, 0];
-  // Crowd Control: damage × (1 + bonus × the target's hate on you ÷ full), the hate counted up to full (0x58fc94 → 0x433b10)
-  const hu = dm.hu ? `<div class="sub">× (1 + ${dm.hu[0] / 100} × Hate ÷ ${dm.hu[1]}), up to × ${1 + dm.hu[0] / 100} at ${dm.hu[1]} Hate</div>` : '';
+  // the skills with a rule of their own (dm.r, core/gamedata.py)
+  const R = dm.r, hu = !R ? '' : `<div class="sub">${{hate: `× (1 + ${R[1] / 100} × Hate ÷ ${R[2]}), up to × ${1 + R[1] / 100} at ${R[2]} Hate`,
+    press: `× ${dcNum(1 + R[1] / 100 * R[2], 2)} with ${R[1]} button presses, + ${dcNum(R[2] / 20, 2)} for every 5`,
+    dist: `× ${R[1] / 100} up to ${R[4]} away, × ${R[2] / 100} up to ${R[5]}, × ${R[3] / 100} farther`,
+    hp: `× (1 + ${R[1] / 100} × HP lost ÷ Max HP), up to × ${1 + R[1] / 100}`, hit: `Hit Chance ${R[1]}%`}[R[0]]}</div>`;
   const parts = w.map((n, j) => n ? `${SK_STATS[j]} ${+(wt[n] ?? n / 10).toFixed(2)}×` : '').filter(Boolean).join(' + ');
   return `ATK + ${parts}${dm.w ? '' : ' <span class="sub">(Default)</span>'}${vals ? `<div class="sub">${esc(vals)}</div>` : ''}${hu}`;
 }
@@ -2018,24 +2020,27 @@ function skillAc(c) {
   return box('AC Gain per Use', v) + (c === 1 ? box('With a Shortsword', w(1)) : '');
 }
 // ---------------- Skills: the eight skill wheels ----------------
+const UNREL = 'Unreleased & Test Content';
 P.skills = c => {
   const S = D.skills || {}, cls = (S.classes || []).find(x => x.id === c) || {n: '?', d: ''};
   crumbs([['Skills', '#/skills/1'], [cls.n, '']]);
-  const rows = (S.list || []).filter(r => r.c === c);
+  const all = (S.list || []).filter(r => r.c === c), rows = all.filter(skReal), out = all.filter(r => !skReal(r));
   const chips = skillChips(c);
-  const body = rows.map(r => {
+  const tb = l => { const body = l.map(r => {
     const [eff, ...rest] = String(r.d || '').split('\\n');
     return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td class="skn">${skIco(r)}<b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td><td class="num">${r.ac || '<span class="sub">—</span>'}</td>
       <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillFormula(r)}</td><td>${SK_STAG[r.sg] ? `<b>${r.sg}</b> <span class="sub">${SK_STAG[r.sg]}</span>` : '<span class="sub">—</span>'}</td><td>${skillBonus(r.b)}${skillBuffs(r.bf)}</td></tr>`;
   }).join('');
+  return `<div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs">AC Cost</th><th>Effect</th><th>Description</th><th title="What the hit's attack is made of (see the note below)">Damage Formula</th><th title="How strong the hit's stagger is, from 1 to 4 (see the note below)">Stagger</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>`; };
   const sp = rows.reduce((t, r) => t + r.sp, 0);
   return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
-    <div class="gcstats dctiles"><div class="gcs"><span>Skills in the File</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div>${skillAc(c)}</div>
-    <div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs">AC Cost</th><th>Effect</th><th>Description</th><th title="What the hit's attack is made of (see the note below)">Damage Formula</th><th title="How strong the hit's stagger is, from 1 to 4 (see the note below)">Stagger</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="gcstats dctiles"><div class="gcs"><span>Skills</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div>${skillAc(c)}</div>
+    ${tb(rows)}
+    ${out.length ? sec(UNREL, count(out.length, 'skill', 'skills'), 'var(--mute)') + `<p class="sub">In the files, but the skill menu never lists them, so no character can learn them.</p>` + tb(out) : ''}
     ${skillHpTable(rows)}
     <p class="note">Skills in the order of the game's list (<code>player_skill.cfg.bin</code>: wheel <code>130[0]</code>, order <code>131</code>, SP cost
       <code>160</code>; names and descriptions from <code>battle_text_en</code>). The game's menu shows only the skills of its own
-      list (<code>learning_skill.cfg.bin</code>, <code>0x46e820</code>): ${rows.filter(r => r.tr).length} of these ${rows.length}. See the <a href="#/tools/skilltree">Skill Tree</a>.</p>
+      list (<code>learning_skill.cfg.bin</code>, <code>0x46e820</code>): ${rows.length} of the ${all.length} in the file. See the <a href="#/tools/skilltree">Skill Tree</a>.</p>
     <p class="note">Damage Formula: weapon skills — the attack of the hit is your stored ATK (weapon and accessories) plus your stats
       × the skill's weights (<code>HPダメージ</code> row <code>180</code>, each step 0.1×; a skill without the row uses STR 1×, <code>0x5a6d88</code>);
       then Damage = (Attack − 0.5 × enemy VIT) × (1 + m), then × the skill's multiplier (“× 1.2”: <code>battle_cmd</code> row <code>710</code>,
@@ -2043,7 +2048,7 @@ P.skills = c => {
       with fewer it moves toward × 1 (one hit landed = × 1), and the damage line shows the sum. Spells — (MAG − enemy SPR) × 1.275 + the spell's power (row <code>170</code>), kept between
       1.2× and 1,000× the power, × (1 + m); stat weights do not count (<code>0x5aba94</code>). Kind and element values are the skill's row <code>150</code>.
       See <a href="#/tools/formulas">Game Formulas</a>.</p>
-    ${rows.some(r => r.dm?.hu) ? `<p class="note">Crowd Control: Damage = (ATK + STR − 0.5 × enemy VIT) × (1 + m) × (1 + 3 × Hate ÷ 300). DEX counts only for the chance to hit. Hate is what the enemy
+    ${rows.some(r => r.dm?.r?.[0] === 'hate') ? `<p class="note">Crowd Control: Damage = (ATK + STR − 0.5 × enemy VIT) × (1 + m) × (1 + 3 × Hate ÷ 300). DEX counts only for the chance to hit. Hate is what the enemy
       you hit feels toward you, not the number of enemies on you, and it counts up to 300 (<code>0x433b10</code>). Attacks that land add the skill's own hate (35 for Nightmare and Deathdriver) plus 5% of the damage,
       and hate falls with time. A critical multiplies the result as usual.</p>` : ''}
     <p class="note">Stagger: how strongly a hit makes the target flinch, 1 (Small) to 4 (Largest) (<code>battle_cmd</code> row <code>690</code>, <code>0x5a59d8</code>). A critical adds 2 and a guarded hit takes 2 away.
@@ -2080,7 +2085,7 @@ function skillHpTable(rows) {
 }
 function skillChips(c) {
   const S = D.skills || {};
-  return `<div class="chips">${(S.classes || []).map(x => `<a class="chip${x.id === c ? ' on' : ''}" href="#/skills/${x.id}">${esc(x.n)} <small>${(S.list || []).filter(r => r.c === x.id).length}</small></a>`).join('')}<a class="chip${c === 'buffs' ? ' on' : ''}" href="#/skills/buffs">Buffs <small>${buffRows(0).length}</small></a><a class="chip${c === 'debuffs' ? ' on' : ''}" href="#/skills/debuffs">Debuffs <small>${buffRows(1).length}</small></a></div>`;
+  return `<div class="chips">${(S.classes || []).map(x => `<a class="chip${x.id === c ? ' on' : ''}" href="#/skills/${x.id}">${esc(x.n)} <small>${(S.list || []).filter(r => r.c === x.id && skReal(r)).length}</small></a>`).join('')}<a class="chip${c === 'buffs' ? ' on' : ''}" href="#/skills/buffs">Buffs <small>${buffRows(0).length}</small></a><a class="chip${c === 'debuffs' ? ' on' : ''}" href="#/skills/debuffs">Debuffs <small>${buffRows(1).length}</small></a></div>`;
 }
 // what a skill's statuses do (core.gamedata.status_text)
 function skillBuffs(bf) {
@@ -2099,10 +2104,10 @@ const BUFF_ORDER = ['物理攻撃力UP', '物理攻撃力UP、物理防御力DOW
   '水属性耐性DOWN', '風属性耐性DOWN', '土属性耐性DOWN', 'アンデッド弱体'];
 const KNIGHT_SRC = {weapon: 'Artifact Weapon Skill', sub: 'Artifact Sub Skill', boost: 'Artifact Party Boost', '': 'Incorruptus Skill'};
 // [skill row, status] for every skill that applies a buff (d 0) or a debuff (d 1); wheel skills and Incorruptus skills
-function buffRows(d) {
+function buffRows(d, un) {
   const S = D.skills || {}, out = [];
-  for (const r of S.list || []) for (const b of r.bf || []) if (b.d === d && r.n !== 'reserve') out.push([r, b]);
-  for (const r of S.knight || []) for (const b of r.bf || []) if (b.d === d) out.push([{...r, kn: 1}, b]);
+  for (const r of S.list || []) for (const b of r.bf || []) if (b.d === d && r.n !== 'reserve' && skReal(r) !== !!un) out.push([r, b]);
+  if (!un) for (const r of S.knight || []) for (const b of r.bf || []) if (b.d === d) out.push([{...r, kn: 1}, b]);
   return out;
 }
 function buffTime(t) { return t === -1 ? 'While Equipped' : t ? `${t} s` : 'No Limit'; }
@@ -2118,10 +2123,10 @@ function buffPage(d) {
   const S = D.skills || {}, cls = Object.fromEntries((S.classes || []).map(x => [x.id, x.n]));
   const title = d ? 'Debuffs' : 'Buffs';
   crumbs([['Skills', '#/skills/1'], [title, '']]);
-  const g = {};
-  for (const [r, b] of buffRows(d)) (g[b.j] = g[b.j] || []).push([r, b]);
+  const make = (un) => { const g = {};
+  for (const [r, b] of buffRows(d, un)) (g[b.j] = g[b.j] || []).push([r, b]);
   const keys = Object.keys(g).sort((a, b) => ((BUFF_ORDER.indexOf(a) + 1) || 99) - ((BUFF_ORDER.indexOf(b) + 1) || 99));
-  const tables = keys.map(k => {
+  return keys.map(k => {
     const rows = g[k].sort((x, y) => y[1].v[0] - x[1].v[0] || y[1].v[1] - x[1].v[1] || y[1].v[2] - x[1].v[2]);
     const top = rows[0][1].v[0];
     return `<h2>${esc(k)}</h2><div class="tbl"><table><thead><tr><th>Skill</th><th>From</th><th>Effect</th><th>Time</th>
@@ -2129,7 +2134,8 @@ function buffPage(d) {
       ${rows.map(([r, b]) => `<tr><td>${r.kn ? `<b title="${esc(r.d)}">${esc(r.n)}</b>` : `<a href="#/skills/${r.c}" class="skn">${skIco(r)}<b>${esc(r.n)}</b></a>`}</td><td>${buffFrom(r, cls)}</td>
         <td>${esc(b.a)}</td><td class="num">${buffTime(b.t)}</td><td class="num">${b.v[0] === top ? `<b>${b.v[0]}</b>` : b.v[0]}</td></tr>`).join('')}
       </tbody></table></div>`;
-  }).join('');
+  }).join(''); };
+  const tables = make(), outs = make(1);
   const lead = d ? 'Skills that lower a target’s values, grouped by the status they apply (the game’s internal name). Strongest first.'
     : 'Skills that raise values, grouped by the status they apply (the game’s internal name). Strongest first. Includes Incorruptus skills and Artifacts.';
   return page(`<h1>${title}</h1><p class="lead">${lead}</p>${skillChips(d ? 'debuffs' : 'buffs')}
@@ -2138,7 +2144,7 @@ function buffPage(d) {
       <div>A plain Up and its plain Down cancel: the new one removes the old one. The mixed statuses (Up、Down) are not opposites of the plain ones.</div>
       <div>Time: value 4 of the skill’s status in seconds; when it is 0, the status’s own time (<code>battle_status_effect</code> row 160).</div>${d ? `
       <div>On a monster, DEF is its defence in the damage formula (DEF + VIT; monsters have DEF 0, so VIT), and each point of element defence takes 1% off the damage of hits of that element, on top of the body part’s own value — so −25 means +25% damage.</div>` : ''}</div>
-    ${tables}
+    ${tables}${outs ? sec(UNREL, '', 'var(--mute)') + '<p class="sub">In the files, but the skill menu never lists them, so no character can learn them.</p>' + outs : ''}
     <p class="note">From <code>battle_cmd</code>: every effect of a skill (row <code>250</code> can list several) — its status (row <code>110</code>) and values (row <code>160</code>),
       applied by runtime effect 31 (<code>0x58ca7c</code>; time <code>0x434f1c</code>). ATK/DEF/MAG/MAG DEF: the stat × value 1 % + a flat value (<code>0x59f620</code>, <code>0x59f4bc</code>,
       <code>0x59f1e8</code>, <code>0x59f06c</code>, <code>0x59ef08</code>, <code>0x59ed8c</code>, <code>0x59ec80</code>, <code>0x59eb1c</code>); “ATK” is the attack of the hit

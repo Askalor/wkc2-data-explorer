@@ -864,25 +864,35 @@ def skills(fs):
                         hate[cur] = [-abs(v) for v in hate[cur]]
                     elif st == 0xd88cecf6:
                         steal[cur] = next((q['params'][0] for q in crow[effs[n] + 1:effs[n] + 8] if q['id'] == 160), 0)
-        # skills whose damage or hit chance follows an effect of their own, which the plain numbers do not hold: HPダメージ補正 by
-        # distance (Twin Charge, Streak Rush), HP left (Twin Edge) or hate (Crowd Control), and 命中率DOWN with no time (Blind Swing)
-        own, full, cur = set(), {}, None
+        # skills with a rule of their own, on top of the plain numbers. r = [rule, values…]:
+        # dist: HPダメージ補正(距離) [%, %, %] by distance to the target when the button is pressed (0x54f95c -> 0x434d54 -> 0x428988,
+        #   limits = battle_base 0x63b2bc91) - Twin Charge, Streak Rush; hp: HPダメージ補正(HP残量) + v % x (1 - HP / Max HP) (0x433a50)
+        #   - Twin Edge; hate: HPダメージ補正(ヘイト) [%, full] (0x433b10) - Crowd Control; hit: 命中率DOWN with no time, on the user before
+        #   the hit roll (0x58e454) - Blind Swing; press: the three ids of 0x427618 - Deadeye Blade, Demon Wrath (and a Knight skill):
+        #   x 1 + min(presses // 5 x 5, 30) / 100 x 6.667 (0x699398 -> 0x574698 -> 0x58fb40)
+        far, cur = [80, 120], None
+        _, brow = cfg_parse(fs.hpk(packs[-1]).get('battle_base.cfg.bin') or b'')
+        for x in brow or []:
+            if x['id'] == 110 and x['params'] and x['params'][0] & 0xffffffff == 0x63b2bc91:
+                far = [num(x, 1), num(x, 2)]
         for x in crow:
             if x['id'] == 210:
                 cur = x['params'][0] & 0xffffffff
+                if cur in dmg and cur in (0x706ef2c4, 0x5ace6207):
+                    dmg[cur]['r'] = ['press', 30, 20 / 3]
             elif x['id'] == 250 and cur in dmg:
                 for n in x['params']:
                     if n < len(effs):
                         st = crow[effs[n]]['params'][0] & 0xffffffff
-                        v = next((q['params'] for q in crow[effs[n] + 1:effs[n] + 8] if q['id'] == 160), [])
-                        if st in (0x0e2393a6, 0xe02df28a, 0x972ac21c) or st == 0x7b621d69 and len(v) > 3 and not v[3]:
-                            own.add(cur)
-                            if st == 0x972ac21c and len(v) > 1 and v[1] > 0:      # bonus % and the hate that gives all of it (0x433b10)
-                                full[cur] = v[:2]
-        for c in own:
-            dmg[c]['o'] = 1
-            if c in full:
-                dmg[c]['hu'] = full[c]
+                        v = next(([i32(a) for a in q['params']] for q in crow[effs[n] + 1:effs[n] + 8] if q['id'] == 160), [])
+                        if st == 0x0e2393a6 and len(v) > 2:
+                            dmg[cur]['r'] = ['dist', *v[:3], *far]
+                        elif st == 0xe02df28a and v:
+                            dmg[cur]['r'] = ['hp', v[0]]
+                        elif st == 0x972ac21c and len(v) > 1 and v[1] > 0:
+                            dmg[cur]['r'] = ['hate', *v[:2]]
+                        elif st == 0x7b621d69 and len(v) > 3 and not v[3]:
+                            dmg[cur]['r'] = ['hit', -v[0]]
         # statuses a skill applies: every effect of its row 250 (one row can list several effects), values = row 160
         sdef = status_defs(fs.hpk(packs[-1]))
         cur = None

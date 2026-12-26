@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Skills with a rule of their own are now worked out in the Damage Calculator and the Damage Optimizer: Deadeye Blade and Demon Wrath (button presses), Twin Charge and Streak Rush (distance), Twin Edge (HP left),
+  Crowd Control (hate), Blind Swing (hit chance) and Shield Splitter (your DEF + VIT). The calculator has a field for each one.
+
+### Changed
+- Skill, Buff and Debuff pages: the skills that players can never learn are in a table of their own, "Unreleased & Test Content", and are no longer offered in the calculators.
+- Damage Optimizer: the Staff button says that it is the Magic build.
+
 ## [0.1.5-alpha.1] - 2026-12-26
 - **Simpler menu**: Overlays (Wishlist, Damage Meter, Enemy Window), Tools (the calculators and planners) and Misc (formulas, 3D and game files) replace the long Tools list. Quests moved to World; Crafting Recipes and Live Inventory moved to Items. The group of the open page opens by itself, and the home page has the same groups.
 - Damage Optimizer: a Beta tag in the menu and a clear Work in Progress notice on its page.
