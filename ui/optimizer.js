@@ -899,7 +899,7 @@ function opView() {
   const r = OPR, sh = r.shared, cur = sh ? sh.ws.find(x => x.k === r.cls) || sh.ws[0] : r.res[0].list[r.pick] || r.res[0].list[0], at = sh || cur;
   const alts = opAltShow(at.all); if (r.alt == null || r.alt >= alts.length) r.alt = opPick(alts);
   // full: the set shown, with the pieces the player changed; d: its share of the most damage
-  const sw = r.swap && Object.keys(r.swap).length, full = sw ? {...alts[r.alt].set, ...r.swap} : alts[r.alt].set, V = {cur, alts, at, weak: at.weak, full, d: alts[r.alt].d, set: opShield(cur.w) ? full : {...full, sh: null}, ref: alts[0].set};
+  const sw = r.swap && Object.keys(r.swap).length, full = sw ? {...alts[r.alt].set, ...r.swap} : alts[r.alt].set, V = {cur, alts, at, weak: at.weak, full, d: alts[r.alt].d, set: opShield(cur.w) ? full : {...full, sh: null}};
   if (sw) V.d *= opShare(V, full, alts[r.alt].set);
   return V;
 }
@@ -912,8 +912,8 @@ function opAltHtml(V) {
   const B = opBase(V.cur.w.t), KS = DC_SLOTS.slice(1).map(x => x[0]), same = (a, b) => a?.id === b?.id && a?.key === b?.key;
   const row = (x, i) => {
     const set = opShield(V.cur.w) ? x.set : {...x.set, sh: null}, b = opBuild(B, V.cur.w, set), l = Object.values(set).filter(Boolean), sum = k => l.reduce((t, p) => t + p[k], 0), all = k => fmtN(Math.max(1, Math.trunc(B[k] + V.cur.w[k] + sum(k))));
-    const diff = KS.filter(k => set[k] && !(k.startsWith('ac') ? ['ac1', 'ac2'].some(q => same(set[k], V.ref[q])) : same(set[k], V.ref[k])));
-    return `<tr data-opa="${i}"${i === OPR.alt && !Object.keys(OPR.swap || {}).length ? ' class="on"' : ''}><td><b>${x.d < 1 - 5e-4 ? '−' + dcNum((1 - x.d) * 100, 1) + '%' : 'Most Damage'}</b></td><td class="num">${fmtN(sum('def') + b.st[1])}</td><td class="num">${fmtN(sum('res') + b.st[3])}</td><td class="num">${all('hp')}</td><td class="num">${all('mp')}</td><td class="num">${b.st[0]}</td><td class="num">${b.st[5]}</td><td class="num">${dcNum(opHitC(b, OPR.full) * 100, 1)}%</td><td>${opBurden(b.g)}</td><td class="sub">${i ? diff.map(k => opName(set[k])).join(', ') || 'Same pieces' : 'The set found'}</td></tr>`;
+    const diff = KS.filter(k => set[k] && !(k.startsWith('ac') ? ['ac1', 'ac2'].some(q => same(set[k], V.full[q])) : same(set[k], V.full[k])));      // against the set shown above
+    return `<tr data-opa="${i}"${i === OPR.alt && !Object.keys(OPR.swap || {}).length ? ' class="on"' : ''}><td><b>${x.d < 1 - 5e-4 ? '−' + dcNum((1 - x.d) * 100, 1) + '%' : 'Most Damage'}</b></td><td class="num">${fmtN(sum('def') + b.st[1])}</td><td class="num">${fmtN(sum('res') + b.st[3])}</td><td class="num">${all('hp')}</td><td class="num">${all('mp')}</td><td class="num">${b.st[0]}</td><td class="num">${b.st[5]}</td><td class="num">${dcNum(opHitC(b, OPR.full) * 100, 1)}%</td><td>${opBurden(b.g)}</td><td class="sub">${i === OPR.alt && !Object.keys(OPR.swap || {}).length ? '<b>Shown Above</b>' : diff.map(k => opName(set[k])).join(', ') || 'Same Pieces'}</td></tr>`;
   };
   return opBox('alt', 'Similar Builds', true, `<div class="opl"><span>Damage you accept to lose</span><div class="gseg">${seg}</div></div>
     <div class="opscroll"><table class="t"><thead><tr><th>Damage</th><th class="num" title="DEF + VIT, as on the Status screen">DEF</th><th class="num" title="RES + SPR, as on the Status screen">RES</th><th class="num" title="Highest HP: level, passives and everything worn">Max HP</th><th class="num" title="Highest MP: level, passives and everything worn">Max MP</th><th class="num">STR</th><th class="num">DEX</th><th class="num">Hit</th><th>Burden</th><th>What Changes</th></tr></thead><tbody>${V.alts.map(row).join('')}</tbody></table></div>${V.alts.length < 2 ? '<p class="sub">Nothing protects more within this limit.</p>' : ''}`,
