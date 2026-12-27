@@ -1738,21 +1738,36 @@ P.map3d = code => {
     const skies = names.filter(sky), mine = skies.filter(n => sc.skies.includes(n));
     // a map folder can hold several skies: the ones its block list names, else the first
     const all = n => !sky(n) || (mine.length ? mine.includes(n) : n === skies[0]);
-    const areas = cfg?.areas || [['All', all]];
+    const areas = cfg?.areas || [['All', all]], times = sc.light?.times || [], people = [];
+    // several people for one place (the guild's concierge is one of 14): one label
+    (sc.npcs || []).forEach(p => { const o = people.find(x => x[1] === p[1] && x[2] === p[2] && x[3] === p[3]); if (o) o[4]++; else people.push([...p, 0]); });
+    // the sky of the time of day chosen, when the map has it
+    let time = sc.light?.now || 0;
+    const timed = () => (times[time]?.skies || []).filter(n => names.includes(n)), shown = n => { const t = timed(); return sky(n) && t.length ? t.includes(n) : !!area()[1](n); };
     const mini = await API.map3d_minimap?.(code).catch(() => null);
     if (!here()) return;
     box.innerHTML = '<canvas></canvas><div class="m3bar">' +
       (areas.length > 1 ? `<label>${cfg.l} <select>${areas.map((a, k) => `<option value="${k}">${a[0]}</option>`).join('')}</select></label>` : '') +
-      `<button class="btn sm">Reset View</button><label title="On: the camera stops at walls and floors. Off: it goes through everything"><input type="checkbox" class="m3col"> Collision</label><label title="Draw the collision surfaces: floors green, walls orange"><input type="checkbox" class="m3see"> Show Collision</label>${mini ? '<label><input type="checkbox" class="m3map" checked> Minimap</label>' : ''}<details><summary>Blocks</summary><div class="m3blk">${names.map(n => `<label><input type="checkbox" data-b="${esc(n)}"> ${esc(n)}</label>`).join('')}</div></details></div>` +
+      (times.length > 1 ? `<label>Time <select class="m3time">${times.map((t, k) => `<option value="${k}"${k === time ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : '') +
+      `<button class="btn sm">Reset View</button><label title="On: the camera stops at walls and floors. Off: it goes through everything"><input type="checkbox" class="m3col"> Collision</label><label title="Draw the collision surfaces: floors green, walls orange"><input type="checkbox" class="m3see"> Show Collision</label>${mini ? '<label><input type="checkbox" class="m3map" checked> Minimap</label>' : ''}${people.length ? '<label><input type="checkbox" class="m3who" checked> NPCs</label>' : ''}<details><summary>Blocks</summary><div class="m3blk">${names.map(n => `<label><input type="checkbox" data-b="${esc(n)}"> ${esc(n)}</label>`).join('')}</div></details></div>` +
       (mini ? '<div class="m3mini"><canvas title="Click to Enlarge · Scroll to Zoom"></canvas><small></small></div>' : '') +
+      (people.length ? `<div class="m3npcs">${people.map(p => `<b>${esc(p[0])}${p[4] ? ` or ${count(p[4], 'Other', 'Others')}` : ''}</b>`).join('')}</div>` : '') +
       `<div class="m3keys">Drag to Look · W A S D to Move · Q / E Down and Up · Shift Faster · Wheel Forward and Back</div>` +
       (sc.skipped.length ? `<div class="m3skip" title="${esc(sc.skipped.slice(0, 20).join('\n'))}">${count(sc.skipped.length, 'piece', 'pieces')} could not be read</div>` : '');
+    const tags = [...box.querySelectorAll('.m3npcs b')];
     const mm = mini ? miniMap(box.querySelector('.m3mini'), mini) : null;
-    const v = MAP3D = viewMap(box.querySelector('canvas'), sc, st => mm?.draw(st));
+    const v = MAP3D = viewMap(box.querySelector('canvas'), sc, st => {
+      mm?.draw(st);
+      tags.forEach((b, k) => {                       // a name over the place where each one stands, up to 1,000 away
+        const p = people[k], at = st.place([p[1], p[2] + 22, p[3]]), ok = at && at[2] < 1000;
+        b.style.display = ok ? 'block' : 'none';
+        if (ok) { b.style.transform = `translate(${at[0].toFixed(1)}px,${at[1].toFixed(1)}px) translate(-50%,-100%)`; b.style.opacity = Math.min(1, 2 - at[2] / 500).toFixed(2); }
+      });
+    });
     if (!v) return say('This view needs WebGL 2.');
-    const sel = box.querySelector('.m3bar select'), ck = [...box.querySelectorAll('[data-b]')], wk = box.querySelector('.m3col'), sc2 = box.querySelector('.m3see'), mc = box.querySelector('.m3map'), area = () => areas[sel ? +sel.value : 0];
+    const sel = areas.length > 1 ? box.querySelector('.m3bar select') : null, tsel = box.querySelector('.m3time'), who = box.querySelector('.m3who'), ck = [...box.querySelectorAll('[data-b]')], wk = box.querySelector('.m3col'), sc2 = box.querySelector('.m3see'), mc = box.querySelector('.m3map'), area = () => areas[sel ? +sel.value : 0];
     const show = () => v.show(ck.filter(c => c.checked).map(c => c.dataset.b));
-    const set = () => { ck.forEach(c => { c.checked = !!area()[1](c.dataset.b); }); show(); };
+    const set = () => { ck.forEach(c => { c.checked = shown(c.dataset.b); }); show(); };
     // the game's own entry point, at eye height; from above when the map has none
     const start = () => (area()[2] ? v.at(...area()[2]) : sc.start && code !== 'g01' ? v.at([sc.start[0], sc.start[1] + 20, sc.start[2]], sc.start[3] + Math.PI, 0.05) : v.home());
     set(); start();
@@ -1760,11 +1775,13 @@ P.map3d = code => {
     sc2.onchange = () => { v.showCol(sc2.checked); sc2.blur(); };
     if (mc) mc.onchange = () => { box.querySelector('.m3mini').hidden = !mc.checked; mm.again(); mc.blur(); };
     ck.forEach(c => { c.onchange = () => { show(); c.blur(); }; });
+    if (who) who.onchange = () => { box.querySelector('.m3npcs').hidden = !who.checked; who.blur(); };
+    if (tsel) tsel.onchange = () => { time = +tsel.value; ck.forEach(c => { if (sky(c.dataset.b)) c.checked = shown(c.dataset.b); }); v.time(time); show(); tsel.blur(); };
     if (sel) sel.onchange = () => { set(); start(); sel.blur(); };
     box.querySelector('button').onclick = e => { start(); e.target.blur(); };
   });
   return page(`<h1>${esc(mname(code))}</h1><div class="m3head"><label>Map <select id="m3pick"><option>${esc(mname(code))}</option></select></label></div>` +
-    `<p class="sub">Test ${PROV}: models, textures, shaders, light and fog come from the game files. Not shown yet: cast shadows, the glow of bright spots, reflections in the water, NPCs and effects such as falling snow.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
+    `<p class="sub">Test ${PROV}: models, textures, shaders, light and fog come from the game files. Not shown yet: the models of the NPCs (only their names, where they stand), the soft glow of the picture and effects such as falling snow.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
 };
 
 // ---------- gathering ----------

@@ -743,6 +743,9 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .map3d .m3skip{position:absolute;top:10px;right:10px;font-size:12px;background:rgba(60,30,10,.85);padding:5px 10px;border-radius:8px}
 .map3d .m3bar{flex-wrap:wrap;max-width:calc(100% - 260px);z-index:3}
 .map3d .m3bar label{display:flex;gap:5px;align-items:center;font-size:13px;white-space:nowrap}
+.map3d .m3npcs{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.map3d .m3npcs[hidden]{display:none}
+.map3d .m3npcs b{position:absolute;left:0;top:0;display:none;font-size:12px;font-weight:600;color:#fff;background:rgba(12,16,24,.72);padding:2px 8px;border-radius:8px;white-space:nowrap}
 .map3d .m3mini{position:absolute;top:10px;right:10px;width:220px;background:rgba(12,16,24,.82);border-radius:10px;padding:5px;z-index:2}
 .map3d .m3mini[hidden]{display:none}
 .map3d .m3mini canvas{position:static;display:block;width:100%;height:200px;border-radius:7px;cursor:zoom-in}

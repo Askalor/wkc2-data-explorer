@@ -297,6 +297,10 @@ def fragment(prog, units=None):
             lines.append('// unsupported opcode 0x%x' % op)
             e = None
         if e is not None:
+            # the result's scale (bits 28-30 of the third word): × 2, 4, 8 or ÷ 2, 4, 8, before the clamp
+            f = {1: 2.0, 2: 4.0, 3: 8.0, 5: 0.5, 6: 0.25, 7: 0.125}.get(_bits(s1, 28, 3))
+            if f:
+                e = '(%s) * %s' % (e, f)
             if sat:
                 e = 'clamp(%s, 0.0, 1.0)' % e
             cond = None

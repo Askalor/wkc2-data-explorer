@@ -2,7 +2,9 @@
 // 3D map viewer (no libraries). scene = core.mapmodel.scene. Drag to look, W A S D (or the arrows) to move, Q / E down
 // and up, Shift faster, wheel to go forward and back. Returns {show, home, dispose, stats} or null without WebGL 2.
 // Drawn with the game's own shaders (scene.programs, core.rsx) and the light, fog and water values of the map's light
-// file (.vsc). Ours: nothing casts a shadow, no bloom, and water mirrors a flat sky colour.
+// file (.vsc). Shadows: the pieces the game marks as casters, seen from the light file's shadow direction into a depth
+// picture that the game's shaders read. Water: the scene mirrored at the height of the nearest water. Ours: the size of the
+// shadow area and picture. Not drawn: the soft focus over the whole picture.
 function viewMap(canvas, scene, on) {
   const gl = canvas.getContext('webgl2', {antialias: true, alpha: false});
   if (!gl) return null;
@@ -57,6 +59,12 @@ function viewMap(canvas, scene, on) {
   const AT = {0: [0, 'p', 3, gl.FLOAT, false], 2: [1, 'g', 4, gl.BYTE, true], 3: [2, 'c', 4, gl.UNSIGNED_BYTE, true], 8: [3, 't', 2, gl.FLOAT, false], 9: [4, 't2', 2, gl.FLOAT, false], 10: [5, 't3', 2, gl.FLOAT, false], 14: [6, 'tg', 4, gl.BYTE, true], 1: [7], 7: [8]};
   const ATEST = 'uniform int u_afn; uniform float u_aref;\nbool u_pass(float a) { return u_afn == 7 ? true : u_afn == 0 ? false : u_afn == 1 ? a < u_aref : u_afn == 2 ? a == u_aref : u_afn == 3 ? a <= u_aref : u_afn == 4 ? a > u_aref : u_afn == 5 ? a != u_aref : a >= u_aref; }\n';
   const GP = {};
+  const SHD = `uniform float u_shs;
+float sh1(vec2 u, float z) { return z > texture2D(s4, u).x ? 1.0 : 0.0; }
+float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <= 0.0 || q.y <= 0.0 || q.x >= 1.0 || q.y >= 1.0) return 0.0;
+  vec2 c = q.xy * u_shs - 0.5, f = fract(c), b = (floor(c) + 0.5) / u_shs; float e = 1.0 / u_shs;
+  return mix(mix(sh1(b, q.z), sh1(b + vec2(e, 0.0), q.z), f.x), mix(sh1(b + vec2(0.0, e), q.z), sh1(b + vec2(e, e), q.z), f.x), f.y); }
+`;
   // the program takes the place of each piece (its world matrix) as vertex values, so all uses of a model go in one draw:
   // the registers with LOCAL_WORLD and LOCAL_PROJ (12…15 and 16…19 in the programs without those names) are worked out from it
   function gameProgram(name) {
@@ -75,7 +83,8 @@ function viewMap(canvas, scene, on) {
     const safe = x => x.replace(/inversesqrt\(/g, 'isq(').replace(/log2\(/g, 'lg2(').replace(/normalize\(/g, 'nrm(')
       .replace(/^(precision highp float;)?/, h => h + '\nfloat isq(float x) { return inversesqrt(max(x, 1e-20)); }\nfloat lg2(float x) { return log2(max(x, 1e-20)); }\nvec3 nrm(vec3 v) { return v * isq(dot(v, v)); }\n');
     vs = safe(vs).replace('void main() {', 'void main() {\n' + set).replace(/^(precision highp float;)?/, x => x + '\n' + head);
-    const fs = safe(P.fs).replace('void main() {', ATEST + 'void main() {').replace(/gl_FragColor = (\w+);/, 'if (!u_pass($1.a)) discard; gl_FragColor = $1;');
+    // slot 4 is the shadow picture, read with a depth test (4 neighbours, as the graphics chip does): 1 = in shadow
+    const fs = safe(P.fs).replace(/texture2D\(s4, \((.+?)\)\.xy \/ \(\1\)\.w\)/g, 'vec4(shd($1))').replace('void main() {', (/shd\(/.test(P.fs) || !/ s4;/.test(P.fs) ? '' : SHD) + ATEST + 'void main() {').replace(/gl_FragColor = (\w+);/, 'if (!u_pass($1.a)) discard; gl_FragColor = $1;');
     const g = gl.createProgram(), v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs);
     gl.attachShader(g, v); gl.attachShader(g, f);
     P.attributes.forEach(a => { if (AT[a]) gl.bindAttribLocation(g, AT[a][0], 'v' + a); });
@@ -122,14 +131,15 @@ function viewMap(canvas, scene, on) {
     }
     if (m.SLOPE_PARAM) f[105] = [...m.SLOPE_PARAM, 0, 0].slice(0, 4);
     Object.entries(LK).forEach(([k, [a, b]]) => { const x = c[k]; if (!x) return; const q = [0, 1, 2, 3].map(i => x[i] ?? (i === 3 ? 1 : 0)); if (a != null) v[a] = q; if (b != null) f[b] = q; });
-    v[69] = [1e5, 0, 0, 0]; v[255] = [0, 0, 0, 1];  // nothing casts a shadow
+    // SHADOW_PARAM: 7…9 the way to the light that casts, 10 how far along its normal a surface is read (0x525afc)
+    const q = m.SHADOW_PARAM; v[74] = [q?.[10] ?? 0.5, 0, 0, 0];
     v[75] = f[43] = v[219] || v[236]; v[224] = [1, 1, 1, 1]; v[165] = v[167] = [1, 1, 1, 1]; f[125] = [1, 1, 0, 0]; f[13] = [0, 0, 0, 0.5]; f[64] = [1000, 50, 0, 0];      // the last: shore water fades where its depth equals the ground's, never here
-    return {v, f, fog: v[233] ? v[233].slice(0, 3) : col(m.BGCOLOR2 || [140, 170, 210]).slice(0, 3)};
+    return {v, f, sun: q?.length > 9 ? q.slice(7, 10) : null, fog: v[233] ? v[233].slice(0, 3) : col(m.BGCOLOR2 || [140, 170, 210]).slice(0, 3)};
   }
   const lights = (scene.light?.files || []).map(registers), noLight = registers(null);
   let cur = null, zone = null;                       // the light now, and the file it goes to
   const mixTo = (a, b, k) => {                       // towards the light of another zone (how the game passes from one to the other was not read)
-    const o = {v: {}, f: {}, fog: a.fog.map((x, i) => x + (b.fog[i] - x) * k)};
+    const o = {v: {}, f: {}, sun: b.sun, fog: a.fog.map((x, i) => x + (b.fog[i] - x) * k)};
     ['v', 'f'].forEach(t => Object.keys(b[t]).forEach(r => { const p = a[t][r]; o[t][r] = p ? b[t][r].map((x, i) => p[i] + (x - p[i]) * k) : b[t][r]; }));
     return o;
   };
@@ -149,30 +159,34 @@ function viewMap(canvas, scene, on) {
     let r = 0;
     const parts = m.parts.map(q => {
       const p = raw(q.p, Float32Array), i = raw(q.i, Uint16Array), n = p.length / 3;
-      for (let k = 0; k < p.length; k += 3) r = Math.max(r, Math.hypot(p[k], p[k + 1], p[k + 2]));
+      if (!q.cs) for (let k = 0; k < p.length; k += 3) r = Math.max(r, Math.hypot(p[k], p[k + 1], p[k + 2]));
       const arr = (d, T, w) => { const a = d ? raw(d, T) : null; return a && a.length === w * n ? a : null; };
       const t = arr(q.t, Float32Array, 2), c = arr(q.c, Uint8Array, 4), g = arr(q.n, Int8Array, 4), tg = arr(q.g, Int8Array, 4), t2 = arr(q.t2, Float32Array, 2), t3 = arr(q.t3, Float32Array, 2);
       // blended materials with nothing see-through in them are drawn as solid: two mixed textures, or a texture
       // without alpha and full vertex alpha
-      const mt = scene.materials[q.m]; let full = true;
+      const mt = scene.materials[q.m]; let full = true, wy = null;
+      if (/^map_river/.test(mt.shader || '')) { wy = 0; for (let k = 1; k < p.length; k += 3) wy += p[k] / n; }
       if (c) for (let k = 3; k < c.length; k += 4) if (c[k] < 250) { full = false; break; }
       const solid = mt.eq[3] === 0 || !!mt.t2 || (mt.eq[3] === 5 && full && scene.textures[mt.t]?.f === 1), B = a => (a ? buf(a) : null);
-      return {m: mt, solid, n: i.length, p: buf(p), i: buf(i, gl.ELEMENT_ARRAY_BUFFER), t: B(t), c: B(c), g: B(g), tg: B(tg), t2: B(t2) || B(t), t3: B(t3) || B(t2) || B(t)};
+      return {m: mt, solid, cs: !!q.cs, wy, n: i.length, p: buf(p), i: buf(i, gl.ELEMENT_ARRAY_BUFFER), t: B(t), c: B(c), g: B(g), tg: B(tg), t2: B(t2) || B(t), t3: B(t3) || B(t2) || B(t)};
     });
-    return {name: m.name, parts, r};
+    // what casts its shadow: the pieces made for it, else those that are drawn, without the see-through ones
+    const own = parts.filter(q => q.cs), seenOnes = parts.filter(q => !q.cs);
+    return {name: m.name, parts: seenOnes, cast: own.length ? own : seenOnes.filter(q => q.wy == null && (q.solid || (q.m.afunc !== 7 && q.m.write))), water: seenOnes.find(q => q.wy != null), r};
   });
   // every use of a model: its matrix (3 axis rows, position)
-  const blocks = scene.blocks.map(b => ({name: b.name, on: false, col: b.col ? raw(b.col, Float32Array) : null, uses: b.uses.map(([k, n, d]) => ({k, m: raw(d, Float32Array), n}))}));
+  const blocks = scene.blocks.map(b => ({name: b.name, on: false, col: b.col ? raw(b.col, Float32Array) : null, uses: b.uses.map(([k, n, d, c]) => ({k, m: raw(d, Float32Array), n, c: !!c}))}));
   // what is drawn: the uses of a model in all the blocks shown, together (the sky apart)
   let groups = [];
   function regroup() {
-    groups.forEach(g => { gl.deleteBuffer(g.b); g.vao.forEach(v => gl.deleteVertexArray(v)); });
+    groups.forEach(g => { gl.deleteBuffer(g.b); if (g.all) gl.deleteBuffer(g.all); g.vao.forEach(v => gl.deleteVertexArray(v)); });
     const by = new Map();
-    blocks.forEach(b => { if (b.on) b.uses.forEach(u => { const s = isSky(b), k = u.k + (s ? 'sky' : ''); if (!by.has(k)) by.set(k, {k: u.k, sky: s, l: []}); by.get(k).l.push(u.m); }); });
+    blocks.forEach(b => { if (b.on) b.uses.forEach(u => { const s = isSky(b), k = u.k + (s ? 'sky' : u.c ? 'cast' : ''); if (!by.has(k)) by.set(k, {k: u.k, sky: s, cast: u.c && !s, l: []}); by.get(k).l.push(u.m); }); });
     groups = [...by.values()].map(g => {
       const m = new Float32Array(g.l.reduce((a, x) => a + x.length, 0)); let at = 0; g.l.forEach(x => { m.set(x, at); at += x.length; });
-      return {k: g.k, sky: g.sky, m, n: m.length / 12, vis: new Float32Array(m.length), nv: 0, d: 0, b: gl.createBuffer(), vao: new Map()};
+      return {k: g.k, sky: g.sky, cast: g.cast, all: g.cast ? buf(m) : null, m, n: m.length / 12, vis: new Float32Array(m.length), nv: 0, d: 0, b: gl.createBuffer(), vao: new Map()};
     });
+    shAt = null;
   }
   let eye = [0, 60, 0], yaw = 0, pitch = -0.15, far = 9000, lo, hi;
   const GL_FACT = [gl.ZERO, gl.ONE, gl.SRC_COLOR, gl.ONE_MINUS_SRC_COLOR, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.DST_ALPHA, gl.ONE_MINUS_DST_ALPHA, gl.DST_COLOR, gl.ONE_MINUS_DST_COLOR, gl.SRC_ALPHA_SATURATE];
@@ -190,6 +204,16 @@ function viewMap(canvas, scene, on) {
     eye = [c[0], hi[1] + r * 0.32, c[2] + r * 0.62]; yaw = 0; pitch = -0.42; draw();
   }
   const mul = (a, b) => { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; };
+  function invert(m) {                                // of a 4 × 4 matrix
+    const a = Array.from(m), o = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    for (let c = 0; c < 4; c++) {
+      let p = c; for (let r = c + 1; r < 4; r++) if (Math.abs(a[r * 4 + c]) > Math.abs(a[p * 4 + c])) p = r;
+      for (let k = 0; k < 4; k++) { [a[c * 4 + k], a[p * 4 + k]] = [a[p * 4 + k], a[c * 4 + k]]; [o[c * 4 + k], o[p * 4 + k]] = [o[p * 4 + k], o[c * 4 + k]]; }
+      const d = a[c * 4 + c] || 1e-12; for (let k = 0; k < 4; k++) { a[c * 4 + k] /= d; o[c * 4 + k] /= d; }
+      for (let r = 0; r < 4; r++) if (r !== c) { const f = a[r * 4 + c]; for (let k = 0; k < 4; k++) { a[r * 4 + k] -= f * a[c * 4 + k]; o[r * 4 + k] -= f * o[c * 4 + k]; } }
+    }
+    return o;
+  }
   const fwd = () => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
   let stats = {draws: 0, tris: 0}, FOG = [0.55, 0.68, 0.82], frame = 0;
   // the collision itself, see-through: floors green, walls orange
@@ -218,23 +242,106 @@ function viewMap(canvas, scene, on) {
   }
   let asked = 0, jump = false;
   const redraw = () => { if (!asked) asked = requestAnimationFrame(() => { asked = 0; draw(); }); };   // at most once a frame
+  // the shadow picture: depth seen from the light, over an area around a point ahead of the camera (its size is ours). Drawn again
+  // only when that point or the light changes
+  const SR = 1600, SD = 5000, SN = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)); let shAt = null, shTex = null, shFb = null, shPr = null, shU = null, shM = null;
+  function shadows(sun) {
+    if (!sun || !groups.some(u => u.cast && M[u.k].cast.length)) { shM = null; return; }
+    const l = Math.hypot(...sun) || 1, b = sun.map(x => x / l), x0 = Math.abs(b[1]) > 0.99 ? [1, 0, 0] : [b[2], 0, -b[0]], xl = Math.hypot(...x0), r = x0.map(v => v / xl);
+    const t = [b[1] * r[2] - b[2] * r[1], b[2] * r[0] - b[0] * r[2], b[0] * r[1] - b[1] * r[0]], dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    const c = [eye[0] - Math.sin(yaw) * SR * 0.5, eye[1], eye[2] - Math.cos(yaw) * SR * 0.5], g = Math.floor(SN / 32) * 2 * SR / SN, S = q => Math.round(dot(c, q) / g) * g, k = [S(r), S(t), S(b)];
+    const key = [...k, ...b.map(x => x.toFixed(3))].join();
+    if (key === shAt) return;
+    shAt = key;
+    // rows: right, up and towards the light, the area going from -1 to 1
+    shM = [[...r.map(x => x / SR), -k[0] / SR], [...t.map(x => x / SR), -k[1] / SR], [...b.map(x => -x / SD), k[2] / SD], [0, 0, 0, 1]];
+    if (!shTex) {
+      shTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SN, SN);
+      [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(([n, v]) => gl.texParameteri(gl.TEXTURE_2D, n, v));
+      shFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shTex, 0);
+      shPr = gl.createProgram();
+      gl.attachShader(shPr, sh(gl.VERTEX_SHADER, `attribute vec3 p; attribute vec2 t; attribute vec3 m0, m1, m2, m3; uniform vec4 r[3]; varying vec2 vt;
+        void main() { vec4 w = vec4(m0 * p.x + m1 * p.y + m2 * p.z + m3, 1.0); vt = t; gl_Position = vec4(dot(w, r[0]), dot(w, r[1]), dot(w, r[2]), 1.0); }`));
+      gl.attachShader(shPr, sh(gl.FRAGMENT_SHADER, 'precision mediump float; varying vec2 vt; uniform sampler2D a; uniform float cut; void main() { if (cut > 0.0 && texture2D(a, vt).a < cut) discard; gl_FragColor = vec4(1.0); }'));
+      ['p', 't', 'm0', 'm1', 'm2', 'm3'].forEach((n, i) => gl.bindAttribLocation(shPr, i, n)); gl.linkProgram(shPr);
+      shU = {}; ['r', 'a', 'cut'].forEach(n => { shU[n] = gl.getUniformLocation(shPr, n); });
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shFb); gl.viewport(0, 0, SN, SN); gl.drawBuffers([gl.NONE]); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 4);
+    // the game's shaders read the picture with y downwards
+    gl.useProgram(shPr); gl.uniform4fv(shU.r, [...shM[0], ...shM[1].map(x => -x), ...shM[2]]); gl.uniform1i(shU.a, 0); gl.activeTexture(gl.TEXTURE0);
+    groups.forEach(u => { if (u.cast) M[u.k].cast.forEach(q => {
+      const key = 'sh' + M[u.k].cast.indexOf(q), T = q.t && q.m.afunc !== 7 ? TX[q.m.tx[0]] : null; let va = u.vao.get(key);
+      if (!va) {
+        u.vao.set(key, va = gl.createVertexArray()); gl.bindVertexArray(va);
+        const at = (l, b, k) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, gl.FLOAT, false, 0, 0); };
+        at(0, q.p, 3); if (q.t) at(1, q.t, 2);
+        gl.bindBuffer(gl.ARRAY_BUFFER, u.all); for (let k = 0; k < 4; k++) { gl.enableVertexAttribArray(2 + k); gl.vertexAttribPointer(2 + k, 3, gl.FLOAT, false, 48, 12 * k); gl.vertexAttribDivisor(2 + k, 1); }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q.i);
+      }
+      gl.bindVertexArray(va); gl.bindTexture(gl.TEXTURE_2D, T); gl.uniform1f(shU.cut, T ? Math.max(0.02, q.m.aref / 255) : 0);
+      gl.drawElementsInstanced(gl.TRIANGLES, q.n, gl.UNSIGNED_SHORT, 0, u.n);
+    }); });
+    gl.bindVertexArray(null); gl.disable(gl.POLYGON_OFFSET_FILL); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  // the scene mirrored in the water, at half size, with y downwards as the water's shaders read it
+  let mir = null;
+  function mirror(w, h) {
+    w = Math.max(1, w >> 1); h = Math.max(1, h >> 1);
+    if (mir && mir.w === w && mir.h === h) return mir;
+    if (mir) { gl.deleteTexture(mir.t); gl.deleteRenderbuffer(mir.d); gl.deleteFramebuffer(mir.fb); }
+    mir = {w, h, t: gl.createTexture(), d: gl.createRenderbuffer(), fb: gl.createFramebuffer()};
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, mir.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(([n, v]) => gl.texParameteri(gl.TEXTURE_2D, n, v));
+    gl.bindRenderbuffer(gl.RENDERBUFFER, mir.d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, mir.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, mir.t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, mir.d);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return mir;
+  }
   function draw() {
     const z0 = zoneAt(eye), to = lights[z0] || null;
     if (!cur || z0 !== zone || jump) { if (!cur || !to || jump) cur = to; zone = z0; jump = false; }
     if (cur) FOG = cur.fog;
     moving.draw();
+    shadows(cur?.sun);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, skyCol); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...FOG.map(x => Math.min(255, Math.round(x * 255))), 255]));
     const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    gl.disable(gl.BLEND); gl.viewport(0, 0, w, h); gl.clearColor(...FOG, 1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
     const f = 1 / Math.tan(0.5), n = 2, z = far * 3, asp = w / h;
     const P = new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0]);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const R = [cy, sy * sp, sy * cp, 0, 0, cp, -sp, 0, -sy, cy * sp, cy * cp, 0, 0, 0, 0, 1];
     const view = e => mul(P, mul(R, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -e[0], -e[1], -e[2], 1]));
-    const V = view(eye);
-    gl.useProgram(pr); gl.uniform3fv(U.eye, eye); gl.uniform3fv(U.fog, FOG); gl.uniform1f(U.far, far);
+    const V = view(eye), S0 = view([0, 0, 0]);
     stats = {draws: 0, tris: 0};
+    // the nearest water in sight that lies below the eye
+    let wet = null;
+    groups.forEach(u => { const q = M[u.k].water; if (!q || u.sky) return; for (let j = 0; j < u.n; j++) {
+      const o = 12 * j, y = u.m[o + 10] + u.m[o + 4] * q.wy, d = Math.max(0, Math.hypot(u.m[o + 9] - eye[0], u.m[o + 11] - eye[2]) - M[u.k].r), big = M[u.k].r * 1.5;
+      const cw = V[3] * u.m[o + 9] + V[7] * u.m[o + 10] + V[11] * u.m[o + 11] + V[15];
+      if (y < eye[1] && cw > -big && (!wet || d < wet.d || (d === wet.d && y > wet.y))) wet = {d, y}; } });
+    if (wet) {
+      const m = mirror(w, h), e = [eye[0], 2 * wet.y - eye[1], eye[2]], F = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], up = [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 2 * wet.y, 0, 1];
+      const W = mul(F, mul(V, up)), W0 = mul(F, mul(S0, F)), row = i => [W[i], W[4 + i], W[8 + i], W[12 + i]];
+      // the near plane becomes the water itself, so nothing under it is mirrored (oblique near plane, E. Lengyel)
+      const c = [0, 1, 0, -wet.y - 0.5], w4 = row(3), inv = invert(W), sg = Math.sign, q = [0, 1, 2, 3].map(i => sg(c[0] * inv[0] + c[1] * inv[1] + c[2] * inv[2] + c[3] * inv[3]) * inv[i] + sg(c[0] * inv[4] + c[1] * inv[5] + c[2] * inv[6] + c[3] * inv[7]) * inv[4 + i] + inv[8 + i] + inv[12 + i]);
+      const k = 2 * (w4[0] * q[0] + w4[1] * q[1] + w4[2] * q[2] + w4[3] * q[3]) / (c[0] * q[0] + c[1] * q[1] + c[2] * q[2] + c[3] * q[3]);
+      for (let i = 0; i < 4; i++) W[4 * i + 2] = c[i] * k - w4[i];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, m.fb); gl.viewport(0, 0, m.w, m.h);
+      paint(W, W0, e, true, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    gl.viewport(0, 0, w, h);
+    paint(V, S0, eye, false, wet ? mir.t : null);
+    if (seeCol && T3?.length) drawCol(V);
+    // where a place of the map is on screen: [x, y in pixels, distance], null when it is behind the eye
+    const place = q => { const c = V[3] * q[0] + V[7] * q[1] + V[11] * q[2] + V[15]; return c < 1 ? null : [((V[0] * q[0] + V[4] * q[1] + V[8] * q[2] + V[12]) / c + 1) / 2 * canvas.clientWidth, (1 - (V[1] * q[0] + V[5] * q[1] + V[9] * q[2] + V[13]) / c) / 2 * canvas.clientHeight, c]; };
+    on?.({eye, yaw, pitch, stats, place});
+  }
+  function paint(V, S0, eye, mirrored, water) {
+    const f = 1 / Math.tan(0.5), asp = canvas.width / canvas.height, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    gl.disable(gl.BLEND); gl.clearColor(...FOG, 1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(pr); gl.uniform3fv(U.eye, eye); gl.uniform3fv(U.fog, FOG); gl.uniform1f(U.far, far);
     // the uses in sight, once for all the parts of a model: not behind the eye, not outside the sides, not too small
     const seen = (u, s) => {
       const r = M[u.k].r, a = u.m; let c = 0;
@@ -257,12 +364,14 @@ function viewMap(canvas, scene, on) {
       if (!seen(u, u.sky)) return;
       // see-through pieces from far to near, by the nearest use of each model
       u.d = 1e9; for (let j = 0; j < u.nv; j++) u.d = Math.min(u.d, Math.hypot(u.vis[12 * j + 9] - eye[0], u.vis[12 * j + 10] - eye[1], u.vis[12 * j + 11] - eye[2]));
-      M[u.k].parts.forEach(q => list.push([u.sky ? 0 : q.solid ? 1 : q.m.afunc !== 7 && q.m.write ? 2 : 3, q, u]));
+      M[u.k].parts.forEach(q => (mirrored && q.wy != null) || list.push([u.sky ? 0 : q.solid ? 1 : q.m.afunc !== 7 && q.m.write ? 2 : 3, q, u]));
     });
     list.sort((a, b) => a[0] - b[0] || (a[0] === 3 ? b[2].d - a[2].d : 0) || a[1].m.off - b[1].m.off || (a[0] === 0 ? 0 : a[1].m.id - b[1].m.id));
-    const L = cur || noLight, S0 = view([0, 0, 0]), rows = m => new Float32Array([0, 1, 2, 3].flatMap(i => [m[i], m[4 + i], m[8 + i], m[12 + i]]));
+    const L = cur || noLight, rows = m => new Float32Array([0, 1, 2, 3].flatMap(i => [m[i], m[4 + i], m[8 + i], m[12 + i]]));
     const RV = rows(V), RS = rows(S0), right = [cy, 0, -sy, 0], up = [sy * sp, cp, cy * sp, 0], back = [sy * cp, -sp, cy * cp, 0], E = [...eye, 1];
-    const vc = {...L.v, 250: E, 251: back, 213: up, 63: right, 70: right, 71: up, 168: [frame, 0, 0, 0]}, fc = {...L.f, 36: E, 37: back, 38: up, 39: right, 106: right, 107: up};
+    // the shadow picture's place, and where shadows end (they fade over the second half of that way)
+    const sh4 = shM || [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 1]], sd = shM ? SR * 1.2 : 1e5;
+    const vc = {...L.v, 252: sh4[0], 253: sh4[1], 254: sh4[2], 255: sh4[3], 69: [sd, 0, 0, 0], 250: E, 251: back, 213: up, 63: right, 70: right, 71: up, 168: [frame, 0, 0, 0]}, fc = {...L.f, 56: [1.5 / SN, 1.5 / SN, 0, 0], 36: E, 37: back, 38: up, 39: right, 106: right, 107: up};
     const MT = {MT_DIFFUSE: 0, MT_AMBIENT: 1, MT_SPECULAR: 2, MT_FOG_FLAG: 3}, Z = [0, 0, 0, 0], done = new Set();
     let was = null, wasSky = null;
     for (const [, q, u] of list) {
@@ -278,9 +387,10 @@ function viewMap(canvas, scene, on) {
           Object.entries(P.funiforms).forEach(([c, n]) => put(n, fc[+c.slice(1)] || Z));
         }
         if (U2.u_vp) gl.uniform4fv(U2.u_vp, s ? RS : RV);
+        if (U2.u_shs) gl.uniform1f(U2.u_shs, shM && !s ? SN : 0);
         Object.entries(P.named).forEach(([n, rs]) => { const k = n in MT ? MT[n] : /^MT_PARAM(\d+)$/.test(n) ? +RegExp.$1 : null; if (k != null) rs.forEach((r, i) => put('c' + r, par(k + i))); });
         if (G.vb) for (let k = 0; k < 12; k++) if (P.constants.includes(40 + k)) put('c' + (40 + k), par(k));
-        P.textures.forEach(t => bind(t, /^map_river/.test(m.shader) && t === 5 ? skyCol : /^map_river/.test(m.shader) && t === 6 ? black : /^map_/.test(m.shader) && t === 7 ? black : t === 4 ? black : TX[m.tx[t]] || black));
+        P.textures.forEach(t => bind(t, /^map_river/.test(m.shader) && t === 5 ? water || skyCol : /^map_river/.test(m.shader) && t === 6 ? black : /^map_/.test(m.shader) && t === 7 ? black : t === 4 ? (shM ? shTex : black) : TX[m.tx[t]] || black));
         gl.uniform1i(U2.u_afn, m.afunc); gl.uniform1f(U2.u_aref, m.aref / 255);
       } else {
         gl.uniformMatrix4fv(U.vp, false, s ? S0 : V);
@@ -313,8 +423,6 @@ function viewMap(canvas, scene, on) {
     }
     gl.bindVertexArray(null); gl.blendEquation(gl.FUNC_ADD);
     gl.depthMask(true);
-    if (seeCol && T3?.length) drawCol(V);
-    on?.({eye, yaw, pitch, stats});
   }
   // collision (core.mapmodel.collision of the blocks shown): the camera flies as always, but as a ball of this radius
   // that stops at every surface
@@ -412,7 +520,7 @@ function viewMap(canvas, scene, on) {
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   return {show: names => { blocks.forEach(b => { b.on = names.includes(b.name); }); regroup(); bounds(); far = Math.max(9000, hi[0] - lo[0], hi[2] - lo[2]); buildCol(); jump = true; draw(); },
-    collide: v => { solid = v; }, showCol: v => { seeCol = v; draw(); }, hasCol: () => !!T3?.length, home, dispose, draw,
+    time: k => { const t = scene.light?.times?.[k]; if (t) { scene.light.blocks = t.blocks; jump = true; draw(); } }, collide: v => { solid = v; }, showCol: v => { seeCol = v; draw(); }, hasCol: () => !!T3?.length, home, dispose, draw,
     at: (e, y, p) => { eye = [...e]; yaw = y; pitch = p; jump = true; draw(); }, move, eye: () => eye, stats: () => stats, blocks: blocks.map(b => b.name), dxt: !!dxt};
 }
 

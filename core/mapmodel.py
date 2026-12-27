@@ -15,11 +15,12 @@ pixel), then the .p3mmg stream of each model.
 import base64
 import re
 import struct
+import zlib
 from array import array
 
 from . import model as model3d
 from .cfg import cfg_parse
-from .minimap import block_boxes
+from .minimap import block_boxes, npc_path
 from .rsx import chara_light
 from .textures import FMT_DXT1, FMT_DXT3, FMT_DXT5, TextureSet, parse_anime, parse_header, png
 
@@ -184,7 +185,7 @@ def meshes(pack):
                 d = got[14][1]
                 got[14] = (4, [v for q in range(0, len(d), 4) for v in
                                [w[r][0] * d[q] + w[r][1] * d[q + 1] + w[r][2] * d[q + 2] for r in range(3)] + [d[q + 3]]])
-        out.append(dict(joint=jn.get(joint, ''), mat=mat, p=p, n=got.get(2, (3, []))[1], uv=got.get(8, (2, []))[1], uv2=got.get(9, (2, []))[1],
+        out.append(dict(joint=jn.get(joint, ''), mark=U32(m, e + 0x34)[0], mat=mat, p=p, n=got.get(2, (3, []))[1], uv=got.get(8, (2, []))[1], uv2=got.get(9, (2, []))[1],
                         uv3=got.get(10, (2, []))[1], tg=got.get(14, (4, []))[1], c=got.get(3, (4, []))[1], i=tris))
     return out
 
@@ -195,7 +196,7 @@ def _joined(M):
     out, last = [], {}
     for m in M:
         n = len(m['p']) // 3
-        key = (m['mat'],) + tuple(len(m[k]) == w * n for k, w in (('n', 3), ('uv', 2), ('uv2', 2), ('uv3', 2), ('tg', 4), ('c', 4)))
+        key = (m['mat'], m.get('cs')) + tuple(len(m[k]) == w * n for k, w in (('n', 3), ('uv', 2), ('uv2', 2), ('uv3', 2), ('tg', 4), ('c', 4)))
         d = last.get(key)
         if d is None or len(d['p']) // 3 + n > 65535:
             d = last[key] = dict(m, **{k: list(m[k]) for k in ('p', 'n', 'uv', 'uv2', 'uv3', 'tg', 'c', 'i')})
@@ -215,25 +216,50 @@ def _b64(kind, vals):
     return base64.b64encode(a.tobytes()).decode()
 
 
-def _drawn(pack):
-    """the meshes of a model the viewer shows: without collision (joints __a00…), shadow casters, and the far versions
-    (joints mid / low) of a model that also has its near one (high). How the game switches them was not read"""
-    M = meshes(pack)
+def _way(pack):
+    """joint name -> [its name and those of the joints it hangs from]"""
     bones = model3d.skeleton(pack['a.p3msk']) if pack.get('a.p3msk') else None
     up = {}
-    if bones:
-        for k, n in enumerate(bones['names']):
-            p = bones['parents'][k]
-            up[n] = (up.get(bones['names'][p], []) if 0 <= p < k else []) + [n]
+    for k, n in enumerate(bones['names'] if bones else []):
+        p = bones['parents'][k]
+        up[n] = (up.get(bones['names'][p], []) if 0 <= p < k else []) + [n]
+    return up
+
+
+def _drawn(pack):
+    """the meshes of a model the viewer shows: without collision (joints __a00…), the pieces that only cast a shadow
+    (mark 8, joints shadow…) and the far versions of a model that also has its near one: by the mesh's mark (+0x34: 0
+    near, 1 middle, 2 far, 3 always) and by joint name (high / mid / low). Marks read in the files, not in the code"""
+    M, up = meshes(pack), _way(pack)
+    way = lambda m: up.get(m['joint'], [m['joint']])
+    M = [m for m in M if m['mark'] != 8 and not any(n.startswith('__') or re.match(r'shadow(\d*|_obj)$', n) for n in way(m))]
+    near = any(n.startswith('high') or n.endswith('_high') for m in M for n in way(m))
+    best = min((m['mark'] for m in M if m['mark'] < 3), default=0)
     out = []
-    near = any(n.startswith('high') or n.endswith('_high') for m in M for n in up.get(m['joint'], [m['joint']]))
     for m in M:
-        way = up.get(m['joint'], [m['joint']])
-        if any(n.startswith('__') or n == 'shadow' for n in way):
+        if m['mark'] in (1, 2) and m['mark'] > best:
             continue
-        if near and any(n in ('mid', 'low', 'far') or n.endswith(('_mid', '_low')) for n in way):
+        if near and any(n in ('mid', 'low', 'far') or n.endswith(('_mid', '_low')) for n in way(m)):
             continue
         out.append(m)
+    return out
+
+
+def _casters(pack):
+    """the pieces of a model made only to cast its shadow; [] = the model casts with the meshes that are drawn"""
+    up = _way(pack)
+    return [m for m in meshes(pack) if m['i'] and (m['mark'] == 8 or any(re.match(r'shadow(\d*|_obj)$', n) for n in up.get(m['joint'], [m['joint']])))]
+
+
+def cast_objects(d):
+    """_m3main -> {object name: True when the game also builds the object's shadow pass} (object +0x2d, bit 8: 0x2c7720)"""
+    if d[:8] != b'M3XBLOCK':
+        return {}
+    objs = U32(d, 0x24)[0]
+    out = {}
+    for k in range(U32(d, 0x14)[0]):
+        o = U32(d, objs + 0x30 * k + 0x28)[0]
+        out[d[o:d.index(b'\0', o)].decode('latin1')] = bool(d[objs + 0x30 * k + 0x2d] & 8)
     return out
 
 
@@ -323,6 +349,41 @@ def start(fs, code):
     return None
 
 
+def npcs(fs, code):
+    """[[name, x, y, z]]: the people of a map and where they stand, the first point of each action path their presets use
+    (map_<map>_npc 101 [id, crc, name key, …], map_<map>_npc_appear_preset 221 [crc of the id, path name, …],
+    gd_game_map_<map>_npc_act). Which presets are out depends on the story, so one person can have several places"""
+    tab, act = {}, {}
+    for p in fs.list('/data/rc/pack/', '.hpk'):
+        if '_%s_' % code not in p.rsplit('/', 1)[-1] or 'gd_game_map_' not in p:
+            continue
+        for n, b in fs.hpk(p).items():
+            (act if n.endswith('_act.pth.bin') else tab)[n] = b
+    get = lambda n: cfg_parse(tab[n]) if n in tab else ({}, [])
+    s, rows = get('map_%s_npc_text_en.cfg.bin' % code)
+    text = {r['params'][0]: s.get(r['params'][3]) for r in rows if r['id'] == 201 and len(r['params']) > 3}
+    s, rows = get('map_%s_npc_appear_preset.cfg.bin' % code)
+    paths = {}
+    for r in rows:
+        q = r['params']
+        if r['id'] == 221 and len(q) > 1 and s.get(q[1]):
+            paths.setdefault(q[0] & 0xffffffff, []).append(s[q[1]])
+    s, rows = get('map_%s_npc.cfg.bin' % code)
+    out = []
+    for r in rows:
+        q = r['params']
+        npc = s.get(q[0]) if r['id'] == 101 and len(q) > 2 else None
+        name = npc and text.get(q[2])
+        if not name:
+            continue
+        for t in dict.fromkeys(paths.get(q[1] & 0xffffffff, [])):
+            b = act.get(t.replace('{MAP_NAME}', code).replace('{TRG_NPC_ID}', npc))
+            at = npc_path(b) if b else None
+            if at and [name] + [round(v, 1) for v in at[0][:3]] not in out:
+                out.append([name] + [round(v, 1) for v in at[0][:3]])
+    return out
+
+
 def light_file(text):
     """a scene file (.vsc, text) -> {keyword: [numbers]}; LIGHT n is kept as LIGHT0…LIGHT4"""
     out = {}
@@ -335,10 +396,33 @@ def light_file(text):
     return out
 
 
+# the times of day and weather of map_<map>_env (row 210 [name, crc, zones])
+_TIMES = {'朝': 'Morning', '昼': 'Day', '夕方': 'Evening', '夕': 'Evening', '夜': 'Night', '雨': 'Rain', '曇': 'Cloudy', '標準': 'Standard',
+          '最上階': 'Top Floor', '草原': 'Grassland', '砂漠': 'Desert', '荒野': 'Wasteland'}
+
+
+# by the crc of the name (cp932), with and without a number
+_TIME_CRC = {zlib.crc32((k + e).encode('cp932')): (v, e) for k, v in _TIMES.items()
+             for e in [''] + [str(n) for n in range(1, 10)] + ['%02d' % n for n in range(1, 10)]}
+
+
+def _time_skies(names, lamp):
+    """the sky blocks for a time, from file names (Likely: what picks the sky was not found in the code): the letter of the
+    light file (f01_e01 → sk01bk_e; m morning, d day, e evening, n night). Rain and clouds (files numbered 11 and up) take
+    the overcast one, sk05"""
+    m = re.search(r'_([a-z])(\d+)', lamp.rsplit('/', 1)[-1])
+    if not m:
+        return []
+    if int(m.group(2)) >= 10 and any(n.startswith('sk05') for n in names):
+        return [n for n in names if n.startswith('sk05')]
+    return [n for n in names if n.endswith('_' + m.group(1)) and not (n.startswith('sk05') and len(names) > 1)][:1]
+
+
 def lights(fs, code):
     """the light of the map: dict(files [{map: {…}, chara: {…}}], base (the map's own, MAP_LIGHT), blocks {block name:
-    file}, boxes [[block name, volume, centre, axes, half sizes]]). Each block names its light zone (map_<map>_block 110
-    [number, name, crc, zone crc]); the zone names its files (map_<map>_env 220 [name, zone crc], 222 [map light, character
+    file}, boxes [[block name, volume, centre, axes, half sizes]], times [{name, blocks, skies}] when the map has more than
+    one time of day or weather, now: the one blocks comes from). Each block names its light zone (map_<map>_block 110
+    [number, name, crc, zone crc]); the zone names its files, for each time (map_<map>_env 210 [name, crc, zones], 220 [name, zone crc], 222 [map light, character
     light, effect light])"""
     root = '/data/map/%s/' % code
     text = lambda p: fs.read(p).decode('cp932', 'replace') if fs.exists(p) else ''
@@ -357,7 +441,7 @@ def lights(fs, code):
     word = lambda k: (re.search(r'^\s*%s\s+"([^"]+)"' % k, head, re.M) or [None, None])[1]
     path = lambda n: n and (n if '/' in n else root + n)
     base = add(path(word('MAP_LIGHT')), path(word('CHARA_LIGHT')))
-    zones, blocks, names = {}, {}, {}
+    times, blocks, names = [], {}, {}
     for p in fs.list('/data/rc/pack/', '.hpk'):
         if '_%s_' % code not in p.rsplit('/', 1)[-1]:
             continue
@@ -368,10 +452,16 @@ def lights(fs, code):
             cur = None
             for r in rows:
                 q = r['params']
-                if r['id'] == 220 and len(q) > 1:
+                if r['id'] == 210 and q:
+                    kind, num = _TIME_CRC.get(q[1] & 0xffffffff if len(q) > 1 else 0, ('Light %d' % (len(times) + 1), ''))
+                    times.append(dict(kind=kind, name=kind + (' %d' % int(num) if num else ''), zones={}, lamp=''))
+                    cur = None
+                elif r['id'] == 220 and len(q) > 1:
                     cur = q[1] & 0xffffffff
-                elif r['id'] == 222 and cur is not None and q:
-                    zones[cur] = add(s.get(q[0]), s.get(q[1]) if len(q) > 1 else None)
+                elif r['id'] == 222 and cur is not None and q and times:
+                    k = add(s.get(q[0]), s.get(q[1]) if len(q) > 1 else None)
+                    times[-1]['zones'].setdefault(cur, k)
+                    times[-1]['lamp'] = times[-1]['lamp'] or s.get(q[0]) or ''
         t = pk.get('map_%s_block.cfg.bin' % code)
         if t:
             s, rows = cfg_parse(t)
@@ -384,11 +474,17 @@ def lights(fs, code):
         base = 0
     area = root + 'pack/%s.m3area' % code
     boxes = [[names[c], v, ctr, ax, half] for c, v, ctr, ax, half in block_boxes(fs.read(area)) if c in names] if fs.exists(area) else []
-    return dict(files=files, base=base, blocks={n: zones[z] for n, z in blocks.items() if zones.get(z) is not None}, boxes=boxes)
+    sky = [n for n in names.values() if n and re.match(r'sk\d', n)]
+    lit = lambda t: {n: t['zones'][z] for n, z in blocks.items() if t['zones'].get(z) is not None}
+    times = [t for t in times if any(k is not None for k in t['zones'].values())]
+    now = next((k for k, t in enumerate(times) if t['kind'] == 'Day'), 0)
+    return dict(files=files, base=base, blocks=lit(times[now]) if times else {}, boxes=boxes, now=now,
+                times=[dict(name=t['name'], blocks=lit(t), skies=_time_skies(sky, t['lamp'])) for t in times] if len(times) > 1 else [])
 
 
 def scene(fs, code, shader=None):
-    """a map as the 3D viewer takes it: dict(blocks [{name, uses [[model, n, matrices]]}], models [{name, parts}],
+    """a map as the 3D viewer takes it: dict(blocks [{name, uses [[model, n, matrices, casts a
+    shadow]]}], models [{name, parts}],
     materials, programs (the game's shaders, core.rsx), textures {name: {w, h, f, d}}, tanim (textures the game draws every
     frame, as core.model.load gives them), light), numbers as base64 (little endian); None when the map has no 3D
     files. Textures stay compressed (DXT), the graphics card reads them as they are; the others go as RGBA"""
@@ -397,7 +493,11 @@ def scene(fs, code, shader=None):
     if not files:
         return None
     out = dict(blocks=[], models=[], materials=[], programs={}, textures={}, tanim={}, skipped=[], start=start(fs, code),
-               skies=skies(fs, code), light=lights(fs, code))
+               skies=skies(fs, code), light=lights(fs, code), npcs=[])
+    try:
+        out['npcs'] = npcs(fs, code)
+    except Exception as e:
+        out['skipped'].append('people: %r' % e)
     packs, tex, local, moving = {}, {}, {}, {}
     for f in files:
         p = fs.read(f)
@@ -510,12 +610,15 @@ def scene(fs, code, shader=None):
             q['t2'] = _b64('f', x['uv2'])
         if 10 in a and x['uv3']:
             q['t3'] = _b64('f', x['uv3'])
+        if x.get('cs'):
+            q['cs'] = 1
         return q
 
     for f in fs.list(root, '_m3main.mpk'):
         blk = f.rsplit('/', 1)[-1][:-len('_m3main.mpk')]
-        uses = {}
-        for n, m in placements(fs.read(f)):
+        uses, d = {}, fs.read(f)
+        flag = cast_objects(d)
+        for n, m in placements(d):
             src = local.get((blk, n)) or packs.get(n)
             if not src:
                 continue
@@ -527,13 +630,15 @@ def scene(fs, code, shader=None):
                     out['skipped'].append('%s: %r' % (n, e))
                     drawn = []
                 parts = [part(x, src[1]) for x in _joined([x for x in drawn if x['i'] and has_picture(x['mat'], src[1])])]
+                if drawn and any(flag.values()):
+                    parts += [part(x, src[1]) for x in _joined([dict(x, cs=1) for x in _casters(src[0])])]
                 place[key] = len(out['models'])
                 out['models'].append(dict(name=n, parts=parts))
-            uses.setdefault(place[key], []).extend(m)
+            uses.setdefault((place[key], flag.get(n, False)), []).extend(m)
         try:
-            col = _b64('f', collision(fs.read(f)))
+            col = _b64('f', collision(d))
         except Exception as e:
             out['skipped'].append('%s collision: %r' % (blk, e))
             col = ''
-        out['blocks'].append(dict(name=blk, col=col, uses=[[k, len(v) // 12, _b64('f', v)] for k, v in uses.items()]))
+        out['blocks'].append(dict(name=blk, col=col, uses=[[k, len(v) // 12, _b64('f', v), int(c)] for (k, c), v in uses.items()]))
     return out
