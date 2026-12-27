@@ -30,9 +30,9 @@ function viewMap(canvas, scene, on) {
   const U = {}; ['vp', 'eye', 'a', 'b', 'two', 'ht', 'cut', 'solid', 'sky', 'fog', 'far'].forEach(n => { U[n] = gl.getUniformLocation(pr, n); });
   gl.uniform1i(U.a, 0); gl.uniform1i(U.b, 1);
   const buf = (d, t = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, gl.STATIC_DRAW); return b; };
-  const TX = {};
-  Object.entries(scene.textures).forEach(([n, t]) => {
-    const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); TX[n] = x;
+  const TX = {}, DXT1 = new Set();
+  const addTexture = ([n, t]) => {
+    const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); TX[n] = x; if (t.f === 1) DXT1.add(n);
     const d = raw(t.d, Uint8Array);
     let mips = false;
     if (!t.f) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.w, t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(gl.TEXTURE_2D); mips = true; }
@@ -50,10 +50,11 @@ function viewMap(canvas, scene, on) {
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([150, 150, 150, 255]));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
-  });
+  };
+  Object.entries(scene.textures).forEach(addTexture);
   const px = c => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(c)); return t; };
   const black = px([0, 0, 0, 0]), skyCol = px([0, 0, 0, 255]);
-  const moving = movingTextures(gl, scene.tanim || {}, TX);
+  const movers = [movingTextures(gl, scene.tanim || {}, TX)];
   // ---------- the game's shaders ----------
   // where each vertex value goes: [place in the page's program, field, numbers, type, normalized]
   const AT = {0: [0, 'p', 3, gl.FLOAT, false], 2: [1, 'g', 4, gl.BYTE, true], 3: [2, 'c', 4, gl.UNSIGNED_BYTE, true], 8: [3, 't', 2, gl.FLOAT, false], 9: [4, 't2', 2, gl.FLOAT, false], 10: [5, 't3', 2, gl.FLOAT, false], 14: [6, 'tg', 4, gl.BYTE, true], 1: [7], 7: [8]};
@@ -74,6 +75,9 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
     const wr = P.named.LOCAL_WORLD || (P.named.LOCAL_PROJ || !P.constants.includes(16) ? [] : [16, 17, 18, 19]);
     const pr4 = P.named.LOCAL_PROJ || (P.named.LOCAL_WORLD ? [] : [12, 13, 14, 15]), eye4 = P.named.LOCAL_WORLD && P.constants.includes(12) ? [12, 13, 14, 15] : [];
     let vs = P.vs, head = '', set = '';
+    // how much of a shadow shows by distance (2 at the eye, 0 at its end) goes on unclamped in about half of the character programs
+    // and clamped in the others: above 1 it would turn the shaded side black
+    if (/^chara_/.test(name)) vs = vs.replace(/oTEX5\.w = (\(\(R\d\)\.\w{4} \* \(c46[4-7]\)\.\w{4}\)\.w);/, 'oTEX5.w = min($1, 1.0);');
     const own = (r, v) => { const d = new RegExp(`uniform vec4 c${r};`); if (d.test(vs)) { vs = vs.replace(d, `vec4 c${r};`); set += `  c${r} = ${v};\n`; } };
     [0, 1, 2].forEach(k => { head += `attribute vec3 m${k};\n`; }); head += 'attribute vec3 m3;\nuniform vec4 u_vp[4];\n';
     wr.forEach((r, k) => own(r, k < 3 ? `vec4(m0[${k}], m1[${k}], m2[${k}], m3[${k}])` : 'vec4(0.0, 0.0, 0.0, 1.0)'));
@@ -155,7 +159,7 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
     return best ? best[0] : zone ?? blocks.filter(b => b.on).map(b => scene.light?.blocks[b.name]).find(k => k != null) ?? scene.light?.base ?? null;
   }
   scene.materials.forEach((m, k) => { m.id = k; });
-  const M = scene.models.map(m => {
+  const addModel = m => {
     let r = 0;
     const parts = m.parts.map(q => {
       const p = raw(q.p, Float32Array), i = raw(q.i, Uint16Array), n = p.length / 3;
@@ -167,24 +171,41 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
       const mt = scene.materials[q.m]; let full = true, wy = null;
       if (/^map_river/.test(mt.shader || '')) { wy = 0; for (let k = 1; k < p.length; k += 3) wy += p[k] / n; }
       if (c) for (let k = 3; k < c.length; k += 4) if (c[k] < 250) { full = false; break; }
-      const solid = mt.eq[3] === 0 || !!mt.t2 || (mt.eq[3] === 5 && full && scene.textures[mt.t]?.f === 1), B = a => (a ? buf(a) : null);
+      const solid = mt.eq[3] === 0 || !!mt.t2 || (mt.eq[3] === 5 && full && DXT1.has(mt.t)), B = a => (a ? buf(a) : null);
       return {m: mt, solid, cs: !!q.cs, wy, n: i.length, p: buf(p), i: buf(i, gl.ELEMENT_ARRAY_BUFFER), t: B(t), c: B(c), g: B(g), tg: B(tg), t2: B(t2) || B(t), t3: B(t3) || B(t2) || B(t)};
     });
     // what casts its shadow: the pieces made for it, else those that are drawn, without the see-through ones
     const own = parts.filter(q => q.cs), seenOnes = parts.filter(q => !q.cs);
     return {name: m.name, parts: seenOnes, cast: own.length ? own : seenOnes.filter(q => q.wy == null && (q.solid || (q.m.afunc !== 7 && q.m.write))), water: seenOnes.find(q => q.wy != null), r};
-  });
+  };
+  const M = scene.models.map(addModel);
   // every use of a model: its matrix (3 axis rows, position)
-  const blocks = scene.blocks.map(b => ({name: b.name, on: false, col: b.col ? raw(b.col, Float32Array) : null, uses: b.uses.map(([k, n, d, c]) => ({k, m: raw(d, Float32Array), n, c: !!c}))}));
+  const blocks = scene.blocks.map(b => ({name: b.name, on: false, col: b.col ? raw(b.col, Float32Array) : null, crc: String(b.crc), uses: b.uses.map(([k, n, d, c, sw]) => ({k, m: raw(d, Float32Array), n, c: !!c, sw}))}));
+  // a person or animal (core.mapmodel.actor) standing at [[x, y, z, angle], …]; they come one by one after the map. scene.models
+  // and the others may already be emptied: only the lists used while drawing count
+  const folk = {people: {name: '~people', on: true, col: null, uses: []}, enemies: {name: '~enemies', on: true, col: null, uses: []}}, own = b => b.name[0] === '~'; blocks.push(folk.people, folk.enemies);
+  function add(a, places, kind = 'people') {
+    const size = a.size || 1;
+    Object.entries(a.textures).forEach(addTexture);
+    if (Object.keys(a.tanim || {}).length) movers.push(movingTextures(gl, a.tanim, TX));
+    scene.programs = scene.programs || {}; Object.entries(a.programs).forEach(([n, x]) => { if (!(n in scene.programs)) scene.programs[n] = x; });
+    const at = scene.materials.length; a.materials.forEach((m, k) => { m.id = at + k; scene.materials.push(m); });
+    a.model.parts.forEach(q => { q.m += at; });
+    M.push(addModel(a.model));
+    const m = new Float32Array(places.flatMap(([x, y, z, r]) => { const c = Math.cos(r) * size, s = Math.sin(r) * size; return [c, 0, -s, 0, size, 0, s, 0, c, x, y, z]; }));
+    folk[kind].uses.push({k: M.length - 1, m, n: places.length, c: true});
+    regroup();
+  }
   // what is drawn: the uses of a model in all the blocks shown, together (the sky apart)
-  let groups = [];
+  // off: what the quest keeps hidden, blocks (their crc) and single places (block crc:place crc)
+  let groups = [], off = new Set();
   function regroup() {
     groups.forEach(g => { gl.deleteBuffer(g.b); if (g.all) gl.deleteBuffer(g.all); g.vao.forEach(v => gl.deleteVertexArray(v)); });
     const by = new Map();
-    blocks.forEach(b => { if (b.on) b.uses.forEach(u => { const s = isSky(b), k = u.k + (s ? 'sky' : u.c ? 'cast' : ''); if (!by.has(k)) by.set(k, {k: u.k, sky: s, cast: u.c && !s, l: []}); by.get(k).l.push(u.m); }); });
+    blocks.forEach(b => { if (b.on && !off.has(b.crc)) b.uses.forEach(u => { if (u.sw && off.has(u.sw)) return; const s = isSky(b), k = u.k + (s ? 'sky' : u.c ? 'cast' : ''), f = own(b); if (!by.has(k)) by.set(k, {k: u.k, sky: s, cast: u.c && !s, folk: f, l: []}); by.get(k).l.push(u.m); }); });
     groups = [...by.values()].map(g => {
       const m = new Float32Array(g.l.reduce((a, x) => a + x.length, 0)); let at = 0; g.l.forEach(x => { m.set(x, at); at += x.length; });
-      return {k: g.k, sky: g.sky, cast: g.cast, all: g.cast ? buf(m) : null, m, n: m.length / 12, vis: new Float32Array(m.length), nv: 0, d: 0, b: gl.createBuffer(), vao: new Map()};
+      return {k: g.k, sky: g.sky, cast: g.cast, folk: g.folk, all: g.cast ? buf(m) : null, m, n: m.length / 12, vis: new Float32Array(m.length), nv: 0, d: 0, b: gl.createBuffer(), vao: new Map()};
     });
     shAt = null;
   }
@@ -194,7 +215,7 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
   const isSky = b => /^sk\d/.test(b.name);
   function bounds() {
     lo = [1e9, 1e9, 1e9]; hi = [-1e9, -1e9, -1e9];
-    blocks.filter(b => b.on && !isSky(b)).forEach(b => b.uses.forEach(u => { for (let j = 0; j < u.n; j++) for (let c = 0; c < 3; c++) {
+    blocks.filter(b => b.on && !own(b) && !isSky(b)).forEach(b => b.uses.forEach(u => { for (let j = 0; j < u.n; j++) for (let c = 0; c < 3; c++) {
       const v = u.m[12 * j + 9 + c]; if (u.n > 1 || b.uses.length < 4) { lo[c] = Math.min(lo[c], v); hi[c] = Math.max(hi[c], v); } } }));
   }
   function home() {
@@ -270,7 +291,18 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 4);
     // the game's shaders read the picture with y downwards
     gl.useProgram(shPr); gl.uniform4fv(shU.r, [...shM[0], ...shM[1].map(x => -x), ...shM[2]]); gl.uniform1i(shU.a, 0); gl.activeTexture(gl.TEXTURE0);
-    groups.forEach(u => { if (u.cast) M[u.k].cast.forEach(q => {
+    // only the uses inside the area
+    groups.forEach(u => {
+      if (!u.cast) return;
+      const a = u.m, rad = M[u.k].r; let c = 0;
+      for (let j = 0; j < u.n; j++) {
+        const o = 12 * j, p = [a[o + 9], a[o + 10], a[o + 11]], big = rad * Math.max(Math.hypot(a[o], a[o + 1], a[o + 2]), Math.hypot(a[o + 3], a[o + 4], a[o + 5]), Math.hypot(a[o + 6], a[o + 7], a[o + 8]));
+        if (Math.abs(dot(p, r) - k[0]) < SR + big && Math.abs(dot(p, t) - k[1]) < SR + big) u.vis.set(a.subarray(o, o + 12), 12 * c++);
+      }
+      u.ns = c;
+      if (c) { gl.bindBuffer(gl.ARRAY_BUFFER, u.all); gl.bufferData(gl.ARRAY_BUFFER, u.vis.subarray(0, 12 * c), gl.DYNAMIC_DRAW); }
+    });
+    groups.forEach(u => { if (u.cast && u.ns) M[u.k].cast.forEach(q => {
       const key = 'sh' + M[u.k].cast.indexOf(q), T = q.t && q.m.afunc !== 7 ? TX[q.m.tx[0]] : null; let va = u.vao.get(key);
       if (!va) {
         u.vao.set(key, va = gl.createVertexArray()); gl.bindVertexArray(va);
@@ -280,7 +312,7 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q.i);
       }
       gl.bindVertexArray(va); gl.bindTexture(gl.TEXTURE_2D, T); gl.uniform1f(shU.cut, T ? Math.max(0.02, q.m.aref / 255) : 0);
-      gl.drawElementsInstanced(gl.TRIANGLES, q.n, gl.UNSIGNED_SHORT, 0, u.n);
+      gl.drawElementsInstanced(gl.TRIANGLES, q.n, gl.UNSIGNED_SHORT, 0, u.ns);
     }); });
     gl.bindVertexArray(null); gl.disable(gl.POLYGON_OFFSET_FILL); gl.drawBuffers([gl.COLOR_ATTACHMENT0]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -302,7 +334,7 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
     const z0 = zoneAt(eye), to = lights[z0] || null;
     if (!cur || z0 !== zone || jump) { if (!cur || !to || jump) cur = to; zone = z0; jump = false; }
     if (cur) FOG = cur.fog;
-    moving.draw();
+    movers.forEach(m => m.draw());
     shadows(cur?.sun);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, skyCol); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...FOG.map(x => Math.min(255, Math.round(x * 255))), 255]));
     const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
@@ -350,7 +382,7 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
         if (!s) {
           const x = a[o + 9], y = a[o + 10], q = a[o + 11], big = r * Math.max(Math.hypot(a[o], a[o + 1], a[o + 2]), Math.hypot(a[o + 3], a[o + 4], a[o + 5]), Math.hypot(a[o + 6], a[o + 7], a[o + 8]));
           const cw = V[3] * x + V[7] * y + V[11] * q + V[15], cx = V[0] * x + V[4] * y + V[8] * q, cyy = V[1] * x + V[5] * y + V[9] * q + V[13];
-          if (cw < -big || big / Math.max(cw, 1) < 0.004) continue;
+          if (cw < -big || big / Math.max(cw, 1) < (u.folk ? 0.012 : 0.004)) continue;      // people and enemies end nearer: hundreds of them, with many triangles
           if (Math.abs(cx + V[12]) > Math.max(cw, 0) + big * 2.6 * Math.max(1, f / asp) || Math.abs(cyy) > Math.max(cw, 0) + big * 2.6 * f) continue;
         }
         u.vis.set(a.subarray(o, o + 12), 12 * c++);
@@ -391,6 +423,7 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
         Object.entries(P.named).forEach(([n, rs]) => { const k = n in MT ? MT[n] : /^MT_PARAM(\d+)$/.test(n) ? +RegExp.$1 : null; if (k != null) rs.forEach((r, i) => put('c' + r, par(k + i))); });
         if (G.vb) for (let k = 0; k < 12; k++) if (P.constants.includes(40 + k)) put('c' + (40 + k), par(k));
         P.textures.forEach(t => bind(t, /^map_river/.test(m.shader) && t === 5 ? water || skyCol : /^map_river/.test(m.shader) && t === 6 ? black : /^map_/.test(m.shader) && t === 7 ? black : t === 4 ? (shM ? shTex : black) : TX[m.tx[t]] || black));
+        if (m.reg) Object.entries(m.reg).forEach(([r, x]) => put('c' + r, x));   // skin, hair, eyes… of a person
         gl.uniform1i(U2.u_afn, m.afunc); gl.uniform1f(U2.u_aref, m.aref / 255);
       } else {
         gl.uniformMatrix4fv(U.vp, false, s ? S0 : V);
@@ -494,12 +527,12 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
     draw(); requestAnimationFrame(tick);
   }
   // the game's own frames (30 a second): moving textures and water, and the light passing to the camera's zone in about a second
-  const alive = moving.n > 0 || Object.keys(scene.programs || {}).some(n => /^map_river/.test(n)); let lastF = performance.now(), dead = false;
+  const alive = () => movers.some(m => m.n > 0) || Object.keys(scene.programs || {}).some(n => /^map_river/.test(n)); let lastF = performance.now(), dead = false;
   function step(now) {
     if (dead || !document.body.contains(canvas)) return;
     const n = Math.min((now - lastF) * 30 / 1000, 5), to = lights[zone], pass = to && cur && cur !== to;
-    if (n >= 0.95 && !document.hidden && (alive || pass)) {
-      lastF = now; frame += n; moving.step(n);
+    if (n >= 0.95 && !document.hidden && (alive() || pass)) {
+      lastF = now; frame += n; movers.forEach(m => m.step(n));
       if (pass) { cur = mixTo(cur, to, Math.min(1, n / 10)); if (cur.fog.every((x, i) => Math.abs(x - to.fog[i]) < 0.003)) cur = to; }
       if (!run) draw();
     } else if (n >= 0.95) lastF = now;
@@ -519,9 +552,9 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
     ro.disconnect(); ['keydown', 'keyup'].forEach(t => { window.removeEventListener(t, down); window.removeEventListener(t, up); window.removeEventListener(t, shift); }); window.removeEventListener('blur', blur);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  return {show: names => { blocks.forEach(b => { b.on = names.includes(b.name); }); regroup(); bounds(); far = Math.max(9000, hi[0] - lo[0], hi[2] - lo[2]); buildCol(); jump = true; draw(); },
+  return {add: (a, places, kind) => { add(a, places, kind); draw(); }, folk: (kind, v) => { folk[kind].on = v; regroup(); draw(); }, hide: l => { off = new Set(l); }, show: names => { blocks.forEach(b => { if (!own(b)) b.on = names.includes(b.name); }); regroup(); bounds(); far = Math.max(9000, hi[0] - lo[0], hi[2] - lo[2]); buildCol(); jump = true; draw(); },
     time: k => { const t = scene.light?.times?.[k]; if (t) { scene.light.blocks = t.blocks; jump = true; draw(); } }, collide: v => { solid = v; }, showCol: v => { seeCol = v; draw(); }, hasCol: () => !!T3?.length, home, dispose, draw,
-    at: (e, y, p) => { eye = [...e]; yaw = y; pitch = p; jump = true; draw(); }, move, eye: () => eye, stats: () => stats, blocks: blocks.map(b => b.name), dxt: !!dxt};
+    at: (e, y, p) => { eye = [...e]; yaw = y; pitch = p; jump = true; draw(); }, move, eye: () => eye, stats: () => stats, blocks: blocks.filter(b => !own(b)).map(b => b.name), dxt: !!dxt};
 }
 
 // textures the game draws every frame from its texture animations (FORMATS "Texture animation"; same rules as viewModel).

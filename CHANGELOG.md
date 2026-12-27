@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **3D Maps (Test)**: houses, trees, statues and rocks cast shadows, with the direction and color of the map's own light, and water mirrors the scene around it.
 - **3D Maps (Test)**: Time, on the maps with more than one time of day or weather (Morning, Day, Evening, Night, Rain, Cloudy): changes the light, the fog and the sky.
-- **3D Maps (Test)**: the names of the NPCs over the places where they stand.
+- **3D Maps (Test)**: the NPCs themselves, with their own clothes, hair, face and colors, and their names over them. Body and face proportions are average, and they stand still.
+- **3D Maps (Test)**: Quest, next to Map. Opens the map as the quest finds it when it begins: time of day or weather, parts of the map open or closed, where the party starts, its NPCs, and the enemies at their spawn points.
 
 ### Changed
 - **3D Maps (Test)**: drawn with the game's own shaders, and with the light, fog and colors of each area of the map (they change as the camera moves to another area).
@@ -21,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 3D Maps: maps with several times of day opened with the light of the last one in the list (Cloudy) instead of Day.
 - 3D Maps: pieces that only exist to cast a shadow, and far versions of some models, were drawn as part of the scene.
 - 3D Maps: one file that could not be read stopped the whole map from opening.
+- 3D Maps: Greede's Underbelly did not open.
+- 3D Maps: parts that the game hides (both versions of a gate or a bridge, for example) were drawn together.
+- 3D models: hair and eyelashes were drawn with the wrong step of their shader.
 - 3D Maps: pieces whose picture is not in one of the three compressed formats were missing.
 
 ## [0.1.6-alpha.1] - 2026-12-27

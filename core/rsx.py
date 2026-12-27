@@ -552,7 +552,9 @@ class Library:
             blob = self.packs.get(name)
             if blob:
                 progs, techs = mgfx(blob)
-                ps = (techs.get(technique) or [None])[0]
+                # see-through materials (hair, eyelashes) first draw their depth alone: the picture is the pass after it
+                all_ = techs.get(technique) or [None]
+                ps = next((q for q in all_ if q and not q['fs'].startswith('fs_depth')), all_[0])
                 if ps and ps['vs'] in progs and ps['fs'] in progs:
                     vs, vi = vertex(progs[ps['vs']])
                     fs, fi = fragment(progs[ps['fs']])

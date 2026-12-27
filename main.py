@@ -28,6 +28,7 @@ from core import rsx                            # noqa: E402
 from core import anim                           # noqa: E402
 from core.minimap import minimap, pictures, map_blocks
 from core import mapmodel                      # noqa: E402
+from core import people                        # noqa: E402
 from core import ocr                          # noqa: E402
 from core.vfs import GameFS, find_usrdir, read_sfo       # noqa: E402
 from core.live import (LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus,  # noqa: E402
@@ -762,6 +763,50 @@ class Api:
             return None
         self._map3d = dict(models=list(enumerate(sc.pop('models'))), textures=list(sc.pop('textures').items()))
         return dict(sc, code=code, count={k: len(v) for k, v in self._map3d.items()})
+
+    def map3d_quest(self, code, quest=None):
+        """how a quest finds the map when it begins (core.mapmodel.quest_map); its people are kept for map3d_person"""
+        if not self._fs or not re.fullmatch(r'[a-z]\w{1,31}', str(code or '')) or not re.fullmatch(r'\w{0,31}', str(quest or '')):
+            return None
+        try:
+            r = mapmodel.quest_map(self._fs, code, quest or None)
+        except Exception:
+            traceback.print_exc()
+            return None
+        kept = self.__dict__.get('_people')
+        maker = kept[0] if kept and kept[0].fs is self._fs else people.People(self._fs)
+        self._people = (maker, [(q.pop('path'), q.pop('motion'), q.pop('extra')) for q in r['npcs']])
+        for q, (path, motion, _) in zip(r['npcs'], self._people[1]):
+            q['w'] = '%s %s' % (path, motion)          # the same model in the same pose
+        return r
+
+    def map3d_quests(self, code):
+        """codes of the quests with a setting of their own for this map"""
+        return mapmodel.quests(self._fs, code) if self._fs else []
+
+    def map3d_enemy(self, path):
+        """an enemy's model, standing, as the viewer takes it; None when it is not in the game folder"""
+        if not self._fs or not re.fullmatch(r'/?data/character/[\w/]+\.hpk', str(path or '')):
+            return None
+        kept = self.__dict__.get('_people')
+        try:
+            return mapmodel.actor(kept[0] if kept else people.People(self._fs), path, None, [], self._shaders().program)
+        except Exception:
+            traceback.print_exc()
+            return None
+
+    def map3d_person(self, k):
+        """person k of the last map3d_quest as the viewer takes it (core.mapmodel.actor), None when the files
+        of its model are not in the game folder"""
+        maker, rows = self.__dict__.get('_people') or (None, [])
+        if not maker or not 0 <= int(k) < len(rows) or not rows[int(k)][0]:
+            return None
+        path, motion, extra = rows[int(k)]
+        try:
+            return mapmodel.actor(maker, path, motion, [maker.pack(x) for x in extra], self._shaders().program)
+        except Exception:
+            traceback.print_exc()
+            return None
 
     def map3d_part(self, kind, at):
         """[next place, [[key, model or texture], ...]] of the scene map3d read last, about 6 MB at a time"""

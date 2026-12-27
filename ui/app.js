@@ -1701,7 +1701,8 @@ const MAPS3D = {
     ['Boss Map', n => /^f22_bk_sub01$|^sk06/.test(n), [[0, 40, -2900], 0, 0.05]]]},
 };
 let MAP3D = null;
-P.map3d = code => {
+// quest: the map as that quest finds it when it begins (core.mapmodel.quest_map)
+P.map3d = (code, quest = '') => {
   crumbs([['Misc', '#/'], ['3D Maps (Test)', '']]);
   const cfg = MAPS3D[code];
   setTimeout(async () => {
@@ -1715,8 +1716,16 @@ P.map3d = code => {
     pick.innerHTML = list.sort((a, b) => (mname(a) === a) - (mname(b) === b) || mname(a).localeCompare(mname(b)) || a.localeCompare(b))
       .map(c => `<option value="${esc(c)}"${c === code ? ' selected' : ''}>${esc(label(c))}</option>`).join('');
     pick.onchange = () => { location.hash = '#/tools/map3d/' + pick.value; };
-    let sc = null;
+    const qsel = document.getElementById('m3quest'), qs = (await API?.map3d_quests?.(code).catch(() => []) || []).filter(q => D.quests[q]);
+    if (!here()) return;
+    const kinds = {quest: 'Quests', story: 'Story', roam: 'Free Roaming', lobby: 'Lobbies'};
+    qsel.innerHTML = '<option value="">None</option>' + Object.entries(kinds).map(([k, l]) => [l, qs.filter(q => qplace(q) === k).sort((a, b) => (k === 'story' ? 0 : qname(a).localeCompare(qname(b))) || a.localeCompare(b, 'en', {numeric: true}))])
+      .filter(([, l]) => l.length).map(([l, g]) => `<optgroup label="${l}">${g.map(q => `<option value="${esc(q)}"${q === quest ? ' selected' : ''}>${esc(qname(q))}</option>`).join('')}</optgroup>`).join('');
+    qsel.parentElement.hidden = !qs.length;
+    qsel.onchange = () => { location.hash = '#/tools/map3d/' + code + (qsel.value ? '/' + qsel.value : ''); };
+    let sc = null, qm = null;
     try {
+      qm = await API?.map3d_quest?.(code, quest);
       sc = await API?.map3d(code);
       if (sc && !sc.error) {
         const total = sc.count.models + sc.count.textures; let done = 0;
@@ -1738,30 +1747,48 @@ P.map3d = code => {
     const skies = names.filter(sky), mine = skies.filter(n => sc.skies.includes(n));
     // a map folder can hold several skies: the ones its block list names, else the first
     const all = n => !sky(n) || (mine.length ? mine.includes(n) : n === skies[0]);
-    const areas = cfg?.areas || [['All', all]], times = sc.light?.times || [], people = [];
+    const areas = cfg?.areas || [['All', all]], times = sc.light?.times || [], off = new Set(qm?.off || []), people = [], foes = [];
     // several people for one place (the guild's concierge is one of 14): one label
-    (sc.npcs || []).forEach(p => { const o = people.find(x => x[1] === p[1] && x[2] === p[2] && x[3] === p[3]); if (o) o[4]++; else people.push([...p, 0]); });
+    (qm?.npcs || []).forEach((p, k) => { const o = people.find(x => x.at.join() === p.at.join()); if (o) o.more++; else people.push({...p, k, more: 0}); });
+    // the enemies of the quest (or of the map itself): at each spawn point one of those that can appear there
+    const SP = D.spawns?.[quest ? quest + '|' + code : code] || {};
+    ['EnemySpawnPoint', 'BossSpawnPoint'].forEach(g => (qm?.points[g] || []).forEach(([c, x, y, z, r], k) => {
+      const l = SP[c], e = l && l[k % l.length], m = e && D.enemies[e[0]].mdl?.[0];
+      if (!m) return;
+      const o = foes.find(f => Math.hypot(f.at[0] - x, f.at[1] - y, f.at[2] - z) < 2);      // one of several bosses comes to the same place
+      if (!o) foes.push({at: [x, y, z, r], n: D.enemies[e[0]].n, w: m, or: new Set()}); else if (o.n !== D.enemies[e[0]].n) o.or.add(D.enemies[e[0]].n);
+    }));
     // the sky of the time of day chosen, when the map has it
-    let time = sc.light?.now || 0;
-    const timed = () => (times[time]?.skies || []).filter(n => names.includes(n)), shown = n => { const t = timed(); return sky(n) && t.length ? t.includes(n) : !!area()[1](n); };
+    let time = times.findIndex(t => t.crc === qm?.time);
+    if (time < 0) time = sc.light?.now || 0;
+    const crcOf = Object.fromEntries(sc.blocks.map(b => [b.name, String(b.crc)]));
+    const timed = () => (times[time]?.skies || []).filter(n => names.includes(n)), shown = n => { const t = timed(); return sky(n) && t.length ? t.includes(n) : !!area()[1](n) && !off.has(crcOf[n]); };
     const mini = await API.map3d_minimap?.(code).catch(() => null);
     if (!here()) return;
     box.innerHTML = '<canvas></canvas><div class="m3bar">' +
       (areas.length > 1 ? `<label>${cfg.l} <select>${areas.map((a, k) => `<option value="${k}">${a[0]}</option>`).join('')}</select></label>` : '') +
       (times.length > 1 ? `<label>Time <select class="m3time">${times.map((t, k) => `<option value="${k}"${k === time ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : '') +
-      `<button class="btn sm">Reset View</button><label title="On: the camera stops at walls and floors. Off: it goes through everything"><input type="checkbox" class="m3col"> Collision</label><label title="Draw the collision surfaces: floors green, walls orange"><input type="checkbox" class="m3see"> Show Collision</label>${mini ? '<label><input type="checkbox" class="m3map" checked> Minimap</label>' : ''}${people.length ? '<label><input type="checkbox" class="m3who" checked> NPCs</label>' : ''}<details><summary>Blocks</summary><div class="m3blk">${names.map(n => `<label><input type="checkbox" data-b="${esc(n)}"> ${esc(n)}</label>`).join('')}</div></details></div>` +
+      `<button class="btn sm">Reset View</button><label title="On: the camera stops at walls and floors. Off: it goes through everything"><input type="checkbox" class="m3col"> Collision</label><label title="Draw the collision surfaces: floors green, walls orange"><input type="checkbox" class="m3see"> Show Collision</label>${mini ? '<label><input type="checkbox" class="m3map" checked> Minimap</label>' : ''}${people.length ? '<label><input type="checkbox" class="m3who" checked> NPCs</label>' : ''}${foes.length ? '<label title="At every spawn point, one of the enemies that can appear there. In the game only some of them are out at a time"><input type="checkbox" class="m3foe" checked> Enemies</label>' : ''}<details><summary>Blocks</summary><div class="m3blk">${names.map(n => `<label><input type="checkbox" data-b="${esc(n)}"> ${esc(n)}</label>`).join('')}</div></details></div>` +
       (mini ? '<div class="m3mini"><canvas title="Click to Enlarge · Scroll to Zoom"></canvas><small></small></div>' : '') +
-      (people.length ? `<div class="m3npcs">${people.map(p => `<b>${esc(p[0])}${p[4] ? ` or ${count(p[4], 'Other', 'Others')}` : ''}</b>`).join('')}</div>` : '') +
+      '<div class="m3npcs"></div>' +
       `<div class="m3keys">Drag to Look · W A S D to Move · Q / E Down and Up · Shift Faster · Wheel Forward and Back</div>` +
       (sc.skipped.length ? `<div class="m3skip" title="${esc(sc.skipped.slice(0, 20).join('\n'))}">${count(sc.skipped.length, 'piece', 'pieces')} could not be read</div>` : '');
-    const tags = [...box.querySelectorAll('.m3npcs b')];
+    // names over the nearest people and enemies, up to 1,000 away
+    const tags = Array.from({length: 40}, () => box.querySelector('.m3npcs').appendChild(document.createElement('b'))), kindOn = {people: true, enemies: true};
+    const named = [...people.filter(p => p.n).map(p => ({kind: 'people', at: p.at, h: 21, t: p.n + (p.more ? ` or ${count(p.more, 'Other', 'Others')}` : '')})),
+      ...foes.map(p => ({kind: 'enemies', at: p.at, h: 30, t: p.n + (p.or.size ? ` or ${count(p.or.size, 'Other', 'Others')}` : ''), foe: p}))];
     const mm = mini ? miniMap(box.querySelector('.m3mini'), mini) : null;
     const v = MAP3D = viewMap(box.querySelector('canvas'), sc, st => {
       mm?.draw(st);
-      tags.forEach((b, k) => {                       // a name over the place where each one stands, up to 1,000 away
-        const p = people[k], at = st.place([p[1], p[2] + 22, p[3]]), ok = at && at[2] < 1000;
-        b.style.display = ok ? 'block' : 'none';
-        if (ok) { b.style.transform = `translate(${at[0].toFixed(1)}px,${at[1].toFixed(1)}px) translate(-50%,-100%)`; b.style.opacity = Math.min(1, 2 - at[2] / 500).toFixed(2); }
+      const near = named.filter(p => kindOn[p.kind]).map(p => [p, Math.hypot(p.at[0] - st.eye[0], p.at[1] - st.eye[1], p.at[2] - st.eye[2])]).filter(x => x[1] < 1000).sort((a, b) => a[1] - b[1]);
+      const seen = near.map(([p]) => [p, st.place([p.at[0], p.at[1] + (p.foe?.h || p.h), p.at[2]])]).filter(x => x[1]).slice(0, tags.length);
+      tags.forEach((b, k) => {
+        const [p, at] = seen[k] || [];
+        b.style.display = p ? 'block' : 'none';
+        if (!p) return;
+        if (b.textContent !== p.t) b.textContent = p.t;
+        b.className = p.foe ? 'foe' : '';
+        b.style.transform = `translate(${at[0].toFixed(1)}px,${at[1].toFixed(1)}px) translate(-50%,-100%)`; b.style.opacity = Math.min(1, 2 - at[2] / 500).toFixed(2);
       });
     });
     if (!v) return say('This view needs WebGL 2.');
@@ -1769,19 +1796,32 @@ P.map3d = code => {
     const show = () => v.show(ck.filter(c => c.checked).map(c => c.dataset.b));
     const set = () => { ck.forEach(c => { c.checked = shown(c.dataset.b); }); show(); };
     // the game's own entry point, at eye height; from above when the map has none
-    const start = () => (area()[2] ? v.at(...area()[2]) : sc.start && code !== 'g01' ? v.at([sc.start[0], sc.start[1] + 20, sc.start[2]], sc.start[3] + Math.PI, 0.05) : v.home());
+    const start = () => (qm?.start ? v.at([qm.start[0], qm.start[1] + 20, qm.start[2]], qm.start[3] + Math.PI, 0.05) : area()[2] ? v.at(...area()[2]) : sc.start && code !== 'g01' ? v.at([sc.start[0], sc.start[1] + 20, sc.start[2]], sc.start[3] + Math.PI, 0.05) : v.home());
+    v.hide(qm?.off || []); if (time !== (sc.light?.now || 0)) v.time(time);
     set(); start();
     wk.onchange = () => { v.collide(wk.checked); wk.blur(); };
     sc2.onchange = () => { v.showCol(sc2.checked); sc2.blur(); };
     if (mc) mc.onchange = () => { box.querySelector('.m3mini').hidden = !mc.checked; mm.again(); mc.blur(); };
     ck.forEach(c => { c.onchange = () => { show(); c.blur(); }; });
-    if (who) who.onchange = () => { box.querySelector('.m3npcs').hidden = !who.checked; who.blur(); };
+    [[who, 'people'], [box.querySelector('.m3foe'), 'enemies']].forEach(([c, kind]) => { if (c) c.onchange = () => { kindOn[kind] = c.checked; v.folk(kind, c.checked); c.blur(); }; });
     if (tsel) tsel.onchange = () => { time = +tsel.value; ck.forEach(c => { if (sky(c.dataset.b)) c.checked = shown(c.dataset.b); }); v.time(time); show(); tsel.blur(); };
     if (sel) sel.onchange = () => { set(); start(); sel.blur(); };
     box.querySelector('button').onclick = e => { start(); e.target.blur(); };
+    // people and enemies come after the map, the nearest to the camera first; each model is read once for all its places
+    const ways = new Map();
+    [...people.map(p => ['people', p]), ...foes.map(p => ['enemies', p])].forEach(([kind, p]) => { if (!ways.has(p.w)) ways.set(p.w, {kind, l: []}); ways.get(p.w).l.push(p); });
+    while (ways.size && here() && MAP3D === v) {
+      const e = v.eye(), far = x => Math.min(...x.l.map(p => Math.hypot(p.at[0] - e[0], p.at[2] - e[2])));
+      const [key, x, d] = [...ways].map(([key, x]) => [key, x, far(x)]).sort((a, b) => a[2] - b[2])[0];
+      if (d > (x.kind === 'people' ? 1200 : 3000)) { await new Promise(r => setTimeout(r, 700)); continue; }
+      ways.delete(key);
+      const a = await (x.kind === 'people' ? API.map3d_person(x.l[0].k) : API.map3d_enemy(x.l[0].w)).catch(() => null);
+      if (!here() || MAP3D !== v) return;
+      if (a) { if (x.kind === 'enemies') x.l.forEach(p => { p.h = a.high * a.size + 4; }); v.add(a, x.l.map(p => p.at), x.kind); }
+    }
   });
-  return page(`<h1>${esc(mname(code))}</h1><div class="m3head"><label>Map <select id="m3pick"><option>${esc(mname(code))}</option></select></label></div>` +
-    `<p class="sub">Test ${PROV}: models, textures, shaders, light and fog come from the game files. Not shown yet: the models of the NPCs (only their names, where they stand), the soft glow of the picture and effects such as falling snow.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
+  return page(`<h1>${esc(mname(code))}</h1><div class="m3head"><label>Map <select id="m3pick"><option>${esc(mname(code))}</option></select></label><label hidden title="The map as the quest finds it when it begins: time of day, open and closed parts, start, NPCs and enemies">Quest <select id="m3quest"></select></label></div>` +
+    `<p class="sub">Test ${PROV}: models, textures, shaders, light and fog come from the game files. The NPCs have average body and face proportions and stand still. Not shown yet: the soft glow of the picture and effects such as falling snow.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
 };
 
 // ---------- gathering ----------
@@ -2550,7 +2590,7 @@ function route() {
       : a === 'tools' && b === 'georama' ? P.gCalc()
       : a === 'tools' && b === 'damage' ? P.damage()
       : a === 'tools' && b === 'optimizer' ? P.optimizer()
-      : a === 'tools' && b === 'map3d' ? P.map3d(c || 'g01')
+      : a === 'tools' && b === 'map3d' ? P.map3d(c || 'g01', d)
       : a === 'tools' && (b === 'print' || b === 'export') ? P.export3d(b, c, d)
       : a === 'skills' && b === 'buffs' ? P.buffs()
       : a === 'skills' && b === 'debuffs' ? P.debuffs()
