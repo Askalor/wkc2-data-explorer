@@ -451,7 +451,7 @@ class Feed(threading.Thread):
                     big.setdefault(p, {})[c] = big.get(p, {}).get(c, 0) + x
         for l in nth.values():
             for i, r in enumerate(l if len(l) > 1 else []):
-                r['name'] += ' %d' % (i + 1)
+                r['name'] += ' (%d)' % (i + 1)
         who = v['names']
         return (sorted((dict(name=who[p], n=sum(c.values()), c=col[who[p]], sk=self._skills(c, skills)) for p, c in big.items()), key=lambda r: -r['n']),
                 sorted((dict(id=r['id'], big=r['big'], name=r['name'] + (' ×%d' % r['k'] if r['k'] > 1 else ''), n=sum(r['by'].values()),
