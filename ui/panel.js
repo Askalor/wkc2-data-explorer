@@ -12,7 +12,7 @@ function size() {
   if (h + '|' + innerWidth !== fit) { fit = h + '|' + innerWidth; API.panel_fit(KEY, h, innerWidth); }
 }
 function tick() {
-  API[KEY + '_view']().then(v => {
+  API[KEY + '_view'](...(UI.ask ? UI.ask() : [])).then(v => {
     $('#dot').className = 'dot ' + (v.state !== 'ok' ? 'off' : UI.live(v) ? '' : 'warn');
     UI.show(v);
     size();

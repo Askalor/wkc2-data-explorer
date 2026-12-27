@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Damage Meter**: the Damage tab counts all enemies, Large Only, or By Enemy. Each large enemy has its own line (Troll King (1), Troll King (2)), with the damage of every player on it; small ones of the same kind share a line. Works for the last quests too.
+- **Damage Meter**: encounters. The name of the quest at the bottom opens a list of the last quests and of every fight against large enemies in them, with its time; a skull marks the boss fights. An encounter shows the damage and DPS of each player on the large enemies only.
 - **How to Obtain** now covers the items the game's scripts give: Story, Quest and Map Event, with the chapter, quest or map on the item's page (Knight's Ark, passes, letters, quest ingredients).
 - **Costume pieces**: each costume lists the pieces the character is shown in, and each piece the costumes it belongs to.
 - Items with no way to get them say what the game uses them for (Costume Piece, Used in Quest, Worn by Characters), or No Known Source.

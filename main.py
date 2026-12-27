@@ -292,7 +292,7 @@ class Api:
         self._enp = Panel(self, 'enemy', EN_TITLE, (EN_W, EN_H), False, ['l', 24, 'b', 200])
         self._enp.fit_h, self._enp.whole = 76, True
         self._foe = None                             # the enemy window's reader
-        self._feed, self._names = None, ({}, {}, {}) # damage meter: its reader; names of quests, skills and enemies
+        self._feed, self._names = None, ({}, {}, {}, {})     # damage meter: its reader; names of quests, skills and enemies; bosses
 
     # ---------- settings ----------
     @property
@@ -428,18 +428,22 @@ class Api:
     # ---------- damage meter (core/meter.py): who dealt, took and healed how much, per quest ----------
     def _meter_names(self):
         """names for the damage meter: quests by the crc of their code, skills by command, enemies by chara_base id with
-        their size (large = the size class of the Enemies page above 0)"""
+        their size (large = the size class of the Enemies page above 0), and the names in the boss groups of each quest"""
         try:
-            names, sizes = self._dd.get('foe', {}).get('n', {}), {}
+            names, sizes, bosses = self._dd.get('foe', {}).get('n', {}), {}, {}
             for e in self._dd.get('enemies', []):
-                sizes[e['n'].split(' (')[0]] = max(sizes.get(e['n'].split(' (')[0], 0), e.get('size') or 0)
+                n = e['n'].split(' (')[0]
+                sizes[n] = max(sizes.get(n, 0), e.get('size') or 0)
+                for p in (p for v in e.get('vars', []) for p in v['places'] if p['t'] == 'boss' and p.get('q')):
+                    bosses.setdefault('%08x' % zlib.crc32(p['q'].encode()), set()).add(n)
             self._names = ({'%08x' % zlib.crc32(k.encode()): q['t'] for k, q in self._dd.get('quests', {}).items() if q.get('t')},
-                           command_names(self._fs), {int(k, 16): (n, sizes.get(n, 0) > 0) for k, n in names.items()})
+                           command_names(self._fs), {int(k, 16): (n, sizes.get(n, 0) > 0) for k, n in names.items()}, bosses)
         except Exception:
             traceback.print_exc()
 
-    def meter_view(self):
-        return self._feed.view(*self._names) if self._feed else dict(state='unsupported', quest=False, views=[])
+    def meter_view(self, have=''):
+        """have: past of the last answer the page got"""
+        return self._feed.view(*self._names, have) if self._feed else dict(state='unsupported', quest=False, views=[])
 
     def meter_reset(self):
         if self._feed:
