@@ -56,6 +56,7 @@ class Meter:
         self.rec, self.runs = False, 0  # the game has a quest record; quests started so far
         self.log = lambda *a: None
         self.hp, self.mp, self.cast = {}, {}, {}     # slot -> HP word, MP, slot -> what was logged about the unit
+        self.foe_at = {}                             # slot -> the last enemy seen there
 
     def u32(self, a):
         b = self.read(a, 4) if a else None
@@ -66,17 +67,18 @@ class Meter:
         self.skills = {t: {} for t in TABS}     # tab -> {key: {command: amount}}
         self.names, self.last = {}, {}          # key -> name, slot -> (key, name)
         self.tint = {}                          # name -> color number in this quest
+        self.foes = {}                          # character id of an enemy (its own in a quest) -> [base id, {key: {command: damage}}]
 
     def finish(self):
         """keeps the totals of the quest that ended"""
         self.kept = any(self.total.values())
         if self.kept:
-            self.past.insert(0, dict(id=self.qid, at=self.at, total=self.total, skills=self.skills, names=self.names, colors=self.tint))
+            self.past.insert(0, dict(id=self.qid, at=self.at, total=self.total, skills=self.skills, names=self.names, colors=self.tint, foes=self.foes))
             del self.past[KEEP:]
 
     def views(self):
         """what the window can show, newest first: the running count, then the finished quests"""
-        now = [dict(id='', at='', total=self.total, skills=self.skills, names=self.names, colors=self.tint)]
+        now = [dict(id='', at='', total=self.total, skills=self.skills, names=self.names, colors=self.tint, foes=self.foes)]
         return list(self.past) if self.done and self.kept else now + self.past
 
     # ---- quest start / end
@@ -243,15 +245,22 @@ class Meter:
             sb, st = (by & 255) - 1, (to & 255) - 1
             who = self._who(sb, units, objs) or self.last.get(sb)
             to_who = self._who(st, units, objs)
-            tab = self.count(who, to_who, cmd, flags, val, struct.unpack('>h', h[16:18])[0])
+            tab = self.count(who, to_who, cmd, flags, val, struct.unpack('>h', h[16:18])[0], None if to_who else self._foe(st, units, objs))
             self.log('hit', who[1] if who else 'enemy %d' % sb, '%08x' % cmd, st, val, '%04x' % flags, tab or '',
                      self._far(sb, units, objs), self._far(st, units, objs),
                      sb, h.hex(), a.hex(), to_who[1] if to_who else '')
 
-    def count(self, by, to, cmd, flags, val, mp=0):
+    def _foe(self, slot, units, objs):
+        """(character id, chara_base id) of the enemy in this slot; the last one seen there once it is gone"""
+        cid = U32.unpack(units[slot * 728:slot * 728 + 4])[0] if units and 0 <= slot < 40 else 0
+        if cid and objs.get(cid):
+            self.foe_at[slot] = (cid, self.u32(objs[cid] + 20))
+        return self.foe_at.get(slot)
+
+    def count(self, by, to, cmd, flags, val, mp=0, foe=None):
         """adds one hit; by / to = (key, name) of a player character, None = enemy. Damage: player -> enemy, for the
         attacker. Taken: enemy -> player, for the one hit. Healing and MP: player -> player, for the one who used it
-        (HP and MP gained). MP drained from an enemy is not counted."""
+        (HP and MP gained). MP drained from an enemy is not counted. foe: (character id, base id) of the enemy hit"""
         if (cmd in STEAL and flags & 0x100) or not (by or to):
             return None
         got = [('Healing', by, val), ('MP', by, mp)] if by and to else [('Damage', by, val)] if by else [('Taken', to, val)]
@@ -268,6 +277,9 @@ class Meter:
             self.total[tab][k] = self.total[tab].get(k, 0) + v
             sk = self.skills[tab].setdefault(k, {})
             sk[cmd] = sk.get(cmd, 0) + v
+            if tab == 'Damage':
+                f = self.foes.setdefault(*((foe[0], [foe[1], {}]) if foe else (0, [0, {}])))[1].setdefault(k, {})
+                f[cmd] = f.get(cmd, 0) + v
         return got[0][0]
 
     def _far(self, slot, units, objs):
@@ -321,7 +333,7 @@ def replay(path):
         quests.append(cur)              # closed in the middle of the quest
     m = Meter(lambda a, n: None)
     for q in quests:
-        slots = {}
+        slots, foes = {}, {}
         for r in q:
             if r[1] == 'unit' and r[3] != 'enemy':
                 slots[r[2]] = r[3]
@@ -333,11 +345,13 @@ def replay(path):
             try:
                 if r[1] == 'reset':
                     m.reset()
+                elif r[1] == 'unit':
+                    foes[r[2]] = (int(r[4], 16), int(r[5][40:48], 16)) if r[3] == 'enemy' else None
                 elif r[1] == 'hit':
                     by = None if r[2].startswith('enemy ') else r[2]
                     to = r[13] if len(r) > 13 else slots.get(r[4])      # newer logs name the target
                     m.count(by and (by, by), to and (to, to), int(r[3], 16), int(r[6], 16), int(r[5]),
-                            struct.unpack('>h', bytes.fromhex(r[11][32:36]))[0])
+                            struct.unpack('>h', bytes.fromhex(r[11][32:36]))[0], foes.get(r[4]))
             except (IndexError, ValueError, struct.error):
                 continue                # a line cut short
         m.finish()
@@ -413,14 +427,45 @@ class Feed(threading.Thread):
                 err = e
             time.sleep(.05 if self.state == 'ok' else .5)
 
+    @staticmethod
+    def _skills(cmds, skills):
+        sk = {}
+        for c, x in cmds.items():
+            k = skills.get(c) or 'Other'
+            sk[k] = sk.get(k, 0) + x
+        return sorted(sk.items(), key=lambda r: -r[1])
+
+    def _foes(self, v, col, skills, enemies):
+        """(damage to the large enemies by player, damage by enemy). Every large enemy has a row, numbered in the order they
+        were hit when several have one name; the small ones of one name share a row, below the large ones"""
+        big, rows, nth = {}, {}, {}
+        for cid, (base, by) in v['foes'].items():
+            name, large = enemies.get(base) or ('Other', False)
+            r = rows.setdefault((name, cid if large else 0), dict(id='%d %s' % (cid if large else 0, name), name=name, big=large, k=0, by={}))
+            r['k'] += 1
+            if large:
+                nth.setdefault(name, []).append(r)
+            for p, cmds in by.items():
+                r['by'][p] = r['by'].get(p, 0) + sum(cmds.values())
+                for c, x in cmds.items() if large else ():
+                    big.setdefault(p, {})[c] = big.get(p, {}).get(c, 0) + x
+        for l in nth.values():
+            for i, r in enumerate(l if len(l) > 1 else []):
+                r['name'] += ' %d' % (i + 1)
+        who = v['names']
+        return (sorted((dict(name=who[p], n=sum(c.values()), c=col[who[p]], sk=self._skills(c, skills)) for p, c in big.items()), key=lambda r: -r['n']),
+                sorted((dict(id=r['id'], big=r['big'], name=r['name'] + (' ×%d' % r['k'] if r['k'] > 1 else ''), n=sum(r['by'].values()),
+                             by=sorted(([who[p], x, col[who[p]]] for p, x in r['by'].items()), key=lambda y: -y[1])) for r in rows.values()), key=lambda r: (not r['big'], -r['n'])))
+
     def reset(self):
         with self.lock:
             self.m.reset()
             self.m.done = False
             self.m.log('reset', '')
 
-    def view(self, quests, skills):
-        """quests: {id: name}, skills: {command: name}. The ranks and copies of a skill with one name are one row."""
+    def view(self, quests, skills, enemies=None):
+        """quests: {id: name}, skills: {command: name}, enemies: {base id: (name, large)}. The ranks and copies of a skill with
+        one name are one row."""
         m, out = self.m, []
         with self.lock:
             views = m.views()
@@ -431,10 +476,7 @@ class Feed(threading.Thread):
                 for t in TABS:
                     tabs[t] = rows = []
                     for name, n, cmds in m.rows(t, v):
-                        sk = {}
-                        for c, x in cmds.items():
-                            k = skills.get(c) or 'Other'
-                            sk[k] = sk.get(k, 0) + x
-                        rows.append(dict(name=name, n=n, c=col[name], sk=sorted(sk.items(), key=lambda r: -r[1])))
+                        rows.append(dict(name=name, n=n, c=col[name], sk=self._skills(cmds, skills)))
+                tabs['Large'], tabs['Foes'] = self._foes(v, col, skills, enemies or {})
                 out.append(dict(name=quests.get(v['id'], 'Quest') if v['id'] else '', at=v['at'], tabs=tabs))
             return dict(state=self.state, quest=m.playing(), run=m.runs, views=out)

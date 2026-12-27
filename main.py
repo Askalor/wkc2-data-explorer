@@ -292,7 +292,7 @@ class Api:
         self._enp = Panel(self, 'enemy', EN_TITLE, (EN_W, EN_H), False, ['l', 24, 'b', 200])
         self._enp.fit_h, self._enp.whole = 76, True
         self._foe = None                             # the enemy window's reader
-        self._feed, self._names = None, ({}, {})     # damage meter: its reader; names of quests and skills
+        self._feed, self._names = None, ({}, {}, {}) # damage meter: its reader; names of quests, skills and enemies
 
     # ---------- settings ----------
     @property
@@ -427,10 +427,14 @@ class Api:
 
     # ---------- damage meter (core/meter.py): who dealt, took and healed how much, per quest ----------
     def _meter_names(self):
-        """names for the damage meter: quests by the crc of their code, skills by command"""
+        """names for the damage meter: quests by the crc of their code, skills by command, enemies by chara_base id with
+        their size (large = the size class of the Enemies page above 0)"""
         try:
+            names, sizes = self._dd.get('foe', {}).get('n', {}), {}
+            for e in self._dd.get('enemies', []):
+                sizes[e['n'].split(' (')[0]] = max(sizes.get(e['n'].split(' (')[0], 0), e.get('size') or 0)
             self._names = ({'%08x' % zlib.crc32(k.encode()): q['t'] for k, q in self._dd.get('quests', {}).items() if q.get('t')},
-                           command_names(self._fs))
+                           command_names(self._fs), {int(k, 16): (n, sizes.get(n, 0) > 0) for k, n in names.items()})
         except Exception:
             traceback.print_exc()
 
@@ -451,12 +455,14 @@ class Api:
 
     def panel_settings(self, key):
         p = self._panel(key)
-        return dict(p.settings(), live=self._conf.get('live', True), parts=p.get('show_parts', True))
+        return dict(p.settings(), live=self._conf.get('live', True), parts=p.get('show_parts', True), of=p.get('of', 'Damage'))
 
     def panel_pref(self, key, name, value):
-        """on, font, mode, opacity or parts (enemy: show the body parts)"""
+        """on, font, mode, opacity, parts (enemy: show the body parts) or of (meter: Damage, Large or Foes)"""
         if name == 'parts':
             self._panel(key).put('show_parts', bool(value))
+        elif name == 'of':
+            self._panel(key).put('of', value if value in ('Large', 'Foes') else 'Damage')
         else:
             self._panel(key).pref(name, value)
         return self.panel_settings(key)

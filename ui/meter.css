@@ -5,6 +5,10 @@
 .dm-tabs button{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:5px 4px 6px;color:var(--dim);font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
 .dm-tabs button:hover{color:var(--mute)}
 .dm-tabs button.on{color:var(--text);border-color:#3d7cf5}
+.dm-of{display:flex;flex:none;gap:3px;padding:6px 7px 0}
+.dm-of button{flex:1;padding:3px 4px;border-radius:4px;color:var(--dim);font-size:.92em;font-weight:600;white-space:nowrap}
+.dm-of button:hover{color:var(--mute)}
+.dm-of button.on{background:#25304a;color:var(--text)}
 .dm-list{flex:1;min-height:0;overflow-y:auto}
 .dm-list::-webkit-scrollbar{width:6px}.dm-list::-webkit-scrollbar-thumb{background:#2d3546;border-radius:3px}
 .dm-in{padding:5px 7px;min-height:40px}
