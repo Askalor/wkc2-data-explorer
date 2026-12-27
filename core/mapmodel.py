@@ -216,7 +216,7 @@ def _joined(M):
     out, last = [], {}
     for m in M:
         n = len(m['p']) // 3
-        key = (m['mat'], m.get('cs')) + tuple(len(m[k]) == w * n for k, w in (('n', 3), ('uv', 2), ('uv2', 2), ('uv3', 2), ('tg', 4), ('c', 4)))
+        key = (m['mat'], m.get('cs'), m.get('nc')) + tuple(len(m[k]) == w * n for k, w in (('n', 3), ('uv', 2), ('uv2', 2), ('uv3', 2), ('tg', 4), ('c', 4)))
         d = last.get(key)
         if d is None or len(d['p']) // 3 + n > 65535:
             d = last[key] = dict(m, **{k: list(m[k]) for k in ('p', 'n', 'uv', 'uv2', 'uv3', 'tg', 'c', 'i')})
@@ -236,39 +236,22 @@ def _b64(kind, vals):
     return base64.b64encode(a.tobytes()).decode()
 
 
-def _way(pack):
-    """joint name -> [its name and those of the joints it hangs from]"""
-    bones = model3d.skeleton(pack['a.p3msk']) if pack.get('a.p3msk') else None
-    up = {}
-    for k, n in enumerate(bones['names'] if bones else []):
-        p = bones['parents'][k]
-        up[n] = (up.get(bones['names'][p], []) if 0 <= p < k else []) + [n]
-    return up
+# how the game draws a mesh by its mark (+0x34), table 0x11b1fbc: bits 0-2 drawn near / at middle distance / far, bits 3-5 casts
+# its shadow at those distances. 0-5 drawn and casting, 8-13 only casting, 14-19 only drawn; 22-33 the same for the
+# meshes that glow (byte table 0x11b1f98)
+_MARKS = (0x09, 0x12, 0x24, 0x1b, 0x36, 0x3f, 0, 0, 0x08, 0x10, 0x20, 0x18, 0x30, 0x38, 0x01, 0x02, 0x04, 0x03, 0x06, 0x07, 0, 0,
+          0x09, 0x12, 0x24, 0x1b, 0x36, 0x3f, 0x01, 0x02, 0x04, 0x03, 0x06, 0x07)
 
 
 def _drawn(pack):
-    """the meshes of a model the viewer shows: without collision (joints __a00…), the pieces that only cast a shadow
-    (mark 8, joints shadow…) and the far versions of a model that also has its near one: by the mesh's mark (+0x34: 0
-    near, 1 middle, 2 far, 3 always) and by joint name (high / mid / low). Marks read in the files, not in the code"""
-    M, up = meshes(pack), _way(pack)
-    way = lambda m: up.get(m['joint'], [m['joint']])
-    M = [m for m in M if m['mark'] != 8 and not any(n.startswith('__') or re.match(r'shadow(\d*|_obj)$', n) for n in way(m))]
-    near = any(n.startswith('high') or n.endswith('_high') for m in M for n in way(m))
-    best = min((m['mark'] for m in M if m['mark'] < 3), default=0)
-    out = []
-    for m in M:
-        if m['mark'] in (1, 2) and m['mark'] > best:
-            continue
-        if near and any(n in ('mid', 'low', 'far') or n.endswith(('_mid', '_low')) for n in way(m)):
-            continue
-        out.append(m)
-    return out
-
-
-def _casters(pack):
-    """the pieces of a model made only to cast its shadow; [] = the model casts with the meshes that are drawn"""
-    up = _way(pack)
-    return [m for m in meshes(pack) if m['i'] and (m['mark'] == 8 or any(re.match(r'shadow(\d*|_obj)$', n) for n in up.get(m['joint'], [m['joint']])))]
+    """the meshes of a model the viewer shows or casts shadows with, as the game uses them near the camera (_MARKS): cs = only
+    casts, nc = drawn but casts nothing"""
+    M = [(m, _MARKS[m['mark']] if m['mark'] < len(_MARKS) else 0) for m in meshes(pack)]
+    seen = 0
+    for m, f in M:
+        seen |= f & 7
+    near = seen & -seen or 1
+    return [dict(m, cs=int(not f & near), nc=int(not f & near << 3)) for m, f in M if f & (near | near << 3)]
 
 
 def cast_objects(d):
@@ -302,7 +285,7 @@ def part_model(fs, path, shader=None):
     root, folder = path.rsplit('/', 1)[0], path.rsplit('/', 2)[-2]
     share = '%s/s_diorama_parts_%s' % (root, folder)
     drawn = [m for pk in packs.values() for m in _drawn(pk)
-             if m['i'] and not any(t and t.endswith('_shadow') for t in (mats.get(m['mat']) or {}).get('textures') or [])]
+             if m['i'] and not m['cs'] and not any(t and t.endswith('_shadow') for t in (mats.get(m['mat']) or {}).get('textures') or [])]
     want = {t for m in drawn for t in (mats.get(m['mat']) or {}).get('textures') or [] if t}
     raw = {}
 
@@ -720,6 +703,8 @@ def part_data(x, k, P):
         q['t3'] = _b64('f', x['uv3'])
     if x.get('cs'):
         q['cs'] = 1
+    if x.get('nc'):
+        q['nc'] = 1
     return q
 
 
@@ -848,9 +833,7 @@ def scene(fs, code, shader=None):
                 except Exception as e:
                     out['skipped'].append('%s: %r' % (n, e))
                     drawn = []
-                parts = [part(x, src[1]) for x in _joined([x for x in drawn if x['i'] and has_picture(x['mat'], src[1])])]
-                if drawn and any(flag.values()):
-                    parts += [part(x, src[1]) for x in _joined([dict(x, cs=1) for x in _casters(src[0])])]
+                parts = [part(x, src[1]) for x in _joined([x for x in drawn if x['i'] and (x['cs'] or has_picture(x['mat'], src[1]))])]
                 place[key] = len(out['models'])
                 out['models'].append(dict(name=n, parts=parts))
             uses.setdefault((place[key], flag.get(n, False), node if (own_crc, node) in switched else 0), []).extend(m)

@@ -605,4 +605,7 @@ def chara_light(data):
         nums = [float(x) for x in re.findall(r'[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?', m.group(3))][2 if m.group(1) == 'VSFS' else 1:]
         if m.group(2) in CHARA_LIGHT_KEYS and nums:
             out[m.group(2)] = nums
+    m = re.search(r'^[ \t]*MULTI_PARAM[ \t]+"CHARA_BLOOM_CLR"[ \t]*,([-+0-9.eE, \t]+)', text, re.M)
+    if m:                                        # how much the glow brightens the whole picture (0x524c54, used at 0x4c31ac)
+        out['CHARA_BLOOM_CLR'] = [float(x) for x in re.findall(r'[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?', m.group(1))]
     return out

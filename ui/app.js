@@ -1821,7 +1821,7 @@ P.map3d = (code, quest = '') => {
     }
   });
   return page(`<h1>${esc(mname(code))}</h1><div class="m3head"><label>Map <select id="m3pick"><option>${esc(mname(code))}</option></select></label><label hidden title="The map as the quest finds it when it begins: time of day, open and closed parts, start, NPCs and enemies">Quest <select id="m3quest"></select></label></div>` +
-    `<p class="sub">Test ${PROV}: models, textures, shaders, light and fog come from the game files. The NPCs have average body and face proportions and stand still. Not shown yet: the soft glow of the picture and effects such as falling snow.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
+    `<p class="sub">Test ${PROV}: models, textures, shaders, light and fog come from the game files. The NPCs have average body and face proportions and stand still. Not shown yet: effects such as falling snow.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
 };
 
 // ---------- gathering ----------

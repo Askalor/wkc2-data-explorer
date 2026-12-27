@@ -4,9 +4,10 @@
 // Drawn with the game's own shaders (scene.programs, core.rsx) and the light, fog and water values of the map's light
 // file (.vsc). Shadows: the pieces the game marks as casters, seen from the light file's shadow direction into a depth
 // picture that the game's shaders read. Water: the scene mirrored at the height of the nearest water. Ours: the size of the
-// shadow area and picture. Not drawn: the soft focus over the whole picture.
+// shadow area and picture. Glow: the game's soft focus (0xc24fd0): the materials that glow write how much into the picture's
+// alpha; the picture × alpha is blurred at 512 × 320 and added over it.
 function viewMap(canvas, scene, on) {
-  const gl = canvas.getContext('webgl2', {antialias: true, alpha: false});
+  const gl = canvas.getContext('webgl2', {antialias: false, alpha: false});
   if (!gl) return null;
   const dxt = gl.getExtension('WEBGL_compressed_texture_s3tc'), aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   const raw = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
@@ -120,9 +121,9 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
       const [n, r] = F, a0 = F[5], a1 = F[6], md = F[7] ?? n, ma = F[8] ?? a0, d = n - r;
       v[232] = d * d > 1e-4 ? [(a0 - a1) / d, (r * a0 - n * a1) / (r - n), a0, a1] : [0, 0, a0, a1];
       v[234] = [a0, ma, a1, d * d > 1e-4 ? (md - n) / (r - n) : 0]; v[233] = col(F, 2); v[235] = F.length > 11 ? col(F, 9) : col(F, 2);
-      const H = m.HFOG;                             // height fog (0x4db588, 0x4db604, 0x4db650)
+      const H = m.HFOG;                             // height fog (0x4db588, 0x4db604, 0x4db650): ground, middle height, full height (0x5260cc)
       if (H && H.length > 14) {
-        const [base, high, mid, b0, b1, b2, all, from, to] = H.slice(6), k = high * high > 1e-4, w = (to - from) ** 2 > 1e-4;
+        const [base, mid, high, b0, b1, b2, all, from, to] = H.slice(6), k = high * high > 1e-4, w = (to - from) ** 2 > 1e-4;
         v[94] = [k ? (b0 - b2) / -high : 0, k ? b0 : 0, base, all]; v[95] = [b0, b1, b2, k ? mid / high : 1e30];
         v[96] = w ? [1 / (to - from), -from / (to - from), 0, 0] : [0, 1, 0, 0]; v[97] = [H[0], H[1], H[2], 1]; v[98] = [H[3], H[4], H[5], 1];
       }
@@ -138,12 +139,15 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
     // SHADOW_PARAM: 7…9 the way to the light that casts, 10 how far along its normal a surface is read (0x525afc)
     const q = m.SHADOW_PARAM; v[74] = [q?.[10] ?? 0.5, 0, 0, 0];
     v[75] = f[43] = v[219] || v[236]; v[224] = [1, 1, 1, 1]; v[165] = v[167] = [1, 1, 1, 1]; f[125] = [1, 1, 0, 0]; f[13] = [0, 0, 0, 0.5]; f[64] = [1000, 50, 0, 0];      // the last: shore water fades where its depth equals the ground's, never here
-    return {v, f, sun: q?.length > 9 ? q.slice(7, 10) : null, fog: v[233] ? v[233].slice(0, 3) : col(m.BGCOLOR2 || [140, 170, 210]).slice(0, 3)};
+    // glow: a little of the whole picture, and 5.0 × what glows (INIT_GLARE_PARAM 5.0, 0.6, 1.0, 0.2 of game_system_setting.cfg:
+    // all, characters, effects, maps)
+    v[185] = c.CHARA_BLOOM_CLR || [0, 0, 0, 0]; f[104] = [(m.HDR_SHADOW || [0.3])[0], 5, 0.2, 0];
+    return {v, f, soft: !!L && (m.ENABLE_SOFTFOCUS || [1])[0] !== 0, levels: m.LEVELS?.[9] ? m.LEVELS : null, sun: q?.length > 9 ? q.slice(7, 10) : null, fog: v[233] ? v[233].slice(0, 3) : col(m.BGCOLOR2 || [140, 170, 210]).slice(0, 3)};
   }
   const lights = (scene.light?.files || []).map(registers), noLight = registers(null);
   let cur = null, zone = null;                       // the light now, and the file it goes to
   const mixTo = (a, b, k) => {                       // towards the light of another zone (how the game passes from one to the other was not read)
-    const o = {v: {}, f: {}, sun: b.sun, fog: a.fog.map((x, i) => x + (b.fog[i] - x) * k)};
+    const o = {v: {}, f: {}, sun: b.sun, soft: b.soft, levels: b.levels, fog: a.fog.map((x, i) => x + (b.fog[i] - x) * k)};
     ['v', 'f'].forEach(t => Object.keys(b[t]).forEach(r => { const p = a[t][r]; o[t][r] = p ? b[t][r].map((x, i) => p[i] + (x - p[i]) * k) : b[t][r]; }));
     return o;
   };
@@ -172,11 +176,11 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
       if (/^map_river/.test(mt.shader || '')) { wy = 0; for (let k = 1; k < p.length; k += 3) wy += p[k] / n; }
       if (c) for (let k = 3; k < c.length; k += 4) if (c[k] < 250) { full = false; break; }
       const solid = mt.eq[3] === 0 || !!mt.t2 || (mt.eq[3] === 5 && full && DXT1.has(mt.t)), B = a => (a ? buf(a) : null);
-      return {m: mt, solid, cs: !!q.cs, wy, n: i.length, p: buf(p), i: buf(i, gl.ELEMENT_ARRAY_BUFFER), t: B(t), c: B(c), g: B(g), tg: B(tg), t2: B(t2) || B(t), t3: B(t3) || B(t2) || B(t)};
+      return {m: mt, solid, cs: !!q.cs, nc: !!q.nc, wy, n: i.length, p: buf(p), i: buf(i, gl.ELEMENT_ARRAY_BUFFER), t: B(t), c: B(c), g: B(g), tg: B(tg), t2: B(t2) || B(t), t3: B(t3) || B(t2) || B(t)};
     });
-    // what casts its shadow: the pieces made for it, else those that are drawn, without the see-through ones
+    // what casts its shadow: the pieces made only for it and the drawn ones that cast (their mark), without the see-through ones
     const own = parts.filter(q => q.cs), seenOnes = parts.filter(q => !q.cs);
-    return {name: m.name, parts: seenOnes, cast: own.length ? own : seenOnes.filter(q => q.wy == null && (q.solid || (q.m.afunc !== 7 && q.m.write))), water: seenOnes.find(q => q.wy != null), r};
+    return {name: m.name, parts: seenOnes, cast: own.concat(seenOnes.filter(q => !q.nc && q.wy == null && (q.solid || (q.m.afunc !== 7 && q.m.write)))), water: seenOnes.find(q => q.wy != null), r};
   };
   const M = scene.models.map(addModel);
   // every use of a model: its matrix (3 axis rows, position)
@@ -211,7 +215,7 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
   }
   let eye = [0, 60, 0], yaw = 0, pitch = -0.15, far = 9000, lo, hi;
   const GL_FACT = [gl.ZERO, gl.ONE, gl.SRC_COLOR, gl.ONE_MINUS_SRC_COLOR, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.DST_ALPHA, gl.ONE_MINUS_DST_ALPHA, gl.DST_COLOR, gl.ONE_MINUS_DST_COLOR, gl.SRC_ALPHA_SATURATE];
-  const GL_EQ = [gl.FUNC_ADD, gl.FUNC_ADD, gl.FUNC_ADD, gl.FUNC_SUBTRACT, gl.FUNC_REVERSE_SUBTRACT];
+  const GL_EQ = [gl.FUNC_ADD, gl.MIN, gl.MAX, gl.FUNC_SUBTRACT, gl.FUNC_REVERSE_SUBTRACT];
   const isSky = b => /^sk\d/.test(b.name);
   function bounds() {
     lo = [1e9, 1e9, 1e9]; hi = [-1e9, -1e9, -1e9];
@@ -251,7 +255,7 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
       cbuf = {p: buf(T3), c: buf(c)}; cn = T3.length / 3;
     }
     gl.uniformMatrix4fv(U.vp, false, V); gl.uniform1f(U.sky, 1); gl.uniform1f(U.ht, 0); gl.uniform1f(U.two, 0); gl.uniform1f(U.cut, 0); gl.uniform1f(U.solid, 0);
-    gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ZERO); gl.depthMask(false);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-3, -300);
     for (let k = 1; k < 13; k++) { gl.disableVertexAttribArray(k); gl.vertexAttribDivisor(k, 0); }
     gl.vertexAttrib4f(1, 0, 0, 0, 0);
@@ -363,16 +367,80 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
       paint(W, W0, e, true, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
-    gl.viewport(0, 0, w, h);
+    const own = picture(w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, own.fb); gl.viewport(0, 0, w, h);
     paint(V, S0, eye, false, wet ? mir.t : null);
     if (seeCol && T3?.length) drawCol(V);
+    glow(own);
     // where a place of the map is on screen: [x, y in pixels, distance], null when it is behind the eye
     const place = q => { const c = V[3] * q[0] + V[7] * q[1] + V[11] * q[2] + V[15]; return c < 1 ? null : [((V[0] * q[0] + V[4] * q[1] + V[8] * q[2] + V[12]) / c + 1) / 2 * canvas.clientWidth, (1 - (V[1] * q[0] + V[5] * q[1] + V[9] * q[2] + V[13]) / c) / 2 * canvas.clientHeight, c]; };
     on?.({eye, yaw, pitch, stats, place});
   }
+  // ---------- the glow ----------
+  // the picture is drawn in its own place first, since its alpha says what glows
+  let pic = null, gp = null;
+  const target = (w, h) => {
+    const t = gl.createTexture(), fb = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(([n, v]) => gl.texParameteri(gl.TEXTURE_2D, n, v));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    return {t, fb, w, h};
+  };
+  function picture(w, h) {
+    if (pic && pic.w === w && pic.h === h) return pic;
+    if (pic) { gl.deleteTexture(pic.out.t); gl.deleteFramebuffer(pic.out.fb); gl.deleteRenderbuffer(pic.c); gl.deleteRenderbuffer(pic.d); gl.deleteFramebuffer(pic.fb); }
+    gl.activeTexture(gl.TEXTURE0);
+    pic = {w, h, out: target(w, h), fb: gl.createFramebuffer(), c: gl.createRenderbuffer(), d: gl.createRenderbuffer()};
+    const n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pic.fb);
+    [[pic.c, gl.RGBA8, gl.COLOR_ATTACHMENT0], [pic.d, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].forEach(([b, k, at]) => {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, b); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, k, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, b);
+    });
+    return pic;
+  }
+  // as hs_extract, hs_gauss (twice), hs_blur and hs_composi do it. hs_blur keeps half of the glow of the frame before:
+  // this page draws only when something changes, so it goes round until the glow has settled
+  function glow(p) {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, p.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, p.out.fb);
+    gl.blitFramebuffer(0, 0, p.w, p.h, 0, 0, p.w, p.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.activeTexture(gl.TEXTURE0);
+    if (!gp) {
+      const V = sh(gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 u; void main() { u = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }');
+      const mk = f => {
+        const g = gl.createProgram(); gl.attachShader(g, V); gl.attachShader(g, sh(gl.FRAGMENT_SHADER, 'precision highp float; varying vec2 u; uniform sampler2D a, b; uniform vec2 d;\n' + f));
+        gl.bindAttribLocation(g, 0, 'p'); gl.linkProgram(g); gl.useProgram(g); gl.uniform1i(gl.getUniformLocation(g, 'a'), 0); gl.uniform1i(gl.getUniformLocation(g, 'b'), 1);
+        const u = {}; ['d', 'c', 'k', 'l', 'lo', 'hi', 'gm'].forEach(n => { u[n] = gl.getUniformLocation(g, n); });
+        return {g, u};
+      };
+      gp = {
+        take: mk('vec3 q(vec2 o) { vec4 c = texture2D(a, u + o); return c.rgb * c.a; } void main() { gl_FragColor = vec4((q(vec2(0.0)) + q(vec2(d.x, 0.0)) + q(vec2(-d.x, 0.0)) + q(vec2(0.0, d.y)) + q(vec2(0.0, -d.y))) * 0.2, 1.0); }'),
+        gauss: mk('vec4 q(float k) { return texture2D(a, u + d * k) + texture2D(a, u - d * k); } void main() { gl_FragColor = texture2D(a, u) * 0.15317 + q(1.0) * 0.144893 + q(2.0) * 0.122649 + q(3.0) * 0.092902 + q(4.0) * 0.06297; }'),
+        blur: mk('vec3 q(vec2 o) { return texture2D(b, u + o).rgb; } void main() { gl_FragColor = vec4(texture2D(a, u).rgb * 0.7 + (q(vec2(0.0)) + q(2.0 * d) + q(4.0 * d) + q(-2.0 * d) + q(-4.0 * d)) * 0.1, 1.0); }'),
+        mix: mk('uniform vec3 c, lo, hi, gm; uniform float k, l; void main() { vec3 x = min(texture2D(a, u).rgb * (c + 1.0) + texture2D(b, u).rgb * k, 1.0); if (l > 0.5) x = pow(clamp((x - lo) / (hi - lo), 0.0, 1.0), 1.0 / gm); gl_FragColor = vec4(x, 1.0); }'),
+        quad: buf(new Float32Array([-1, -1, 3, -1, -1, 3])), va: gl.createVertexArray(), a: target(512, 320), b: target(512, 320), c: target(512, 320), e: target(512, 320),
+      };
+      gl.bindVertexArray(gp.va); gl.bindBuffer(gl.ARRAY_BUFFER, gp.quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    }
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(gp.va);
+    const go = (m, to, a, b, dx, dy) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.fb : null); gl.viewport(0, 0, to ? to.w : p.w, to ? to.h : p.h); gl.useProgram(m.g);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, b || black); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, a); gl.uniform2f(m.u.d, dx, dy); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    const L = cur, soft = !!L?.soft;
+    if (soft) {
+      go(gp.take, gp.a, p.out.t, null, 1 / 1280, 1 / 720);
+      go(gp.gauss, gp.b, gp.a.t, null, 0, 1 / 320); go(gp.gauss, gp.a, gp.b.t, null, 1 / 512, 0);
+      for (let i = 0; i < 6; i++) { go(gp.blur, gp.c, gp.a.t, gp.e.t, 1 / 512, 1 / 320); [gp.c, gp.e] = [gp.e, gp.c]; }
+    }
+    const m = gp.mix, c = soft ? L.v[185] : [0, 0, 0], v = L?.levels; gl.useProgram(m.g);
+    gl.uniform3f(m.u.c, c[0], c[1], c[2]); gl.uniform1f(m.u.k, soft ? L.f[104][1] : 0); gl.uniform1f(m.u.l, v ? 1 : 0);
+    if (v) { gl.uniform3f(m.u.lo, ...v.slice(0, 3)); gl.uniform3f(m.u.hi, ...v.slice(3, 6)); gl.uniform3f(m.u.gm, ...v.slice(6, 9)); }
+    go(m, null, p.out.t, gp.e.t, 0, 0);
+    gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST);
+  }
   function paint(V, S0, eye, mirrored, water) {
     const f = 1 / Math.tan(0.5), asp = canvas.width / canvas.height, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    gl.disable(gl.BLEND); gl.clearColor(...FOG, 1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND); gl.clearColor(...FOG, 0); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
     gl.useProgram(pr); gl.uniform3fv(U.eye, eye); gl.uniform3fv(U.fog, FOG); gl.uniform1f(U.far, far);
     // the uses in sight, once for all the parts of a model: not behind the eye, not outside the sides, not too small
     const seen = (u, s) => {
@@ -436,7 +504,9 @@ float shd(vec4 p) { vec3 q = p.xyz / p.w; if (u_shs < 1.0 || q.z >= 1.0 || q.x <
       // of 50 units (materials named …zp1 to …zp5 = 256 to 1280)
       if (m.off && !s) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-m.off / 256, -50 * m.off / 256); } else gl.disable(gl.POLYGON_OFFSET_FILL);
       if (m.cull && !s) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
-      if (q.solid) gl.disable(gl.BLEND); else { gl.enable(gl.BLEND); gl.blendEquation(GL_EQ[m.eq[0]] ?? gl.FUNC_ADD); gl.blendFunc(GL_FACT[m.eq[2]] ?? gl.SRC_ALPHA, GL_FACT[m.eq[3]] ?? gl.ONE_MINUS_SRC_ALPHA); }
+      // the alpha has its own blending: it stays 0 but for the materials that glow
+      gl.enable(gl.BLEND); gl.blendEquationSeparate(q.solid ? gl.FUNC_ADD : GL_EQ[m.eq[0]] ?? gl.FUNC_ADD, GL_EQ[m.eq[1]] ?? gl.FUNC_ADD);
+      gl.blendFuncSeparate(q.solid ? gl.ONE : GL_FACT[m.eq[2]] ?? gl.SRC_ALPHA, q.solid ? gl.ZERO : GL_FACT[m.eq[3]] ?? gl.ONE_MINUS_SRC_ALPHA, GL_FACT[m.eq[4]] ?? gl.ZERO, GL_FACT[m.eq[5]] ?? gl.ZERO);
       }
       let va = u.vao.get(q);
       if (!va) {                                    // where the vertex values and the places come from, kept for the next frames
