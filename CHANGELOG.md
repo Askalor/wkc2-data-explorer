@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6-alpha.1] - 2026-12-27
+
 ### Added
 - **Damage Meter**: the Damage tab counts all enemies, Large Only, or By Enemy. Each large enemy has its own line (Troll King (1), Troll King (2)), with the damage of every player on it; small ones of the same kind share a line. Works for the last quests too.
 - **Damage Meter**: encounters. The name of the quest at the bottom opens a list of the last quests and of every fight against large enemies in them, with its time; a skull marks the boss fights. An encounter shows the damage and DPS of each player on the large enemies only.
@@ -482,7 +484,8 @@ First preview release (early development).
 - Table inspector for any raw `.cfg.bin` table in the game.
 - Documentation of the game data formats (`docs/FORMATS.md`).
 
-[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.5-alpha.1...HEAD
+[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.6-alpha.1...HEAD
+[0.1.6-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.5-alpha.1...v0.1.6-alpha.1
 [0.1.5-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.4-alpha.1...v0.1.5-alpha.1
 [0.1.4-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.3-alpha.1...v0.1.4-alpha.1
 [0.1.3-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.2-alpha.1...v0.1.3-alpha.1
