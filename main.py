@@ -795,14 +795,30 @@ class Api:
             traceback.print_exc()
             return None
 
-    def map3d_person(self, k):
+    def map3d_weather(self, code):
+        """the snow and rain of a map: [[model as the viewer takes it, [[block name, matrices]], time of day kind or None]]"""
+        if not self._fs or not re.fullmatch(r'\w+', str(code or '')):
+            return []
+        out, maker = [], people.People(self._fs)
+        try:
+            for e in mapmodel.weather(self._fs, code):
+                a = mapmodel.effect(maker, e['path'], self._shaders().program)
+                if a:
+                    out.append([a, e['blocks'], e['time']])
+        except Exception:
+            traceback.print_exc()
+        return out
+
+    def map3d_person(self, k, moving=False):
         """person k of the last map3d_quest as the viewer takes it (core.mapmodel.actor), None when the files
-        of its model are not in the game folder"""
+        of its model are not in the game folder; moving: only how it moves (core.mapmodel.motion)"""
         maker, rows = self.__dict__.get('_people') or (None, [])
         if not maker or not 0 <= int(k) < len(rows) or not rows[int(k)][0]:
             return None
         path, motion, extra = rows[int(k)]
         try:
+            if moving:
+                return mapmodel.motion(maker, path, motion, [maker.pack(x) for x in extra])
             return mapmodel.actor(maker, path, motion, [maker.pack(x) for x in extra], self._shaders().program)
         except Exception:
             traceback.print_exc()

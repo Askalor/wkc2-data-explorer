@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **3D Maps (Test)**: houses, trees, statues and rocks cast shadows, with the direction and color of the map's own light, and water mirrors the scene around it.
 - **3D Maps (Test)**: Time, on the maps with more than one time of day or weather (Morning, Day, Evening, Night, Rain, Cloudy): changes the light, the fog and the sky.
-- **3D Maps (Test)**: the NPCs themselves, with their own clothes, hair, face and colors, and their names over them. Body and face proportions are average, and they stand still.
+- **3D Maps (Test)**: the NPCs themselves, with their own clothes, hair, face, colors, height and body and face proportions, and their names over them. NPC Motion (off at first) makes the ones near the camera move.
+- **3D Maps (Test)**: falling snow and rain, in the places where the game has them.
 - **3D Maps (Test)**: the game's glow: lamps, fire, crystals and lit windows shine, and the whole picture is as bright as in the game.
 - **3D Maps (Test)**: Quest, next to Map. Opens the map as the quest finds it when it begins: time of day or weather, parts of the map open or closed, where the party starts, its NPCs, and the enemies at their spawn points.
 

@@ -1768,20 +1768,20 @@ P.map3d = (code, quest = '') => {
     box.innerHTML = '<canvas></canvas><div class="m3bar">' +
       (areas.length > 1 ? `<label>${cfg.l} <select>${areas.map((a, k) => `<option value="${k}">${a[0]}</option>`).join('')}</select></label>` : '') +
       (times.length > 1 ? `<label>Time <select class="m3time">${times.map((t, k) => `<option value="${k}"${k === time ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : '') +
-      `<button class="btn sm">Reset View</button><label title="On: the camera stops at walls and floors. Off: it goes through everything"><input type="checkbox" class="m3col"> Collision</label><label title="Draw the collision surfaces: floors green, walls orange"><input type="checkbox" class="m3see"> Show Collision</label>${mini ? '<label><input type="checkbox" class="m3map" checked> Minimap</label>' : ''}${people.length ? '<label><input type="checkbox" class="m3who" checked> NPCs</label>' : ''}${foes.length ? '<label title="At every spawn point, one of the enemies that can appear there. In the game only some of them are out at a time"><input type="checkbox" class="m3foe" checked> Enemies</label>' : ''}<details><summary>Blocks</summary><div class="m3blk">${names.map(n => `<label><input type="checkbox" data-b="${esc(n)}"> ${esc(n)}</label>`).join('')}</div></details></div>` +
+      `<button class="btn sm">Reset View</button><label title="On: the camera stops at walls and floors. Off: it goes through everything"><input type="checkbox" class="m3col"> Collision</label><label title="Draw the collision surfaces: floors green, walls orange"><input type="checkbox" class="m3see"> Show Collision</label>${mini ? '<label><input type="checkbox" class="m3map" checked> Minimap</label>' : ''}${people.length ? '<label><input type="checkbox" class="m3who" checked> NPCs</label><label title="The NPCs near the camera move"><input type="checkbox" class="m3mov"> NPC Motion</label>' : ''}${foes.length ? '<label title="At every spawn point, one of the enemies that can appear there. In the game only some of them are out at a time"><input type="checkbox" class="m3foe" checked> Enemies</label>' : ''}<details><summary>Blocks</summary><div class="m3blk">${names.map(n => `<label><input type="checkbox" data-b="${esc(n)}"> ${esc(n)}</label>`).join('')}</div></details></div>` +
       (mini ? '<div class="m3mini"><canvas title="Click to Enlarge · Scroll to Zoom"></canvas><small></small></div>' : '') +
       '<div class="m3npcs"></div>' +
       `<div class="m3keys">Drag to Look · W A S D to Move · Q / E Down and Up · Shift Faster · Wheel Forward and Back</div>` +
       (sc.skipped.length ? `<div class="m3skip" title="${esc(sc.skipped.slice(0, 20).join('\n'))}">${count(sc.skipped.length, 'piece', 'pieces')} could not be read</div>` : '');
     // names over the nearest people and enemies, up to 1,000 away
     const tags = Array.from({length: 40}, () => box.querySelector('.m3npcs').appendChild(document.createElement('b'))), kindOn = {people: true, enemies: true};
-    const named = [...people.filter(p => p.n).map(p => ({kind: 'people', at: p.at, h: 21, t: p.n + (p.more ? ` or ${count(p.more, 'Other', 'Others')}` : '')})),
+    const named = [...people.filter(p => p.n).map(p => ({kind: 'people', at: p.at, h: 21, who: p, t: p.n + (p.more ? ` or ${count(p.more, 'Other', 'Others')}` : '')})),
       ...foes.map(p => ({kind: 'enemies', at: p.at, h: 30, t: p.n + (p.or.size ? ` or ${count(p.or.size, 'Other', 'Others')}` : ''), foe: p}))];
     const mm = mini ? miniMap(box.querySelector('.m3mini'), mini) : null;
     const v = MAP3D = viewMap(box.querySelector('canvas'), sc, st => {
       mm?.draw(st);
       const near = named.filter(p => kindOn[p.kind]).map(p => [p, Math.hypot(p.at[0] - st.eye[0], p.at[1] - st.eye[1], p.at[2] - st.eye[2])]).filter(x => x[1] < 1000).sort((a, b) => a[1] - b[1]);
-      const seen = near.map(([p]) => [p, st.place([p.at[0], p.at[1] + (p.foe?.h || p.h), p.at[2]])]).filter(x => x[1]).slice(0, tags.length);
+      const seen = near.map(([p]) => [p, st.place([p.at[0], p.at[1] + ((p.foe || p.who).h || p.h), p.at[2]])]).filter(x => x[1]).slice(0, tags.length);
       tags.forEach((b, k) => {
         const [p, at] = seen[k] || [];
         b.style.display = p ? 'block' : 'none';
@@ -1807,6 +1807,22 @@ P.map3d = (code, quest = '') => {
     if (tsel) tsel.onchange = () => { time = +tsel.value; ck.forEach(c => { if (sky(c.dataset.b)) c.checked = shown(c.dataset.b); }); v.time(time); show(); tsel.blur(); };
     if (sel) sel.onchange = () => { set(); start(); sel.blur(); };
     box.querySelector('button').onclick = e => { start(); e.target.blur(); };
+    API.map3d_weather(code).then(l => { if (l.length && here() && MAP3D === v) v.weather(l); }).catch(() => {});
+    // how the people move is only read when asked for, the nearest first
+    const mov = box.querySelector('.m3mov'), stood = [], span = l => Math.min(...l.map(p => Math.hypot(p.at[0] - v.eye()[0], p.at[2] - v.eye()[2])));
+    let busy = false;
+    const move = async () => {
+      if (busy) return; busy = true;
+      while (mov?.checked && here() && MAP3D === v) {
+        const x = stood.filter(x => !x.got && span(x.l) < 450).sort((a, b) => span(a.l) - span(b.l))[0];
+        if (!x) { await new Promise(r => setTimeout(r, 700)); continue; }
+        x.got = true;
+        const d = await API.map3d_person(x.l[0].k, true).catch(() => null);
+        if (d && here() && MAP3D === v) v.motion(x.id, d);
+      }
+      busy = false;
+    };
+    if (mov) mov.onchange = () => { v.moving(mov.checked); move(); mov.blur(); };
     // people and enemies come after the map, the nearest to the camera first; each model is read once for all its places
     const ways = new Map();
     [...people.map(p => ['people', p]), ...foes.map(p => ['enemies', p])].forEach(([kind, p]) => { if (!ways.has(p.w)) ways.set(p.w, {kind, l: []}); ways.get(p.w).l.push(p); });
@@ -1817,11 +1833,11 @@ P.map3d = (code, quest = '') => {
       ways.delete(key);
       const a = await (x.kind === 'people' ? API.map3d_person(x.l[0].k) : API.map3d_enemy(x.l[0].w)).catch(() => null);
       if (!here() || MAP3D !== v) return;
-      if (a) { if (x.kind === 'enemies') x.l.forEach(p => { p.h = a.high * a.size + 4; }); v.add(a, x.l.map(p => p.at), x.kind); }
+      if (a) { x.l.forEach(p => { p.h = a.high * a.size + (x.kind === 'enemies' ? 4 : 2); }); const id = v.add(a, x.l.map(p => p.at), x.kind); if (x.kind === 'people') stood.push({id, l: x.l}); }
     }
   });
   return page(`<h1>${esc(mname(code))}</h1><div class="m3head"><label>Map <select id="m3pick"><option>${esc(mname(code))}</option></select></label><label hidden title="The map as the quest finds it when it begins: time of day, open and closed parts, start, NPCs and enemies">Quest <select id="m3quest"></select></label></div>` +
-    `<p class="sub">Test ${PROV}: models, textures, shaders, light and fog come from the game files. The NPCs have average body and face proportions and stand still. Not shown yet: effects such as falling snow.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
+    `<p class="sub">Test ${PROV}: models, textures, shaders, light and fog come from the game files. Not shown yet: smoke, falling leaves and other small effects.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
 };
 
 // ---------- gathering ----------

@@ -13,12 +13,14 @@ import re
 import struct
 
 from . import anim, model
+from . import style as sliders
 from .cfg import cfg_parse
 from .minimap import npc_path
 from .vfs import hpk_entries
 
 RIG = '/data/character/editchara/base/edit_rig/edit_rig.hpk'
 TYPES = '/data/character/editchara/script/parts_type.pty'
+PARTS = '/data/character/editchara/script/partslist.vsc'
 COLOR = {'スキンカラー': 231, 'ヘアカラー': 230, 'アイカラー': 229, 'マユカラー': 228, 'ヒゲカラー': 227, 'リップカラー': 226, '白目カラー': 218}
 
 
@@ -77,12 +79,17 @@ def pose(clip, frame):
     return out
 
 
-def matrices(skel, at):
-    """the skin matrices (3 × 4 rows) of a skeleton (core.model.skeleton) in a pose"""
+def matrices(skel, at, shape=None):
+    """the skin matrices (3 × 4 rows) of a skeleton (core.model.skeleton) in a pose; shape: {joint name: [scale,
+    rotation, move]} of the avatar maker's sliders, put on top of the pose (0x1c3110)"""
     world, out = [], []
     for i, l in enumerate(skel['local']):
         p = at.get(skel['hashes'][i]) or {}
-        m = model._qmat(p.get('r', l[0:4]), p.get('t', l[4:7]), p.get('s', l[7:10]))
+        r, t, s = p.get('r', l[0:4]), p.get('t', l[4:7]), p.get('s', l[7:10])
+        if shape and skel['names'][i] in shape:
+            a, b, c = shape[skel['names'][i]]
+            r, t, s = sliders.qmul(r, b), [x + y for x, y in zip(t, c)], [x * y for x, y in zip(s, a)]
+        m = model._qmat(r, t, s)
         par = skel['parents'][i]
         world.append(model._mul(world[par], m) if 0 <= par < i else m)
         inv = skel['inverse'][i]
@@ -119,6 +126,12 @@ class People:
     def __init__(self, fs):
         self.fs, self.packs = fs, {}
         self.types = {}
+        self.parts = {}             # (kind, number) -> model: some presets name their parts by number
+        if fs.exists(PARTS):
+            for k, v in lines(text(fs.read(PARTS))):
+                if k.startswith('MODEL_') and len(v) > 2:
+                    self.parts[k, v[0]] = v[2]
+        self.style = sliders.Style(fs.read(sliders.PATH)) if fs.exists(sliders.PATH) else None
         if fs.exists(TYPES):
             for k, v in lines(text(fs.read(TYPES))):
                 if k == 'PARTS_TYPE' and len(v) > 1:
@@ -136,7 +149,8 @@ class People:
         return self.packs[path]
 
     def motion(self, packs, name, female):
-        """(clip, first frame) of a motion by name, in the packs in order; a motion can have a male and a female version"""
+        """(clip, first frame, last frame, frames a second) of a motion by name, in the packs in order; a motion can have a male
+        and a female version. MOT_INFO_START: name, speed (× 60 frames a second), times or "LOOP", first, last"""
         want = 'FEMALE' if female else 'MALES'
         for files in packs:
             for cfg in [text(b) for n, b in files.items() if n.endswith('.cfg')]:
@@ -146,7 +160,7 @@ class People:
                     if k == 'MOTION_FILE' and v:
                         clip = v[0]
                     elif k == 'MOT_INFO_START' and v and v[0] == name:
-                        cur = (clip, int(float(v[3])) if len(v) > 4 else 0)
+                        cur = (clip, int(float(v[3])) if len(v) > 4 else 0, int(float(v[4])) if len(v) > 4 else None, 60 * float(v[1]) if len(v) > 1 else 30.0)
                     elif k == 'MOT_RACE_TYPE' and cur:
                         if v and v[0] in ('ALL', want) or not found:
                             found = cur
@@ -156,7 +170,8 @@ class People:
                     elif k == 'MOT_INFO_END':
                         cur = None
                 if found and found[0] in files:
-                    return files[found[0]], found[1]
+                    b = files[found[0]]
+                    return b, found[1], struct.unpack('>H', b[0xa2:0xa4])[0] if found[2] is None else found[2], found[3]
         return None
 
     def standing(self, packs):
@@ -174,10 +189,11 @@ class People:
                 out.append(self.pack(v[0]))
         return out
 
-    def build(self, path, motion=None, extra=()):
+    def build(self, path, motion=None, extra=(), move=False):
         """a person or animal -> dict(meshes [{p, n, tg, uv, uv2, i, c, mat}], materials [{name, shader, textures, params,
         state, reg}], sets [(texture table, its data)]) or None. motion: the name of the motion; extra: motion packs to
-        look in first (map_<map>_npc_appear_preset 211)"""
+        look in first (map_<map>_npc_appear_preset 211). move: also 'motion' (rate = steps a second, steps = the skin matrices of
+        each) and, in each mesh, 'skin' = the mesh as it was read"""
         own = self.pack(path)
         cfg = next((text(b) for n, b in own.items() if n.endswith('.cfg')), '')
         rows = list(lines(cfg))
@@ -188,18 +204,22 @@ class People:
         msk = next((b for n, b in rig.items() if n.endswith('.p3msk')), None)
         if not msk:
             return None
-        parts, reg, female = [], {}, False
+        parts, reg, female, given = [], {}, False, {}
         if style or equip:
             for f in (style, equip):
                 f = f and '/' + f.lstrip('/')
                 for k, v in lines(text(self.fs.read(f))) if f and self.fs.exists(f) else []:
-                    if k.startswith('MODEL_') and len(v) > 1 and v[1] != 'NONE':
-                        parts.append(self.pack(v[1]))
+                    if k.startswith('MODEL_'):
+                        name = v[1] if len(v) > 1 else self.parts.get((k, v[0]), 'NONE') if v else 'NONE'
+                        if name != 'NONE':
+                            parts.append(self.pack(name))
                     elif k == 'LOAD_STYLE_PARAM' and len(v) > 1:
                         if v[0] in COLOR:
                             c = [float(x) for x in v[1:4]] if len(v) > 3 else [((int(float(v[1])) >> s) & 255) / 255 for s in (24, 16, 8)]
                             reg[COLOR[v[0]]] = c + [1.0]
-                        elif v[0] == 'しわ':
+                        else:
+                            given[v[0]] = float(v[1])
+                        if v[0] == 'しわ':
                             reg['w'] = float(v[1])
                         elif v[0] == '性別':
                             female = float(v[1]) == 1
@@ -216,8 +236,13 @@ class People:
         skel = model.skeleton(msk)
         packs = list(extra) + self.motion_packs(cfg, own) + (self.motion_packs(rcfg, rig) if rig is not own else [])
         got = self.motion(packs, motion or self.standing(packs), female)
-        S = matrices(skel, pose(*got) if got else {})
+        shape = self.style.joints(given) if given and self.style else None
+        S = matrices(skel, pose(*got[:2]) if got else {}, shape)
         out = dict(meshes=[], materials=[], sets=[], posed=bool(got), size=float(word('SCALE') or 1))
+        if move and got and got[2] > got[1]:        # at most 100 steps, one or more frames apart; the page goes from one to the next
+            by = math.ceil((got[2] - got[1]) / 100)
+            fr = list(range(got[1], got[2] + 1, by))
+            out['motion'] = dict(rate=got[3] / by, steps=[matrices(skel, pose(got[0], f), shape) for f in fr])
         sets = lambda q: [(b, q[n[:-5] + 'p3igg']) for n, b in q.items() if n.endswith('.p3img') and n[:-5] + 'p3igg' in q]
         for q in parts:
             cf = next((text(b) for n, b in q.items() if n.endswith('.cfg')), '')
@@ -237,7 +262,7 @@ class People:
                         continue
                     P, N, T = posed(x, S)
                     out['meshes'].append(dict(p=P, n=N, tg=T, uv=x['uv'], uv2=x['uv2'], i=x['i'], c=x['extra'].get(3, []) if x['ncs'].get(3) == 4 else [],
-                                              mat=base + x['mat']))
+                                              mat=base + x['mat'], skin=x if move else None))
             out['sets'] += sets(q)
         if rig is not own:
             out['sets'] += sets(rig)

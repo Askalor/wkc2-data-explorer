@@ -19,6 +19,7 @@ import zlib
 from array import array
 
 from . import model as model3d
+from .archives import hpk_entries
 from .cfg import cfg_parse, crc
 from .conditions import parse
 from .minimap import block_boxes, npc_path
@@ -745,6 +746,126 @@ def actor(maker, path, motion, extra, shader=None):
     out['tanim'] = {tag + n: dict(d, anims=[[dict(ly, src=ren(ly['src']), dst=ren(ly['dst'])) for ly in ls] for ls in d['anims']]) for n, d in out['tanim'].items()}
     out['high'] = round(max(max(x['p'][1::3], default=0) for x in a['meshes']), 2)
     out['model'], out['size'] = dict(name=tag, parts=parts), a['size']
+    return out
+
+
+def motion(maker, path, name, extra):
+    """how a person or animal moves while standing: dict(rate, n = joints, m = matrices [steps][n][12], parts [{p, g, tg, j, w}],
+    in the order of actor's parts) or None"""
+    a = maker.build(path, name, extra, move=True)
+    if not a or not a.get('motion'):
+        return None
+    used = sorted({j for x in a['meshes'] for j, w in zip(x['skin']['sj'], x['skin']['sw']) if w > 0} | {0})
+    if len(used) > 256:
+        return None
+    at = {j: k for k, j in enumerate(used)}
+    byte = lambda v: max(-127, min(127, round(v * 127)))
+    parts = []
+    for x in a['meshes']:
+        q, js, ws = x['skin'], [], []
+        for k in range(0, len(q['sw']), 4):
+            w = q['sw'][k:k + 4]
+            odd = abs(sum(f for f in w if f > 0) - 1) > 0.02       # as people.posed
+            js += [0] * 4 if odd else [at.get(j, 0) if f > 0 else 0 for j, f in zip(q['sj'][k:k + 4], w)]
+            ws += [1.0, 0.0, 0.0, 0.0] if odd else [max(f, 0.0) for f in w]
+        n = q['n']
+        parts.append(dict(p=_b64('f', q['p']), g=_b64('b', [v for j in range(0, len(n), 3) for v in (byte(n[j]), byte(n[j + 1]), byte(n[j + 2]), 0)]),
+                          tg=_b64('b', [byte(v) for v in q['tg']]), j=_b64('B', js), w=_b64('f', ws)))
+    mv = a['motion']
+    return dict(rate=mv['rate'], n=len(used), m=_b64('f', [v for S in mv['steps'] for j in used for v in S[j]]), parts=parts)
+
+
+# the group of an effect in map_<map>_effect_obj (row 510): its time of day, or common to all of them
+_EFFECT_TIMES = {zlib.crc32((k + '用配置エフェクト').encode('cp932')): v for k, v in _TIMES.items()}
+
+
+def weather(fs, code):
+    """the snow and rain of a map: [{path, blocks [[block name, matrices (12 floats each)]], time (kind of _TIMES) or None}]. They are
+    models with moving textures standing at joints of map objects: map_<map>_effect_obj 510 [group, crc, count], 511 [object, crc,
+    joint, crc, effect crc, …]; effect_config 102 [name, crc, 1 = a model, file under /data/effect/]"""
+    files, rows = {}, []
+    for p in fs.list('/data/rc/pack/', '.hpk'):
+        pk = fs.hpk(p) if 'common' in p or '_%s_' % code in p else {}
+        if 'effect_config.cfg.bin' in pk:
+            s, rs = cfg_parse(pk['effect_config.cfg.bin'])
+            files.update({r['params'][1] & 0xffffffff: s.get(r['params'][3]) or '' for r in rs if r['id'] == 102 and len(r['params']) > 3 and r['params'][2] == 1})
+        t = pk.get('map_%s_effect_obj.cfg.bin' % code)
+        if t:
+            s, rs = cfg_parse(t)
+            when = None
+            for r in rs:
+                q = r['params']
+                if r['id'] == 510 and len(q) > 1:
+                    when = _EFFECT_TIMES.get(q[1] & 0xffffffff)
+                elif r['id'] == 511 and len(q) > 4:
+                    rows.append((when, s.get(q[0]), s.get(q[2]), q[4] & 0xffffffff))
+    rows = [(w, o, j, 'data/effect/' + files[e]) for w, o, j, e in rows if '/_weather/' in files.get(e, '')]
+    if not rows:
+        return []
+    root, want, joints, places = '/data/map/%s/pack/' % code, {o for _, o, _, _ in rows}, {}, {}
+    for f in fs.list(root, '_p3main.mpk'):
+        try:
+            got = models(fs.read(f), fs.read(f.replace('_p3main.mpk', '_p3gpul.mpk')))[0]
+        except Exception:
+            continue
+        for n in want & set(got):
+            sk = got[n]['a.p3msk']
+            w, b = model3d.joints(sk), model3d.skeleton(sk)
+            joints.setdefault(n, {k: w[h] for k, h in zip(b['names'], b['hashes']) if h in w})
+    for f in fs.list(root, '_m3main.mpk'):
+        for n, m, _ in placements(fs.read(f)):
+            if n in want:
+                places.setdefault(n, []).append((f.rsplit('/', 1)[-1][:-len('_m3main.mpk')], m))
+    out = {}
+    for when, obj, joint, path in rows:
+        w = joints.get(obj, {}).get(joint)
+        for blk, m in places.get(obj, []) if w else []:
+            for k in range(0, len(m), 12):
+                a, b, c, o = m[k:k + 3], m[k + 3:k + 6], m[k + 6:k + 9], m[k + 9:k + 12]
+                to = lambda x, y, z: [a[i] * x + b[i] * y + c[i] * z for i in range(3)]
+                at = [v for q in range(3) for v in to(w[0][q], w[1][q], w[2][q])] + [v + o[i] for i, v in enumerate(to(w[0][3], w[1][3], w[2][3]))]
+                out.setdefault((path, when), {}).setdefault(blk, []).extend(at)
+    return [dict(path=p, time=t, blocks=[[b, m] for b, m in d.items()]) for (p, t), d in out.items()]
+
+
+def effect(maker, path, shader=None):
+    """the model of an effect (actor) as its motion ループ (loop) shows it: the .p3amt gives the materials' alpha at each time"""
+    a = actor(maker, path, None, [], shader)
+    if a:
+        pk = maker.pack(path) or {}
+        alpha = loop_alpha(next((v for n, v in pk.items() if n.rsplit('/', 1)[-1].startswith('mot_') and n.endswith('.hpk')), b''))
+        hashes = {m['name']: h for n, v in pk.items() if n.endswith('.p3msh') for h, m in model3d.materials(v).items()}
+        for m in a['materials']:
+            v = alpha.get(hashes.get(m['name']))
+            d = m['params'].get('0')
+            if v is not None and d:
+                m['params']['0'] = [d[0], d[1], d[2], v]
+    return a
+
+
+def loop_alpha(mot):
+    """the motions of an effect -> {material hash: its alpha when the loop begins}. .p3amt (after its 0x80 bytes): at +0x10 the material
+    hashes, at 0xa0 a track of 0x20 bytes each: u8 material (+1), u8 value (+2: 13 = diffuse), u16 keys (+6), offsets of the
+    value's record (+0xc: least at +4… as float +0, size at +0x10) and of the frames (+0x14)"""
+    out = {}
+    if mot[:4] != b'01PH':
+        return out
+    pk = {n.rsplit('/', 1)[-1]: d for n, d in hpk_entries(mot)}
+    cfg = next((d for n, d in pk.items() if n.endswith('.cfg')), b'').decode('cp932', 'replace')
+    m = re.search(r'MATANIME_FILE\s+"([^"]+)";\s*MATANIME_INFO\s+"ループ",[^;]*?"LOOP"\s*,\s*(\d+)', cfg)
+    d = pk.get(m.group(1)) if m else None
+    if not d or d[:3] != b'amt':
+        return out
+    at = int(m.group(2))
+    for k in range(U32(d, 0x24)[0]):
+        t = 0xa0 + 0x20 * k
+        mat, kind, n, (_, vals, frames) = d[t + 1], d[t + 2], struct.unpack('>H', d[t + 6:t + 8])[0], struct.unpack('>3I', d[t + 0xc:t + 0x18])
+        F = struct.unpack('>%dH' % n, d[0x80 + frames:0x80 + frames + 2 * n])
+        v = 0x80 + vals
+        low, size = struct.unpack('>f', d[v:v + 4])[0], struct.unpack('>f', d[v + 0x10:v + 0x14])[0]
+        key = [low + size * x / 255 for x in d[v + 0x20:v + 0x20 + n]]
+        if kind == 13 and at in F:
+            out[U32(d, 0x90 + 4 * mat)[0]] = key[F.index(at)]
     return out
 
 
