@@ -217,7 +217,9 @@ All routines read to their end this session; constants from `battle_base.cfg.bin
    - 巨神撃 / 魔神の一撃 / 不動剣: k = 1 + min(n, 30) × 6.667 / 100 (n from `0x573154`).
    - Highest status multiplier from the attacker's list (`0x562230`, `0x5a2184`, rolled by `0x5a5958`).
    - HPダメージ補正(ヘイト), HPダメージ補正(HP残量): flat adds (`0x433b10`, `0x433a50`).
-   - Slayer: k = 1.1 (G `+560`, 0x6ab02835) when the weapon's byte `+86` equals the target's type byte (`0x5aa4fc`), else 1.
+   - Slayer: k = 1.1 (G `+560`, 0x6ab02835) when the weapon's byte `+86` equals the target's type byte (`0x5aa4fc`), else 1. The target's type byte is
+     `chara_visual` row `340` [0] of its visual (handler `0x4394c8` → record `+17`; the unit's visual id from `0x55b5c4` → `0x43abd4`) — Confirmed (game code and files, 2026-12-27; no in-game test):
+     1 Human, 2 Beast, 3 Insect, 4 Plant, 5 Troll, 6 Golem, 7 Dragon, 8 Elemental, 9 Undead, 10 Daemos, 11 Lizard, 12 Gigas, 13 Incorruptus, 99 none. So Fire Giant (5, Troll) gets nothing from Gigas Slayer, as in the test above.
    - 呪いの刻印: k = 1 + 0.2 × count (`0x590184` loop).
 
 **Damage type of enemy attacks (files + code, 2026-12-24).** Of the 1,155 enemy commands (`ec…`, `gd_battle_param_0_21b`) 768 deal HP damage: none has Slash, Strike, Thrust or Magic in row `150`; 187 have an element
@@ -701,6 +703,15 @@ was not read).** Reader `core/mapmodel.py`, viewer `ui/map3d.js`. Big endian. On
   materials named `…zp1` to `…zp5`; without it the two layers flicker as the camera moves.
 - Entry points: `map_layout_<map>` group `InitPos`, `101 [name, crc, x, y, z, angle]`, angle 0 = +z, π/2 = +x (f22's faces its
   gate, f01's coming from t01 at the west edge faces east) — Likely.
+- **Light of a map** — Confirmed (game code, 2026-12-27; which zone is on by place: Likely). Light files are text (`data/map/<map>/<map>_….vsc`). Their keywords and handlers are the table at `0x1352bb0`
+  `[keyword, handler]`; a handler writes into the scene block, and register = (place + 108 − 512) / 16 for vertex, (place + 108 − 4608) / 16 for pixel programs (checked against the registers uploaded at `0x824440`…):
+  `LIGHT n` `0x524f2c` direction c236 + 2n / fc2n, colour ÷ 255 c237 + 2n / fc2n + 1; `HEMILIGHT` `0x524d80` c32–34 / fc86–88; `AMBIENT` `0x524388` c248 / fc16; `AMBIENT2` `0x5242a8` c225; `SHADOW_COLOR` `0x524bb8` fc41;
+  `SLOPE_PARAM` `0x525828` fc105; `CLOUD_SHADOW` `0x525608` fc125; `RIVER_PARAMETER` `0x525c9c`: 0–3 c177 (scroll), 4 fc74.x, 5 fc75.x, 6 fc77.x, 7 fc72.w, 8–10 fc72.xyz, 12 fc73.w, 13–15 fc73.xyz, 17 fc71.x, 18–21 c176.
+  `FOG` `0x52625c` = near, far, colour, amount near, amount far, middle distance, middle amount, near colour; `HFOG` `0x5260cc` = height fog. They become c232–235 and c94–98 in `0x4db884` (helpers `0x4db4a0` c232,
+  `0x4db530` c234, `0x4db588` c94, `0x4db604` c95, `0x4db650` c96). `<map>_chara.vsc`: `VSFS_PARAM "KEYWORD", vertex register, pixel register, values` (`VS_PARAM` / `FS_PARAM`: one register).
+  Zones: `map_<map>_env.cfg.bin` `220 [name, crc]`, `222 [map light, character light, effect light]`; a block's zone is the 4th value of `map_<map>_block` `110`. `<map>.vsc` `MAP_LIGHT` = the map's own.
+  Not read: the values the viewer chooses (c70/71 and fc106/107 = camera right and up, c168 = frames, c164–167 wind, fc64), how one zone passes to the next, the row `223`, and which cast shadow, glow and water picture the game makes.
+- Zero times infinity is 0 on the PS3's graphics chip; in WebGL it is not a number: black patches on meshes without tangents until the viewer kept 1 / √0 and log 0 finite.
 - Joints named `__a00-…` are collision, `shadow` shadow casters, `high`/`mid`/`low` near and far versions (by name; the switch
   was not read). `map_nrm_bump2_tb2` mixes texture 0 and 2 by the vertex alpha (read in its fragment program).
 **Map blocks (`*_m3main.mpk`), collision — Likely (2 maps, no index out of range):** section "M3XCOLLI" (offset

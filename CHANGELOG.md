@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **3D Maps (Test)**: drawn with the game's own shaders, and with the light, fog and colors of each area of the map (they change as the camera moves to another area).
+  Water, waterfalls, fire, glowing lines and moving skies are shown and move. Each model is drawn once for all its copies, so big maps run faster.
+
+### Fixed
+- 3D Maps: one file that could not be read stopped the whole map from opening.
+- 3D Maps: pieces whose picture is not in one of the three compressed formats were missing.
+
 ## [0.1.6-alpha.1] - 2026-12-27
 
 ### Added

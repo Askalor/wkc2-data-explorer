@@ -1749,7 +1749,7 @@ P.map3d = code => {
       (sc.skipped.length ? `<div class="m3skip" title="${esc(sc.skipped.slice(0, 20).join('\n'))}">${count(sc.skipped.length, 'piece', 'pieces')} could not be read</div>` : '');
     const mm = mini ? miniMap(box.querySelector('.m3mini'), mini) : null;
     const v = MAP3D = viewMap(box.querySelector('canvas'), sc, st => mm?.draw(st));
-    if (!v) return say('This view needs WebGL.');
+    if (!v) return say('This view needs WebGL 2.');
     const sel = box.querySelector('.m3bar select'), ck = [...box.querySelectorAll('[data-b]')], wk = box.querySelector('.m3col'), sc2 = box.querySelector('.m3see'), mc = box.querySelector('.m3map'), area = () => areas[sel ? +sel.value : 0];
     const show = () => v.show(ck.filter(c => c.checked).map(c => c.dataset.b));
     const set = () => { ck.forEach(c => { c.checked = !!area()[1](c.dataset.b); }); show(); };
@@ -1764,7 +1764,7 @@ P.map3d = code => {
     box.querySelector('button').onclick = e => { start(); e.target.blur(); };
   });
   return page(`<h1>${esc(mname(code))}</h1><div class="m3head"><label>Map <select id="m3pick"><option>${esc(mname(code))}</option></select></label></div>` +
-    `<p class="sub">Test ${PROV}: models, textures and positions come from the game files; the light is an approximation, and shadows, water, fire and moving parts are not shown yet.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
+    `<p class="sub">Test ${PROV}: models, textures, shaders, light and fog come from the game files. Not shown yet: cast shadows, the glow of bright spots, reflections in the water, NPCs and effects such as falling snow.</p><div class="map3d" id="map3d"><span class="sub">Loading 3D map…</span></div>`);
 };
 
 // ---------- gathering ----------

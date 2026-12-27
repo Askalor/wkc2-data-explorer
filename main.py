@@ -754,7 +754,7 @@ class Api:
         if not self._fs or not re.fullmatch(r'[a-z]\w{1,31}', str(code or '')):
             return None
         try:
-            sc = mapmodel.scene(self._fs, code)
+            sc = mapmodel.scene(self._fs, code, self._shaders().program)
         except Exception as e:
             traceback.print_exc()
             return dict(error='%s: %s' % (type(e).__name__, e))
@@ -770,7 +770,7 @@ class Api:
         while at < len(rows) and size < 6_000_000:
             k, v = rows[at]
             out.append([k, v])
-            size += len(v['d']) if kind == 'textures' else sum(len(q[c]) for q in v['parts'] for c in 'pitc')
+            size += len(v['d']) if kind == 'textures' else sum(len(d) for q in v['parts'] for d in q.values() if isinstance(d, str))
             at += 1
         return [at, out]
 

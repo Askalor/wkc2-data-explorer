@@ -19,7 +19,9 @@ from array import array
 
 from . import model as model3d
 from .cfg import cfg_parse
-from .textures import FMT_DXT1, FMT_DXT3, FMT_DXT5, TextureSet, parse_header, png
+from .minimap import block_boxes
+from .rsx import chara_light
+from .textures import FMT_DXT1, FMT_DXT3, FMT_DXT5, TextureSet, parse_anime, parse_header, png
 
 U32 = struct.Struct('>I').unpack_from
 
@@ -178,8 +180,31 @@ def meshes(pack):
             if 2 in got:
                 d = got[2][1]
                 got[2] = (3, [w[r][0] * d[q] + w[r][1] * d[q + 1] + w[r][2] * d[q + 2] for q in range(0, len(d), 3) for r in range(3)])
+            if 14 in got:
+                d = got[14][1]
+                got[14] = (4, [v for q in range(0, len(d), 4) for v in
+                               [w[r][0] * d[q] + w[r][1] * d[q + 1] + w[r][2] * d[q + 2] for r in range(3)] + [d[q + 3]]])
         out.append(dict(joint=jn.get(joint, ''), mat=mat, p=p, n=got.get(2, (3, []))[1], uv=got.get(8, (2, []))[1], uv2=got.get(9, (2, []))[1],
-                        c=got.get(3, (4, []))[1], i=tris))
+                        uv3=got.get(10, (2, []))[1], tg=got.get(14, (4, []))[1], c=got.get(3, (4, []))[1], i=tris))
+    return out
+
+
+def _joined(M):
+    """the meshes of a model with the same material as one mesh, so the graphics card gets fewer orders (u16 indices: up to
+    65,535 vertices each). Only meshes with the same kinds of vertex data are put together"""
+    out, last = [], {}
+    for m in M:
+        n = len(m['p']) // 3
+        key = (m['mat'],) + tuple(len(m[k]) == w * n for k, w in (('n', 3), ('uv', 2), ('uv2', 2), ('uv3', 2), ('tg', 4), ('c', 4)))
+        d = last.get(key)
+        if d is None or len(d['p']) // 3 + n > 65535:
+            d = last[key] = dict(m, **{k: list(m[k]) for k in ('p', 'n', 'uv', 'uv2', 'uv3', 'tg', 'c', 'i')})
+            out.append(d)
+            continue
+        at = len(d['p']) // 3
+        for k in ('p', 'n', 'uv', 'uv2', 'uv3', 'tg', 'c'):
+            d[k] += m[k]
+        d['i'] += [i + at for i in m['i']]
     return out
 
 
@@ -298,16 +323,82 @@ def start(fs, code):
     return None
 
 
-def scene(fs, code):
+def light_file(text):
+    """a scene file (.vsc, text) -> {keyword: [numbers]}; LIGHT n is kept as LIGHT0…LIGHT4"""
+    out = {}
+    for m in re.finditer(r'^[ \t]*([A-Z][A-Z0-9_]+)[ \t]+([-+0-9.eE, \t]+);', text, re.M):
+        v = [float(x) for x in re.findall(r'[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?', m.group(2))]
+        if m.group(1) == 'LIGHT' and v:
+            out['LIGHT%d' % v[0]] = v[1:]
+        elif v:
+            out[m.group(1)] = v
+    return out
+
+
+def lights(fs, code):
+    """the light of the map: dict(files [{map: {…}, chara: {…}}], base (the map's own, MAP_LIGHT), blocks {block name:
+    file}, boxes [[block name, volume, centre, axes, half sizes]]). Each block names its light zone (map_<map>_block 110
+    [number, name, crc, zone crc]); the zone names its files (map_<map>_env 220 [name, zone crc], 222 [map light, character
+    light, effect light])"""
+    root = '/data/map/%s/' % code
+    text = lambda p: fs.read(p).decode('cp932', 'replace') if fs.exists(p) else ''
+    files, known = [], {}
+
+    def add(a, b):
+        a, b = ('/' + x.lower().replace('\\', '/').lstrip('/') if x else '' for x in (a, b))
+        if (a, b) not in known:
+            m = light_file(text(a)) if a else {}
+            if not m:
+                return None
+            known[(a, b)] = len(files)
+            files.append(dict(map=m, chara=chara_light(fs.read(b)) if b and fs.exists(b) else {}))
+        return known[(a, b)]
+    head = text(root + code + '.vsc')
+    word = lambda k: (re.search(r'^\s*%s\s+"([^"]+)"' % k, head, re.M) or [None, None])[1]
+    path = lambda n: n and (n if '/' in n else root + n)
+    base = add(path(word('MAP_LIGHT')), path(word('CHARA_LIGHT')))
+    zones, blocks, names = {}, {}, {}
+    for p in fs.list('/data/rc/pack/', '.hpk'):
+        if '_%s_' % code not in p.rsplit('/', 1)[-1]:
+            continue
+        pk = fs.hpk(p)
+        t = pk.get('map_%s_env.cfg.bin' % code)
+        if t:
+            s, rows = cfg_parse(t)
+            cur = None
+            for r in rows:
+                q = r['params']
+                if r['id'] == 220 and len(q) > 1:
+                    cur = q[1] & 0xffffffff
+                elif r['id'] == 222 and cur is not None and q:
+                    zones[cur] = add(s.get(q[0]), s.get(q[1]) if len(q) > 1 else None)
+        t = pk.get('map_%s_block.cfg.bin' % code)
+        if t:
+            s, rows = cfg_parse(t)
+            for r in rows:
+                q = r['params']
+                if r['id'] == 110 and len(q) > 3:
+                    names[q[2] & 0xffffffff] = s.get(q[1])
+                    blocks[s.get(q[1])] = q[3] & 0xffffffff
+    if base is None and files:
+        base = 0
+    area = root + 'pack/%s.m3area' % code
+    boxes = [[names[c], v, ctr, ax, half] for c, v, ctr, ax, half in block_boxes(fs.read(area)) if c in names] if fs.exists(area) else []
+    return dict(files=files, base=base, blocks={n: zones[z] for n, z in blocks.items() if zones.get(z) is not None}, boxes=boxes)
+
+
+def scene(fs, code, shader=None):
     """a map as the 3D viewer takes it: dict(blocks [{name, uses [[model, n, matrices]]}], models [{name, parts}],
-    materials, textures {name: {w, h, f, d}}), numbers as base64 (little endian); None when the map has no 3D files.
-    Textures stay compressed (DXT), the graphics card reads them as they are"""
+    materials, programs (the game's shaders, core.rsx), textures {name: {w, h, f, d}}, tanim (textures the game draws every
+    frame, as core.model.load gives them), light), numbers as base64 (little endian); None when the map has no 3D
+    files. Textures stay compressed (DXT), the graphics card reads them as they are; the others go as RGBA"""
     root = '/data/map/%s/pack/' % code
     files = fs.list(root, '_p3main.mpk')
     if not files:
         return None
-    packs, mats, tex = {}, {}, {}
-    local = {}
+    out = dict(blocks=[], models=[], materials=[], programs={}, textures={}, tanim={}, skipped=[], start=start(fs, code),
+               skies=skies(fs, code), light=lights(fs, code))
+    packs, tex, local, moving = {}, {}, {}, {}
     for f in files:
         p = fs.read(f)
         if not p:
@@ -326,10 +417,52 @@ def scene(fs, code):
             local[(blk, n)] = packs.setdefault(n, (pk, own))
         for img, igg in sets:
             for n, t in parse_header(img).items():
-                if t.size and t.kind in (FMT_DXT1, FMT_DXT3, FMT_DXT5) and n not in tex:
-                    tex[n] = (t, igg)
-    out = dict(blocks=[], models=[], materials=[], textures={}, skipped=[], start=start(fs, code), skies=skies(fs, code))
+                if t.size and t.kind and n not in tex:
+                    tex[n] = (t, igg, img)
+            # textures drawn every frame (core.model.load, FORMATS "Texture animation")
+            head = parse_header(img)
+            new = {}
+            for a in parse_anime(img):
+                dst = a['layers'][0]['dst'] if a['layers'] else None
+                if a['play'] and dst in head:
+                    new.setdefault(dst, dict(w=head[dst].width, h=head[dst].height, anims=[]))['anims'].append(
+                        [ly for ly in a['layers'] if ly['src'] in head])
+            for n, d in new.items():
+                moving.setdefault(n, d)
     place, matn = {}, {}
+
+    def picture(n):
+        """puts a texture in the scene, with those its animations read; False when the files have nothing for it"""
+        if n in out['textures'] or n in out['tanim']:
+            return True
+        if n in moving:
+            out['tanim'][n] = moving[n]
+            for ls in moving[n]['anims']:
+                for ly in ls:
+                    if ly['src'] != n:
+                        picture(ly['src'])
+        if n not in tex:
+            return n in out['tanim']
+        x, igg, img = tex[n]
+        if x.kind not in (FMT_DXT1, FMT_DXT3, FMT_DXT5):
+            try:
+                w, h, d = TextureSet(img, igg).rgba(n)
+            except Exception as e:
+                out['skipped'].append('%s: %r' % (n, e))
+                return n in out['tanim']
+            out['textures'][n] = dict(w=w, h=h, f=0, d=base64.b64encode(d).decode())
+            return True
+        block, size, w, h = 8 if x.kind == FMT_DXT1 else 16, 0, x.width, x.height
+        while True:                              # the picture and its smaller copies, down to 1 × 1
+            size += max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * block
+            if w == h == 1:
+                break
+            w, h = max(1, w // 2), max(1, h // 2)
+        if x.size < size:                        # no smaller copies in the file
+            size = max(1, (x.width + 3) // 4) * max(1, (x.height + 3) // 4) * block
+        out['textures'][n] = dict(w=x.width, h=x.height, f={FMT_DXT1: 1, FMT_DXT3: 3, FMT_DXT5: 5}[x.kind],
+                                  d=base64.b64encode(igg[x.offset:x.offset + size]).decode())
+        return True
 
     def material(h, own):
         d = own.get(h) or {}
@@ -337,32 +470,47 @@ def scene(fs, code):
         sh = d.get('shader') or ''
         key = (h, tuple(t))
         if key not in matn:
-            st = d.get('state') or {}
+            if sh and sh not in out['programs']:
+                try:
+                    out['programs'][sh] = shader(sh) if shader else None
+                except Exception as e:
+                    out['programs'][sh] = None
+                    out['skipped'].append('%s: %r' % (sh, e))
             pair = t[2] if 'bump2_tb2' in sh and len(t) > 2 else t[1] if sh.endswith('_tb2') and len(t) > 1 else None
-            for n in (t[0] if t else None, pair):
-                if n in tex and n not in out['textures']:
-                    x, igg = tex[n]
-                    block, size, w, h = 8 if x.kind == FMT_DXT1 else 16, 0, x.width, x.height
-                    while True:                  # the picture and its smaller copies, down to 1 × 1
-                        size += max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * block
-                        if w == h == 1:
-                            break
-                        w, h = max(1, w // 2), max(1, h // 2)
-                    if x.size < size:            # no smaller copies in the file
-                        size = max(1, x.width // 4) * max(1, x.height // 4) * block
-                    out['textures'][n] = dict(w=x.width, h=x.height, f={FMT_DXT1: 1, FMT_DXT3: 3, FMT_DXT5: 5}[x.kind],
-                                              d=base64.b64encode(igg[x.offset:x.offset + size]).decode())
+            has = [bool(n) and picture(n) for n in t]
             matn[key] = len(out['materials'])
-            out['materials'].append(dict(name=d.get('name', ''), shader=sh, t=t[0] if t and t[0] in tex else None,
-                                         t2=pair if pair in tex else None, eq=st.get('eq', [0, 0, 1, 0, 0, 0]),
+            st = d.get('state') or {}
+            out['materials'].append(dict(name=d.get('name', ''), shader=sh, tx=[n if ok else None for n, ok in zip(t, has)],
+                                         t=t[0] if t and has[0] else None, t2=pair if pair and picture(pair) else None,
+                                         params={str(k): v for k, v in (d.get('params') or {}).items()},
+                                         eq=st.get('eq', [0, 0, 1, 0, 0, 0]),
                                          afunc=st.get('afunc', 7), aref=st.get('aref', 0), cull=bool(st.get('cull')),
-                                         write=bool(st.get('depth_write', True)), off=st.get('offset', 0)))
+                                         write=bool(st.get('depth_write', True)), test=bool(st.get('depth_test', True)),
+                                         off=st.get('offset', 0)))
         return matn[key]
 
     def has_picture(h, own):
-        # water, fire, screens…: textures the game draws every frame, with no picture in the file; left out for now
         t = (own.get(h) or {}).get('textures')
-        return bool(t) and t[0] in tex
+        return bool(t) and (t[0] in tex or t[0] in moving)
+
+    def part(x, own):
+        """one mesh, with the vertex data its shader reads"""
+        k = material(x['mat'], own)
+        P = out['programs'].get(out['materials'][k]['shader'])
+        a = P['attributes'] if P else ()
+        q = dict(m=k, p=_b64('f', x['p']), i=_b64('H', x['i']), t=_b64('f', x['uv']),
+                 c=_b64('B', [max(0, min(255, int(v * 255 + 0.5))) for v in x['c']]))
+        byte = lambda v: max(-127, min(127, int(v * 127 + (0.5 if v >= 0 else -0.5))))
+        if 2 in a and x['n']:
+            d = x['n']
+            q['n'] = _b64('b', [v for j in range(0, len(d), 3) for v in (byte(d[j]), byte(d[j + 1]), byte(d[j + 2]), 0)])
+        if 14 in a and x['tg']:
+            q['g'] = _b64('b', [byte(v) for v in x['tg']])
+        if 9 in a and x['uv2']:
+            q['t2'] = _b64('f', x['uv2'])
+        if 10 in a and x['uv3']:
+            q['t3'] = _b64('f', x['uv3'])
+        return q
 
     for f in fs.list(root, '_m3main.mpk'):
         blk = f.rsplit('/', 1)[-1][:-len('_m3main.mpk')]
@@ -378,9 +526,7 @@ def scene(fs, code):
                 except Exception as e:
                     out['skipped'].append('%s: %r' % (n, e))
                     drawn = []
-                parts = [dict(m=material(x['mat'], src[1]), p=_b64('f', x['p']), i=_b64('H', x['i']),
-                              t=_b64('f', x['uv']), c=_b64('B', [max(0, min(255, int(v * 255 + 0.5))) for v in x['c']]))
-                         for x in drawn if x['i'] and has_picture(x['mat'], src[1])]
+                parts = [part(x, src[1]) for x in _joined([x for x in drawn if x['i'] and has_picture(x['mat'], src[1])])]
                 place[key] = len(out['models'])
                 out['models'].append(dict(name=n, parts=parts))
             uses.setdefault(place[key], []).extend(m)

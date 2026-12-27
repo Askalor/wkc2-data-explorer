@@ -1,10 +1,11 @@
 'use strict';
 // 3D map viewer (no libraries). scene = core.mapmodel.scene. Drag to look, W A S D (or the arrows) to move, Q / E down
-// and up, Shift faster, wheel to go forward and back. Returns {show, home, dispose, stats} or null without WebGL.
+// and up, Shift faster, wheel to go forward and back. Returns {show, home, dispose, stats} or null without WebGL 2.
+// Drawn with the game's own shaders (scene.programs, core.rsx) and the light, fog and water values of the map's light
+// file (.vsc). Ours: nothing casts a shadow, no bloom, and water mirrors a flat sky colour.
 function viewMap(canvas, scene, on) {
-  const gl = canvas.getContext('webgl', {antialias: true, alpha: false});
+  const gl = canvas.getContext('webgl2', {antialias: true, alpha: false});
   if (!gl) return null;
-  const inst = gl.getExtension('ANGLE_instanced_arrays');
   const dxt = gl.getExtension('WEBGL_compressed_texture_s3tc'), aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   const raw = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -27,47 +28,155 @@ function viewMap(canvas, scene, on) {
   const U = {}; ['vp', 'eye', 'a', 'b', 'two', 'ht', 'cut', 'solid', 'sky', 'fog', 'far'].forEach(n => { U[n] = gl.getUniformLocation(pr, n); });
   gl.uniform1i(U.a, 0); gl.uniform1i(U.b, 1);
   const buf = (d, t = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, gl.STATIC_DRAW); return b; };
-  const TX = {}, pot = v => (v & (v - 1)) === 0;
+  const TX = {};
   Object.entries(scene.textures).forEach(([n, t]) => {
     const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); TX[n] = x;
     const d = raw(t.d, Uint8Array);
     let mips = false;
-    if (dxt) {                                    // the picture, then its smaller copies when the file has them all
+    if (!t.f) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.w, t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(gl.TEXTURE_2D); mips = true; }
+    else if (dxt) {                                    // the picture, then its smaller copies when the file has them all
       const f = {1: dxt.COMPRESSED_RGBA_S3TC_DXT1_EXT, 3: dxt.COMPRESSED_RGBA_S3TC_DXT3_EXT, 5: dxt.COMPRESSED_RGBA_S3TC_DXT5_EXT}[t.f], bs = t.f === 1 ? 8 : 16;
       for (let l = 0, o = 0, w = t.w, h = t.h; ; l++) {
         const n = Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * bs;
         if (o + n > d.length) break;
         gl.compressedTexImage2D(gl.TEXTURE_2D, l, f, w, h, 0, d.subarray(o, o + n));
         o += n;
-        if (w === 1 && h === 1) { mips = pot(t.w) && pot(t.h); break; }
+        if (w === 1 && h === 1) { mips = true; break; }
         w = Math.max(1, w >> 1); h = Math.max(1, h >> 1);
       }
     }
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([150, 150, 150, 255]));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-    const w = pot(t.w) && pot(t.h) ? gl.REPEAT : gl.CLAMP_TO_EDGE;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, w);
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
   });
+  const px = c => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(c)); return t; };
+  const black = px([0, 0, 0, 0]), skyCol = px([0, 0, 0, 255]);
+  const moving = movingTextures(gl, scene.tanim || {}, TX);
+  // ---------- the game's shaders ----------
+  // where each vertex value goes: [place in the page's program, field, numbers, type, normalized]
+  const AT = {0: [0, 'p', 3, gl.FLOAT, false], 2: [1, 'g', 4, gl.BYTE, true], 3: [2, 'c', 4, gl.UNSIGNED_BYTE, true], 8: [3, 't', 2, gl.FLOAT, false], 9: [4, 't2', 2, gl.FLOAT, false], 10: [5, 't3', 2, gl.FLOAT, false], 14: [6, 'tg', 4, gl.BYTE, true], 1: [7], 7: [8]};
+  const ATEST = 'uniform int u_afn; uniform float u_aref;\nbool u_pass(float a) { return u_afn == 7 ? true : u_afn == 0 ? false : u_afn == 1 ? a < u_aref : u_afn == 2 ? a == u_aref : u_afn == 3 ? a <= u_aref : u_afn == 4 ? a > u_aref : u_afn == 5 ? a != u_aref : a >= u_aref; }\n';
+  const GP = {};
+  // the program takes the place of each piece (its world matrix) as vertex values, so all uses of a model go in one draw:
+  // the registers with LOCAL_WORLD and LOCAL_PROJ (12…15 and 16…19 in the programs without those names) are worked out from it
+  function gameProgram(name) {
+    if (name in GP) return GP[name];
+    const P = scene.programs?.[name];
+    if (!P) return (GP[name] = null);
+    const wr = P.named.LOCAL_WORLD || (P.named.LOCAL_PROJ || !P.constants.includes(16) ? [] : [16, 17, 18, 19]);
+    const pr4 = P.named.LOCAL_PROJ || (P.named.LOCAL_WORLD ? [] : [12, 13, 14, 15]), eye4 = P.named.LOCAL_WORLD && P.constants.includes(12) ? [12, 13, 14, 15] : [];
+    let vs = P.vs, head = '', set = '';
+    const own = (r, v) => { const d = new RegExp(`uniform vec4 c${r};`); if (d.test(vs)) { vs = vs.replace(d, `vec4 c${r};`); set += `  c${r} = ${v};\n`; } };
+    [0, 1, 2].forEach(k => { head += `attribute vec3 m${k};\n`; }); head += 'attribute vec3 m3;\nuniform vec4 u_vp[4];\n';
+    wr.forEach((r, k) => own(r, k < 3 ? `vec4(m0[${k}], m1[${k}], m2[${k}], m3[${k}])` : 'vec4(0.0, 0.0, 0.0, 1.0)'));
+    pr4.forEach((r, k) => own(r, `vec4(dot(u_vp[${k}].xyz, m0), dot(u_vp[${k}].xyz, m1), dot(u_vp[${k}].xyz, m2), dot(u_vp[${k}].xyz, m3) + u_vp[${k}].w)`));
+    eye4.forEach((r, k) => own(r, `u_vp[${k}]`));
+    // the PS3 takes 0 × infinity as 0, the page does not: no infinities from 1 / √0 and log 0, no direction from a zero vector
+    const safe = x => x.replace(/inversesqrt\(/g, 'isq(').replace(/log2\(/g, 'lg2(').replace(/normalize\(/g, 'nrm(')
+      .replace(/^(precision highp float;)?/, h => h + '\nfloat isq(float x) { return inversesqrt(max(x, 1e-20)); }\nfloat lg2(float x) { return log2(max(x, 1e-20)); }\nvec3 nrm(vec3 v) { return v * isq(dot(v, v)); }\n');
+    vs = safe(vs).replace('void main() {', 'void main() {\n' + set).replace(/^(precision highp float;)?/, x => x + '\n' + head);
+    const fs = safe(P.fs).replace('void main() {', ATEST + 'void main() {').replace(/gl_FragColor = (\w+);/, 'if (!u_pass($1.a)) discard; gl_FragColor = $1;');
+    const g = gl.createProgram(), v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs);
+    gl.attachShader(g, v); gl.attachShader(g, f);
+    P.attributes.forEach(a => { if (AT[a]) gl.bindAttribLocation(g, AT[a][0], 'v' + a); });
+    [0, 1, 2, 3].forEach(k => gl.bindAttribLocation(g, 9 + k, 'm' + k));
+    gl.linkProgram(g);
+    if (!gl.getProgramParameter(g, gl.LINK_STATUS)) { console.warn('shader', name, gl.getProgramInfoLog(g), gl.getShaderInfoLog(v), gl.getShaderInfoLog(f)); return (GP[name] = null); }
+    const u = {}, n = gl.getProgramParameter(g, gl.ACTIVE_UNIFORMS);
+    for (let k = 0; k < n; k++) { const i = gl.getActiveUniform(g, k), nm = i.name.replace(/\[0\]$/, ''); u[nm] = gl.getUniformLocation(g, i.name); }
+    gl.useProgram(g);
+    P.textures.forEach(t => { if (u['s' + t]) gl.uniform1i(u['s' + t], t); });
+    if (u.cA) { const a = new Float32Array(1024); for (let b = 0; b < 60; b++) for (let i = 0; i < 3; i++) a[(68 + 3 * b + i) * 4 + i] = 1; gl.uniform4fv(u.cA, a); }
+    return (GP[name] = {pr: g, P, u, vb: !P.named.LOCAL_PROJ && !P.named.LOCAL_WORLD && P.constants.includes(16)});
+  }
+  // the scene's values by register, as the game sets them from the light file (keyword handlers 0x524f2c LIGHT, 0x524d80
+  // HEMILIGHT, 0x524388 AMBIENT, 0x5242a8 AMBIENT2, 0x524bb8 SHADOW_COLOR, 0x52625c FOG, 0x5260cc HFOG, 0x525c9c
+  // RIVER_PARAMETER, 0x525828 SLOPE_PARAM, 0x525608 CLOUD_SHADOW; register = place in the scene + 108, vertex from 512, pixel from 4608)
+  const LK = {CHARA_LIGHT: [247, 11], CHARA_LIGHT_DIR: [219, 20], CHARA_LT_HEMI_SKY_COL: [33, 87], CHARA_LT_HEMI_GRD_COL: [34, 88], CHARA_AMBIENT: [249, 90],
+    CHARA_SHADOW: [null, 42], CHARA_SHADOW_SKIN: [null, 95], CHARA_SHADOW_FADE_RATE: [81, 21], CHARA_BACK_LIGHT: [222, 91], CHARA_BACK_LIGHT_SKIN: [196, 94],
+    CHARA_REF_LIGHT: [223, 92], AMBIENT_CHARA_SKIN: [215, 93], CHARA_MULTI_PARAM_1: [220, 12], CHARA_RAIN_RATE_1: [102, null], CHARA_RAIN_RATE_2: [103, null]};
+  function registers(L) {
+    const v = {}, f = {}, m = L?.map || {}, c = L?.chara || {}, col = (a, k = 0) => [a[k] / 255, a[k + 1] / 255, a[k + 2] / 255, 1];
+    for (let n = 0; n < 5; n++) { const a = m['LIGHT' + n] || [0, 1, 0, 0, 0, 0]; v[236 + 2 * n] = f[2 * n] = [a[0], a[1], a[2], 1]; v[237 + 2 * n] = f[2 * n + 1] = col(a, 3); }
+    const h = m.HEMILIGHT; if (h) { v[32] = f[86] = [h[0], h[1], h[2], 1]; v[33] = f[87] = col(h, 3); v[34] = f[88] = col(h, 6); }
+    v[248] = f[16] = col(m.AMBIENT || [120, 120, 120]); v[225] = col(m.AMBIENT2 || [0, 0, 0]);
+    const s = m.SHADOW_COLOR || [128, 128, 128, 255]; f[41] = s.map(x => x / 255);
+    // FOG near, far, colour, amount near, amount far, middle distance, middle amount, near colour (0x4db4a0, 0x4db530)
+    const F = m.FOG;
+    if (F && (m.FOG_ENABLE || [1])[0]) {
+      const [n, r] = F, a0 = F[5], a1 = F[6], md = F[7] ?? n, ma = F[8] ?? a0, d = n - r;
+      v[232] = d * d > 1e-4 ? [(a0 - a1) / d, (r * a0 - n * a1) / (r - n), a0, a1] : [0, 0, a0, a1];
+      v[234] = [a0, ma, a1, d * d > 1e-4 ? (md - n) / (r - n) : 0]; v[233] = col(F, 2); v[235] = F.length > 11 ? col(F, 9) : col(F, 2);
+      const H = m.HFOG;                             // height fog (0x4db588, 0x4db604, 0x4db650)
+      if (H && H.length > 14) {
+        const [base, high, mid, b0, b1, b2, all, from, to] = H.slice(6), k = high * high > 1e-4, w = (to - from) ** 2 > 1e-4;
+        v[94] = [k ? (b0 - b2) / -high : 0, k ? b0 : 0, base, all]; v[95] = [b0, b1, b2, k ? mid / high : 1e30];
+        v[96] = w ? [1 / (to - from), -from / (to - from), 0, 0] : [0, 1, 0, 0]; v[97] = [H[0], H[1], H[2], 1]; v[98] = [H[3], H[4], H[5], 1];
+      }
+    }
+    v[95] ||= [0, 0, 0, 0.5]; v[234] ||= [0, 0, 0, 0.5];
+    const w = m.RIVER_PARAMETER;
+    if (w) {
+      v[177] = w.slice(0, 4); f[74] = [w[4], 0, 0, 0]; f[75] = [w[5], 0, 0, 0]; f[77] = [w[6], 0, 0, 0]; f[72] = [w[8], w[9], w[10], w[7]]; f[73] = [w[13], w[14], w[15], w[12]];
+      f[71] = [w[17], 0, 0, 0]; v[176] = w.slice(18, 22);
+    }
+    if (m.SLOPE_PARAM) f[105] = [...m.SLOPE_PARAM, 0, 0].slice(0, 4);
+    Object.entries(LK).forEach(([k, [a, b]]) => { const x = c[k]; if (!x) return; const q = [0, 1, 2, 3].map(i => x[i] ?? (i === 3 ? 1 : 0)); if (a != null) v[a] = q; if (b != null) f[b] = q; });
+    v[69] = [1e5, 0, 0, 0]; v[255] = [0, 0, 0, 1];  // nothing casts a shadow
+    v[75] = f[43] = v[219] || v[236]; v[224] = [1, 1, 1, 1]; v[165] = v[167] = [1, 1, 1, 1]; f[125] = [1, 1, 0, 0]; f[13] = [0, 0, 0, 0.5]; f[64] = [1000, 50, 0, 0];      // the last: shore water fades where its depth equals the ground's, never here
+    return {v, f, fog: v[233] ? v[233].slice(0, 3) : col(m.BGCOLOR2 || [140, 170, 210]).slice(0, 3)};
+  }
+  const lights = (scene.light?.files || []).map(registers), noLight = registers(null);
+  let cur = null, zone = null;                       // the light now, and the file it goes to
+  const mixTo = (a, b, k) => {                       // towards the light of another zone (how the game passes from one to the other was not read)
+    const o = {v: {}, f: {}, fog: a.fog.map((x, i) => x + (b.fog[i] - x) * k)};
+    ['v', 'f'].forEach(t => Object.keys(b[t]).forEach(r => { const p = a[t][r]; o[t][r] = p ? b[t][r].map((x, i) => p[i] + (x - p[i]) * k) : b[t][r]; }));
+    return o;
+  };
+  // the zone of the smallest block box that holds the camera, as the game picks the block (0x2cd0dc); outside every box, the last one
+  function zoneAt(e) {
+    let best = null;
+    for (const b of scene.light?.boxes || []) {
+      const k = scene.light.blocks[b[0]];
+      if (k == null || (best && b[1] >= best[1]) || !blocks.find(x => x.name === b[0])?.on) continue;
+      const d = e.map((v, i) => v - b[2][i]);
+      if (b[3].every((a, i) => Math.abs(d[0] * a[0] + d[1] * a[1] + d[2] * a[2]) <= b[4][i])) best = [k, b[1]];
+    }
+    return best ? best[0] : zone ?? blocks.filter(b => b.on).map(b => scene.light?.blocks[b.name]).find(k => k != null) ?? scene.light?.base ?? null;
+  }
+  scene.materials.forEach((m, k) => { m.id = k; });
   const M = scene.models.map(m => {
     let r = 0;
     const parts = m.parts.map(q => {
       const p = raw(q.p, Float32Array), i = raw(q.i, Uint16Array), n = p.length / 3;
       for (let k = 0; k < p.length; k += 3) r = Math.max(r, Math.hypot(p[k], p[k + 1], p[k + 2]));
-      const t = q.t ? raw(q.t, Float32Array) : new Float32Array(0), c = q.c ? raw(q.c, Uint8Array) : new Uint8Array(0);
+      const arr = (d, T, w) => { const a = d ? raw(d, T) : null; return a && a.length === w * n ? a : null; };
+      const t = arr(q.t, Float32Array, 2), c = arr(q.c, Uint8Array, 4), g = arr(q.n, Int8Array, 4), tg = arr(q.g, Int8Array, 4), t2 = arr(q.t2, Float32Array, 2), t3 = arr(q.t3, Float32Array, 2);
       // blended materials with nothing see-through in them are drawn as solid: two mixed textures, or a texture
       // without alpha and full vertex alpha
       const mt = scene.materials[q.m]; let full = true;
-      for (let k = 3; k < c.length; k += 4) if (c[k] < 250) { full = false; break; }
-      const solid = mt.eq[3] === 0 || !!mt.t2 || (mt.eq[3] === 5 && full && scene.textures[mt.t]?.f === 1);
-      return {m: mt, solid, n: i.length, p: buf(p), i: buf(i, gl.ELEMENT_ARRAY_BUFFER),
-        t: t.length === 2 * n ? buf(t) : null, c: c.length === 4 * n ? buf(c) : null};
+      if (c) for (let k = 3; k < c.length; k += 4) if (c[k] < 250) { full = false; break; }
+      const solid = mt.eq[3] === 0 || !!mt.t2 || (mt.eq[3] === 5 && full && scene.textures[mt.t]?.f === 1), B = a => (a ? buf(a) : null);
+      return {m: mt, solid, n: i.length, p: buf(p), i: buf(i, gl.ELEMENT_ARRAY_BUFFER), t: B(t), c: B(c), g: B(g), tg: B(tg), t2: B(t2) || B(t), t3: B(t3) || B(t2) || B(t)};
     });
     return {name: m.name, parts, r};
   });
   // every use of a model: its matrix (3 axis rows, position)
-  const blocks = scene.blocks.map(b => ({name: b.name, on: false, col: b.col ? raw(b.col, Float32Array) : null, uses: b.uses.map(([k, n, d]) => ({k, m: raw(d, Float32Array), n, vis: new Float32Array(12 * n), nv: 0, b: null}))}));
+  const blocks = scene.blocks.map(b => ({name: b.name, on: false, col: b.col ? raw(b.col, Float32Array) : null, uses: b.uses.map(([k, n, d]) => ({k, m: raw(d, Float32Array), n}))}));
+  // what is drawn: the uses of a model in all the blocks shown, together (the sky apart)
+  let groups = [];
+  function regroup() {
+    groups.forEach(g => { gl.deleteBuffer(g.b); g.vao.forEach(v => gl.deleteVertexArray(v)); });
+    const by = new Map();
+    blocks.forEach(b => { if (b.on) b.uses.forEach(u => { const s = isSky(b), k = u.k + (s ? 'sky' : ''); if (!by.has(k)) by.set(k, {k: u.k, sky: s, l: []}); by.get(k).l.push(u.m); }); });
+    groups = [...by.values()].map(g => {
+      const m = new Float32Array(g.l.reduce((a, x) => a + x.length, 0)); let at = 0; g.l.forEach(x => { m.set(x, at); at += x.length; });
+      return {k: g.k, sky: g.sky, m, n: m.length / 12, vis: new Float32Array(m.length), nv: 0, d: 0, b: gl.createBuffer(), vao: new Map()};
+    });
+  }
   let eye = [0, 60, 0], yaw = 0, pitch = -0.15, far = 9000, lo, hi;
+  const GL_FACT = [gl.ZERO, gl.ONE, gl.SRC_COLOR, gl.ONE_MINUS_SRC_COLOR, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.DST_ALPHA, gl.ONE_MINUS_DST_ALPHA, gl.DST_COLOR, gl.ONE_MINUS_DST_COLOR, gl.SRC_ALPHA_SATURATE];
+  const GL_EQ = [gl.FUNC_ADD, gl.FUNC_ADD, gl.FUNC_ADD, gl.FUNC_SUBTRACT, gl.FUNC_REVERSE_SUBTRACT];
   const isSky = b => /^sk\d/.test(b.name);
   function bounds() {
     lo = [1e9, 1e9, 1e9]; hi = [-1e9, -1e9, -1e9];
@@ -82,9 +191,10 @@ function viewMap(canvas, scene, on) {
   }
   const mul = (a, b) => { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; };
   const fwd = () => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
-  let stats = {draws: 0, tris: 0}, FOG = [0.55, 0.68, 0.82];
+  let stats = {draws: 0, tris: 0}, FOG = [0.55, 0.68, 0.82], frame = 0;
   // the collision itself, see-through: floors green, walls orange
   function drawCol(V) {
+    gl.useProgram(pr);
     if (!cbuf) {
       const c = new Uint8Array(T3.length / 3 * 4);
       for (let t = 0; t < T3.length; t += 9) {
@@ -98,7 +208,7 @@ function viewMap(canvas, scene, on) {
     gl.uniformMatrix4fv(U.vp, false, V); gl.uniform1f(U.sky, 1); gl.uniform1f(U.ht, 0); gl.uniform1f(U.two, 0); gl.uniform1f(U.cut, 0); gl.uniform1f(U.solid, 0);
     gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-3, -300);
-    for (let k = 1; k < 7; k++) { gl.disableVertexAttribArray(k); inst?.vertexAttribDivisorANGLE(k, 0); }
+    for (let k = 1; k < 13; k++) { gl.disableVertexAttribArray(k); gl.vertexAttribDivisor(k, 0); }
     gl.vertexAttrib4f(1, 0, 0, 0, 0);
     [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]].forEach((m, k) => gl.vertexAttrib3f(3 + k, ...m));
     gl.bindBuffer(gl.ARRAY_BUFFER, cbuf.p); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
@@ -106,19 +216,24 @@ function viewMap(canvas, scene, on) {
     gl.drawArrays(gl.TRIANGLES, 0, cn);
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true);
   }
-  let asked = 0;
+  let asked = 0, jump = false;
   const redraw = () => { if (!asked) asked = requestAnimationFrame(() => { asked = 0; draw(); }); };   // at most once a frame
   function draw() {
+    const z0 = zoneAt(eye), to = lights[z0] || null;
+    if (!cur || z0 !== zone || jump) { if (!cur || !to || jump) cur = to; zone = z0; jump = false; }
+    if (cur) FOG = cur.fog;
+    moving.draw();
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, skyCol); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...FOG.map(x => Math.min(255, Math.round(x * 255))), 255]));
     const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    gl.viewport(0, 0, w, h); gl.clearColor(...FOG, 1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND); gl.viewport(0, 0, w, h); gl.clearColor(...FOG, 1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
     const f = 1 / Math.tan(0.5), n = 2, z = far * 3, asp = w / h;
     const P = new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0]);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const R = [cy, sy * sp, sy * cp, 0, 0, cp, -sp, 0, -sy, cy * sp, cy * cp, 0, 0, 0, 0, 1];
     const view = e => mul(P, mul(R, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -e[0], -e[1], -e[2], 1]));
     const V = view(eye);
-    gl.uniform3fv(U.eye, eye); gl.uniform3fv(U.fog, FOG); gl.uniform1f(U.far, far);
+    gl.useProgram(pr); gl.uniform3fv(U.eye, eye); gl.uniform3fv(U.fog, FOG); gl.uniform1f(U.far, far);
     stats = {draws: 0, tris: 0};
     // the uses in sight, once for all the parts of a model: not behind the eye, not outside the sides, not too small
     const seen = (u, s) => {
@@ -134,39 +249,69 @@ function viewMap(canvas, scene, on) {
         u.vis.set(a.subarray(o, o + 12), 12 * c++);
       }
       u.nv = c;
-      if (c && inst) { u.b ||= gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, u.b); gl.bufferData(gl.ARRAY_BUFFER, u.vis.subarray(0, 12 * c), gl.DYNAMIC_DRAW); }
+      if (c) { gl.bindBuffer(gl.ARRAY_BUFFER, u.b); gl.bufferData(gl.ARRAY_BUFFER, u.vis.subarray(0, 12 * c), gl.DYNAMIC_DRAW); }
       return c;
     };
     const list = [];
-    blocks.forEach(b => { if (!b.on) return; const s = isSky(b); b.uses.forEach(u => seen(u, s) && M[u.k].parts.forEach(q => list.push([s ? 0 : q.solid ? 1 : q.m.afunc !== 7 ? 2 : 3, q, u, s]))); });
-    list.sort((a, b) => a[0] - b[0] || a[1].m.off - b[1].m.off);
-    for (const [pass, q, u, s] of list) {
-      const m = q.m;
-      gl.uniformMatrix4fv(U.vp, false, s ? view([0, 0, 0]) : V);
-      gl.uniform1f(U.sky, s ? 1 : 0); gl.uniform1f(U.ht, TX[m.t] ? 1 : 0); gl.uniform1f(U.two, TX[m.t2] ? 1 : 0);
-      gl.uniform1f(U.cut, m.afunc !== 7 ? Math.max(0.02, m.aref / 255) : 0); gl.uniform1f(U.solid, q.solid ? 1 : 0);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, TX[m.t2] || TX[m.t] || null);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TX[m.t] || null);
+    groups.forEach(u => {
+      if (!seen(u, u.sky)) return;
+      // see-through pieces from far to near, by the nearest use of each model
+      u.d = 1e9; for (let j = 0; j < u.nv; j++) u.d = Math.min(u.d, Math.hypot(u.vis[12 * j + 9] - eye[0], u.vis[12 * j + 10] - eye[1], u.vis[12 * j + 11] - eye[2]));
+      M[u.k].parts.forEach(q => list.push([u.sky ? 0 : q.solid ? 1 : q.m.afunc !== 7 && q.m.write ? 2 : 3, q, u]));
+    });
+    list.sort((a, b) => a[0] - b[0] || (a[0] === 3 ? b[2].d - a[2].d : 0) || a[1].m.off - b[1].m.off || (a[0] === 0 ? 0 : a[1].m.id - b[1].m.id));
+    const L = cur || noLight, S0 = view([0, 0, 0]), rows = m => new Float32Array([0, 1, 2, 3].flatMap(i => [m[i], m[4 + i], m[8 + i], m[12 + i]]));
+    const RV = rows(V), RS = rows(S0), right = [cy, 0, -sy, 0], up = [sy * sp, cp, cy * sp, 0], back = [sy * cp, -sp, cy * cp, 0], E = [...eye, 1];
+    const vc = {...L.v, 250: E, 251: back, 213: up, 63: right, 70: right, 71: up, 168: [frame, 0, 0, 0]}, fc = {...L.f, 36: E, 37: back, 38: up, 39: right, 106: right, 107: up};
+    const MT = {MT_DIFFUSE: 0, MT_AMBIENT: 1, MT_SPECULAR: 2, MT_FOG_FLAG: 3}, Z = [0, 0, 0, 0], done = new Set();
+    let was = null, wasSky = null;
+    for (const [, q, u] of list) {
+      const m = q.m, s = u.sky, G = m.shader ? gameProgram(m.shader) : null, bind = (n, t) => { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, t); };
+      if (was !== m || wasSky !== s) {                // the material, once for the meshes that share it
+      was = m; wasSky = s;
+      gl.useProgram(G ? G.pr : pr);
+      if (G) {
+        const P = G.P, U2 = G.u, put = (n, x) => { if (U2[n]) gl.uniform4fv(U2[n], x); }, par = k => m.params[k] || Z;
+        if (!done.has(G)) {                         // once a frame for each shader
+          done.add(G);
+          P.constants.forEach(r => put('c' + r, P.literal[r] || vc[r] || Z));
+          Object.entries(P.funiforms).forEach(([c, n]) => put(n, fc[+c.slice(1)] || Z));
+        }
+        if (U2.u_vp) gl.uniform4fv(U2.u_vp, s ? RS : RV);
+        Object.entries(P.named).forEach(([n, rs]) => { const k = n in MT ? MT[n] : /^MT_PARAM(\d+)$/.test(n) ? +RegExp.$1 : null; if (k != null) rs.forEach((r, i) => put('c' + r, par(k + i))); });
+        if (G.vb) for (let k = 0; k < 12; k++) if (P.constants.includes(40 + k)) put('c' + (40 + k), par(k));
+        P.textures.forEach(t => bind(t, /^map_river/.test(m.shader) && t === 5 ? skyCol : /^map_river/.test(m.shader) && t === 6 ? black : /^map_/.test(m.shader) && t === 7 ? black : t === 4 ? black : TX[m.tx[t]] || black));
+        gl.uniform1i(U2.u_afn, m.afunc); gl.uniform1f(U2.u_aref, m.aref / 255);
+      } else {
+        gl.uniformMatrix4fv(U.vp, false, s ? S0 : V);
+        gl.uniform1f(U.sky, s ? 1 : 0); gl.uniform1f(U.ht, TX[m.t] ? 1 : 0); gl.uniform1f(U.two, TX[m.t2] ? 1 : 0);
+        gl.uniform1f(U.cut, m.afunc !== 7 ? Math.max(0.02, m.aref / 255) : 0); gl.uniform1f(U.solid, q.solid ? 1 : 0);
+        bind(1, TX[m.t2] || TX[m.t] || null); bind(0, TX[m.t] || null);
+      }
       gl.depthMask(!s && m.write);
       // layers lying on another surface (paths, moss…): the material's depth offset brings them forward, n / 256 steps
       // of 50 units (materials named …zp1 to …zp5 = 256 to 1280)
       if (m.off && !s) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-m.off / 256, -50 * m.off / 256); } else gl.disable(gl.POLYGON_OFFSET_FILL);
       if (m.cull && !s) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
-      if (q.solid) gl.disable(gl.BLEND); else { gl.enable(gl.BLEND); gl.blendFunc(m.eq[2] === 1 ? gl.ONE : gl.SRC_ALPHA, m.eq[3] === 1 ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); }
-      const at = (l, b, k, t, nm, d) => { if (!b) { gl.disableVertexAttribArray(l); gl.vertexAttrib4f(l, ...d); return; } gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, t, nm, 0, 0); };
-      at(0, q.p, 3, gl.FLOAT, false); at(1, q.t, 2, gl.FLOAT, false, [0, 0, 0, 0]); at(2, q.c, 4, gl.UNSIGNED_BYTE, true, [0.6, 0.6, 0.6, 1]);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q.i);
-      if (inst) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, u.b);
-        for (let k = 0; k < 4; k++) { gl.enableVertexAttribArray(3 + k); gl.vertexAttribPointer(3 + k, 3, gl.FLOAT, false, 48, 12 * k); inst.vertexAttribDivisorANGLE(3 + k, 1); }
-        inst.drawElementsInstancedANGLE(gl.TRIANGLES, q.n, gl.UNSIGNED_SHORT, 0, u.nv);
-        stats.draws++;
-      } else for (let j = 0; j < u.nv; j++) {
-        for (let k = 0; k < 4; k++) gl.vertexAttrib3f(3 + k, u.vis[12 * j + 3 * k], u.vis[12 * j + 3 * k + 1], u.vis[12 * j + 3 * k + 2]);
-        gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_SHORT, 0); stats.draws++;
+      if (q.solid) gl.disable(gl.BLEND); else { gl.enable(gl.BLEND); gl.blendEquation(GL_EQ[m.eq[0]] ?? gl.FUNC_ADD); gl.blendFunc(GL_FACT[m.eq[2]] ?? gl.SRC_ALPHA, GL_FACT[m.eq[3]] ?? gl.ONE_MINUS_SRC_ALPHA); }
       }
-      stats.tris += q.n / 3 * u.nv;
+      let va = u.vao.get(q);
+      if (!va) {                                    // where the vertex values and the places come from, kept for the next frames
+        u.vao.set(q, va = gl.createVertexArray()); gl.bindVertexArray(va);
+        const at = (l, b, k, t, nm) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, t, nm, 0, 0); };
+        const place = l0 => { gl.bindBuffer(gl.ARRAY_BUFFER, u.b); for (let k = 0; k < 4; k++) { gl.enableVertexAttribArray(l0 + k); gl.vertexAttribPointer(l0 + k, 3, gl.FLOAT, false, 48, 12 * k); gl.vertexAttribDivisor(l0 + k, 1); } };
+        if (G) { for (const a of G.P.attributes) { const x = AT[a]; if (x?.[1] && q[x[1]]) at(x[0], q[x[1]], x[2], x[3], x[4]); } place(9); }
+        else { at(0, q.p, 3, gl.FLOAT, false); if (q.t) at(1, q.t, 2, gl.FLOAT, false); if (q.c) at(2, q.c, 4, gl.UNSIGNED_BYTE, true); place(3); }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q.i);
+      }
+      gl.bindVertexArray(va);
+      // what a mesh does not have in the file
+      if (G) { for (const a of G.P.attributes) { const x = AT[a]; if (x && !(x[1] && q[x[1]])) gl.vertexAttrib4f(x[0], ...(a === 3 ? [1, 1, 1, 1] : a === 1 ? [1, 0, 0, 0] : a === 2 ? [0, 1, 0, 0] : a === 14 ? [1, 0, 0, 1] : Z)); } }
+      else { if (!q.t) gl.vertexAttrib4f(1, 0, 0, 0, 0); if (!q.c) gl.vertexAttrib4f(2, 0.6, 0.6, 0.6, 1); }
+      gl.drawElementsInstanced(gl.TRIANGLES, q.n, gl.UNSIGNED_SHORT, 0, u.nv);
+      stats.draws++; stats.tris += q.n / 3 * u.nv;
     }
+    gl.bindVertexArray(null); gl.blendEquation(gl.FUNC_ADD);
     gl.depthMask(true);
     if (seeCol && T3?.length) drawCol(V);
     on?.({eye, yaw, pitch, stats});
@@ -240,6 +385,19 @@ function viewMap(canvas, scene, on) {
     move([0, 1, 2].map(i => v * (f[i] * a + r[i] * b + (i === 1 ? c : 0))));
     draw(); requestAnimationFrame(tick);
   }
+  // the game's own frames (30 a second): moving textures and water, and the light passing to the camera's zone in about a second
+  const alive = moving.n > 0 || Object.keys(scene.programs || {}).some(n => /^map_river/.test(n)); let lastF = performance.now(), dead = false;
+  function step(now) {
+    if (dead || !document.body.contains(canvas)) return;
+    const n = Math.min((now - lastF) * 30 / 1000, 5), to = lights[zone], pass = to && cur && cur !== to;
+    if (n >= 0.95 && !document.hidden && (alive || pass)) {
+      lastF = now; frame += n; moving.step(n);
+      if (pass) { cur = mixTo(cur, to, Math.min(1, n / 10)); if (cur.fog.every((x, i) => Math.abs(x - to.fog[i]) < 0.003)) cur = to; }
+      if (!run) draw();
+    } else if (n >= 0.95) lastF = now;
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
   window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
   window.addEventListener('keydown', shift); window.addEventListener('keyup', shift);
   canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -249,12 +407,78 @@ function viewMap(canvas, scene, on) {
   canvas.addEventListener('wheel', e => { e.preventDefault(); const f = fwd(), v = -Math.sign(e.deltaY) * (fast ? 200 : 60); move(f.map(x => x * v)); redraw(); }, {passive: false});
   const ro = new ResizeObserver(() => draw()); ro.observe(canvas);
   function dispose() {
+    dead = true;
     ro.disconnect(); ['keydown', 'keyup'].forEach(t => { window.removeEventListener(t, down); window.removeEventListener(t, up); window.removeEventListener(t, shift); }); window.removeEventListener('blur', blur);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  return {show: names => { blocks.forEach(b => { b.on = names.includes(b.name); }); bounds(); far = Math.max(9000, hi[0] - lo[0], hi[2] - lo[2]); buildCol(); draw(); },
+  return {show: names => { blocks.forEach(b => { b.on = names.includes(b.name); }); regroup(); bounds(); far = Math.max(9000, hi[0] - lo[0], hi[2] - lo[2]); buildCol(); jump = true; draw(); },
     collide: v => { solid = v; }, showCol: v => { seeCol = v; draw(); }, hasCol: () => !!T3?.length, home, dispose, draw,
-    at: (e, y, p) => { eye = [...e]; yaw = y; pitch = p; draw(); }, move, eye: () => eye, stats: () => stats, blocks: blocks.map(b => b.name), dxt: !!dxt};
+    at: (e, y, p) => { eye = [...e]; yaw = y; pitch = p; jump = true; draw(); }, move, eye: () => eye, stats: () => stats, blocks: blocks.map(b => b.name), dxt: !!dxt};
+}
+
+// textures the game draws every frame from its texture animations (FORMATS "Texture animation"; same rules as viewModel).
+// tex gets one texture for each. Returns {n, draw, step(frames)}
+function movingTextures(gl, tanim, tex) {
+  const list = Object.entries(tanim).map(([name, d]) => {
+    const make = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.w, d.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR)); return t; };
+    const init = tex[name] || null, t = make(), copy = make(), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    tex[name] = t;
+    return {name, copy, fb, init, w: d.w, h: d.h, anims: d.anims.map(ls => ({idx: 0, time: 0, layers: ls.map(l => ({...l, pos: [0, 0]}))}))};
+  });
+  if (!list.length) return {n: 0, draw() {}, step() {}};
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 q; uniform vec4 dr; varying vec2 lq; void main() { lq = q; gl_Position = vec4((dr.xy + q * dr.zw) * 2.0 - 1.0, 0.0, 1.0); }'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float; varying vec2 lq; uniform sampler2D src; uniform vec4 sr, col; uniform vec2 off; uniform float scroll, aref; uniform int afn;
+    void main() { vec2 f = scroll > 0.5 ? fract(lq - off) : lq; vec4 c = texture2D(src, sr.xy + f * sr.zw) * col; float a = c.a;
+      bool ok = afn < 0 || afn == 1 ? true : afn == 0 || afn == 5 ? a >= aref : afn == 2 ? a < aref : afn == 3 ? a <= aref : afn == 4 ? a == aref : afn == 6 ? a > aref : a != aref;
+      if (!ok) discard; gl_FragColor = c; }`));
+  gl.bindAttribLocation(pr, 0, 'q'); gl.linkProgram(pr);
+  const U = {}; ['dr', 'src', 'sr', 'off', 'scroll', 'col', 'afn', 'aref'].forEach(n => { U[n] = gl.getUniformLocation(pr, n); });
+  const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  const BL = {1: [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA], 2: [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE], 3: [gl.FUNC_REVERSE_SUBTRACT, gl.SRC_ALPHA, gl.ONE], 4: [gl.FUNC_ADD, gl.ONE, gl.ZERO]};
+  function layer(l, t) {
+    const b = BL[l.blend] || BL[1], f = l.samp ? gl.NEAREST : gl.LINEAR;
+    gl.blendEquationSeparate(b[0], gl.FUNC_ADD); gl.blendFuncSeparate(b[1], b[2], gl.ONE, gl.ZERO); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+    gl.uniform4fv(U.dr, l.dr); gl.uniform4fv(U.sr, l.sr); gl.uniform2fv(U.off, l.pos); gl.uniform1f(U.scroll, l.mode === 1 ? 1 : 0);
+    gl.uniform4fv(U.col, l.col.map(x => x / 128)); gl.uniform1i(U.afn, l.afn); gl.uniform1f(U.aref, l.aref / 255); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  function draw() {
+    gl.useProgram(pr); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.POLYGON_OFFSET_FILL); gl.enable(gl.BLEND);
+    for (let k = 0; k < 13; k++) { gl.disableVertexAttribArray(k); gl.vertexAttribDivisor(k, 0); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(U.src, 0);
+    for (const a of list) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, a.w, a.h);
+      if (a.init) { layer({blend: 4, afn: -1, aref: 0, col: [128, 128, 128, 128], sr: [0, 0, 1, 1], dr: [0, 0, 1, 1], pos: [0, 0]}, a.init); a.init = null; }
+      for (const an of a.anims) for (let k = an.idx; k < an.layers.length; k++) {
+        const l = an.layers[k];
+        if (l.mode === 0 || l.mode === 1) {
+          let t = tex[l.src] || null;
+          if (l.src === a.name) { gl.bindTexture(gl.TEXTURE_2D, a.copy); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, a.w, a.h); t = a.copy; }
+          layer(l, t);
+        }
+        if (l.wait) break;
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD);
+  }
+  function step(n) {
+    for (const a of list) for (const an of a.anims) {
+      an.time += n;
+      for (let k = an.idx; k < an.layers.length; k++) {
+        const l = an.layers[k];
+        if (l.mode === 1 || l.mode === 2) { l.pos[0] = ((l.pos[0] + l.sc[0] * n) % 1 + 1) % 1; l.pos[1] = ((l.pos[1] - l.sc[1] * n) % 1 + 1) % 1; }
+        if (l.wait === 0) continue;
+        if (l.wait < 0) { an.time = 0; break; }
+        if (an.time >= l.wait) { an.time -= l.wait; an.idx = k + 1 < an.layers.length ? k + 1 : 0; }
+        break;
+      }
+    }
+  }
+  return {n: list.length, draw, step};
 }
 
 // the map screen in a corner of the 3D view: follows the camera, north up. The part shown is the game's choice: the

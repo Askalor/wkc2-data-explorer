@@ -593,4 +593,10 @@ def chara_light(data):
             nums = [float(x) for x in re.findall(r'[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?', m.group(2))]
             if nums:
                 out[m.group(1)] = nums
+    # the light files of the maps name the registers too: VSFS_PARAM "KEYWORD", vertex, fragment, values (VS_PARAM and
+    # FS_PARAM: one register)
+    for m in re.finditer(r'^[ \t]*(VSFS|VS|FS)_PARAM[ \t]+"(\w+)"[ \t]*,([-+0-9.eE, \t]+)', text, re.M):
+        nums = [float(x) for x in re.findall(r'[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?', m.group(3))][2 if m.group(1) == 'VSFS' else 1:]
+        if m.group(2) in CHARA_LIGHT_KEYS and nums:
+            out[m.group(2)] = nums
     return out
