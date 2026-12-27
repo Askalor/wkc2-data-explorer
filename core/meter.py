@@ -65,17 +65,18 @@ class Meter:
         self.total = {t: {} for t in TABS}      # tab -> {key: amount}
         self.skills = {t: {} for t in TABS}     # tab -> {key: {command: amount}}
         self.names, self.last = {}, {}          # key -> name, slot -> (key, name)
+        self.tint = {}                          # name -> color number in this quest
 
     def finish(self):
         """keeps the totals of the quest that ended"""
         self.kept = any(self.total.values())
         if self.kept:
-            self.past.insert(0, dict(id=self.qid, at=self.at, total=self.total, skills=self.skills, names=self.names))
+            self.past.insert(0, dict(id=self.qid, at=self.at, total=self.total, skills=self.skills, names=self.names, colors=self.tint))
             del self.past[KEEP:]
 
     def views(self):
         """what the window can show, newest first: the running count, then the finished quests"""
-        now = [dict(id='', at='', total=self.total, skills=self.skills, names=self.names)]
+        now = [dict(id='', at='', total=self.total, skills=self.skills, names=self.names, colors=self.tint)]
         return list(self.past) if self.done and self.kept else now + self.past
 
     # ---- quest start / end
@@ -288,19 +289,18 @@ class Meter:
         return sorted(((v['names'][k], n, v['skills'][tab][k]) for k, n in v['total'][tab].items()), key=lambda r: -r[1])
 
     def color(self, view):
-        """{name: color number}: a player keeps the color in every tab and quest; two in one quest never share one
-        (while there are colors left)"""
-        used, out = set(), {}
-        for n in view['names'].values():
-            c = self.colors.get(n)
-            if n not in out and c is not None and c not in used:
-                out[n] = c
-                used.add(c)
-        for n in view['names'].values():
-            if n not in out:
-                c = next((i for i in range(COLORS) if i not in used), len(out) % COLORS)
+        """{name: color number}: a player gets the color of the quest before when it is free, and two in one quest never share
+        one (while there are colors left). What a quest gave is kept with it, so another quest never changes it"""
+        out = view.setdefault('colors', {})
+        new = [n for n in dict.fromkeys(view['names'].values()) if n not in out]
+        for first in (True, False):             # the known colors first, so nobody new takes them
+            for n in new:
+                c, used = self.colors.get(n), set(out.values())
+                if n in out or first and (c is None or c in used):
+                    continue
+                if not first:
+                    c = next((i for i in range(COLORS) if i not in used), len(out) % COLORS)
                 out[n] = self.colors[n] = c
-                used.add(c)
         return out
 
 

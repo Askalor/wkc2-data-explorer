@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Damage Optimizer: the enemies are now picked by the Required GR of their quests (GR 26 by default). Enemy Level and One Enemy are still there.
 - Damage Optimizer: Balanced now weighs DEF and RES by the enemies picked. RES stops counting where it no longer lowers their spells (about their INT), and DEF at twice their STR. It also leaves out armor with less than half the protection of the best piece of its place.
 - Damage Optimizer: no weapon class is picked beforehand, and the Pause Between Attacks starts at 0.5 s.
+- Fixed: Damage Meter: two players no longer swap colors all the time after a quest with different people. Each quest keeps the colors it gave.
 - Fixed: Damage Optimizer: Similar Builds marks the build that is shown above, and What Changes lists the pieces that differ from it. The Most Damage line said "The set found" even when another one was shown.
 - Fixed: Damage Optimizer: Undo Changes goes back to the recommended build, not to the Similar Build picked last.
 - Damage Optimizer: damage per second (DPS) in place of damage per minute.
