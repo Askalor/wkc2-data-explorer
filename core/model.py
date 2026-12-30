@@ -6,6 +6,7 @@ Geometry is Sony Edge style (SPU-compressed); see docs/FORMATS.md, "Weapon model
   .p3msh  materials: material hashes, texture slots and their texture names
   .p3img/.p3igg  textures (core.textures)
 """
+import re
 import struct
 
 from .textures import TextureSet, png
@@ -256,6 +257,13 @@ def _mirror_joint(names):
     return out
 
 
+def hidden(pack):
+    """names of the meshes the .cfg of a model turns off (DRAW_MESH_OFF "a", "b"; the game marks them when it reads the line,
+    0x1e36b4): broken versions of parts that can break, glowing lines… drawn only when something turns them on"""
+    cfg = next((d for n, d in pack.items() if n.endswith('.cfg')), b'').decode('cp932', 'replace')
+    return {x for a in re.findall(r'^\s*DRAW_MESH_OFF\s+([^;]*);', cfg, re.M) for x in re.findall(r'"([^"]+)"', a)}
+
+
 def load(pack, shader=None):
     """hpk contents of a weapon model -> {'meshes': [{'p': [x,y,z…], 'uv': [u,v…], 'i': [a,b,c…], 'tex': name}],
     'textures': {name: png bytes}, 'tanim': {texture drawn every frame: {w, h, anims: [[layer]…]}}}"""
@@ -278,8 +286,12 @@ def load(pack, shader=None):
     ss, es, count = W[14], W[15], W[16]
     u32 = lambda d, o: struct.unpack('>I', d[o:o + 4])[0]
     meshes = []
+    names = hidden(pack) if skel else ()
+    off = {h for h, n in zip(skel['hashes'], skel['names']) if n in names} if names else ()
     for i in range(count):
         e = 0x90 + ss + i * es
+        if u32(mms, e + 0x0c) in off:           # a mesh goes by the name of its joint
+            continue
         # a mesh is split into segments (entry +0x00 = how many); each has its own 0x80-byte SPU config, vertex and
         # index buffers, and a 0x20-byte RSX stream record (texture coordinates)
         pos, tris, attrs, ncs, vn, vt, sj, sw = [], [], {}, {}, [], [], [], []
@@ -299,6 +311,9 @@ def load(pack, shader=None):
             vs = 3 + 3 * max(2, mms[cfg])
             vdata = mms[0x90 + vo:0x90 + vo + vsz]
             n = min(nv, len(vdata) // vs)
+            # the padding can be as long as one more vertex, one no triangle uses and with senseless weights: left out
+            faces = [t for t in triangles(mms[0x90 + io:0x90 + io + isz], ni // 3) if max(t) < n]
+            n = max((max(t) for t in faces), default=-1) + 1
             sp = []
             for k in range(n):
                 raw = struct.unpack('>HHH', vdata[vs * k:vs * k + 6])
@@ -327,8 +342,7 @@ def load(pack, shader=None):
                 else:
                     sj += [jidx.get(u32(mms, e + 0x0c), 0), 0, 0, 0]
                     sw += [1.0, 0.0, 0.0, 0.0]
-            tris += [(a + base, b + base, c + base) for a, b, c in
-                     triangles(mms[0x90 + io:0x90 + io + isz], ni // 3) if max(a, b, c) < n]
+            tris += [(a + base, b + base, c + base) for a, b, c in faces]
             # RSX stream (0x20 bytes per segment): +1 u8 entry count (the first is the data size), +2 u16 stride,
             # +4 u32 data offset in .p3mmg, +0x0c entries [vertex attribute, components, GCM format, offset];
             # every monster and weapon uses attributes 8, 9, 10 (TEXCOORD0…2), 2 half floats (format 3) each

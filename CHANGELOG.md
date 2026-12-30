@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Water, waterfalls, fire, glowing lines and moving skies are shown and move. Each model is drawn once for all its copies, so big maps run faster.
 
 ### Fixed
+- **3D models**: many enemies (Gnome, Salamander and others) opened tiny or out of place, because of a stray point in the file.
+- **3D models**: parts the game keeps hidden, such as the broken version of a part that can break, were drawn over the normal ones.
 - **Game Formulas** and **Combos**: the final hit also comes, at any length, when Icewyrm Claw, Waterfall or Storm Diver is followed by Crosswind or Windlash.
 - 3D models: some shader steps ignored their × 2, × 4, ÷ 2 (…) scale, so shine and shadows of characters, enemies and maps were slightly off.
 - 3D Maps: maps with several times of day opened with the light of the last one in the list (Cloudy) instead of Day.
