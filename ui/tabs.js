@@ -5,15 +5,13 @@
 // Middle click or Ctrl + click on a link: a new tab behind this one. Ctrl + T / W / Tab / 1-9, Ctrl + Shift + T (the last one closed).
 // ======================================================================
 const TAB = {list: [{h: NAVH.cur, t: ''}], at: 0, gone: []};
-const TAB_ICON = {items: 'box', item: 'box', enemies: 'skull', enemy: 'skull', maps: 'map', map: 'map', quests: 'scroll', quest: 'scroll', georama: 'house', resident: 'house', skills: 'book', wishlist: 'star', tools: 'tool', gather: 'leaf', craft: 'anvil', recipe: 'anvil', shop: 'coin', concierge: 'coin'};
-const tabIcon = h => { const [a, b] = h.slice(2).split('/'); return (a === 'item' && iimg(b)) || icon(TAB_ICON[a] || 'globe', 'currentColor'); };
 function tabsDraw() {
   const box = $('#tabs');
   box.hidden = !D;
   if (!D) return;
   const x = TAB.list[TAB.at];
   x.h = NAVH.cur; x.t = $('#crumbs b')?.textContent || 'Home';
-  box.innerHTML = TAB.list.map((t, i) => `<div class="btab${i === TAB.at ? ' on' : ''}" data-tab="${i}" title="${esc(t.t)}" draggable="true">${tabIcon(t.h)}<span>${esc(t.t)}</span><button data-tabx="${i}" title="Close (Ctrl + W)">×</button></div>`).join('') +
+  box.innerHTML = TAB.list.map((t, i) => `<div class="btab${i === TAB.at ? ' on' : ''}" data-tab="${i}" title="${esc(t.t)}" draggable="true"><span>${esc(t.t)}</span><button data-tabx="${i}" title="Close (Ctrl + W)">×</button></div>`).join('') +
     '<button class="btabnew" title="New Tab (Ctrl + T)">+</button>';
   box.querySelector('.on').scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
