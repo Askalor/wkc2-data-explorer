@@ -15,7 +15,7 @@ const OP_ATK_EL = ['Fire', 'Water', 'Wind', 'Earth'];
 function opLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(OP_KEY + (window.WKVER || '')) || 'null'); } catch (e) { s = null; }
-  OP = Object.assign({who: '', bal: 'bal', minDef: 0, minRes: 0, apr: 'off', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [], sk: {}, tm: 'gr', glo: 26, ghi: 26, lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 0.5, buf: {}}, s || {});
+  OP = Object.assign({who: '', bal: 'bal', minDef: 0, minRes: 0, minHp: 0, minMp: 0, apr: 'off', sex: 0, lv: 80, gr: 0, pas: '', src: 'all', cls: [], sk: {}, tm: 'gr', glo: 26, ghi: 26, lo: 70, hi: 90, foe: 'Fire Giant', flv: 0, time: true, el: 'Normal', ws: [], up: 'max', goal: 'items', open: {}, tg: 'any', size: 'large', wk: '', we: '', lose: 5, gap: 0.5, buf: {}}, s || {});
   if (!(OP.v >= 3)) Object.assign(OP, {time: true, src: 'all', ws: []});      // choices saved before: every item of the game is the default
   if (!(OP.v >= 6)) { if (OP.bm !== 'pick') OP.buf = {}; delete OP.bm; }      // no more None / Strongest / Choose: only the table
   if (!(OP.v >= 5)) Object.assign(OP, {tg: 'any', goal: 'items'});      // items first, skills only when asked for
@@ -409,7 +409,7 @@ function opFrontAc(ps, S, tough = false) {
 // leave out what another piece beats in everything. keep: how many pieces must beat it
 // tough: a piece also stays when it has more DEF or RES
 function opFront(ps, S, keep = 1, tough = false) {
-  const L = ps.map(p => ({p, v: tough ? [...opVec(p, S), p.def + p.st[1], p.res + p.st[3]] : opVec(p, S)})).sort((a, b) => b.p.d - a.p.d), out = [];
+  const L = ps.map(p => ({p, v: tough ? [...opVec(p, S), p.def + p.st[1], p.res + p.st[3], ...(OP.minHp ? [p.hp] : []), ...(OP.minMp ? [p.mp] : [])] : opVec(p, S)})).sort((a, b) => b.p.d - a.p.d), out = [];
   L.forEach((a, i) => {
     let n = 0;
     for (let j = 0; j < L.length && n < keep; j++) {
@@ -433,11 +433,11 @@ function opBase(wt) {
   });
 }
 function opBuild(B, w, set) {
-  const st = B.st.slice(), l = Object.values(set).filter(Boolean); let atk = w.atk, mag = w.mag, hit = w.hit, crit = w.crit, g = w.g, def = 0, res = 0;
+  const st = B.st.slice(), l = Object.values(set).filter(Boolean); let atk = w.atk, mag = w.mag, hit = w.hit, crit = w.crit, g = w.g, def = 0, res = 0, hp = B.hp + w.hp, mp = B.mp + w.mp;
   for (let j = 0; j < 6; j++) st[j] += w.st[j];
-  for (const p of l) { for (let j = 0; j < 6; j++) st[j] += p.st[j]; atk += p.atk; mag += p.mag; hit += p.hit; crit += p.crit; g += p.g; def += p.def; res += p.res; }
+  for (const p of l) { for (let j = 0; j < 6; j++) st[j] += p.st[j]; atk += p.atk; mag += p.mag; hit += p.hit; crit += p.crit; g += p.g; def += p.def; res += p.res; hp += p.hp; mp += p.mp; }
   for (let j = 0; j < 6; j++) st[j] = Math.max(0, st[j]);
-  return {st, int: Math.max(0, B.st[2] + OP_INT * (st[2] - B.st[2])), def, res, atk: Math.max(0, atk), mag: Math.max(0, mag), hitB: hit / 100 + B.bf.hit, crit: 0.0078125 + crit / 255 + B.pCrit / 100 + B.bf.crit, A: w.A, pAtk: B.pAtk, fs: B.fs, ct: B.ct, bf: B.bf, g, kill: w.kill};
+  return {st, int: Math.max(0, B.st[2] + OP_INT * (st[2] - B.st[2])), def, res, hp, mp, atk: Math.max(0, atk), mag: Math.max(0, mag), hitB: hit / 100 + B.bf.hit, crit: 0.0078125 + crit / 255 + B.pCrit / 100 + B.bf.crit, A: w.A, pAtk: B.pAtk, fs: B.fs, ct: B.ct, bf: B.bf, g, kill: w.kill};
 }
 const OP_ARMOR = ['sh', 'ar2', 'ar3', 'ar4', 'ar5'];
 const opShield = w => DC_SHIELD_TYPES.has(w.t);
@@ -480,10 +480,11 @@ const opEls = () => OP.tm === 'one' ? DC_ELEM : opIsNeutral() ? (OP.we && !opIsA
 const opWeak = (f, el) => { const ps = f.parts.length > 1 ? f.parts.slice(1) : f.parts; return ps.reduce((t, p) => t + (p[el] || 0), 0) < 0; };
 // other sets of armor and accessories for the same weapons that deal almost the same: every set met while looking for damage plus a growing
 // weight on protection; kept are those that no other beats in both damage and protection. Damage is the share of the best set
-// need: the DEF and RES of the Status screen that the player asks for (DEF + VIT, RES + SPR), which every weapon has to reach
-const opNeed = () => [+OP.minDef || 0, +OP.minRes || 0];
+// need: the DEF and RES of the Status screen (DEF + VIT, RES + SPR), the HP and the MP that the player asks for, which every weapon has to reach
+const opNeed = () => [+OP.minDef || 0, +OP.minRes || 0, +OP.minHp || 0, +OP.minMp || 0];
+const opWants = need => need.some(v => v), opOwned = b => [b.def + b.st[1], b.res + b.st[3], b.hp, b.mp];
 function opShort(jobs, s, need) {
-  return Math.max(...jobs.map(j => { const b = opBuild(j.B, j.w, opShield(j.w) ? s : {...s, sh: null}); return Math.max(0, need[0] - b.def - b.st[1]) + Math.max(0, need[1] - b.res - b.st[3]); }));
+  return Math.max(...jobs.map(j => { const b = opBuild(j.B, j.w, opShield(j.w) ? s : {...s, sh: null}); return opOwned(b).reduce((t, v, i) => t + Math.max(0, need[i] - v), 0); }));
 }
 function opAlts(jobs, set0, full, rows, need = null) {
   const sh = jobs.some(j => opShield(j.w)), S = Object.assign(jobs.flatMap(j => [...j.S]), {best: false});
@@ -496,7 +497,7 @@ function opAlts(jobs, set0, full, rows, need = null) {
   let near0 = {m: Infinity, s: null};
   // with a minimum: first a growing price on what was asked, which leads to sets on both sides of it, then, from the best of
   // those that reach it, only sets that reach it (hard)
-  const own = s => jobs.reduce((t, j) => { const b = opBuild(j.B, j.w, opShield(j.w) ? s : {...s, sh: null}); return t + (need[0] ? b.def + b.st[1] : 0) + (need[1] ? b.res + b.st[3] : 0); }, 0) / jobs.length;
+  const own = s => jobs.reduce((t, j) => { const b = opBuild(j.B, j.w, opShield(j.w) ? s : {...s, sh: null}); return t + opOwned(b).reduce((x, v, i) => x + (need[i] ? v : 0), 0); }, 0) / jobs.length;
   const W = [0, 0.02, 0.05, 0.08, 0.12, 0.18, 0.27, 0.4, 0.6, 1], ranked = () => [...met.values()].sort((a, b) => b.d - a.d);
   for (const [w, hard, from] of need ? [...[0.02, 0.05, 0.08, 0.12, 0.16, 0.2, 0.25, 0.3, 0.36, 0.43, 0.52, 0.65, 0.8, 1.2, 3].map(w => [w, false]), ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => [0, true, i]), ...W.map(w => [w, true, 0])] : W.map(w => [w, true])) {
     const s = {...(from == null ? set0 : ranked()[from * 5]?.set || near0.s || set0)}; let best = -1e9;
@@ -683,7 +684,7 @@ async function opRun(saved = null) {
     }
   }
   const need = opNeed();
-  if (need[0] || need[1]) for (const o of shared ? [shared] : res[0].list) {
+  if (opWants(need)) for (const o of shared ? [shared] : res[0].list) {
     await opTick(); if (stop()) return;
     const l = opAlts(o.ws ? o.ws.map(x => jobsOf(x.k, x.w)) : [jobsOf(0, o.w)], o.set, full, rows, need); o.all = l;
   }
@@ -712,7 +713,7 @@ function opNow(P, full, base) {
 
 // ---------- saved builds: the build on the screen and the choices it was made with, kept as the saved towns are ----------
 const OPB_LS = 'wkc2.builds', opbApi = () => !!(API && API.list_builds);
-const OP_KEEP = ['who', 'sex', 'lv', 'gr', 'pas', 'src', 'cls', 'sk', 'tm', 'glo', 'ghi', 'lo', 'hi', 'foe', 'flv', 'time', 'el', 'up', 'goal', 'tg', 'size', 'wk', 'we', 'lose', 'gap', 'buf', 'bal', 'minDef', 'minRes', 'apr'];
+const OP_KEEP = ['who', 'sex', 'lv', 'gr', 'pas', 'src', 'cls', 'sk', 'tm', 'glo', 'ghi', 'lo', 'hi', 'foe', 'flv', 'time', 'el', 'up', 'goal', 'tg', 'size', 'wk', 'we', 'lose', 'gap', 'buf', 'bal', 'minDef', 'minRes', 'minHp', 'minMp', 'apr'];
 let OPBL = null, OPB_MSG = '', OPB_NAME = '', OPB_OPEN = false, OPB_ASK = false;
 const opbAll = () => { try { return JSON.parse(localStorage.getItem(OPB_LS + (window.WKVER || '')) || '{}'); } catch (e) { return {}; } };
 const opbPut = m => { try { localStorage.setItem(OPB_LS + (window.WKVER || ''), JSON.stringify(m)); return true; } catch (e) { return false; } };
@@ -786,7 +787,7 @@ P.optimizer = () => {
   if (!DC) dcLoad();
   dcInvLoad(); if (!OP) opLoad();
   setTimeout(async () => { if (OP.who) opRender(); await dcInvRead(); if (document.getElementById('dopt') && !OPR?.busy) opRender(); }, 0);
-  return page(`<h1>Damage Optimizer</h1><div class="wip"><b>Beta · Work in Progress</b></div><p class="lead">Finds the weapon, upgrades, armor and accessories that deal the most damage to the real enemies of the quests. Every rule is the one of the <a href="#/tools/damage">Damage Calculator</a>.</p><div id="dopt"></div>`);
+  return page(`<h1>Damage Optimizer</h1><p class="lead">Finds the weapon, upgrades, armor and accessories that deal the most damage to the real enemies of the quests. Every rule is the one of the <a href="#/tools/damage">Damage Calculator</a>.</p><div id="dopt"></div>`);
 };
 function opDefaults() {
   const ppl = Object.keys(DCI.people || {});
@@ -822,7 +823,7 @@ function opShare(V, a, b) {
 // same INT do not hide the ones with STR or DEX. The one that deals the most is always there
 function opSwaps(V, k) {
   const ac = k.startsWith('ac'), other = k === 'ac1' ? V.full.ac2 : k === 'ac2' ? V.full.ac1 : null, now = V.full[k], need = opNeed(), jobs = (OPR.shared ? OPR.shared.ws : [{k: 0, w: V.cur.w}]).map(x => OPR.jobsOf(x.k, x.w));
-  const low = (need[0] || need[1]) && !V.at.all.short, seen = new Set([now?.id]), out = [];
+  const low = opWants(need) && !V.at.all.short, seen = new Set([now?.id]), out = [];
   const l = opPool(ac ? 'ac' : k).filter(p => !(ac && opClash(p, other))).map(p => ({p, d: opShare(V, {...V.full, [k]: p}, V.full), t: opTough(jobs, {...V.full, [k]: p})})).sort((a, b) => Math.abs(b.d - a.d) > 1e-6 ? b.d - a.d : b.t - a.t);
   if (ac) for (const x of l) { if (seen.has(x.p.id) || low && opShort(jobs, {...V.full, [k]: x.p}, need) > 0) continue; seen.add(x.p.id); out.push(x); if (out.length === 8) break; }
   else {
@@ -1003,9 +1004,9 @@ function opRender() {
   el.innerHTML = `<datalist id="dl-opf">${dcFoeNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist><div class="oplay"><aside class="opset"><div class="dcbox"><div class="dch"><h3>Optimize</h3>${dcTip('Items Only: finds the weapon, armor and accessories by their own stats, with a plain hit and no skill, so no skill decides the result. How each skill does with the build is shown under it. Items + Skills: the skills decide too, each with its own stats, multiplier, animation and cast, and you can choose skills and weaknesses.')}</div>
       ${seg('goal', [['items', 'Items Only'], ['skills', 'Items + Skills']], opItems() ? 'items' : 'skills')}</div>
     ${opBox('bal', 'Build', true, `${seg('bal', [['bal', 'Balanced'], ['dmg', 'Most Damage']], OP.bal === 'dmg' ? 'dmg' : 'bal')}
-      <div class="gcopt"><label>Minimum DEF <input type="number" min="0" max="2000" data-opv="minDef" value="${OP.minDef || ''}" placeholder="Any"></label><label>Minimum RES <input type="number" min="0" max="2000" data-opv="minRes" value="${OP.minRes || ''}" placeholder="Any"></label></div>
+      <div class="gcopt opmin">${[['minHp', 'HP'], ['minMp', 'MP'], ['minDef', 'DEF'], ['minRes', 'RES']].map(([k, l]) => `<label>Minimum ${l} <input type="number" min="0" max="9999" data-opv="${k}" value="${OP[k] || ''}" placeholder="Any"></label>`).join('')}</div>
       ${OP.src === 'mine' ? '' : `<div class="opl"><span>Appraised Armor</span>${seg('apr', [['off', 'Off'], ['on', 'On', 'Armor and shields of rank G with the best three stats']], OP.apr)}</div>`}`,
-      OP.bal === 'dmg' ? 'Most Damage' : `Up to ${OP.lose}% Less Damage`, 'Balanced: the armor and accessories that protect the most while giving up only a little damage (5%, or what you choose in Similar Builds). RES stops counting where it no longer lowers the spells of the enemies picked. Minimum DEF and RES: the numbers of the Status screen (with VIT and SPR). Every build shown reaches them. Appraised Armor: also tries armor and shields that come from the appraiser with rank G and the three stats that help the most. The three stats are drawn at random, so such a set is a goal, not something you can craft.')}
+      OP.bal === 'dmg' ? 'Most Damage' : `Up to ${OP.lose}% Less Damage`, 'Balanced: the armor and accessories that protect the most while giving up only a little damage (5%, or what you choose in Similar Builds). RES stops counting where it no longer lowers the spells of the enemies picked. Minimum HP, MP, DEF and RES: the numbers of the Status screen (DEF with VIT, RES with SPR). Every build shown reaches them. Appraised Armor: also tries armor and shields that come from the appraiser with rank G and the three stats that help the most. The three stats are drawn at random, so such a set is a goal, not something you can craft.')}
     ${opBox('who', 'Character', true, `
       <div class="dcchars">${names.map(n => `<button class="btn sm${OP.who === n ? ' on' : ''}" data-opwho="${esc(n)}">${dcFace(n)}${esc(n)}</button>`).join('')}</div>
       <div class="gcopt"><label>Level <select data-opv="lv">${Array.from({length: L}, (_, i) => `<option${i + 1 === +OP.lv ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>
@@ -1031,7 +1032,7 @@ function opRender() {
     ${opBox('src', 'Items', false, `${seg('src', [['all', 'Every Item', 'Every item of the game at its highest enhancement'], ['mine', 'My Items', DCI.items.length ? `${DCI.items.length} pieces` : 'Open the game in RPCS3 to read your items', !DCI.items.length]], OP.src)}
       ${OP.src === 'mine' ? `<div class="opl"><span>Upgrades</span>${seg('up', [['max', 'Fully Upgraded', 'Which of your items is worth upgrading'], ['now', 'As They Are', 'What to wear today']], OP.up)}</div>` : ''}<p class="sub">${OP.src === 'mine' ? (OP.up === 'now' ? 'Your copies exactly as they are today.' : 'Your copies at their highest level, whatever level they have today. The element they already have and appraised copies stay as they are.') : 'Fully upgraded. Appraisal is random, so it is not counted.'}</p>`, OP.src === 'mine' ? 'My Items' : 'Every Item')}
     <button class="btn opgo" data-opgo${OPR?.busy ? ' disabled' : ''}>Find the Best Build</button></aside><div class="opout">${opBuildsHtml()}${out}</div></div>`;
-  const q = (s, f) => el.querySelectorAll(s).forEach(f), num = new Set(['lv', 'gr', 'lo', 'hi', 'glo', 'ghi', 'flv', 'minDef', 'minRes']);
+  const q = (s, f) => el.querySelectorAll(s).forEach(f), num = new Set(['lv', 'gr', 'lo', 'hi', 'glo', 'ghi', 'flv', 'minDef', 'minRes', 'minHp', 'minMp']);
   // a new choice makes the old result wrong, so it goes
   const re = () => { OPJ++; OPR = null; opSave(); opRender(); };
   q('[data-opwho]', b => b.onclick = async () => { await dcInvRead(); OP.who = b.dataset.opwho; const p = opPerson(); if (p) { OP.lv = p.lv; OP.pas = p.sk ? 'game' : 'all'; } re(); });
