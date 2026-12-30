@@ -174,10 +174,14 @@ class People:
                     return b, found[1], struct.unpack('>H', b[0xa2:0xa4])[0] if found[2] is None else found[2], found[3]
         return None
 
-    def standing(self, packs):
-        """the standing motion of a model that no table names one for (enemies): 立ち01, else the first with 立ち (standing)"""
+    def standing(self, packs, cfg='', path=''):
+        """the standing motion of a model that no table names one for (enemies): the game's own rule (core.anim.idle), else the first
+        with 立ち (standing)"""
         names = [v[0] for f in packs for n, b in f.items() if n.endswith('.cfg') for k, v in lines(text(b)) if k == 'MOT_INFO_START' and v]
-        return next((n for n in names if n == '立ち01'), None) or next((n for n in names if '立ち' in n), None)
+        q, z = re.search(r'^\s*LINK_SEQ_ACT\s+"([^"]+)"', cfg, re.M), re.search(r'^\s*TYPE_SIZE\s+(\d+)', cfg, re.M)
+        q = q and '/' + q.group(1).strip('/')
+        n = anim.idle(text(self.fs.read(q)) if q and self.fs.exists(q) else '', path.rsplit('/', 1)[-1].rsplit('.', 1)[0], int(z.group(1)) if z else 0, names)
+        return n or next((n for n in names if '立ち' in n), None)
 
     def motion_packs(self, cfg, files):
         """the motion packs a model names (inside it or as files of their own)"""
@@ -235,7 +239,7 @@ class People:
                     gone |= set(self.types.get(v[0], ''))
         skel = model.skeleton(msk)
         packs = list(extra) + self.motion_packs(cfg, own) + (self.motion_packs(rcfg, rig) if rig is not own else [])
-        got = self.motion(packs, motion or self.standing(packs), female)
+        got = self.motion(packs, motion or self.standing(packs, cfg, path), female)
         shape = self.style.joints(given) if given and self.style else None
         S = matrices(skel, pose(*got[:2]) if got else {}, shape)
         out = dict(meshes=[], materials=[], sets=[], posed=bool(got), size=float(word('SCALE') or 1))

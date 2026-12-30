@@ -1159,7 +1159,7 @@ function placeLists(id, cols, pl, old) {
   if (cols === PLACE_COLS) { pl = byPlace(pl); old = byPlace(old); }
   const t = (id, l) => table(id, cols, l, {search: l.length > 10, sort: 4, limit: 100,
     filter: l.length > 10 && cols === PLACE_COLS ? {opts: [['', 'All'], ...['field', 'story', 'roam', 'quest', 'boss'].filter(k => l.some(o => o.p.t === k)).map(k => [k, TYPE_LABEL[k]]), ...(l.some(o => o.sp) ? [['sp', 'Special Drops']] : [])], fn: (r, f) => f === 'sp' ? r.sp : r.p.t === f} : null});
-  return (pl.length ? t(id, pl) : '') + (old.length ? `<details class="fold"${pl.length ? '' : ' open'}><summary>${QKIND[3][1]} <span class="sub">${old.length}</span></summary>${t(id + 'x', old)}</details>` : '');
+  return (pl.length ? t(id, pl) : '') + (old.length ? `<details class="fold"${pl.length ? '' : ' open'}><summary>${UNREL} <span class="sub">${old.length}</span></summary>${t(id + 'x', old)}</details>` : '');
 }
 // the places that give an item: one row per place, with the draws and the chances of the brackets that have it
 function itemPlaces(id) {
@@ -1236,8 +1236,8 @@ function dropBody() {
     ], l.filter(r => released(r.p)), l.filter(r => !released(r.p))) + '</div>';
   }
   const [n, sl] = specialCards(live, brk), [n2, so] = specialCards(old, brk);
-  if (sl || so) h += `<details class="fold spfold" id="espec"${SPOPEN ? ' open' : ''}><summary>Special Drops <span class="sub">${n || QKIND[3][1]}</span></summary>${sl}${
-    so ? (sl ? `<details class="fold"><summary>${QKIND[3][1]} <span class="sub">${n2}</span></summary>${so}</details>` : so) : ''}</details>`;
+  if (sl || so) h += `<details class="fold spfold" id="espec"${SPOPEN ? ' open' : ''}><summary>Special Drops <span class="sub">${n || UNREL}</span></summary>${sl}${
+    so ? (sl ? `<details class="fold"><summary>${UNREL} <span class="sub">${n2}</span></summary>${so}</details>` : so) : ''}</details>`;
   return h;
 }
 function dropPick(id) {
@@ -1697,7 +1697,7 @@ const MAPWHEN = {};
 function mapWhen(code, kind) {
   const m = X.maps[code], has = q => kind === 'enemies' ? X.quests[q]?.enemies.some(r => r.p.map === code) : D.gather.some(g => g.q === q && g.map === code);
   const own = kind === 'enemies' ? m.enemies.length : Object.keys(m.gather).length;
-  return [...(own ? [''] : []), ...[...m.quests].filter(q => !isQuest(q) && qkind(q) !== QKIND[3][1] && has(q)).sort((a, b) => a.localeCompare(b, 'en', {numeric: true}))];
+  return [...(own ? [''] : []), ...[...m.quests].filter(q => !isQuest(q) && qkind(q) !== UNREL && has(q)).sort((a, b) => a.localeCompare(b, 'en', {numeric: true}))];
 }
 function mapAt(code, kind) {
   const m = X.maps[code], all = mapWhen(code, kind), k = kind + '|' + code, roam = all.filter(q => qplace(q) === 'roam');
