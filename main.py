@@ -467,12 +467,16 @@ class Api:
 
     def panel_settings(self, key):
         p = self._panel(key)
-        return dict(p.settings(), live=self._conf.get('live', True), parts=p.get('show_parts', True), of=p.get('of', 'Damage'))
+        return dict(p.settings(), live=self._conf.get('live', True), parts=p.get('show_parts', True), of=p.get('of', 'Damage'),
+                    bar=p.get('bar', 'classic'), light=p.get('light', ''))
 
     def panel_pref(self, key, name, value):
-        """on, font, mode, opacity, parts (enemy: show the body parts) or of (meter: Damage, Large or Foes)"""
+        """on, font, mode, opacity, parts (enemy: show the body parts), of (meter: Damage, Large or Foes),
+        bar (meter and aggro: style of the bars, ui/bars.js) or light (the light inside them)"""
         if name == 'parts':
             self._panel(key).put('show_parts', bool(value))
+        elif name in ('bar', 'light'):
+            self._panel(key).put(name, str(value)[:20])
         elif name == 'of':
             self._panel(key).put('of', value if value in ('Large', 'Foes') else 'Damage')
         else:

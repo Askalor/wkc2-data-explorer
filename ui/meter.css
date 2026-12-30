@@ -12,12 +12,11 @@
 .dm-list{flex:1;min-height:0;overflow-y:auto}
 .dm-list::-webkit-scrollbar{width:6px}.dm-list::-webkit-scrollbar-thumb{background:#2d3546;border-radius:3px}
 .dm-in{padding:5px 7px;min-height:40px}
-.dm-p,.dm-s>div{position:relative;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 8px;border-radius:3px;overflow:hidden}
-.dm-p{height:2em;margin-bottom:3px;font-weight:700;cursor:pointer}
-.dm-p:hover{background:#1a202c}
-.dm-p i,.dm-s i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;min-width:3px}
-.dm-p span,.dm-s span{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dm-p b,.dm-s b{position:relative;font-variant-numeric:tabular-nums}
+.dm-s>div{position:relative;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 8px;border-radius:3px;overflow:hidden}
+.dm-p{cursor:pointer}
+.dm-s i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;min-width:3px}
+.dm-s span{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm-s b{position:relative;font-variant-numeric:tabular-nums}
 .dm-s{margin:0 0 6px 14px;font-size:.92em;color:#c3c9d6}
 .dm-s>div{height:1.75em;margin-bottom:2px}
 .dm-s b{font-weight:500}

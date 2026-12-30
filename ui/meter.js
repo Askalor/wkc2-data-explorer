@@ -8,8 +8,6 @@ const DM_OF = [['Damage', 'All'], ['Large', 'Large Only'], ['Foes', 'By Enemy']]
 // boss fight
 const DM_SKULL = '<svg class="dm-skull" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2C6.8 2 3 5.7 3 10.4c0 2.9 1.4 5.2 3.6 6.6V20c0 .9.7 1.6 1.6 1.6h7.6c.9 0 1.6-.7 1.6-1.6v-3c2.2-1.4 3.6-3.7 3.6-6.6C21 5.7 17.2 2 12 2zM8.3 9a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zm7.4 0a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM12 13.8l1.400 2.600h-2.800zM9.900 18.400h1.200v3.200H9.900zm3 0h1.200v3.200h-1.200z"/></svg>';
 const DM_TABS = [['Damage', 'Damage'], ['Taken', 'Taken'], ['Healing', 'Healing'], ['MP', 'MP Restored']];
-// one color per player (core/meter.py COLORS = 8)
-const DM_COL = ['#24498f', '#25694a', '#7a5f28', '#5d357c', '#79342d', '#23626f', '#7c3560', '#556020'];
 
 function meterUI(el) {
   const E = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -19,8 +17,8 @@ function meterUI(el) {
   const S = {tab: 'Damage', of: 'Damage', back: 0, fight: '', menu: false, open: new Set(), v: null, past: [], key: '', sig: '', run: 0};
   const list = (rows, foes, dps) => {
     const top = Math.max(1, ...rows.map(r => r.n));
-    return `<div class="dm-list"><div class="dm-in">${rows.map(r => `<div class="dm-p" data-n="${E(r.id || r.name)}"><i style="width:${100 * r.n / top}%;background:${foes ? '#343c4c' : DM_COL[r.c % DM_COL.length]}"></i><span>${E(r.name)}</span><b>${N(r.n)}${dps ? ` · ${N(r.d)} DPS` : ''}</b></div>` +
-      (S.open.has(r.id || r.name) ? `<div class="dm-s">${(foes ? r.by : r.sk).map(([n, x, c], _i, l) => `<div><i style="width:${100 * x / l[0][1]}%${foes ? `;background:${DM_COL[c % DM_COL.length]}` : ''}"></i><span>${E(n)}</span><b>${N(x)}</b></div>`).join('')}</div>` : '')).join('')}</div></div>`;
+    return `<div class="dm-list"><div class="dm-in">${rows.map((r, i) => `<div class="br dm-p${barClass(r.n)}" data-n="${E(r.id || r.name)}" style="${barVars(foes ? null : r.c, 100 * r.n / top) + barTime()}">${barIn(i + 1, E(r.name), N(r.n) + (dps ? ` · ${N(r.d)} DPS` : ''))}</div>` +
+      (S.open.has(r.id || r.name) ? `<div class="dm-s">${(foes ? r.by : r.sk).map(([n, x, c], _i, l) => `<div><i style="width:${100 * x / l[0][1]}%${foes ? `;background:${DM_COL[c % DM_COL.length][0]}` : ''}"></i><span>${E(n)}</span><b>${N(x)}</b></div>`).join('')}</div>` : '')).join('')}</div></div>`;
   };
   const menu = (vs, f) => `<div class="dm-list dm-menu${S.up ? ' up' : ''}"><div class="dm-in">${vs.map((q, i) => `<h4><span>${E(q.name || 'Now')}</span><span>${E(q.at)}</span></h4>` +
     [{id: '', name: 'Whole Quest'}, ...q.fights].map(x => `<button data-q="${i}" data-f="${E(x.id)}"${i === S.back && x.id === (f ? f.id : '') ? ' class="on"' : ''}><em>${x.boss ? DM_SKULL : ''}</em><span>${E(x.name)}</span><b>${x.id ? T(x.n) : ''}</b></button>`).join('')).join('')}</div></div>`;
@@ -54,11 +52,13 @@ function meterUI(el) {
     draw();
     if (S.sized) S.sized();
   });
+  barSet(el, {});
   return Object.assign(S, {
     every: 300,
+    bars: true,
     ask: () => [S.key],         // the finished quests it has: they are not sent again
     live: v => v.quest,
-    prefs(o) { if (o.of) S.of = o.of; if (S.v) draw(); },
+    prefs(o) { barSet(el, o); if (o.of) S.of = o.of; if (S.v) draw(); },
     show(v) {
       if (v.run !== S.run) { S.back = 0; S.fight = ''; }      // a new quest: show it
       if (v.views.length > v.now || v.past !== S.key) { S.past = v.views.slice(v.now); S.key = v.past; }
@@ -80,7 +80,7 @@ if (typeof P !== 'undefined') {
       const ui = meterUI(el), here = () => document.body.contains(el);
       const tick = () => { if (here()) API.meter_view(...ui.ask()).then(v => { if (here()) { ui.show(v); setTimeout(tick, 500); } }).catch(() => setTimeout(tick, 2000)); };
       const set = o => { $('#dmon').checked = o.on; $('#dmop').value = o.opacity; $('#dmopv').textContent = o.opacity + '%'; ui.prefs(o); };
-      API.panel_settings('meter').then(set);
+      API.panel_settings('meter').then(o => { set(o); barPicker($('#dmbars'), o, (k, v) => API.panel_pref('meter', k, v).then(set)); });
       $('#dmon').onchange = e => API.panel_pref('meter', 'on', e.target.checked).then(set);
       $('#dmop').oninput = e => { $('#dmopv').textContent = e.target.value + '%'; };
       $('#dmop').onchange = e => API.panel_pref('meter', 'opacity', +e.target.value);
@@ -89,6 +89,6 @@ if (typeof P !== 'undefined') {
     return page(`<h1>Damage Meter</h1>
       <div class="wlhead"><label><input type="checkbox" id="dmon"> Show Over the Game</label>
       <label>Opacity <input type="range" id="dmop" min="20" max="100" step="5"> <b id="dmopv"></b></label></div>
-      <div class="dm dm-page" id="dmbox"></div>`);
+      <div class="dm dm-page" id="dmbox"></div><div class="bp-page" id="dmbars"></div>`);
   };
 }

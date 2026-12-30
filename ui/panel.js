@@ -8,7 +8,7 @@ const CHEV = up => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 let API = null, small = false, FS = 13, fit = '', REL = ['l', 24, 't', 120], UI, KEY;
 // the window is as tall as what it shows (up to the size set with the grip)
 function size() {
-  const h = 38 + ($('#set').hidden ? UI.height() : $('#set').offsetHeight);
+  const h = 38 + ($('#set').hidden ? UI.height() : $('#set').scrollHeight + 1);
   if (h + '|' + innerWidth !== fit) { fit = h + '|' + innerWidth; API.panel_fit(KEY, h, innerWidth); }
 }
 function tick() {
@@ -39,7 +39,7 @@ function prefs(o) {
 }
 function start() {
   API = window.pywebview.api;
-  API.panel_settings(KEY).then(prefs).then(tick);
+  API.panel_settings(KEY).then(o => { prefs(o); if (UI.bars) barPicker($('#bars'), o, (k, v) => { API.panel_pref(KEY, k, v).then(o => { prefs(o); size(); }); size(); }); }).then(tick);
   setInterval(() => API.panel_settings(KEY).then(o => { if (o.rel.join() !== REL.join()) { REL = o.rel; placeGrip(); } }).catch(() => {}), 2000);
 }
 function panelWindow(key, title, make, extra = '') {
@@ -56,6 +56,7 @@ function panelWindow(key, title, make, extra = '') {
   <div class="r"><span>Text Size</span><div class="seg" id="fs"><button data-fs="-1">A−</button><button data-fs="1">A+</button></div><b id="fsv"></b></div>
   <div class="r"><span>Show When</span><div class="seg" id="mode"><button data-m="game" data-tip="While the game window can be seen on a screen, even when another window or screen is active">Game Runs</button><button data-m="active" data-tip="Only while the RPCS3 window is the active window">RPCS3 Active</button></div></div>
   <div class="r"><span>Corner</span><div class="seg" id="corner"><button data-c="tl" data-tip="Top left">↖</button><button data-c="tr" data-tip="Top right">↗</button><button data-c="bl" data-tip="Bottom left">↙</button><button data-c="br" data-tip="Bottom right">↘</button></div></div>
+  <div id="bars"></div>
 </div>
 <div class="dm" id="dm"></div>
 <div id="grip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M15 6L6 15M15 10.5L10.5 15"/></svg></div>

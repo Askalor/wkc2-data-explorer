@@ -1,0 +1,110 @@
+/* The bars of the Damage Meter and Aggro windows (bars.js). --bh: height of a row, --gp: gap, --mx: margin at the sides; .br-b is the bar, i and u its two
+   parts (Aggro: the hate that falls slowly and the one that falls fast; .one: only the first, .two: only the second) */
+[data-bar]{--bh:2em;--gp:.25em;--mx:0px}
+.br{position:relative;display:flex;justify-content:space-between;align-items:center;gap:10px;height:var(--bh);margin:0 var(--mx) var(--gp);padding:0 8px;border-radius:3px;font-weight:700}
+.br span,.br b{position:relative;z-index:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br b{flex:none;font-variant-numeric:tabular-nums}
+.br em{display:none;position:absolute;z-index:3;font-style:normal;place-items:center}
+.br-b{position:absolute;left:0;top:0;bottom:0;width:calc(var(--w)*1%);display:flex;border-radius:3px;overflow:hidden;transition:width .15s}
+.br-b i{flex:none;width:calc(var(--s)*1%);transition:width .15s}
+.br-b u{flex:1;min-width:0}
+.br.one u,.br.two i,.br.off .br-b{display:none}
+
+[data-bar=classic] .br-b{min-width:3px}
+[data-bar=classic] .br-b i{background:var(--o)}
+[data-bar=classic] .br-b u{background:linear-gradient(#ffffff2c,#ffffff2c) var(--o)}
+[data-bar=classic] .ag-p{background:#1a202c}
+[data-bar=classic] .dm-p:hover{background:#1a202c}
+
+[data-bar=glass]{--bh:2.25em;--gp:.38em}
+[data-bar=glass] .br{padding:0 11px;border-radius:7px;background:#1a202c;box-shadow:inset 0 0 0 1px #ffffff0a;text-shadow:0 1px 2px #000a}
+[data-bar=glass] .br-b{border-radius:7px;box-shadow:0 0 14px -2px var(--c)}
+[data-bar=glass] .br-b i{background:linear-gradient(180deg,#ffffff40,#ffffff10 48%,#0000 50%,#0003),linear-gradient(90deg,color-mix(in srgb,var(--c) 62%,#000),var(--c))}
+[data-bar=glass] .br-b u{background:linear-gradient(180deg,#ffffff40,#ffffff10 48%,#0000 50%,#0003),color-mix(in srgb,var(--h) 66%,#223);box-shadow:-1px 0 #0006}
+
+[data-bar=slim]{--bh:2.75em;--gp:.3em}
+[data-bar=slim] .br{padding:0 5px .8em;font-weight:600}
+[data-bar=slim] .br::before{content:"";position:absolute;left:5px;right:5px;bottom:.3em;height:.45em;border-radius:1em;background:#222a38}
+[data-bar=slim] .br-b{left:5px;top:auto;bottom:.3em;height:.45em;width:calc(var(--w)*(100% - 10px)/100);border-radius:1em;box-shadow:0 0 7px color-mix(in srgb,var(--c) 80%,transparent)}
+[data-bar=slim] .br-b i{background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 45%,var(--h)))}
+[data-bar=slim] .one .br-b i{background:linear-gradient(90deg,var(--c),var(--h))}
+[data-bar=slim] .br-b u{background:color-mix(in srgb,var(--h) 72%,#fff);box-shadow:-2px 0 #11151d}
+
+[data-bar=slanted]{--bh:2.2em;--gp:.38em;--mx:.4em}
+[data-bar=slanted] .br{padding:0 12px 0 3.1em;text-shadow:0 1px 2px #000b}
+[data-bar=slanted] .br::before{content:"";position:absolute;inset:0 0 0 2.3em;transform:skewX(-16deg);background:#1b2230;border-radius:3px}
+[data-bar=slanted] .br em{display:grid;left:0;top:0;width:2em;height:100%;color:var(--h);font-style:italic}
+[data-bar=slanted] .br em::before{content:"";position:absolute;inset:0;transform:skewX(-16deg);background:color-mix(in srgb,var(--c) 26%,#11151d);border-radius:3px;z-index:-1}
+[data-bar=slanted] .br-b{left:2.3em;width:calc(var(--w)*(100% - 2.3em)/100);transform:skewX(-16deg);border-right:3px solid var(--h)}
+[data-bar=slanted] .br-b i{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 70%,#000),var(--c))}
+[data-bar=slanted] .br-b u{background:color-mix(in srgb,var(--h) 62%,#1b2230);box-shadow:-2px 0 #11151d}
+
+[data-bar=fade]{--bh:2.35em;--gp:.3em}
+[data-bar=fade] .br{padding:0 11px 0 13px;border-radius:4px;background:#171d28}
+[data-bar=fade] .br::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:4px 0 0 4px;background:var(--h);box-shadow:0 0 9px var(--c);z-index:2}
+[data-bar=fade] .br-b{left:4px;width:calc(var(--w)*(100% - 4px)/100);border-radius:0;border-right:2px solid var(--h)}
+[data-bar=fade] .br-b i{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 14%,transparent),color-mix(in srgb,var(--c) 72%,transparent))}
+[data-bar=fade] .br-b u{background:linear-gradient(90deg,color-mix(in srgb,var(--h) 20%,transparent),color-mix(in srgb,var(--h) 52%,transparent));box-shadow:-2px 0 var(--h)}
+
+[data-bar=knight]{--bh:2.3em;--gp:.45em}
+[data-bar=knight] .br{padding:0 12px;border:1px solid #8a713f;background:linear-gradient(180deg,#0c0f15,#1c222e);text-shadow:0 1px 2px #000c;box-shadow:inset 0 1px 4px #000a}
+[data-bar=knight] .br::before,[data-bar=knight] .br::after{content:"";position:absolute;top:50%;width:7px;height:7px;background:#e3c47c;border:1px solid #5b4a26;transform:translateY(-50%) rotate(45deg);z-index:3}
+[data-bar=knight] .br::before{left:-4px}[data-bar=knight] .br::after{right:-4px}
+[data-bar=knight] .br-b{left:2px;top:2px;bottom:2px;width:calc(var(--w)*(100% - 4px)/100);border-radius:1px;border-right:1px solid #ffe9b5}
+[data-bar=knight] .br-b i{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 72%,#fff) 0,var(--c) 22%,color-mix(in srgb,var(--c) 52%,#000) 100%)}
+[data-bar=knight] .br-b u{background:linear-gradient(180deg,color-mix(in srgb,var(--h) 80%,#fff) 0,color-mix(in srgb,var(--h) 72%,#222) 22%,color-mix(in srgb,var(--h) 46%,#111) 100%)}
+[data-bar=knight] .dm-tabs button.on{border-color:#d9b566}
+[data-bar=knight] .ag-n,body.knight .title{color:#e9d9b0}
+body.knight{border-color:#6d5a34}
+
+[data-bar=neon]{--bh:2.25em;--gp:.5em}
+[data-bar=neon] .br{padding:0 11px;border-radius:5px;background:#0d1118;text-shadow:0 1px 3px #000c}
+[data-bar=neon] .br-b{border-radius:5px;border:1.5px solid var(--h);box-shadow:0 0 9px color-mix(in srgb,var(--c) 75%,transparent);background:color-mix(in srgb,var(--c) 13%,#0d1118)}
+[data-bar=neon] .br-b u{background:color-mix(in srgb,var(--h) 26%,transparent);border-left:1.5px solid var(--h)}
+[data-bar=neon] .two .br-b u{border-left:0}
+[data-bar=capsule]{--bh:2.3em;--gp:.42em}
+[data-bar=capsule] .br{padding:0 14px 0 2.9em;border-radius:2em;background:#1a202c;text-shadow:0 1px 2px #0009}
+[data-bar=capsule] .br em{display:grid;left:.24em;top:.24em;width:1.82em;height:1.82em;border-radius:50%;background:#11151d;color:var(--h);box-shadow:inset 0 0 0 1.5px var(--h);text-shadow:none}
+[data-bar=capsule] .br-b{min-width:2.3em;border-radius:2em}
+[data-bar=capsule] .br-b i{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 80%,#000),var(--c))}
+[data-bar=capsule] .br-b u{background:color-mix(in srgb,var(--h) 66%,#1b2230)}
+
+[data-bar=aurora]{--bh:2.35em;--gp:.38em}
+[data-bar=aurora] .br{padding:0 11px;border-radius:8px;background:#181e2a;text-shadow:0 1px 3px #000c}
+[data-bar=aurora] .br-b{border-radius:8px;box-shadow:0 2px 12px -3px var(--k)}
+[data-bar=aurora] .br-b i{background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 60%,var(--k)))}
+[data-bar=aurora] .one .br-b i{background:linear-gradient(90deg,var(--c),var(--k))}
+[data-bar=aurora] .br-b u{background:linear-gradient(90deg,color-mix(in srgb,var(--k) 55%,#fff),color-mix(in srgb,var(--k) 78%,#fff));opacity:.72}
+
+/* the light inside the bars, any style. --l: its color, --ls: how strong */
+[data-bar]{--ls:62%}
+[data-bar] .br-b{--l:color-mix(in srgb,var(--h) 55%,#fff)}
+[data-bar=neon]{--ls:95%}
+[data-bar=neon] .br-b{--l:var(--c)}
+[data-light] .br-b::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none}
+[data-light=off] .br-b::after{display:none}
+[data-light=halo] .br-b::after{box-shadow:inset 0 0 13px 1px color-mix(in srgb,var(--l) var(--ls),transparent)}
+[data-light=floor] .br-b::after{background:linear-gradient(0deg,color-mix(in srgb,var(--l) var(--ls),transparent),transparent 78%)}
+[data-light=core] .br-b::after{inset:-7px -12%;border-radius:0;background:radial-gradient(closest-side,color-mix(in srgb,color-mix(in srgb,var(--h) 60%,var(--l)) 55%,transparent),transparent)}
+[data-light=tip] .br-b::after{background:linear-gradient(90deg,transparent 25%,color-mix(in srgb,var(--l) 30%,transparent) 72%,color-mix(in srgb,color-mix(in srgb,var(--h) 60%,var(--l)) 75%,transparent))}
+[data-light=sweep] .br-b::after{width:110px;right:auto;border-radius:0;background:linear-gradient(100deg,transparent,color-mix(in srgb,color-mix(in srgb,var(--h) 60%,var(--l)) 55%,transparent),transparent);animation:br-sweep 4.5s linear var(--t,0s) infinite}
+[data-bar=neon][data-light=sweep] .br-b::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 11px color-mix(in srgb,var(--c) 60%,transparent)}
+[data-light=breathe] .br-b::after{box-shadow:inset 0 0 14px 2px color-mix(in srgb,var(--l) var(--ls),transparent),inset 0 -8px 14px -6px var(--h);animation:br-breathe 3.2s ease-in-out var(--t,0s) infinite alternate}
+/* the line of Slim is too thin for a light inside: Halo and Floor shine around and under it */
+[data-bar=slim][data-light=halo] .br-b{box-shadow:0 0 5px var(--h),0 0 14px 2px var(--c)}
+[data-bar=slim][data-light=floor] .br-b{box-shadow:0 4px 9px 1px var(--c)}
+[data-bar=slim][data-light=breathe] .br-b{animation:br-breathe2 3.2s ease-in-out var(--t,0s) infinite alternate;box-shadow:0 0 5px var(--h),0 0 13px 1px var(--c)}
+@keyframes br-sweep{from{left:-110px}70%,to{left:100%}}
+@keyframes br-breathe2{from{filter:brightness(.8)}to{filter:brightness(1.25)}}
+@keyframes br-breathe{from{opacity:.3}to{opacity:1}}
+
+/* the picker */
+.bp-t{margin:8px 0 5px;color:var(--mute);font-size:12px}
+.bp{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.bp button{display:block;min-width:0;padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:#11151d;color:var(--text);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.bp button:hover{border-color:#4a5672}
+.bp button.on{border-color:#3d7cf5;box-shadow:0 0 0 1px #3d7cf5}
+.bp button{display:flex;align-items:center}
+.bp .br{flex:1;min-width:0;margin-bottom:0;pointer-events:none}
+.bp .br b{color:inherit}
+.bp-page{max-width:520px;margin-top:14px}
