@@ -17,7 +17,7 @@ function aggroUI(el) {
       old.delete(r.id);
       if (!p) { p = document.createElement('div'); p.dataset.id = r.id; box.append(p); }
       // the hate that falls slowly, then (lighter) the one that falls fast; one color while the parts are not known
-      fill(p, f.id + r.id, {v: r.v, fmt: n => n.toLocaleString('en-US'), c: r.c, w: 100 * r.v / top, s: r.p == null || !r.v ? 100 : 100 * r.p / r.v, i, name: r.n, cls: 'ag-p', css: `--i:${i};`});
+      fill(p, f.id + r.id, {v: r.v, fmt: n => n.toLocaleString('en-US'), c: barMine(r.c, r.me, S.v.mine, f.rows.find(x => x.me)?.c), w: 100 * r.v / top, s: r.p == null || !r.v ? 100 : 100 * r.p / r.v, i, name: r.n, cls: 'ag-p', css: `--i:${i};`});
     });
     old.forEach(p => p.remove());
   };

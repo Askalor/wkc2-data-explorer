@@ -37,9 +37,10 @@ function prefs(o) {
   if (UI.prefs) UI.prefs(o);
   placeGrip();
 }
+const picker = o => barPicker($('#bars'), o, (k, v) => { API.panel_pref(KEY, k, v).then(o => { prefs(o); size(); }); size(); }, size);
 function start() {
   API = window.pywebview.api;
-  API.panel_settings(KEY).then(o => { prefs(o); if (UI.bars) barPicker($('#bars'), o, (k, v) => { API.panel_pref(KEY, k, v).then(o => { prefs(o); size(); }); size(); }); }).then(tick);
+  API.panel_settings(KEY).then(prefs).then(tick);
   setInterval(() => API.panel_settings(KEY).then(o => { if (o.rel.join() !== REL.join()) { REL = o.rel; placeGrip(); } }).catch(() => {}), 2000);
 }
 function panelWindow(key, title, make, extra = '') {
@@ -84,7 +85,7 @@ function panelWindow(key, title, make, extra = '') {
     tip.style.top = (ev.clientY + 18 + h > innerHeight ? Math.max(2, ev.clientY - h - 8) : ev.clientY + 18) + 'px';
   });
   document.addEventListener('mouseleave', () => { $('#tip').hidden = true; });
-  $('#gear').onclick = () => { $('#set').hidden = !$('#set').hidden; $('#dm').hidden = !$('#set').hidden; if (small) $('#min').onclick(); size(); };
+  $('#gear').onclick = () => { if (UI.bars && $('#set').hidden) API.panel_settings(KEY).then(o => { picker(o); size(); }); $('#set').hidden = !$('#set').hidden; $('#dm').hidden = !$('#set').hidden; if (small) $('#min').onclick(); size(); };
   $('#min').onclick = () => API.panel_small(KEY, !small).then(() => API.panel_settings(KEY)).then(prefs);
   $('#close').onclick = () => API.panel_off(KEY);
   $('#op').oninput = e => { $('#opv').textContent = e.target.value + '%'; };

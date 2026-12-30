@@ -16,14 +16,16 @@ function meterUI(el) {
   const T = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   // back: quest shown (0 = newest), fight: encounter shown ('' = the whole quest), menu: the list of quests and encounters is open
   const S = {tab: 'Damage', of: 'Damage', back: 0, fight: '', menu: false, open: new Set(), v: null, past: [], key: '', sig: '', run: 0};
-  const subs = (r, foes) => (foes ? r.by : r.sk).map(([n, x, c], _i, l) => `<div><i style="width:${100 * x / l[0][1]}%${foes ? `;background:${DM_COL[c % DM_COL.length][0]}` : ''}"></i><span>${E(n)}</span><b>${N(x)}</b></div>`).join('');
+  const subs = (r, foes, was) => (foes ? r.by : r.sk).map(([n, x, c], _i, l) => `<div><i style="width:${100 * x / l[0][1]}%${foes ? `;background:${barCol(barMine(c, n === S.v.me, S.v.mine, was))[0]}` : ''}"></i><span>${E(n)}</span><b>${N(x)}</b></div>`).join('');
   const list = rows => `<div class="dm-list"><div class="dm-in">${rows.map(r => `<div data-n="${E(r.id || r.name)}"></div>${S.open.has(r.id || r.name) ? '<div class="dm-s"></div>' : ''}`).join('')}</div></div>`;
+  // the color the player's own avatar would have in this quest
+  const own = q => { const t = q?.tabs || {}; return Object.entries(t).flatMap(([k, l]) => k === 'Foes' ? l.flatMap(r => r.by.map(([n, , c]) => [n, c])) : l.map(r => [r.name, r.c])).find(([n]) => n === S.v.me)?.[1]; };
   // the numbers, in the rows made by list
-  const put = (rows, foes, dps, key) => {
+  const put = (rows, foes, dps, key, was) => {
     const top = Math.max(1, ...rows.map(r => r.n)), at = el.querySelectorAll('.dm-in>[data-n]');
     rows.forEach((r, i) => {
-      fill(at[i], key + (r.id || r.name), {v: r.n, fmt: n => N(n) + (dps ? ` · ${N(r.d)} DPS` : ''), c: foes ? null : r.c, w: 100 * r.n / top, i, name: r.name, cls: 'dm-p'});
-      if (S.open.has(r.id || r.name)) at[i].nextElementSibling.innerHTML = subs(r, foes);
+      fill(at[i], key + (r.id || r.name), {v: r.n, fmt: n => N(n) + (dps ? ` · ${N(r.d)} DPS` : ''), c: foes ? null : barMine(r.c, r.name === S.v.me, S.v.mine, was), w: 100 * r.n / top, i, name: r.name, cls: 'dm-p'});
+      if (S.open.has(r.id || r.name)) at[i].nextElementSibling.innerHTML = subs(r, foes, was);
     });
   };
   const menu = (vs, f) => `<div class="dm-list dm-menu${S.up ? ' up' : ''}"><div class="dm-in">${vs.map((q, i) => `<h4><span>${E(q.name || 'Now')}</span><span>${E(q.at)}</span></h4>` +
@@ -31,7 +33,7 @@ function meterUI(el) {
   const draw = () => {
     const vs = S.v.views, more = vs.length - 1;
     S.back = Math.max(0, Math.min(more, S.back));
-    const q = vs[S.back], f = q?.fights.find(x => x.id === S.fight), sig = JSON.stringify([S.menu ? vs : q, more, S.tab, S.of, S.back, S.fight, S.menu, [...S.open]]);
+    const q = vs[S.back], f = q?.fights.find(x => x.id === S.fight), sig = JSON.stringify([S.menu ? vs : q, more, S.tab, S.of, S.back, S.fight, S.menu, [...S.open], S.v.mine, S.v.me]);
     if (sig === S.sig) return;
     S.sig = sig;
     const of = f ? DM_OF1 : DM_OF, on = of.some(([k]) => k === S.of) ? S.of : 'Damage', key = S.tab === 'Damage' ? on : S.tab;
@@ -44,7 +46,7 @@ function meterUI(el) {
     if (kept) { if (foot) el.lastElementChild.outerHTML = foot; }
     else el.innerHTML = `<div class="dm-tabs">${DM_TABS.map(([k, t]) => `<button data-t="${k}"${k === S.tab ? ' class="on"' : ''}>${t}</button>`).join('')}</div>` +
       (S.menu ? menu(vs, f) : (S.tab === 'Damage' ? `<div class="dm-of">${of.map(([k, t]) => `<button data-o="${k}"${k === on ? ' class="on"' : ''}>${t}</button>`).join('')}</div>` : '') + list(rows)) + foot;
-    if (!S.menu) put(rows, foes, f && key === 'Damage', [q?.id, q?.at, key, f?.id, ''].join());
+    if (!S.menu) put(rows, foes, f && key === 'Damage', [q?.id, q?.at, key, f?.id, ''].join(), own(q));
     if (kept) return;
     S.up = false;
     if (same) el.querySelector('.dm-list').scrollTop = y;

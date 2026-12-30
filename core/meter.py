@@ -48,6 +48,7 @@ class Meter:
         self.read = read                # read(guest address, length) -> bytes or None
         self.past, self.qid, self.at = [], '', ''   # finished quests, newest first; id and start time of this one
         self.colors = {}                # name -> color number
+        self.me = ''                    # name of the player's own avatar
         self.reset()
         self.seen, self.state = None, None
         self.quest = None               # True / False once known
@@ -141,6 +142,13 @@ class Meter:
         return bool(self.quest and self.rec and any(self.hp.values()))
 
     # ---- who
+    def mine(self):
+        """(object, name) of the player's own avatar: the 13th of the characters' array, see _far; (0, '') without one"""
+        obj = self.u32(self.chars + 8) + 12 * 4096 if self.chars else 0
+        if not obj or class_of(self.u32(obj)) != AVATAR:
+            return 0, ''
+        return obj, (self.read(obj + 4096, 32) or b'').split(b'\0')[0].decode('utf-8', 'replace')
+
     def _objects(self):
         """{character id: (object, class)}"""
         t = self.u32(self.chars + 12) if self.chars else 0
@@ -232,6 +240,7 @@ class Meter:
     def step(self, now=None):
         now = time.monotonic() if now is None else now
         self._quest(now)
+        self.me = self.mine()[1] or self.me
         self.boss_fight(self._boss())
         state, d = self._snapshot()
         if not d:
@@ -486,7 +495,7 @@ class Feed(threading.Thread):
             key, views = '%d %d' % (id(skills), m.kept_n), m.views()
             now = len(views) - len(m.past)
             out = [self._quest(v, quests, skills, enemies or {}, bosses or {}, key) for v in (views[:now] if have == key else views)]
-            return dict(state=self.state, quest=m.playing(), run=m.runs, now=now, past=key, views=out)
+            return dict(state=self.state, me=m.me, quest=m.playing(), run=m.runs, now=now, past=key, views=out)
 
     @staticmethod
     def _skills(cmds, skills):

@@ -447,7 +447,7 @@ class Api:
 
     def meter_view(self, have=''):
         """have: past of the last answer the page got"""
-        return self._feed.view(*self._names, have) if self._feed else dict(state='unsupported', quest=False, views=[])
+        return dict(self._feed.view(*self._names, have), mine=self._mine()) if self._feed else dict(state='unsupported', quest=False, views=[])
 
     def meter_reset(self):
         if self._feed:
@@ -459,24 +459,32 @@ class Api:
 
     # ---------- aggro window (core/aggro.py): the targeted enemy's hate for each player ----------
     def aggro_view(self):
-        return self._aggro.view() if self._aggro else dict(state='unsupported', foe=None)
+        return dict(self._aggro.view(), mine=self._mine()) if self._aggro else dict(state='unsupported', foe=None)
 
     # ---------- what the damage meter, the enemy and the aggro window share (ui/panel.js); key: meter, enemy or aggro ----------
+    def _mine(self):
+        """the color the player chose for the own avatar, '' = like everyone's; the same in both windows"""
+        return self._conf.get('my_color', '')
+
     def _panel(self, key):
         return dict(enemy=self._enp, aggro=self._agp).get(key, self._dmp)
 
     def panel_settings(self, key):
         p = self._panel(key)
         return dict(p.settings(), live=self._conf.get('live', True), parts=p.get('show_parts', True), of=p.get('of', 'Damage'),
-                    bar=p.get('bar', 'classic'), light=p.get('light', ''), fx=p.get('fx', []))
+                    bar=p.get('bar', 'classic'), light=p.get('light', ''), fx=p.get('fx', []), mine=self._mine())
 
     def panel_pref(self, key, name, value):
         """on, font, mode, opacity, parts (enemy: show the body parts), of (meter: Damage, Large or Foes),
-        bar (meter and aggro: style of the bars, ui/bars.js) light (the light inside them) or fx (the effects that are on)"""
+        bar (meter and aggro: style of the bars, ui/bars.js) light (the light inside them) fx (the effects that are on)
+        or mine (color of the player's own avatar, #rrggbb or '')"""
         if name == 'parts':
             self._panel(key).put('show_parts', bool(value))
         elif name in ('bar', 'light'):
             self._panel(key).put(name, str(value)[:20])
+        elif name == 'mine':
+            self._conf['my_color'] = value.lower() if re.fullmatch(r'#[0-9a-fA-F]{6}', str(value)) else ''
+            save_conf(self._conf)
         elif name == 'fx':
             self._panel(key).put('fx', [str(x)[:20] for x in value][:20] if isinstance(value, list) else [])
         elif name == 'of':

@@ -141,7 +141,7 @@ class Aggro:
             return None
         ids = [struct.unpack('>I', units[k * 728:k * 728 + 4])[0] for k in range(SLOTS)]
         self.m.chars = u32(u32(u32(u32(ROOT) + 108) + 8) + 268)
-        objs, rows = self.m._objects(), {}
+        objs, rows, me = self.m._objects(), {}, self.m.mine()[0]
         who = {k: w for k in range(SLOTS) for w in [self.m._who(k, units, objs) if ids[k] else None] if w}
         d, sums = self.read(b + HATE, 32 * SLOTS) or b'', {}
         for i in range(len(d) // 4):
@@ -155,7 +155,7 @@ class Aggro:
         for k, w in who.items():
             if w[0] not in rows or (slot, k) in sums:
                 v = max(0, sums.get((slot, k), 0))
-                rows[w[0]] = dict(id='%08x' % w[0], n=w[1], v=v, p=first(k, v))
+                rows[w[0]] = dict(id='%08x' % w[0], n=w[1], v=v, p=first(k, v), me=w[0] == me)
         names = {r['n'] for r in rows.values()}
         self.colors = {n: c for n, c in {**self.colors, **self.tint()}.items() if n in names}
         col = self.m.color(dict(names={n: n for n in sorted(names)}, colors=self.colors))

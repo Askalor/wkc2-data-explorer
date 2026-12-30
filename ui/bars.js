@@ -15,8 +15,22 @@ const ROLL = 500, HOLD = 450;             // ms: a number's run up to its new va
 const DM_COL = [['#24498f', '#2f6df0', '#6fa8ff', '#8a4fe0'], ['#25694a', '#1f9d63', '#5fe0a0', '#14a8b8'], ['#7a5f28', '#c98a1e', '#ffcf6b', '#e0503c'], ['#5d357c', '#8a4fe0', '#c39bff', '#e0489a'],
   ['#79342d', '#d0453a', '#ff9186', '#e08a2e'], ['#23626f', '#1d93ab', '#6fdcf2', '#2f6df0'], ['#7c3560', '#cf4690', '#ff9bd0', '#8a4fe0'], ['#556020', '#8a9a22', '#d8e86a', '#1f9d63']];
 const DM_GREY = ['#343c4c', '#4a5468', '#8b96ad', '#5d6a85'];
-// what a row's style says: color (number, null = grey), w: length of the bar in %, s: how much of it is the first part, in %
-const barVars = (c, w, s = 100) => { const [o, a, h, k] = c == null ? DM_GREY : DM_COL[c % DM_COL.length]; return `--o:${o};--c:${a};--h:${h};--k:${k};--w:${w};--s:${s};`; };
+// colors to choose from for one's own bar; any other can be picked too
+const MY_COLORS = [...DM_COL.map(c => c[1]), '#f2c14e', '#7ed957', '#35c4f0', '#e8ecf4'];
+// the four colors of a color picked by the player (#rrggbb)
+function barOwn(hex) {
+  const has = DM_COL.find(c => c[1] === hex);
+  if (has) return has;
+  const p = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), out = f => '#' + p.map((x, i) => Math.round(f(x, i)).toString(16).padStart(2, '0')).join('');
+  const lum = (p[0] * .3 + p[1] * .59 + p[2] * .11) / 255, base = lum > .62 ? .62 / lum : 1;       // the text on it is white: never too light
+  return [out(x => x * base * .58), out(x => x * base), out(x => x * base + (255 - x * base) * .45), out((_x, i) => p[(i + 1) % 3] * base * .7 + p[i] * base * .3)];
+}
+// the color of a row when the player chose one: own rows take it; who had one like it takes the player's (was) instead
+const barNear = hex => { const v = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), a = v(hex); return DM_COL.findIndex(c => Math.hypot(...v(c[1]).map((x, i) => x - a[i])) < 60); };
+const barMine = (c, own, mine, was) => !mine ? c : own ? mine : c === barNear(mine) && was != null ? was : c;
+const barCol = c => c == null ? DM_GREY : typeof c === 'string' ? barOwn(c) : DM_COL[c % DM_COL.length];
+// what a row's style says: color (number, #rrggbb, null = grey), w: length of the bar in %, s: how much of it is the first part, in %
+const barVars = (c, w, s = 100) => { const [o, a, h, k] = barCol(c); return `--o:${o};--c:${a};--h:${h};--k:${k};--w:${w};--s:${s};`; };
 const barClass = (w, s = 100) => (w > 0 ? '' : ' off') + (s >= 100 ? ' one' : s <= 0 ? ' two' : '');
 // the moving lights go on where they were when the rows are drawn again (288 s: a whole number of turns of both)
 const barTime = () => `--t:${-(performance.now() / 1000 % 288).toFixed(2)}s;`;
@@ -80,21 +94,40 @@ function barSet(el, o) {
   if (el.id === 'dm') document.body.classList.toggle('knight', o.bar === 'knight');       // the window's own frame
 }
 // the choice of style and light, each shown as a bar, and of the effects; set(name, value) keeps it
-function barPicker(box, o, set) {
-  const one = (k, t, on, bar, light, c) => `<button data-k="${k}"${on ? ' class="on"' : ''} data-bar="${bar}" data-light="${light}"><div class="br${barClass(78, 62)}" style="${barVars(c, 78, 62)}">${barIn(1, t, '')}</div></button>`;
+// grown: called when the picker itself gets taller. The sliders are the page's own: the browser's color window could open behind the overlay
+function barPicker(box, o, set, grown = () => {}) {
+  let any = false, late = 0;
+  const one = (k, t, on, bar, light, c) => `<button data-k="${k}"${on ? ' class="on"' : ''} data-bar="${bar}" data-light="${light}"><div class="br${barClass(78, 62)}" style="${barVars(o.mine || c, 78, 62)}">${barIn(1, t, '')}</div></button>`;
+  const tell = l => l.forEach(x => { x.nextElementSibling.textContent = x.value; });
   const draw = () => {
     box.innerHTML = `<div class="bp-t">Bar Style</div><div class="bp" data-p="bar">${BARS.map(([k, t]) => one(k, t, k === o.bar, k, barLight(o, k), 0)).join('')}</div>` +
       `<div class="bp-t">Light</div><div class="bp" data-p="light">${LIGHTS.map(([k, t]) => one(k, t, k === barLight(o), o.bar, k, 0)).join('')}</div>` +
+      `<div class="bp-t">My Color</div><div class="bp-c"><button data-c=""${o.mine ? '' : ' class="on"'}>Auto</button>${MY_COLORS.map(c => `<button data-c="${c}" style="background:${c}"${c === o.mine ? ' class="on"' : ''}></button>`).join('')}` +
+      `<button data-any="1"${o.mine && !MY_COLORS.includes(o.mine) ? ' class="on"' : ''} data-tip="Any Color"></button></div>` +
+      (any ? `<div class="bp-rgb"><i style="background:${o.mine || MY_COLORS[0]}"></i><div>${['Red', 'Green', 'Blue'].map((t, i) => `<label><span>${t}</span><input type="range" min="0" max="255" value="${parseInt((o.mine || MY_COLORS[0]).slice(1 + 2 * i, 3 + 2 * i), 16)}"><b></b></label>`).join('')}</div></div>` : '') +
       `<div class="bp-t">Effects</div><div class="bp-x">${EFFECTS.map(([k, t, d]) => `<label data-tip="${d}"><input type="checkbox" value="${k}"${(o.fx || []).includes(k) ? ' checked' : ''}> ${t}</label>`).join('')}</div>`;
+    tell([...box.querySelectorAll('.bp-rgb input')]);
   };
   box.onclick = e => {
-    const b = e.target.closest('[data-k]');
+    const b = e.target.closest('[data-k]'), c = e.target.closest('[data-c]');
+    if (c) { o = {...o, mine: c.dataset.c}; draw(); set('mine', o.mine); }
+    if (e.target.closest('[data-any]')) { any = !any; draw(); grown(); }
     if (!b) return;
     const p = b.parentElement.dataset.p;
     o = {...o, [p]: b.dataset.k};
     draw();
     set(p, b.dataset.k);
   };
-  box.onchange = () => { o = {...o, fx: [...box.querySelectorAll('.bp-x input:checked')].map(x => x.value)}; set('fx', o.fx); };
+  box.onchange = e => {
+    if (e.target.type === 'range') { clearTimeout(late); draw(); return set('mine', o.mine); }
+    o = {...o, fx: [...box.querySelectorAll('.bp-x input:checked')].map(x => x.value)}; set('fx', o.fx); };
+  box.oninput = e => {
+    if (e.target.type !== 'range') return;
+    const l = [...box.querySelectorAll('.bp-rgb input')];
+    o = {...o, mine: '#' + l.map(x => (+x.value).toString(16).padStart(2, '0')).join('')};
+    box.querySelector('.bp-rgb i').style.background = o.mine;
+    tell(l);
+    clearTimeout(late); late = setTimeout(() => set('mine', o.mine), 80);
+  };
   draw();
 }

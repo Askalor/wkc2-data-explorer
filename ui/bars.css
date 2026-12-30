@@ -135,6 +135,19 @@ body.knight{border-color:#6d5a34}
 .bp button{display:flex;align-items:center}
 .bp .br{flex:1;min-width:0;margin-bottom:0;pointer-events:none}
 .bp .br b{color:inherit}
+.bp-c{display:flex;flex-wrap:wrap;gap:6px}
+.bp-c button{width:24px;height:24px;padding:0;border:2px solid #0000;border-radius:50%;background-clip:padding-box;cursor:pointer;font:inherit;font-size:12px;color:var(--text)}
+.bp-c button[data-c=""]{width:auto;padding:0 10px;border-radius:12px;background:#1a202c}
+[data-any]{background:conic-gradient(#f44,#fd4,#4d6,#4cf,#64f,#f4c,#f44) padding-box}
+.bp-rgb{display:flex;align-items:center;gap:12px;margin-top:8px;font-size:12px;color:var(--text)}
+.bp-rgb>i{flex:none;width:34px;height:52px;border-radius:7px}
+.bp-rgb>div{flex:1;min-width:0}
+.bp-rgb label{display:flex;align-items:center;gap:8px;height:20px}
+.bp-rgb span{flex:none;width:36px;color:var(--mute)}
+.bp-rgb input{flex:1;min-width:0;margin:0}
+.bp-rgb label:nth-child(1) input{accent-color:#e5534b}.bp-rgb label:nth-child(2) input{accent-color:#3fbf7f}.bp-rgb label:nth-child(3) input{accent-color:#3d7cf5}
+.bp-rgb b{flex:none;width:26px;text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.bp-c .on{box-shadow:0 0 0 2px #fff}
 .bp-x{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;color:var(--text);font-size:12px}
 .bp-x label{display:flex;align-items:center;gap:7px;cursor:pointer}
 .bp-x input{flex:none;margin:0;accent-color:#3d7cf5}
