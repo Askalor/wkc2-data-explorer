@@ -115,7 +115,7 @@ function stPaint() {
   const req = r.rq.map(q => by[q]).map(q => `<div class="${ST.on[q.i] ? 'ok' : ''}">${skIco(q)}${esc(q.n)}${q.c !== r.c ? ` <span class="sub">${esc(D.skills.classes.find(x => x.id === q.c).n)}</span>` : ''}</div>`).join('');
   inf.hidden = false;
   inf.classList.toggle('l', STV[ST.c].x + STV[ST.c].k * (stLayout(ST.c).pos[r.i]?.[0] || 0) > el.clientWidth / 2);      // in the bottom corner away from the skill
-  inf.innerHTML = `<h3>${skIco(r)}${esc(r.n)}</h3><div class="stt"><span><b>${r.sp}</b> SP</span>${r.mp ? `<span><b>${r.mp}</b> MP</span>` : ''}${r.ac ? `<span><b>${r.ac}</b> AC</span>` : ''}${r.k === 3 ? '<span>Passive</span>' : ''}</div>
+  inf.innerHTML = `<h3>${skIco(r)}${esc(r.n)}</h3><div class="stt"><span><b>${r.sp}</b> SP</span>${r.mp ? `<span><b>${r.mp}</b> MP</span>` : ''}${r.ac ? `<span><b>${r.ac}</b> AC</span>` : ''}${r.cc && r.dm && !(r.k & 1) ? `<span title="AC it takes from the total of a combo"><b>${r.cc}</b> Combo AC</span>` : ''}${r.k === 3 ? '<span>Passive</span>' : ''}</div>
     <p>${nl(eff)}</p>${rest.length ? `<p class="sub">${nl(rest.join('\\n'))}</p>` : ''}${req ? `<h4>Needs</h4><div class="stq">${req}</div>` : ''}
     ${r.bk ? `<h4>Unlocked By</h4><p>${esc(r.bk[0])}<br><span class="sub">Adventure Book · ${esc(r.bk[1])}, ${esc(r.bk[2])}</span></p>` : ''}
     ${free ? '<div class="stc">Learned From the Start</div>' : want ? `<div class="stc${cost > left ? ' no' : ''}">${cost > left ? 'Not Enough Skill Points' : 'Click to Learn'}<b>${want.size} ${want.size === 1 ? 'Skill' : 'Skills'} · ${fmtN(cost)} SP</b></div>`
