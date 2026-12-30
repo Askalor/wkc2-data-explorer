@@ -1942,7 +1942,7 @@ def build(fs, progress=lambda m: None):
                 if lvl not in lv_list:
                     lv_list.append(lvl)
             if br and 'hp' in br:
-                v['hp'].add((lvl, enemy_hp(br['lv'], br['hp'], lvl)))
+                v['hp'].add((lvl, enemy_hp(br['lv'], br['hp'], lvl), not place.get('q') or place['q'] in quests))
             if br and 'res' in br:
                 g.setdefault('res', {}).setdefault(br['res'], set()).add(lvl)
             pk = (place['t'], place['map'], place.get('q', ''))
@@ -1967,7 +1967,8 @@ def build(fs, progress=lambda m: None):
                 ls = sorted(p.pop('ls'))
                 if len(ls) > 2:
                     p['ls'] = ls
-            hp = sorted(v['hp'])     # (level, HP) -> [lowest level, its HP, highest level, its HP]
+            # (level, HP) -> [lowest level, its HP, highest level, its HP]; quests out of the game's list do not count unless there is nothing else
+            hp = sorted({(l, h) for l, h, ok in v['hp'] if ok} or {(l, h) for l, h, _ in v['hp']})
             vs.append(dict(drop=v['drop'], places=pls, hp=[hp[0][0], min(h for _, h in hp), hp[-1][0], max(h for _, h in hp)] if hp else []))
         vs.sort(key=lambda v: (v['drop'] is None, min(p['lv'][0] for p in v['places'])))
         # weaknesses by the levels the enemy has them at: [[level min, max], [[low, high] for Slash … Earth]]

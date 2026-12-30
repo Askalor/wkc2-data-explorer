@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Combos**: Build Your Own Combo (click the skills in order and see each hit, the total and whether the final hit comes), an optional Enemy (level and body part), and the bonus of each position under every skill.
 - **Stagger** (Misc): what decides a stagger, the chance to ignore it with each kind of armor, what every skill does to small and large enemies, what every enemy attack does to you and to your Knight, and what a stagger interrupts.
 - **Skills** and **Skill Tree**: the AC a skill costs inside a combo.
+- **Quests** and **Enemies**: unreleased and test content has a table of its own, and no longer counts in the levels and HP of an enemy. The three HomeTown entries are not listed as unreleased any more.
 - **Enemy pages**: an Attacks tab with the type and stagger of each attack and when the enemy chooses it.
 - **Damage Optimizer**: Balanced now weighs DEF against RES by the attacks each enemy really uses.
 - **Damage Optimizer**: Minimum HP and Minimum MP, Twin Blades and the four Seekers among the buffs. The Seekers are in the **Damage Calculator** too.

@@ -192,11 +192,14 @@ const mainVar = e => e._main !== undefined ? e._main : (e._main = [...e.vars].fi
   .sort((a, b) => (b.drop.startsWith('c:') - a.drop.startsWith('c:')) || b.places.filter(released).length - a.places.filter(released).length || b.places.length - a.places.length)[0] || null);
 // a place of the released game: the field, or an entry players can open (not left-over test content)
 const released = p => !p.q || isQuest(p.q) || qplace(p.q) !== 'quest';
+// an enemy met only in entries that players cannot open
+const foeReal = e => e.vars.some(v => v.places.some(released));
+const unrelTag = '<span class="pill" title="In the files, but the game never offers it">Unreleased</span>';
 const elink = (ei, vi) => { const e = D.enemies[ei], v = vi !== undefined ? e.vars[vi] : null;
   return `<a href="#/enemy/${ei}">${esc(e.n)}</a>` + (v && v !== mainVar(e) && v.drop ? ` <span class="pill" title="Uses its own drop table">${varLabel(v, v.places)}</span>` : ''); };
 const TYPE_LABEL = {field: 'Field', quest: 'Quest', boss: 'Boss', story: 'Story', roam: 'Free Roaming', lobby: 'Lobby'};
 // quest kind (quest_summary) -> place type: story chapters (qm…), the field at a point of the story (qf…), lobbies (ql…)
-const qplace = q => { const k = D.quests[q]?.k; return k === 0 ? 'story' : k === 1 && q.startsWith('qf') ? 'roam' : k === 4 ? 'lobby' : 'quest'; };
+const qplace = q => { const k = D.quests[q]?.k; return k === 0 ? 'story' : k === 1 && q.startsWith('qf') ? 'roam' : k === 4 || k === 5 ? 'lobby' : 'quest'; };
 const qshort = q => qplace(q) === 'quest' ? QTYPE[D.quests[q]?.k] || 'Quest' : TYPE_LABEL[qplace(q)];
 const tpill = t => `<span class="pill ${t}">${TYPE_LABEL[t] || t}</span>`;
 
@@ -915,24 +918,27 @@ P.item = id => {
 };
 
 // ---------- enemies ----------
-const eLv = e => { const ps = e.vars.flatMap(v => v.places); return [Math.min(...ps.map(p => p.lv[0])), Math.max(...ps.map(p => p.lv[1]))]; };
+const eLv = e => { const al = e.vars.flatMap(v => v.places), ok = al.filter(released), ps = ok.length ? ok : al; return [Math.min(...ps.map(p => p.lv[0])), Math.max(...ps.map(p => p.lv[1]))]; };
 // enemy size class (chara_visual 330 — likely): 0 Scorpions, Vespids…; 1 Trolls, Fenrir…; 2 the biggest bosses
 // chara_visual 330: 0 small, 1 large, 2 the biggest bosses; the game itself only separates 0 from 1–2
 const SIZE_LABEL = ['Small', 'Large', 'Large · Giant'];
 P.enemies = () => {
   crumbs([['World', '#/'], ['Enemies', '#/enemies']]);
-  const rows = D.enemies.map((e, i) => ({i, e, lv: eLv(e), types: [...new Set(e.vars.flatMap(v => v.places.map(p => p.t)))], np: e.vars.reduce((a, v) => a + v.places.length, 0)}));
+  const rows = D.enemies.map((e, i) => ({i, e, lv: eLv(e), pl: e.vars.flatMap(v => v.places).filter(p => released(p) || !foeReal(e))})).map(r => ({...r, types: [...new Set(r.pl.map(p => p.t))], np: r.pl.length}));
+  const out = rows.filter(r => !foeReal(r.e));
+  const cols = [
+    {l: 'Name', v: r => r.e.n, h: r => `<a href="#/enemy/${r.i}">${esc(r.e.n)}</a>`},
+    {l: 'Level', n: 1, v: r => r.lv[0], h: r => lv(r.lv)},
+    {l: 'Appears In', s: r => r.types.map(t => TYPE_LABEL[t]).join(' '), h: r => r.types.map(tpill).join(' ')},
+    {l: 'Size', v: r => r.e.size ?? 9, h: r => r.e.size != null ? SIZE_LABEL[r.e.size] : ''},
+    {l: 'Places', n: 1, v: r => r.np, h: r => r.np},
+    {l: 'Drops', v: r => r.e.vars.filter(v => v.drop).length, h: r => { const n = r.e.vars.filter(v => v.drop).length; return n > 1 ? n + ' tables' : n ? 'Yes' : '<span class="sub">—</span>'; }},
+  ];
   return page(`<h1>Enemies</h1><p class="lead">Every enemy that appears on maps and in quests, with levels and drop tables.</p>` +
-    table('en', [
-      {l: 'Name', v: r => r.e.n, h: r => `<a href="#/enemy/${r.i}">${esc(r.e.n)}</a>`},
-      {l: 'Level', n: 1, v: r => r.lv[0], h: r => lv(r.lv)},
-      {l: 'Appears In', s: r => r.types.map(t => TYPE_LABEL[t]).join(' '), h: r => r.types.map(tpill).join(' ')},
-      {l: 'Size', v: r => r.e.size ?? 9, h: r => r.e.size != null ? SIZE_LABEL[r.e.size] : ''},
-      {l: 'Places', n: 1, v: r => r.np, h: r => r.np},
-      {l: 'Drops', v: r => r.e.vars.filter(v => v.drop).length, h: r => { const n = r.e.vars.filter(v => v.drop).length; return n > 1 ? n + ' tables' : n ? 'Yes' : '<span class="sub">—</span>'; }},
-    ], rows, {ph: 'Filter enemies…', rowlink: r => '#/enemy/' + r.i, limit: 400,
+    table('en', cols, rows.filter(r => foeReal(r.e)), {ph: 'Filter enemies…', rowlink: r => '#/enemy/' + r.i, limit: 400,
       filter: {opts: [['', 'All'], ['field', 'On the Field'], ['story', 'In the Story'], ['roam', 'Free Roaming'], ['quest', 'In Quests'], ['boss', 'Bosses']], fn: (r, f) => r.types.includes(f)},
-      filter2: {opts: [['', 'All Sizes'], ['0', 'Small Enemies'], ['1', 'Large Enemies']], fn: (r, f) => f === '0' ? r.e.size === 0 : r.e.size >= 1}}));
+      filter2: {opts: [['', 'All Sizes'], ['0', 'Small Enemies'], ['1', 'Large Enemies']], fn: (r, f) => f === '0' ? r.e.size === 0 : r.e.size >= 1}}) +
+    (out.length ? sec(UNREL, count(out.length, 'enemy', 'enemies'), 'var(--mute)') + `<p class="sub">Only in quests that are not in the game's list.</p>` + table('enun', cols, out, {search: false, rowlink: r => '#/enemy/' + r.i}) : ''));
 };
 // Drops are shown by tier, the way the community sorts them: a tier is a set of monster parts (Mini Scorpion
 // parts, then Scorpion parts, then Scorpion …+ parts, then Exoskeleton). The game's drop tables are split by enemy
@@ -1263,7 +1269,7 @@ P.enemy = i => {
   // main table: the common table used in the most places; the others are shown inside each tier, folded
   const main = mainVar(e);
   const mdl = (e.mdl || []).slice(0, 8);
-  const meta = `<h1>${esc(e.n)}</h1><div class="meta">${e.size != null ? `<span>${SIZE_LABEL[e.size]} Enemy</span>` : ''}<span>Level ${lv(eLv(e))}</span><span>Codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div>`;
+  const meta = `<h1>${esc(e.n)}</h1><div class="meta">${foeReal(e) ? '' : unrelTag}${e.size != null ? `<span>${SIZE_LABEL[e.size]} Enemy</span>` : ''}<span>Level ${lv(eLv(e))}</span><span>Codes ${e.bases.map(b => `<code>${esc(b)}</code>`).join(' ') || '?'}</span></div>`;
   // HP at the lowest and highest level the enemy appears at (with its main drop table)
   const hp = main?.hp.length ? (([l0, h0, l1, h1]) => `<div class="stats"><div class="stat"><small>HP</small><b>${l0 === l1 ? fmtN(h0) : `${fmtN(h0)} – ${fmtN(h1)}`}</b><small>${l0 === l1 ? `Lv ${l0}` : `Lv ${l0} – Lv ${l1}`}</small></div></div>`)(main.hp) : '';
   const res = resHtml(e, main ? dropCols(D.drops[main.drop]) : TIERS.map((l, k) => ({t: k + 1, lv: l})));
@@ -1904,7 +1910,7 @@ P.gather = () => {
 // kind 1 that are not qf maps (SinKnight placeholders, Japanese-only names) are left-over test content.
 // 3 = the quests the players call DLC quests (free, released later): every one needs an online data (TSS) flag to appear
 const QTYPE = {2: 'Quest', 3: 'DLC Quest', 8: 'Special Quest'};
-const QKIND = [[0, 'Story Chapters'], [1, 'Free Roaming'], [4, 'Online Lobbies'], [-1, 'Unreleased & Test Content']];
+const QKIND = [[0, 'Story Chapters'], [1, 'Free Roaming'], [4, 'Online Lobbies'], [5, 'HomeTowns'], [-1, 'Unreleased & Test Content']];
 const isQuest = q => D.quests[q]?.k in QTYPE;
 // columns for quest tables (rows {q}); withMaps: also the maps (left out on a map's own page)
 const questCols = (withMaps = true) => [
@@ -1915,7 +1921,7 @@ const questCols = (withMaps = true) => [
   ...(withMaps ? [{l: 'Maps', s: r => [...(X.quests[r.q]?.maps || [])].map(mname).join(' '), h: r => [...(X.quests[r.q]?.maps || [])].map(mlink).join(', ')}] : []),
   {l: 'Description', s: r => D.quests[r.q]?.d || '', h: r => `<span class="sub clamp">${nl(D.quests[r.q]?.d || '')}</span>`},
 ];
-const qkind = q => { const k = D.quests[q]?.k; return (k === 1 && !q.startsWith('qf')) || !QKIND.some(([n]) => n === k) ? QKIND[3][1] : QKIND.find(([n]) => n === k)[1]; };
+const qkind = q => { const k = D.quests[q]?.k; return (k === 1 && !q.startsWith('qf')) || !QKIND.some(([n]) => n === k) ? UNREL : QKIND.find(([n]) => n === k)[1]; };
 // columns for the entries that are not quests: what can be found there
 const entryCols = (withMaps = true) => [
   {l: 'Code', v: r => r.q, h: r => `<code>${r.q}</code>`},
@@ -1960,12 +1966,14 @@ const gatherPane = (maps, q) => maps.map(m => `<div class="qgmap" data-map="${m}
 P.quests = () => {
   crumbs([['World', '#/'], ['Quests', '#/quests']]);
   const rows = Object.entries(D.quests).filter(([q]) => isQuest(q)).map(([q, x]) => ({q, x, maps: [...(X.quests[q]?.maps || [])], type: QTYPE[x.k]}));
+  const out = [...new Set([...Object.keys(D.quests), ...Object.keys(X.quests)])].filter(q => q && !isQuest(q) && qkind(q) === UNREL).sort();
   return page(`<h1>Quests</h1><p class="lead">Quests registered in the game catalog (quest_summary), with the kind the game gives them.</p>` + table('qs', [
     ...questCols(true),
   ], rows, {ph: 'Filter quests…', rowlink: r => '#/quest/' + r.q, limit: 500,
     filter: {opts: [['', 'All Types'], ...[...new Set(Object.values(QTYPE))].map(v => [v, v])], fn: (r, f) => r.type === f}}) +
-    `<h3>Other Entries</h3><p class="sub">The game files also register these as quests, but players never take them as quests: the maps at each point of the story and the online lobbies. Open one to see its enemies and gathering points.</p>` +
-    internalQuests(Object.keys(D.quests), entryCols()));
+    `<h3>Other Entries</h3><p class="sub">The game files also register these as quests, but players never take them as quests: the maps at each point of the story, the online lobbies and the HomeTowns. Open one to see its enemies and gathering points.</p>` +
+    internalQuests(Object.keys(D.quests).filter(q => qkind(q) !== UNREL), entryCols()) +
+    (out.length ? sec(UNREL, count(out.length, 'entry', 'entries'), 'var(--mute)') + `<p class="sub">Left in the files. Not in the game's quest list, or in it as test entries.</p>` + table('qsun', entryCols(), out.map(q => ({q, x: D.quests[q] || {}})), {search: false, rowlink: r => '#/quest/' + r.q}) : ''));
 };
 P.quest = q => {
   const x = D.quests[q] || {}, qi = X.quests[q] || {maps: new Set(), enemies: [], gather: {}};
@@ -1973,7 +1981,7 @@ P.quest = q => {
   const qmap = (x.maps || []).find(m => m[0] === 'f') || (x.maps || [])[0] || [...qi.maps][0];
   const pic = x.img && qmap ? questPic(qmap, x.img) : '';
   const maps = [...new Set([...(x.maps || []).filter(m => D.maps[m] || X.maps[m]), ...qi.maps])];
-  let h = `<div class="hero">${pic || `<div class="ic">${icon('scroll')}</div>`}<div><h1>${esc(x.t || q)}</h1><div class="meta"><span class="pill ${qplace(q)}">${esc(qshort(q))}</span>${chapTag(q)}<span>Code <code>${q}</code></span>${maps.map(mlink).join(' ')}</div>` +
+  let h = `<div class="hero">${pic || `<div class="ic">${icon('scroll')}</div>`}<div><h1>${esc(x.t || q)}</h1><div class="meta"><span class="pill ${qplace(q)}">${esc(qshort(q))}</span>${!isQuest(q) && qkind(q) === UNREL ? unrelTag : ''}${chapTag(q)}<span>Code <code>${q}</code></span>${maps.map(mlink).join(' ')}</div>` +
     `<div class="qreq">${x.gr ? `<span>Required GR <b>${x.gr}+</b></span>` : ''}${x.lv ? `<span>Suggested Level <b>${x.lv}+</b></span>` : ''}` +
     `${x.time ? `<span>Time Limit <b>${String(Math.floor(x.time / 60)).padStart(2, '0')}:${String(x.time % 60).padStart(2, '0')}:00</b></span>` : ''}` +
     `${x.party ? `<span>Maximum Party Size <b>${x.party}</b></span>` : ''}` +
@@ -2195,7 +2203,7 @@ P.stagger = () => {
   const two = (n, at, tg) => { const a = stgReact(n, at, tg), b = stgReact(n, at, tg, true); return a === b ? stgName(a) : `${stgName(a)} <span class="sub">· Critical</span> ${stgName(b)}`; };
   const res = (h, o, sh) => { const v = stgResist(h * 0.45 + (4 - h) * o, sh); return v > 0 ? `<b>${Math.round(v * 100)}%</b>` : '<span class="sub">0%</span>'; };
   const ei = Object.fromEntries(D.enemies.map((e, i) => [e.n, i]));
-  const atk = Object.entries(F).flatMap(([n, [z, a]]) => a.filter(x => x[3] >= 0).map(([t, lv, kn]) => ({n, z, t, lv, kn})));
+  const atk = Object.entries(F).filter(([n]) => ei[n] == null || foeReal(D.enemies[ei[n]])).flatMap(([n, [z, a]]) => a.filter(x => x[3] >= 0).map(([t, lv, kn]) => ({n, z, t, lv, kn})));
   return page(`<h1>Stagger</h1><p class="lead">When a hit takes HP, the target can flinch. Heavy armor lets you ignore it, and the attack decides how strong it is.</p>
     <ul class="hlist"><li><b>To ignore staggers, wear heavy armor.</b> Four heavy pieces ignore 72% of them, and 96% with a heavy shield.</li>
       <li><b>You cannot stagger a large enemy out of its attack.</b> It only flinches while it is not attacking. Paralysis, Sleep, Shackle and KO do stop it, and so does breaking a part that cancels attacks.</li>
