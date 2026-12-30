@@ -469,7 +469,9 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
     One enemy script (e070) picks the closest target and ignores hate; every other enemy script uses the default choice by hate.
   - **In memory** (Aggro Window, `core/aggro.py`) — Confirmed (game code, 2026-12-29; not seen in a running game yet): battle state `B` (`[[0x14ff6b4] + 12]`) `+ 16688 + 32 × unit slot` = 8 entries of 4 bytes, `+4` u16 unit id (0 = empty), `+6` s16 hate
     (both parts added up; `0x572bac`, `0x572bd0`, `0x572bf4`, `0x572c2c`). Online: sections 26–29 of the battle data (ten units each, 0x140 bytes), written at `0x599414` (`0x59843c`) and received at `0x59ae40` (`0x59a7ac`), like the hits. Same routines and offsets in EU v01.01 and JP v01.15.
-    Not read: whether task 25 also runs on the consoles that only receive.
+    Only the sum is sent. The two parts: `S = [[0x14ff6b4] + 127692]`, `[S + 12] + 268 × unit slot` (`0x56fff4`), entries of 32 bytes, first at `+256`, count `+264`; entry `+8` u16 unit id, `+12` / `+16` floats, `+28` next (`0x56ff44`).
+    Filled only on the console that runs the fight: the battle tasks (`0x566e2c`) are called by `0x56f578` only when `0x564b70`. On the others the app works the split out from the shared hits (`Parts`): per result of a skill, row `720` once per target
+    (`0x590b78`…`0x590c84`; not when the hit's `+3 & 7` is 1 or 2, `0x5c3b38` / `0x5c3b18`) and 0.05 × each hit's damage (`0x590ca8`…`0x590d88`). In a simulated fight it is at most 1.5% of the sum away from the host's count.
   - Defend (防御 `0x85321ea4`) [20, 0]. It needs no full gauge (`0x29b0d8` → `0x29baec`: only slot `+28` = 0, that is, no command waiting to start), sets the gauge to 0 (`0x292358`) and the gauge stays at 0 while the status
     防御 is on (`0x2a1de8`…`0x2a1ee4`); row `730` = −1.5 s on the next gauge. Taking the status off (`0x5594e4`) is no command and changes no hate.
     When: every command is issued at once by the button (`0x3b0148` → `0x292358` → `0x54faf4`) with its result due 500 ms later (`0x54fc08`; `0x54da64` always returns 0, so the 500 ms always apply) plus row `630[1]` (0 for Defend).

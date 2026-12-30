@@ -18,11 +18,14 @@ function aggroUI(el) {
       if (!p) {
         p = document.createElement('div');
         p.className = 'ag-p'; p.dataset.id = r.id;
-        p.innerHTML = '<i></i><span></span><b></b>';
+        p.innerHTML = '<i></i><u></u><span></span><b></b>';
         box.append(p);
       }
       p.style.top = ROW * i + 'em';
-      p.querySelector('i').style.cssText = `width:${Math.max(0, 100 * r.v / top)}%;background:${DM_COL[r.c % DM_COL.length]}`;
+      // the hate that falls slowly, then (lighter) the one that falls fast; one color while the parts are not known
+      const col = DM_COL[r.c % DM_COL.length], one = r.p ?? r.v;
+      p.querySelector('i').style.cssText = `width:${100 * one / top}%;background:${col}`;
+      p.querySelector('u').style.cssText = `left:${100 * one / top}%;width:${100 * (r.v - one) / top}%;background-color:${col}`;
       p.querySelector('span').textContent = r.n;
       p.querySelector('b').textContent = r.v.toLocaleString('en-US');
     });

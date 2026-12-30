@@ -1248,7 +1248,7 @@ def _overlay(webview, api, main_window):
                         lambda: (api._dd or {}).get('foe'))
     api._foe.start()
     api._aggro = foe.Feed(lambda: api._conf.get('live', True) and api._agp.get('', False),
-                          lambda: (api._dd or {}).get('foe'),
+                          lambda: dict(n=api._dd['foe']['n'], hate=api._dd['skills'].get('hate'), rule=api._dd['formulas'].get('hate')) if api._dd else None,
                           lambda read: aggro.Aggro(read, lambda: dict(api._feed.m.tint)))
     api._aggro.start()
 

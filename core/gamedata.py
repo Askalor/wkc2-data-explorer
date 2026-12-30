@@ -1240,7 +1240,8 @@ def skills(fs):
                     info[m.group(1)] = m.group(2)
         if info:
             break
-    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, points=points, knight=knight, cmd_dmg=cmd_dmg, defend=hate.get(0x85321ea4))      # 防御, the Defend command
+    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, points=points, knight=knight, cmd_dmg=cmd_dmg, defend=hate.get(0x85321ea4),      # 防御, the Defend command
+                hate={c: [*v, steal.get(c, 0)] for c, v in hate.items() if any(v) or c in steal})      # by command (core/aggro.py)
 
 
 def story_chapters(fs, quests):
