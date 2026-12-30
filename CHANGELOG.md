@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.7-alpha.1] - 2026-12-30
+
 ### Added
 - **3D models** of items and enemies: Full Screen.
 - **Tabs**, as in a web browser: + (Ctrl + T) opens a new one, and a middle click or Ctrl + click on any link opens it in a tab behind the current one. Each tab keeps its place, filters and its own Back and Forward. Drag to reorder, middle click or Ctrl + W to close, Ctrl + Shift + T to reopen, Ctrl + Tab to switch.
@@ -530,7 +532,8 @@ First preview release (early development).
 - Table inspector for any raw `.cfg.bin` table in the game.
 - Documentation of the game data formats (`docs/FORMATS.md`).
 
-[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.6-alpha.1...HEAD
+[Unreleased]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.7-alpha.1...HEAD
+[0.1.7-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.6-alpha.1...v0.1.7-alpha.1
 [0.1.6-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.5-alpha.1...v0.1.6-alpha.1
 [0.1.5-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.4-alpha.1...v0.1.5-alpha.1
 [0.1.4-alpha.1]: https://github.com/Askalor/wkc2-data-explorer/compare/v0.1.3-alpha.1...v0.1.4-alpha.1
