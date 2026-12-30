@@ -26,9 +26,9 @@
 [data-bar=slim] .br{padding:0 5px .8em;font-weight:600}
 [data-bar=slim] .br::before{content:"";position:absolute;left:5px;right:5px;bottom:.3em;height:.45em;border-radius:1em;background:#222a38}
 [data-bar=slim] .br-b{left:5px;top:auto;bottom:.3em;height:.45em;width:calc(var(--w)*(100% - 10px)/100);border-radius:1em;box-shadow:0 0 7px color-mix(in srgb,var(--c) 80%,transparent)}
-[data-bar=slim] .br-b i{background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 45%,var(--h)))}
+[data-bar=slim] .br-b i{background:var(--c)}
 [data-bar=slim] .one .br-b i{background:linear-gradient(90deg,var(--c),var(--h))}
-[data-bar=slim] .br-b u{background:color-mix(in srgb,var(--h) 72%,#fff);box-shadow:-2px 0 #11151d}
+[data-bar=slim] .br-b u{background:color-mix(in srgb,var(--h) 60%,#fff);box-shadow:-3px 0 #11151d}
 
 [data-bar=slanted]{--bh:2.2em;--gp:.38em;--mx:.4em}
 [data-bar=slanted] .br{padding:0 12px 0 3.1em;text-shadow:0 1px 2px #000b}
@@ -91,6 +91,7 @@ body.knight{border-color:#6d5a34}
 [data-bar=neon][data-light=sweep] .br-b::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 11px color-mix(in srgb,var(--c) 60%,transparent)}
 [data-light=breathe] .br-b::after{box-shadow:inset 0 0 14px 2px color-mix(in srgb,var(--l) var(--ls),transparent),inset 0 -8px 14px -6px var(--h);animation:br-breathe 3.2s ease-in-out var(--t,0s) infinite alternate}
 /* the line of Slim is too thin for a light inside: Halo and Floor shine around and under it */
+[data-bar=slim]:is([data-light=halo],[data-light=floor],[data-light=breathe]) .br-b::after{display:none}
 [data-bar=slim][data-light=halo] .br-b{box-shadow:0 0 5px var(--h),0 0 14px 2px var(--c)}
 [data-bar=slim][data-light=floor] .br-b{box-shadow:0 4px 9px 1px var(--c)}
 [data-bar=slim][data-light=breathe] .br-b{animation:br-breathe2 3.2s ease-in-out var(--t,0s) infinite alternate;box-shadow:0 0 5px var(--h),0 0 13px 1px var(--c)}
