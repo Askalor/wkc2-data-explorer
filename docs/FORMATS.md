@@ -386,6 +386,11 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
     States: 1 accepted (`0x58675c`, `0x5819e0`), 2 refused, 3 results written (`0x57f1d8`, `0x588900`), 4 cancelled (`0x57f2e4`, `0x588064`). A motion with flag 0x100 / 0x200 of its record `+0x32` is never interrupted.
   - **Knockback / Down** (levels 3 and 4, 1 s; both use the time of Knockback): when a single command is about to be carried out (`0x586550`), a user with either is refused (state 2, dropped by `0x57ef24`), except commands with the effect `0xb84b6513` (`0x4263a4`).
     It also ends チャージ and 魔法詠唱. A combo (`0x581798`) only looks at コンボ封印. Confirmed (code), not tested in game.
+- **When an enemy chooses an attack** (AI scripts, `core/think.py` `when`; the comments of the v4 source name each condition) — Confirmed (game files, 2026-12-30): one number per range of enemy levels (1–20, 21–40, 41–80, 81–110, 111+).
+  `is_own_anger` = 怒り; `emtn_lv0…lvmax` = the emotion value: the command chosen only at lvmax (`…_020`) gives 怒り (or マジックバースト, `ec0016`) and 感情値リセット; `is_func_mode` = a part broken or a change of mode; `is_func_pose` = stance;
+  `is_idle_count` = commands since it was last chosen; `is_over_pcs` / `is_under_friends` = players / allies in range; `is_generate_com`, `is_ai_param_2` = parameters of the spawn; `custom_range_min` = distance.
+  Not named in the app ("Special Case"): is_trigger_expl_* (誘爆), is_weak_point, is_bit_reverse_and, is_own_ignore_undead.
+  Share of spells (`often`, a made-up fight): 17.5% against 18.5% seen in 2,328 hits of 5 battle logs (e250 1.00 / 0.93, e610 0.92 / 0.90, e571 0.35 / 0.31, e137 0.10 / 0.26).
   - The interrupted action is cancelled (`0x25cd00`…`0x25cd70`: flag 4 of `+0x34`, `0x23973c`).
 - Models can switch reactions off with `SET_FLAG "NOT_DMG_REACTION"` / `"NOT_REACTION_IN_ACTION"` in their `.cfg` (`0x1e7180`); none of 32 enemy models checked has them (not every model was looked at). Most have the motions 小ダメ, 中ダメ, 大ダメ, 吹飛 / 一時ダウン.
 

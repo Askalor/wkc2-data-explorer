@@ -1247,6 +1247,15 @@ document.addEventListener('click', ev => {
   if (ev.target.closest('[data-gosp]')) { $('[data-qtab=drops]')?.click(); const x = $('#espec'); if (x) { x.open = true; x.scrollIntoView({block: 'start', behavior: 'smooth'}); } }
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches?.('#edrop [data-dsel]')) ev.target.click(); });
+// attacks of an enemy (its AI script, core/think.py): what they hit with, their stagger and when they are chosen
+function foeAttacks(e) {
+  const [z, l] = D.stagger?.[e.n] || [];
+  if (!l) return '';
+  const kind = r => r[3] < 0 ? '<span class="sub">No Damage</span>' : [r[3] ? 'Magic' : r[4].filter(k => k < 3).map(k => SK_V[k]).join(' + ') || 'Physical', ...r[4].filter(k => k > 3).map(k => SK_V[k])].join(' · ');
+  const st = r => { if (r[3] < 0) return '<span class="sub">—</span>'; const f = t => stgName(stgReact(r[1], z, t)); return r[2] ? `<span class="sub">Knight</span> ${f(1)}` : f(0) === f(1) ? f(0) : `${f(0)} <span class="sub">· Knight</span> ${f(1)}`; };
+  return `<div class="tbl"><table><thead><tr><th>Attack</th><th>Type</th><th>Stagger</th><th>When</th></tr></thead><tbody>${l.map(r => `<tr><td><b>${esc(r[0].replace(/^\+/, ''))}</b></td><td>${kind(r)}</td><td>${st(r)}</td><td>${r[5].length ? esc(r[5].join(' · ')) : '<span class="sub">Any Time</span>'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="sub"><a href="#/tools/stagger">How Stagger Works</a></p>`;
+}
 P.enemy = i => {
   const e = D.enemies[i];
   if (!e) return page('<h1>Enemy Not Found</h1>');
@@ -1270,6 +1279,7 @@ P.enemy = i => {
   EDROP.pl = enemyPlaces(e, main);
   const pl = EDROP.pl.filter(o => released(o.p)), old = EDROP.pl.filter(o => !released(o.p));
   h += tabBox('e', [...(main ? [['drops', 'Drops', '', `<div id="edrop">${dropBody()}</div>`]] : []),
+    ...(D.stagger?.[e.n]?.[1].length ? [['attacks', 'Attacks', D.stagger[e.n][1].length, foeAttacks(e)]] : []),
     ['places', 'Where It Appears', byPlace(pl.length ? pl : old).length, placeLists('eplaces', PLACE_COLS, pl, old)]]);
   return page(h);
 };
@@ -2185,7 +2195,7 @@ P.stagger = () => {
   const two = (n, at, tg) => { const a = stgReact(n, at, tg), b = stgReact(n, at, tg, true); return a === b ? stgName(a) : `${stgName(a)} <span class="sub">· Critical</span> ${stgName(b)}`; };
   const res = (h, o, sh) => { const v = stgResist(h * 0.45 + (4 - h) * o, sh); return v > 0 ? `<b>${Math.round(v * 100)}%</b>` : '<span class="sub">0%</span>'; };
   const ei = Object.fromEntries(D.enemies.map((e, i) => [e.n, i]));
-  const atk = Object.entries(F).flatMap(([n, [z, a]]) => a.map(([t, lv, kn]) => ({n, z, t, lv, kn})));
+  const atk = Object.entries(F).flatMap(([n, [z, a]]) => a.filter(x => x[3] >= 0).map(([t, lv, kn]) => ({n, z, t, lv, kn})));
   return page(`<h1>Stagger</h1><p class="lead">When a hit takes HP, the target can flinch. Heavy armor lets you ignore it, and the attack decides how strong it is.</p>
     <ul class="hlist"><li><b>To ignore staggers, wear heavy armor.</b> Four heavy pieces ignore 72% of them, and 96% with a heavy shield.</li>
       <li><b>You cannot stagger a large enemy out of its attack.</b> It only flinches while it is not attacking. Paralysis, Sleep, Shackle and KO do stop it, and so does breaking a part that cancels attacks.</li>

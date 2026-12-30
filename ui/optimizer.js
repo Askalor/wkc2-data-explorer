@@ -384,17 +384,19 @@ function opArmorFor(job, pool, R, full, start) {
 }
 // How much a build protects against the enemies picked, in points of DEF. A hit takes half of DEF + VIT off the enemy's STR (0x5aabf8), so DEF stops
 // at 2 × STR; a spell takes 1.275 × (RES + SPR) off its INT, but never deals less than its power × 1.2 (0x5aba94), so RES stops counting at the
-// enemy's INT less a few points (0.157 × the power: 3 for the common spells of power 20). Each enemy counts the same. OP_MAG: spells for each
-// physical hit, the average of 7 quests in the battle logs (0 to 1.3, 2026-12-26); which attack each enemy uses is not read from the files yet
-const OP_MAG = 0.5;
+// enemy's INT less a few points (0.157 × the power: 3 for the common spells of power 20). Each enemy counts the same.
+// How many of its hits are spells comes from its AI script (D.stagger[name][2], core/think.py `often`): 17.5% for the enemies of 5 battle logs, where
+// 18.5% of 2,328 hits were spells (2026-12-30)
 let OPT = null;
 function opProtReady(foes) {
-  // table of the mean of min(x, cap) over the enemies, for every whole x
-  const mean = (caps, n) => { const t = new Float64Array(n + 1), at = new Float64Array(n + 2); for (const c of caps) at[Math.max(0, Math.min(n + 1, Math.ceil(c)))]++;
-    let left = caps.length; for (let x = 1; x <= n; x++) { left -= at[x - 1]; t[x] = t[x - 1] + left / caps.length; } return t; };
-  OPT = {d: mean(foes.map(f => 2 * f.STR), 3000), r: mean(foes.map(f => f.INT - 3), 3000)};
+  // table of the mean of weight × min(x, cap) over the enemies, for every whole x
+  const mean = (l, n) => { const t = new Float64Array(n + 1), at = new Float64Array(n + 2); let left = 0; for (const [c, w] of l) { at[Math.max(0, Math.min(n + 1, Math.ceil(c)))] += w; left += w; }
+    for (let x = 1; x <= n; x++) { left -= at[x - 1]; t[x] = t[x - 1] + left / l.length; } return t; };
+  const mg = foes.map(f => (D.stagger?.[f.n] || [])[2]), ok = mg.filter(x => x != null), av = ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : 0.175;
+  const m = mg.map(x => x ?? av);
+  OPT = {d: mean(foes.map((f, i) => [2 * f.STR, 1 - m[i]]), 3000), r: mean(foes.map((f, i) => [f.INT - 3, m[i]]), 3000)};
 }
-const opProt = (def, res) => { const k = v => Math.max(0, Math.min(3000, Math.round(v))); return OPT.d[k(def)] + OP_MAG * 1.275 / 0.5 * OPT.r[k(res)]; };
+const opProt = (def, res) => { const k = v => Math.max(0, Math.min(3000, Math.round(v))); return OPT.d[k(def)] + 1.275 / 0.5 * OPT.r[k(res)]; };
 // of a whole set, for the weapons that share it
 const opTough = (jobs, s) => jobs.reduce((t, j) => { const b = opBuild(j.B, j.w, opShield(j.w) ? s : {...s, sh: null}); return t + opProt(b.def + b.st[1], b.res + b.st[3]); }, 0) / jobs.length;
 // two accessories that cannot be worn together: the same type, a ring and earrings, a helm and glasses… (item table row 1211). The game only

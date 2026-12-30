@@ -1251,7 +1251,8 @@ def skills(fs):
         if info:
             break
     return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, points=points, knight=knight, cmd_dmg=cmd_dmg,
-                cmd_sg={c: [cmd_name.get(c), stag.get(c, 0)] for c in cmd_hits}, defend=hate.get(0x85321ea4),      # 防御, the Defend command
+                cmd_sg={c: [n, stag.get(c, 0), -1 if c not in cmd_hits else 1 if c in magic else 0, [i for i, v in enumerate((dmg.get(c) or {}).get('v') or []) if v], hits.get(c, 1)]
+                        for c, n in cmd_name.items() if n and not n.startswith('name_')}, defend=hate.get(0x85321ea4),      # 防御, the Defend command
                 hate={c: [*v, steal.get(c, 0)] for c, v in hate.items() if any(v) or c in steal})      # by command (core/aggro.py)
 
 
@@ -2766,21 +2767,28 @@ def build(fs, progress=lambda m: None):
     )
     data['no'] = no_source(data)
     in_game_foes(data)
-    # stagger of the attacks of each enemy: [size, [[attack, level of battle_cmd 690, 1 = only used on a Knight]…]]
+    # attacks of each enemy: [size, [[attack, stagger of battle_cmd 690, 1 = only used on a Knight, 1 = magic / -1 = takes no HP, its kinds and
+    # elements (places in DC_V), when it is chosen]…], share of its hits that are magic]
     data['stagger'] = {}
     for n, looks in foe_act.items():
         # a few rows show a monster of another size (a Fire Giant with the Scorpion's model): only the usual size counts
         sizes = Counter()
         for (_, z), k in looks.items():
             sizes[z] += k
-        size, l = sizes.most_common(1)[0][0], {}
-        for v, z in looks:
-            for c, k in (foe_cmds.get(v) or {}).items() if z == size else ():
-                nm, lv = cmd_sg.get(c, (None, 0))
+        size, l, mg, al = sizes.most_common(1)[0][0], {}, 0, 0
+        for (v, z), times in looks.items():
+            for c, (k, wh, often) in (foe_cmds.get(v) or {}).items() if z == size else ():
+                nm, lv, m, kv, h = cmd_sg.get(c, (None, 0, 0, [], 1))
                 if nm:
-                    l[nm, lv] = l.get((nm, lv), 1) and int(k)
+                    a = l.setdefault((nm, lv, m), [1, kv, wh])
+                    a[0] = a[0] and int(k)
+                    if len(wh) < len(a[2]):       # two looks of the same enemy: the wider of the two
+                        a[2] = wh
+                if nm and m >= 0:
+                    al += often * h * times
+                    mg += often * h * times * m
         if l:
-            data['stagger'][n] = [size, [[*x, k] for x, k in sorted(l.items(), key=lambda t: (-t[0][1], t[0][0]))]]
+            data['stagger'][n] = [size, [[x[0], x[1], a[0], x[2], a[1], a[2]] for x, a in sorted(l.items(), key=lambda t: (t[0][2] < 0, -t[0][1], t[0][0]))], round(mg / al, 3) if al else None]
     return data
 
 
