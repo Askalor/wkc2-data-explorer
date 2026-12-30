@@ -942,3 +942,5 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 /* Zodiac Stones: two GR ranges side by side */
 .zst th.gr[colspan]{text-align:center}
 .zst .gr{border-left:1px solid var(--line)}
+.stg1{color:var(--text)}.stg2{color:var(--gold)}.stg3{color:#ff9d5c}.stg4{color:#ff6f61}
+.opset .opmin{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}.opset .opmin label{justify-content:space-between;white-space:nowrap;font-size:13px}.opset .opmin input{width:52px}

@@ -327,8 +327,8 @@ const NAV = [
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
   {t: 'Overlays', i: 'layers', items: [['Wishlist', '#/wishlist'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy'], ['Aggro Window', '#/tools/aggrowin']]},
-  {t: 'Tools', i: 'tool', items: [['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer', 'Beta'], ['Skill Tree', '#/tools/skilltree'], ['Combos', '#/tools/combos'], ['Town Calculator', '#/tools/georama']]},
-  {t: 'Misc', i: 'file', items: [['Game Formulas', '#/tools/formulas'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
+  {t: 'Tools', i: 'tool', items: [['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer'], ['Skill Tree', '#/tools/skilltree'], ['Combos', '#/tools/combos'], ['Town Calculator', '#/tools/georama']]},
+  {t: 'Misc', i: 'file', items: [['Game Formulas', '#/tools/formulas'], ['Aggro', '#/tools/aggro'], ['Stagger', '#/tools/stagger'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
 const navOpen = new Set(['Items', 'Overlays']);
 let navAt = '';
@@ -404,6 +404,7 @@ P.home = () => {
   ${sec('Misc', '', 'var(--gold)')}<div class="cards">
     ${card('#/tools/formulas', icon('table'), 'Game Formulas', 'Damage and Other Rules')}
     ${card('#/tools/aggro', icon('table'), 'Aggro', 'Who the Enemy Attacks and the Hate of Every Skill')}
+    ${card('#/tools/stagger', icon('table'), 'Stagger', 'How to Ignore It and What Every Attack Does')}
     ${card('#/tools/print', icon('tool'), '3D Print', 'An Enemy in Any Pose, for 3D Printers')}
     ${card('#/tools/export', icon('file'), 'Model Export', 'Enemy Models for Blender and Other 3D Programs')}
     ${card('#/tools/files', icon('file'), 'Loaded Files', count(D.game.packages.length, 'package', 'packages'))}
@@ -2135,6 +2136,61 @@ P.aggro = () => {
       The share of the damage and the fall per second are in <code>battle_base</code> (<code>0x590d40</code>, <code>0x570380</code>). The enemy picks its target in the script <code>btl_utility.nutb</code>: the highest hate,
       plus or minus 1 at random. A few enemies have scripts of their own. The same hate makes Crowd Control stronger. Not tested in game yet.</p>`);
 };
+// ---------- Stagger: how a hit makes the target flinch ----------
+// level = battle_cmd row 690 + the sizes, + 2 on a critical, at most the cap of the pair of sizes (0x5a59d8, tables at 0x11b34c0 + 135 / + 144)
+const STG_SIZE = [[0, -2, -3], [2, 0, 0], [3, 2, 0]], STG_CAP = [[4, 2, 2], [4, 4, 2], [4, 4, 4]], STG_WHO = ['Small', 'Large', 'Biggest'];
+const stgLevel = (n, at, tg, crit) => Math.max(0, Math.min(STG_CAP[at][tg], n + STG_SIZE[at][tg] + (crit ? 2 : 0)));
+// the reaction (0x267c30, 0x267f88): level 0 still gives the small one when the target is not larger than the attacker; the largest is for small targets only
+const stgReact = (n, at, tg, crit) => { const l = stgLevel(n, at, tg, crit); return l === 4 && tg ? 3 : l || (at >= tg ? 1 : 0); };
+const stgName = r => r ? `<b class="stg${r}">${SK_STAG[r]}</b>` : '<span class="sub">None</span>';
+// chance to ignore a stagger: (armor weight + 0.2 × shield weight − 1.2) × 1.2 (0x5a69b0), weights in seconds of Burden
+const stgResist = (armor, shield) => Math.max(0, Math.min(1, (armor + 0.2 * shield - 1.2) * 1.2));
+P.stagger = () => {
+  crumbs([['Misc', '#/'], ['Stagger', '#/tools/stagger']]);
+  const S = D.skills || {}, cls = S.classes || [], F = D.stagger || {};
+  const l = (S.list || []).filter(r => r.dm && r.k !== 3 && skReal(r) && r.n !== 'reserve');
+  if (!l.length || !Object.keys(F).length) return page('<h1>Stagger</h1><p class="sub">The stagger values were not found in the game files.</p>');
+  const tb = (h, rows) => `<div class="tbl"><table><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const two = (n, at, tg) => { const a = stgReact(n, at, tg), b = stgReact(n, at, tg, true); return a === b ? stgName(a) : `${stgName(a)} <span class="sub">· Critical</span> ${stgName(b)}`; };
+  const res = (h, o, sh) => { const v = stgResist(h * 0.45 + (4 - h) * o, sh); return v > 0 ? `<b>${Math.round(v * 100)}%</b>` : '<span class="sub">0%</span>'; };
+  const ei = Object.fromEntries(D.enemies.map((e, i) => [e.n, i]));
+  const atk = Object.entries(F).flatMap(([n, [z, a]]) => a.map(([t, lv, kn]) => ({n, z, t, lv, kn})));
+  return page(`<h1>Stagger</h1><p class="lead">When a hit takes HP, the target can flinch. Heavy armor lets you ignore it, and the attack decides how strong it is.</p>
+    <ul class="hlist"><li><b>To ignore staggers, wear heavy armor.</b> Four heavy pieces ignore 72% of them, and 96% with a heavy shield.</li>
+      <li><b>You cannot stagger a large enemy out of its attack.</b> It only flinches while it is not attacking. Paralysis, Sleep, Shackle and KO do stop it, and so does breaking a part that cancels attacks.</li>
+      <li><b>Small enemies can be interrupted.</b> A combo always does it.</li></ul>
+    ${sec('How Strong a Stagger Is', '', 'var(--violet)')}
+    <div class="fbox"><div>Stagger = Level of the Attack + Sizes + 2 if Critical − 2 if Blocked</div></div>
+    ${tb(['Reaction', 'What It Is'], [[stgName(1), 'A small flinch'], [stgName(2), 'A longer one'], [stgName(3), 'A long one, and it adds Knockback'], [stgName(4), 'The strongest, and it adds Down. Only for small targets']])}
+    <p class="sub">A weaker flinch does not replace a stronger one that is still playing.</p>
+    ${sec('Ignoring a Stagger', '', 'var(--violet)')}
+    <p class="sub">The chance comes only from the weight of your armor and shield. It is rolled on every hit, and it is the same for a weak or a strong attack.</p>
+    ${tb(['Your Armor', 'Rest Is Medium', 'Rest Is Light', 'Medium + Heavy Shield', 'Light + Heavy Shield'], [4, 3, 2, 1, 0].map(h => [`<b>${h} Heavy ${h === 1 ? 'Piece' : 'Pieces'}</b>`, res(h, 0.3, 0), res(h, 0.15, 0), res(h, 0.3, 1), res(h, 0.15, 1)]))}
+    ${sec('Your Attacks', '', 'var(--violet)')}
+    <p class="sub">What a skill does on foot, by its level. Your Knight counts as large.</p>
+    ${tb(['Skill Level', 'Small Enemy', 'Large Enemy', 'Biggest Enemies'], [0, 1, 2, 3, 4].filter(n => l.some(r => r.sg === n)).map(n => [`<b>${n}</b>`, two(n, 0, 0), two(n, 0, 1), two(n, 0, 2)]))}
+    <div style="margin-top:12px">${table('stgsk', [
+      {l: 'Skill', cls: 'skn', v: r => r.n, s: r => r.n, h: r => `${skIco(r)}<b>${esc(r.n)}</b>`},
+      {l: 'Class', v: r => cls.find(c => c.id === r.c)?.n || '', h: r => `<a href="#/skills/${r.c}">${esc(cls.find(c => c.id === r.c)?.n || '')}</a>`},
+      {l: 'Level', n: 1, v: r => r.sg, h: r => `<b>${r.sg}</b>`},
+      {l: 'Small Enemy', v: r => stgReact(r.sg, 0, 0), h: r => stgName(stgReact(r.sg, 0, 0))}, {l: 'Large Enemy', v: r => stgReact(r.sg, 0, 1), h: r => two(r.sg, 0, 1)}], l,
+      {sort: 2, dir: -1, ph: 'Find a skill', limit: 20, filter: {fn: (r, v) => r.c === +v, opts: [['', 'All Classes'], ...cls.map(c => [String(c.id), c.n])]}})}</div>
+    ${sec('Enemy Attacks', '', 'var(--violet)')}
+    <p class="sub">What each attack does to you when you do not ignore it.</p>
+    ${table('stgfoe', [
+      {l: 'Enemy', v: r => r.n, s: r => r.n, h: r => ei[r.n] != null ? `<a href="#/enemy/${ei[r.n]}">${esc(r.n)}</a>` : esc(r.n)},
+      {l: 'Attack', v: r => r.t, s: r => r.t, h: r => `<b>${esc(r.t.replace(/^\+/, ''))}</b>${r.kn ? ' <span class="pill" title="The enemy only chooses it when its target is a Knight or as large as one">Only on Knights</span>' : ''}`},
+      {l: 'Level', n: 1, v: r => r.lv, h: r => `<b>${r.lv}</b>`},
+      {l: 'On You', v: r => r.kn ? -1 : stgReact(r.lv, r.z, 0), h: r => r.kn ? '<span class="sub">—</span>' : two(r.lv, r.z, 0)}, {l: 'On Your Knight', v: r => stgReact(r.lv, r.z, 1), h: r => two(r.lv, r.z, 1)},
+      {l: 'Enemy Size', v: r => r.z, h: r => STG_WHO[r.z]}], atk,
+      {sort: 0, ph: 'Find an enemy or an attack', limit: 40, filter: {fn: (r, v) => r.z === +v, opts: [['', 'Every Size'], ...STG_WHO.map((n, i) => [String(i), n])]}})}
+    ${sec('What a Stagger Interrupts', '', 'var(--violet)')}
+    ${tb(['Target', 'While Casting', 'While Attacking', 'Otherwise'], [['<b>You and Small Enemies</b>', 'Interrupted', 'Interrupted by a combo. By a single attack, only after the hit has come out <span class="pill">Likely</span>', 'Flinches'],
+      ['<b>Your Knight and Large Enemies</b>', 'Not interrupted', 'Not interrupted', 'Flinches']])}
+    <p class="sub">Paralysis, Sleep, Shackle and KO interrupt every size.</p>
+    <p class="note">Read from the game code. Level of an attack: <code>battle_cmd</code> row <code>690</code> with the size tables (<code>0x5a59d8</code>; size = <code>chara_visual</code> row <code>330</code>). Chance to ignore it: <code>0x5a69b0</code>.
+      Reaction: <code>0x26767c</code>. What is interrupted: <code>0x25afac</code>. The attacks of each enemy are the ones its AI script can choose (<code>/data/rc/script/think_v5</code>). Not tested in game yet.</p>`);
+};
 const fPct = (x, d = 2) => (Math.round(x * 100 * 10 ** d) / 10 ** d) + '%';
 // damage formula of a skill (its HPダメージ effect): stat weights (row 180, × battle_base 0x9fdcef7b) or, for a spell,
 // the magic formula with its power (row 170)
@@ -2183,10 +2239,10 @@ P.skills = c => {
   const chips = skillChips(c);
   const tb = l => { const body = l.map(r => {
     const [eff, ...rest] = String(r.d || '').split('\\n');
-    return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td class="skn">${skIco(r)}<b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td><td class="num">${r.ac || '<span class="sub">—</span>'}</td>
+    return `<tr${r.n === 'reserve' ? ' class="sub"' : ''}><td class="num sub">${r.o + 1}</td><td class="skn">${skIco(r)}<b>${esc(r.n)}</b></td><td class="num">${r.sp}</td><td class="num">${r.mp || '<span class="sub">—</span>'}</td><td class="num">${r.ac || '<span class="sub">—</span>'}${r.cc && r.dm && !(r.k & 1) ? `<div class="sub" title="AC it takes from the total of a combo" style="white-space:nowrap">Combo: <b>${r.cc}</b></div>` : ''}</td>
       <td>${nl(eff)}</td><td class="sub">${nl(rest.join('\\n'))}</td><td>${skillFormula(r)}</td><td>${SK_STAG[r.sg] ? `<b>${r.sg}</b> <span class="sub">${SK_STAG[r.sg]}</span>` : '<span class="sub">—</span>'}</td><td>${skillBonus(r.b)}${skillBuffs(r.bf)}</td></tr>`;
   }).join('');
-  return `<div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs">AC Cost</th><th>Effect</th><th>Description</th><th title="What the hit's attack is made of (see the note below)">Damage Formula</th><th title="How strong the hit's stagger is, from 1 to 4 (see the note below)">Stagger</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>`; };
+  return `<div class="tbl"><table><thead><tr><th>#</th><th>Name</th><th title="Skill points needed to learn it">SP to Learn</th><th title="MP the skill uses, before any MP-saving bonus">MP Cost</th><th title="AC the skill needs when it is used by itself. Combo: what it costs inside a combo">AC Cost</th><th>Effect</th><th>Description</th><th title="What the hit's attack is made of (see the note below)">Damage Formula</th><th title="How strong the hit's stagger is, from 1 to 4 (see the note below)">Stagger</th><th>Bonus</th></tr></thead><tbody>${body}</tbody></table></div>`; };
   const sp = rows.reduce((t, r) => t + r.sp, 0);
   return page(`<h1>${esc(cls.n)} Skills</h1><p class="lead">${esc(cls.d)}</p>${chips}
     <div class="gcstats dctiles"><div class="gcs"><span>Skills</span><b>${rows.length}</b></div><div class="gcs"><span>SP to Learn All</span><b>${fmtN(sp)}</b></div>${skillAc(c)}</div>
@@ -2207,10 +2263,10 @@ P.skills = c => {
       you hit feels toward you, not the number of enemies on you, and it counts up to 300 (<code>0x433b10</code>). Attacks that land add the skill's own hate (35 for Nightmare and Deathdriver) plus 5% of the damage,
       and hate falls with time. A critical multiplies the result as usual.</p>` : ''}
     <p class="note">Stagger: how strongly a hit makes the target flinch, 1 (Small) to 4 (Largest) (<code>battle_cmd</code> row <code>690</code>, <code>0x5a59d8</code>). A critical adds 2 and a guarded hit takes 2 away.
-      On a large enemy the hit loses 2 levels and on the biggest bosses 3, with 2 as the highest, so only level 3 or 4 skills and criticals do anything there.</p>
+      On a large enemy the hit loses 2 levels and on the biggest bosses 3, with 2 as the highest, so only level 3 or 4 skills and criticals do anything there. See <a href="#/tools/stagger">Stagger</a>.</p>
     <p class="note">MP Cost: <code>battle_cmd</code> row <code>680</code> of the skill's entry (<code>0x550710</code> takes it, before MP-saving bonuses).
       AC Cost: row <code>660</code> value 1; to use the skill the game checks that the unit's <code>vt520</code> is at least this much (<code>0x3aee18</code>,
-      a separate error from the MP check). That <code>vt520</code> is the AC gauge matches the game (Crowd Control 2 AC, Demon Wrath 1 AC); the getter itself was not read.</p>
+      a separate error from the MP check). Combo: value 2 of the same row, taken instead of the other inside a combo (<code>0x58ba2c</code>). That <code>vt520</code> is the AC gauge matches the game (Crowd Control 2 AC, Demon Wrath 1 AC); the getter itself was not read.</p>
     <p class="note">Bonus: what a passive skill adds, read from its effect in <code>battle_cmd</code> and followed in the game code
       (<code>0x55de24</code> picks the passives that work with the equipped weapon). Prowess ATK is added as is, critical and guard in %.
       “As HP drops”: the bonus × (100 − 100 × HP ÷ Max HP) ÷ 100 (kept between 1 and 100, <code>0x55d2d4</code>), so Final Stand at 10% HP left adds ATK × 50% × 90% = +45% ATK.
@@ -2618,6 +2674,7 @@ function route() {
       : a === 'tools' && b === 'enemy' ? P.enemyWindow()
       : a === 'tools' && b === 'aggrowin' ? P.aggroWindow()
       : a === 'tools' && b === 'aggro' ? P.aggro()
+      : a === 'tools' && b === 'stagger' ? P.stagger()
       : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()
       : a === 'tools' && b === 'inspector' ? P.inspector(c, d)

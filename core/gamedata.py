@@ -12,6 +12,7 @@ from collections import Counter
 
 from .conditions import describe, grade_set, parse as cond_parse
 from . import minimap
+from . import think
 from .archives import hpk_entries
 from .minimap import npc_path
 from .cfg import cfg_parse, crc, val
@@ -973,7 +974,8 @@ def skills(fs):
                 first[x['params'][0] & 0xffffffff] = [crow[e]['params'][0] & 0xffffffff, [i32(v) for v in vals]]
     # base MP cost: battle_cmd 261 [n] (command +14) -> entry n of the 610…620 table (TOC table +2900, 28 bytes each,
     # 0x4259a8), whose row 680 is the MP cost byte +25 (handler 0x42a024) read by 0x550710 / 0x55fb70
-    mp, ac, dmg, buffs, anim, cast, stag, cmd_dmg, hate, steal, over = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
+    mp, ac, dmg, buffs, anim, cast, stag, cmd_dmg, hate, steal, over, cmd_name = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
+    cmd_hits = set()
     if cdata:
         ent, e, c261, cur = [], None, {}, None
 
@@ -1033,6 +1035,14 @@ def skills(fs):
         ac = {c: ent[n].get(660, 0) for c, n in c261.items() if 0 <= n < len(ent)}
         stag = {c: ent[n].get(690, 0) for c, n in c261.items() if 0 <= n < len(ent)}
         hate = {c: ent[n].get(720, [0, 0]) for c, n in c261.items() if 0 <= n < len(ent)}
+        cur = None
+        for x in crow:                  # name of each command: 240 -> battle_text 201
+            if x['id'] == 210:
+                cur = x['params'][0] & 0xffffffff
+            elif x['id'] == 240 and cur is not None and cur not in cmd_name:
+                cmd_name[cur] = name.get(x['params'][0] & 0xffffffff)
+            elif x['id'] == 250 and cur is not None and any(n < len(effs) and crow[effs[n]]['params'][0] & 0xffffffff == 0x7e496729 for n in x['params']):
+                cmd_hits.add(cur)       # takes HP (an effect HPダメージ)
         # an = [seconds from the start of the motion to its end, last hit]; ct = [cast seconds, seconds added to the turn gauge]
         mot = skill_motions(fs)
         over = spell_over(fs, magic) if mot else {}
@@ -1240,7 +1250,8 @@ def skills(fs):
                     info[m.group(1)] = m.group(2)
         if info:
             break
-    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, points=points, knight=knight, cmd_dmg=cmd_dmg, defend=hate.get(0x85321ea4),      # 防御, the Defend command
+    return dict(classes=[dict(id=i + 1, n=c, d=info.get(c, '')) for i, c in enumerate(SKILL_CLASSES)], list=lst, points=points, knight=knight, cmd_dmg=cmd_dmg,
+                cmd_sg={c: [cmd_name.get(c), stag.get(c, 0)] for c in cmd_hits}, defend=hate.get(0x85321ea4),      # 防御, the Defend command
                 hate={c: [*v, steal.get(c, 0)] for c, v in hate.items() if any(v) or c in steal})      # by command (core/aggro.py)
 
 
@@ -1762,6 +1773,7 @@ def build(fs, progress=lambda m: None):
     # ---------------- enemies (grouped by name, one variant per distinct drop table) ----------------
     groups = {}
     calc_st, calc_foes, calc_pn, calc_mons, calc_ail, calc_fam = {}, {}, {}, {}, {}, {}
+    foe_cmds, foe_act = think.by_look(fs), {}       # commands of each look; name of the enemy -> its looks and sizes
 
     # body part names: function point (131) -> the cfp TARGET_FP that lists it (TGFP_SET) -> its 121 name text
     cfp_tg = {}
@@ -1885,6 +1897,7 @@ def build(fs, progress=lambda m: None):
                 g['mdl'][vi['mdl']] += 1
             if 'size' in vi:
                 g.setdefault('size', set()).add(vi['size'])
+                foe_act.setdefault(name, Counter())[p[1] & 0xffffffff, vi['size']] += 1
             if bn[0]:
                 g['bases'].add(bn[0])
             sig = repr(drops[dk]) if dk else 'none'
@@ -2724,6 +2737,7 @@ def build(fs, progress=lambda m: None):
 
     sk_all = skills(fs)
     # attack items: the item's id is its battle command (HPダメージ effect: power and the 9 attack values)
+    cmd_sg = sk_all.pop('cmd_sg', None) or {}
     for c, v in (sk_all.pop('cmd_dmg', None) or {}).items():
         if items.get(c, {}).get('g') == 'Consumables':
             items[c]['ad'] = v
@@ -2752,6 +2766,21 @@ def build(fs, progress=lambda m: None):
     )
     data['no'] = no_source(data)
     in_game_foes(data)
+    # stagger of the attacks of each enemy: [size, [[attack, level of battle_cmd 690, 1 = only used on a Knight]…]]
+    data['stagger'] = {}
+    for n, looks in foe_act.items():
+        # a few rows show a monster of another size (a Fire Giant with the Scorpion's model): only the usual size counts
+        sizes = Counter()
+        for (_, z), k in looks.items():
+            sizes[z] += k
+        size, l = sizes.most_common(1)[0][0], {}
+        for v, z in looks:
+            for c, k in (foe_cmds.get(v) or {}).items() if z == size else ():
+                nm, lv = cmd_sg.get(c, (None, 0))
+                if nm:
+                    l[nm, lv] = l.get((nm, lv), 1) and int(k)
+        if l:
+            data['stagger'][n] = [size, [[*x, k] for x, k in sorted(l.items(), key=lambda t: (-t[0][1], t[0][0]))]]
     return data
 
 

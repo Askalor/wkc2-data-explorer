@@ -373,8 +373,18 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
 - **Reaction** (`0x26767c`, pose names at `0x13f5450`): level 1 DAMAGE_S, 2 DAMAGE_M, 3 DAMAGE_L, 4 DAMAGE_BIG (small targets only, else DAMAGE_L). Played by `0x25afac`: a weaker reaction does not replace a stronger one.
   Levels 3 and 4 also add a status (`0x8f97f5af` / `0xf890c539`, `0x591fd0`), named ノックバック (Knockback) and ダウン (Down); their use was not read.
   On a large target a small flinch is not played during another damage or guard pose (pose flag `0x400`, table `0x11b1804`, `0x260094`). Open: exactly which actions each reaction cancels.
-- **Open — enemy attacks:** enemies' commands have the same row `690`, but which command belongs to which enemy was not found (not in the common tables; Likely in their AI scripts).
-  Also open: whether and when enemies stagger in game (the user does not see it); large ones lose 2–3 levels, small ones were not followed (flags NOT_DMG_REACTION / NOT_REACTION_IN_ACTION, `0x13f4cd0`).
+- **Level 0** (`0x267c30`…`0x267c54`, `0x267f88`…`0x267fc8`): a hit that takes HP and was not resisted still gives DAMAGE_S when the attacker's size is not below the target's; below it, nothing.
+- **Which attacks an enemy has** — Confirmed (files + game code, 2026-12-29). `/data/rc/script/think_v5/*_000.nutb` (compiled Squirrel; the game adds `b` to the `.nut` name, `0x16aed4`; folder at `0x11c4628`; the script of a model = `LINK_AI` of its `.cfg`)
+  builds `chara_think.unique_data`: one entry per look, `crc_id` = visual id (`getVisualID`, native `0x284354`; `CharaInit` → `getThinkBaseData`, the first entry when the look is missing), with lists of commands
+  (`near_range_act`, `far_range_act`, `heal_act`, `supp_act`, `up_edge_trg_act`, `pattern_list.cmd_list`), each `crc_act` = `battle_cmd 210` id (`ec0010_002`…). `SetCommandSelect` (`btl_utility`): priority = `base_prio` + every `add_prio_*`
+  whose condition holds, by level (≤ 20, 40, 80, 110, 300); only above 0 can be chosen, at random by weight. `is_size = AI_SIZE_M` with `add_prio_sz` as the only gain = used only on Knights and targets as large. 16,179 of 16,193 spawn rows have an entry.
+  `battle_cmd 210` [1] names the look too in some rows. Read by `core/think.py` → `D.stagger` {enemy: [size, [[attack, level, only on Knights]…]]}. Sizes: people 0, Knights 1 (`k001`…`k101`).
+- **What a reaction interrupts** (`0x25afac`, 2026-12-29). Unit `+0x242` = id of the action it is executing (written by `0x247b60` and, while casting, `0x25a004`; record from `0x26901c`).
+  - Executing an action and size above 0 → no reaction (`0x25cb3c`…`0x25cb58`), unless the hit gives Paralysis, Sleep, Shackle or KO (mask 0x36 of the record's status bits, `0x25c9ec`…`0x25ca34`; bits at `0x1417020`). Confirmed. This is why large enemies are not seen to stagger.
+  - Size 0: an attack that is part of a combo always interrupts (record bit 36 = attacker's action flag 2, set when it has more than one command, `0x2702c8`). A single attack interrupts a cast (unit `+0x240` bit 0x40, always set by `0x25a004`)
+    and an action whose record has flag 4 of `+0x86`, set when its phase (`+0xc2`) is 2 or it ended (`0x271b34`) — Likely "after the hit came out". A motion with flag 0x100 / 0x200 of its record `+0x32` is never interrupted.
+  - The interrupted action is cancelled (`0x25cd00`…`0x25cd70`: flag 4 of `+0x34`, `0x23973c`).
+- Models can switch reactions off with `SET_FLAG "NOT_DMG_REACTION"` / `"NOT_REACTION_IN_ACTION"` in their `.cfg` (`0x1e7180`); none of 32 enemy models checked has them (not every model was looked at). Most have the motions 小ダメ, 中ダメ, 大ダメ, 吹飛 / 一時ダウン.
 
 ### Burden, turn gauge and skill time (read 2026-12-23)
 - **Weight** — Confirmed (game code): `1202[8]` = record byte `+44`, in hundredths of a second. The recalculation `0x3b0fe0` (loop `0x3b12bc`…`0x3b13dc`) adds

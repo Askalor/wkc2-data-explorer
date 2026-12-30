@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Tabs**, as in a web browser: + (Ctrl + T) opens a new one, and a middle click or Ctrl + click on any link opens it in a tab behind the current one. Each tab keeps its place, filters and its own Back and Forward. Drag to reorder, middle click or Ctrl + W to close, Ctrl + Shift + T to reopen, Ctrl + Tab to switch.
+- **Stagger** (Misc): what decides a stagger, the chance to ignore it with each kind of armor, what every skill does to small and large enemies, what every enemy attack does to you and to your Knight, and what a stagger interrupts.
+- **Skills** and **Skill Tree**: the AC a skill costs inside a combo.
+- **Damage Optimizer**: Minimum HP and Minimum MP.
 - **Aggro Window** (overlay): how much aggro each player has on the enemy you are targeting, highest first, read live from the game. Each bar is split in the two kinds of aggro: the one that falls slowly, then, lighter, the one that falls fast.
 - **Damage Meter** and **Aggro Window**: Bar Style (Classic, Glass, Slim, Slanted, Fade, Knight, Neon, Capsule, Aurora) and Light (six lights inside the bars, two of them moving) and Effects (Trail, Edge Runner, Flow, Sparks, Leader, Hit Flash, Mist, Bright End, Stars, Rolling Numbers: any number of them, over any style), and My Color, a fixed color for your own bar in both windows. They are on the page of each window, with a simulated fight beside them.
 - **3D Maps (Test)**: houses, trees, statues and rocks cast shadows, with the direction and color of the map's own light, and water mirrors the scene around it.
@@ -19,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **3D Maps (Test)**: Quest, next to Map. Opens the map as the quest finds it when it begins: time of day or weather, parts of the map open or closed, where the party starts, its NPCs, and the enemies at their spawn points.
 
 ### Changed
+- **Damage Optimizer** is no longer marked as Beta.
 - **Damage Calculator** and **Damage Optimizer**: Slayer weapons count by themselves, with the family of each enemy read from the game (+10% on physical hits, nothing on spells), and Holy Light knows which enemies are Undead.
 - **Damage Calculator**: an accessory takes off the one it cannot be worn with, as in the game. **Damage Optimizer**: a pair that only works in one order (Troll Helm over glasses) is allowed, and says which one to put on last.
 - **Search** (Ctrl + K): the words can come in any order and be incomplete, Lv. and accents or apostrophes can be left out, 2 also finds Ⅱ, and small typing mistakes are forgiven (Gem 8, Vellgander 3, Ring Leader 3).
