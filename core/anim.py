@@ -120,3 +120,67 @@ def load(pack):
             mo['start'], mo['end'] = out['clips'][name]['first'], out['clips'][name]['frames']
         out['motions'].append(mo)
     return out
+
+
+def still(motion, skeleton):
+    """marks the motions of a loaded pack in which nothing moves: mo['still'] = 1 when the pose is the model standing as built, else the
+    pose itself (a text, the same for motions that hold the same pose). Weapons have one entry for each motion of who carries
+    them, and most of those hold no movement: the hand moves, not the weapon"""
+    part = {'t': slice(4, 7), 'r': slice(0, 4), 's': slice(7, 10)}
+    for mo in motion['motions']:
+        pose, moves = [], False
+        for c in motion['clips'][mo['clip']]['channels']:
+            v = at(c, mo['start'])
+            if any(abs(a - b) > 1e-3 for k in [*[k for k in c['keys'] if mo['start'] < k < mo['end']], mo['end']] for a, b in zip(v, at(c, k))):
+                moves = True
+                break
+            own = skeleton['local'][c['joint']][part[c['kind']]]
+            same = lambda q: all(abs(a - b) < 2e-3 for a, b in zip(q, own))
+            if not same(v) and not (c['kind'] == 'r' and same([-x for x in v])):
+                pose.append((c['joint'], c['kind'], [round(x, 2) for x in v]))
+        if not moves:
+            mo['still'] = str(sorted(pose, key=str)) if pose else 1
+
+
+def at(c, f):
+    """value of a channel at a frame (between keys: straight line, enough to see if it moves)"""
+    ks, vs = c['keys'], c['values']
+    if f <= ks[0]:
+        return vs[0]
+    for i in range(1, len(ks)):
+        if f <= ks[i]:
+            t = (f - ks[i - 1]) / ((ks[i] - ks[i - 1]) or 1)
+            return [a + (b - a) * t for a, b in zip(vs[i - 1], vs[i])]
+    return vs[-1]
+
+
+def idle(sact, look, size, names):
+    """name of the motion the game plays while the monster just stands (its STAND state), or None.
+    /data/rc/action/base_motion.cfg gives every character STAND = 立ち01; the .sact of the model (LINK_SEQ_ACT of its .cfg) changes it: for all,
+    by look (ACT_CHANGE_SEQ_NAME_VISUAL_ID), size, pose or mode. Pose and mode 0 are the normal ones. A name can be a sequence of the
+    .sact (ACT_SEQ_START), which plays motions. sact: its text; look: e010…; names: the motions the model has"""
+    text = re.sub(r'//[^\n]*', '', sact or '')
+    alias = dict(re.findall(r'ACT_CHANGE_VISUAL_ID\s+"([^"]+)"\s*,\s*"([^"]+)"', text))
+    looks = {look, alias.get(look, look)}
+    best = {}
+    for kind, args in re.findall(r'ACT_CHANGE_(BASE_MOT_NAME|SEQ_NAME\w*)\s+"STAND"\s*,\s*([^;]*);', text):
+        a = [x.strip().strip('"') for x in args.split(',')]
+        rest = a[1:]
+        if kind == 'BASE_MOT_NAME' and not rest:
+            best[1] = a[0]
+        elif kind == 'SEQ_NAME' and not rest:
+            best[2] = a[0]
+        elif kind == 'SEQ_NAME_MODE_FLAG' and rest == ['0']:
+            best[3] = a[0]
+        elif kind == 'SEQ_NAME_POSE_INDEX' and rest == ['0']:
+            best[4] = a[0]
+        elif kind == 'SEQ_NAME_CHARA_SIZE' and rest == [str(size)]:
+            best[5] = a[0]
+        elif kind == 'SEQ_NAME_VISUAL_ID' and rest and rest[0] in looks and rest[1:] in ([], ['0']):
+            best[6] = a[0]
+    seqs = {n: re.findall(r'ACT_PLAY_MOT\s+"([^"]+)"', body) for n, body in re.findall(r'ACT_SEQ_START\s+"([^"]+)"(.*?)ACT_SEQ_END', text, re.S)}
+    for n in [best[k] for k in sorted(best, reverse=True)] + ['立ち01', '戦闘立ち01']:
+        for x in [n, *seqs.get(n, [])]:
+            if x in names:
+                return x
+    return None

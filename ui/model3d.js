@@ -29,8 +29,9 @@ function viewModel(canvas, model) {
   // bounds, centre and size
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   model.meshes.forEach(m => { for (let k = 0; k < m.p.length; k += 3) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], m.p[k + c]); mx[c] = Math.max(mx[c], m.p[k + c]); } });
-  const ctr = mn.map((v, c) => (v + mx[c]) / 2), ext = mx.map((v, c) => v - mn[c]), rad = Math.max(...ext) / 2 || 1,
+  const ctr = mn.map((v, c) => (v + mx[c]) / 2), ext = mx.map((v, c) => v - mn[c]), rad0 = Math.max(...ext) / 2 || 1,
     deep = Math.hypot(...ext) / 2 || 1;
+  let rad = rad0;
   // front view (icons): the longest side upright, looking through the thinnest side (the flat of a blade);
   // armor (model.upright) stands as the character wears it, seen from the front
   const front = model.upright ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : (() => {
@@ -362,6 +363,15 @@ function viewModel(canvas, model) {
     return [r[0], r[1], r[2], -(r[0] * tx + r[1] * ty + r[2] * tz), r[3], r[4], r[5], -(r[3] * tx + r[4] * ty + r[5] * tz),
       r[6], r[7], r[8], -(r[6] * tx + r[7] * ty + r[8] * tz)];
   }
+  // frame the model as it stands now: a monster with the wings closed is much smaller than the pose it was built in
+  function fit() {
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    parts.forEach((pt, k) => { const P = pt.cp; if (!P || hidden.has(k)) return; for (let v = 0; v < P.length; v++) { const c = v % 3; if (P[v] < lo[c]) lo[c] = P[v]; if (P[v] > hi[c]) hi[c] = P[v]; } });
+    if (hi[0] < lo[0]) return;
+    for (let c = 0; c < 3; c++) ctr[c] = (lo[c] + hi[c]) / 2;
+    rad = Math.max(...hi.map((v, c) => v - lo[c])) / 2 * 1.05 || rad0;
+    draw();
+  }
   function applyPose(f) {
     const J = skel.names.length, loc = skel.local.map(l => l.slice());
     for (const ch of mot.data.channels) {
@@ -433,7 +443,7 @@ function viewModel(canvas, model) {
   function stepMotion(frames) {                   // the viewer plays the motion over and over
     if (!mot || !playing) return;
     const {m} = mot;
-    mot.f += frames;
+    mot.f += frames * 2 * (m.blend || 0.5);        // the motion's own speed: 60 × speed frames per second (MOT_INFO_START value 2; 0x271188)
     if (mot.f > m.end) mot.f = m.end > m.start ? m.start + (mot.f - m.start) % (m.end - m.start) : m.end;
     applyPose(mot.f);
     if (onFrame) onFrame(mot.f);
@@ -540,6 +550,6 @@ function viewModel(canvas, model) {
   };
   // free the WebGL context (browsers keep only a few at a time)
   const dispose = () => { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); };
-  return {draw, set: v => { Object.assign(view, v); draw(); }, ready: Promise.all(loads), snapshot, dispose, motion, skinned: !!skel,
+  return {draw, set: v => { Object.assign(view, v); draw(); }, ready: Promise.all(loads), snapshot, dispose, motion, fit, skinned: !!skel,
     frame, play, show, onFrame: f => { onFrame = f; }, state: () => ({f: mot ? mot.f : 0, playing, m: mot ? mot.m : null})};
 }

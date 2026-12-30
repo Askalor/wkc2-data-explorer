@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **3D models** of items and enemies: Full Screen.
 - **Tabs**, as in a web browser: + (Ctrl + T) opens a new one, and a middle click or Ctrl + click on any link opens it in a tab behind the current one. Each tab keeps its place, filters and its own Back and Forward. Drag to reorder, middle click or Ctrl + W to close, Ctrl + Shift + T to reopen, Ctrl + Tab to switch.
 - **Combos**: Build Your Own Combo (click the skills in order and see each hit, the total and whether the final hit comes), an optional Enemy (level and body part), and the bonus of each position under every skill.
 - **Stagger** (Misc): what decides a stagger, the chance to ignore it with each kind of armor, what every skill does to small and large enemies, what every enemy attack does to you and to your Knight, and what a stagger interrupts.
@@ -23,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **3D Maps (Test)**: Quest, next to Map. Opens the map as the quest finds it when it begins: time of day or weather, parts of the map open or closed, where the party starts, its NPCs, and the enemies at their spawn points.
 
 ### Changed
+- **3D models**: enemies stand as they do in the game instead of in the pose they were built in, and motions play at the game's own speed.
+- **3D models** of weapons: only the motions in which the weapon moves are listed (Draw, Put Away, the attacks of the bows), once each.
 - **Damage Optimizer** is no longer marked as Beta.
 - **Damage Calculator** and **Damage Optimizer**: Slayer weapons count by themselves, with the family of each enemy read from the game (+10% on physical hits, nothing on spells), and Holy Light knows which enemies are Undead.
 - **Damage Calculator**: an accessory takes off the one it cannot be worn with, as in the game. **Damage Optimizer**: a pair that only works in one order (Troll Helm over glasses) is allowed, and says which one to put on last.

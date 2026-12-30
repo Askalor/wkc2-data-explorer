@@ -946,3 +946,6 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .opset .opmin{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}.opset .opmin label{justify-content:space-between;white-space:nowrap;font-size:13px}.opset .opmin input{width:52px}
 .cbf input{width:200px;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;color:var(--text);padding:7px 10px;font:inherit;font-size:14px}.cbclr{align-self:flex-end;padding-bottom:9px;font-size:13px;cursor:pointer}
 .cbsk small em{font-style:normal;color:var(--gold)}.cbown{margin:14px 0}.cbown .cbcard{margin-top:10px}.cbown .cbsk[data-cbx]{cursor:pointer}.cbinfo{margin:10px 0 0}.cbinfo a{cursor:pointer}
+.m3dfs{position:absolute;right:8px;top:8px;z-index:3;width:30px;height:30px;padding:0;display:grid;place-items:center;border-radius:8px;border:1px solid var(--line);background:rgba(10,12,18,.7);color:#e6e9ef;cursor:pointer;opacity:.75}.m3dfs:hover{opacity:1}
+.m3d.full{position:fixed!important;inset:0;width:100vw!important;height:100vh!important;z-index:9999;border:0;border-radius:0}.m3dopen,.m3dopen body{overflow:hidden}
+.m3d.full .m3dmo{right:20px;bottom:20px;font-size:14px;padding:6px 10px;max-width:40%}.m3d.full .m3dsw{left:20px;bottom:20px}.m3d.full .m3dsw a{font-size:14px;padding:5px 14px}.m3d.full .m3dfs{right:20px;top:20px;width:40px;height:40px}

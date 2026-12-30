@@ -872,13 +872,20 @@ class Api:
                             for b, u in zip(pics, urls)],
                     boxes=[[part.get(c, ''), v, ctr, ax, half] for c, v, ctr, ax, half in boxes])
 
+    def fullscreen(self, on):
+        """the app's window over the whole screen (the 3D viewer's full screen), or back to how it was"""
+        if self._window and bool(on) != self.__dict__.get('_full', False):
+            self._full = bool(on)
+            self._window.toggle_fullscreen()
+        return True
+
     def map3d_list(self):
         """codes of the maps with 3D files"""
         return mapmodel.codes(self._fs) if self._fs else []
 
     def motions(self, path):
         """motions of a model (the packs its .cfg names with LINK_MOTION, in that order, see core.anim):
-        {motions: [{name, file, start, end, loop, blend, events}], channels: [{file, joint, kind, keys, values}]} with
+        {idle: number of the motion it stands with, motions: [{name, file, start, end, loop, blend, events, still}], channels: [{file, joint, kind, keys, values}]} with
         keys (u16 frames) and values (f32) as base64; a motion uses the channels of its own file. None when there
         are none."""
         m = self.model(path)
@@ -901,6 +908,7 @@ class Api:
                 if not a:
                     continue
                 anim.bind(a, m['skeleton'])
+                anim.still(a, m['skeleton'])
                 name = f.rsplit('/', 1)[-1][:-len('.hpk')]
                 for mo in a['motions']:
                     out['motions'].append(dict(mo, file=name + ':' + mo['clip']))
@@ -912,6 +920,14 @@ class Api:
                             keys=base64.b64encode(struct.pack('<%dH' % len(c['keys']), *c['keys'])).decode(),
                             values=base64.b64encode(struct.pack('<%df' % (len(c['values']) * len(c['values'][0])),
                                                                 *[x for v in c['values'] for x in v])).decode()))
+            if out['motions'] and '/weapon/' not in path:
+                t = cfg.decode('cp932', 'replace')
+                q, z = re.search(r'^\s*LINK_SEQ_ACT\s+"([^"]+)"', t, re.M), re.search(r'^\s*TYPE_SIZE\s+(\d+)', t, re.M)
+                q = q and '/' + q.group(1).strip('/')
+                names = [x['name'] for x in out['motions']]
+                n = anim.idle(self._fs.read(q).decode('cp932', 'replace') if q and self._fs.exists(q) else '', path.rsplit('/', 1)[-1].rsplit('.', 1)[0], int(z.group(1)) if z else 0, names)
+                if n:
+                    out['idle'] = names.index(n)
             cache[path] = out if out['motions'] else None
         return cache[path]
 

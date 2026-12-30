@@ -158,7 +158,7 @@ async function x3init(mode, ei, path, look, file) {
     try { md = await API.motions(path); } catch (err) { md = null; }
     if (md?.motions?.length) {
       X3.motions = md;
-      mo.innerHTML = '<option value="-1">Bind Pose</option>' + md.motions.map((x, k) => `<option value="${k}">${esc(x.name)} · ${x.end - x.start + 1} Frames</option>`).join('');
+      mo.innerHTML = '<option value="-1">Bind Pose</option>' + motionList(md, path).map(([k, n]) => `<option value="${k}">${esc(n)} · ${md.motions[k].end - md.motions[k].start + 1} Frames</option>`).join('');
     }
   }
   mo.onchange = () => {
@@ -166,6 +166,7 @@ async function x3init(mode, ei, path, look, file) {
     v.motion(md, k);
     if (k >= 0) { const x = md.motions[k]; fr.min = x.start; fr.max = x.end; setPlay(false); v.frame(x.start); } else { fr.min = fr.max = 0; label(0); }
   };
+  if (md?.idle != null) { mo.value = md.idle; mo.onchange(); v.fit(); }
   const step = d => { if (+mo.value < 0) return; setPlay(false); v.frame(Math.round(v.state().f) + d); };
   document.getElementById('xpprev').onclick = () => step(-1);
   document.getElementById('xpnext').onclick = () => step(1);

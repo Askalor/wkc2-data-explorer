@@ -629,6 +629,34 @@ function blankPic(cv) {
   } catch (e) { return false; }
 }
 const blankUrl = url => new Promise(res => { const im = new Image(); im.onload = () => res(blankPic(im)); im.onerror = () => res(true); im.src = url; });
+// the motions worth listing: [[number, name]…], the one the monster stands with first. A weapon has an entry for each motion of who carries it,
+// most of them with no movement (core.anim.still), and some twice: only the ones where it moves, once each
+function motionList(md, path) {
+  const all = md.motions.map((m, k) => [k, m.name]);
+  if (!/\/weapon\//.test(path)) return md.idle == null ? all : [[md.idle, `Idle · ${md.motions[md.idle].name}`], ...all.filter(([k]) => k !== md.idle)];
+  const seen = new Set(); let n = 0;
+  return all.filter(([k]) => { const m = md.motions[k], id = [m.file, m.start, m.end].join(); return !m.still && !seen.has(id) && seen.add(id); })
+    .map(([k, t]) => [k, /^(警戒)?戦闘立ち.*入$/.test(t) ? 'Draw' : /^(警戒)?戦闘立ち.*戻$/.test(t) ? 'Put Away' : `Attack ${++n}`]);
+}
+// full screen: the viewer over the whole window, and the window over the whole screen. Esc or the button closes it
+function modelFull(box, view) {
+  const b = Object.assign(document.createElement('button'), {className: 'm3dfs', title: 'Full Screen (Esc to Close)'});
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6"/></svg>';
+  const redraw = () => requestAnimationFrame(() => view()?.draw());
+  const set = on => {
+    if (on === box.classList.contains('full')) return;
+    box.classList.toggle('full', on); document.documentElement.classList.toggle('m3dopen', on);
+    if (WEB) { if (on) box.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen(); } else API.fullscreen?.(on);
+    const f = on ? window.addEventListener : window.removeEventListener;
+    f.call(window, 'keydown', key, true); f.call(window, 'hashchange', off); f.call(window, 'resize', redraw);
+    redraw(); setTimeout(redraw, 300);
+  };
+  const off = () => set(false), key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); off(); } };
+  if (WEB) document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) off(); });
+  b.addEventListener('pointerdown', e => e.stopPropagation()); b.addEventListener('dblclick', e => e.stopPropagation());
+  b.addEventListener('click', () => set(!box.classList.contains('full')));
+  box.appendChild(b);
+}
 function attachModel(list, note = '') {
   setTimeout(() => {
     const box = document.getElementById('m3d');
@@ -655,17 +683,20 @@ function attachModel(list, note = '') {
       try { m = await API.model(path); } catch (e) { m = null; }
       if (!document.body.contains(box)) return;
       if (!m || !m.meshes?.length) { if (icon) box.remove(); return; }
+      if (!box.querySelector('.m3dfs')) modelFull(box, () => cur);
       box.querySelector('span.sub')?.remove();
       const v = cur = viewModel(cv, m);
       box.querySelector('select.m3dmo')?.remove();
       // a skinned model (enemies) can play the game's motions (its *_mot.hpk files)
       if (v?.skinned && API.motions) API.motions(path).then(md => {
         if (!md?.motions?.length || cur !== v || !document.body.contains(box)) return;
+        const list = motionList(md, path); if (!list.length) return;
         const sel = Object.assign(document.createElement('select'), {className: 'm3dmo', title: 'Motion'});
-        sel.innerHTML = '<option value="-1">Bind Pose</option>' + md.motions.map((mo, k) =>
-          `<option value="${k}">${esc(mo.name)} · ${mo.end - mo.start + 1} Frames</option>`).join('');
+        sel.innerHTML = '<option value="-1">Bind Pose</option>' + list.map(([k, n]) => `<option value="${k}">${esc(n)} · ${md.motions[k].end - md.motions[k].start + 1} Frames</option>`).join('');
         sel.addEventListener('pointerdown', e => e.stopPropagation());
         sel.addEventListener('change', () => v.motion(md, +sel.value));
+        // a monster stands as it does in the game, not in the pose it was built in
+        if (md.idle != null) { sel.value = md.idle; v.motion(md, md.idle); v.fit(); }
         box.appendChild(sel);
       }).catch(() => {});
       // the page's icon becomes a picture of the model (only on this page)
