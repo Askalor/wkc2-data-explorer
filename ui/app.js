@@ -2693,14 +2693,61 @@ window.addEventListener('keydown', ev => {
 let PAL = [], palSel = 0, palHits = [];
 function buildPalette() {
   PAL = [];
-  for (const [id, it] of Object.entries(D.items)) if (it.n && !/^[?(]/.test(it.n)) PAL.push({t: it.n, s: it.c, h: '#/item/' + id, i: CAT_ICON[it.c] || 'box', img: it.ic && D.item_icons?.[it.ic], k: (it.n + ' ' + it.k).toLowerCase()});
+  for (const [id, it] of Object.entries(D.items)) if (it.n && !/^[?(]/.test(it.n)) PAL.push({t: it.n, s: it.c, kind: `${it.c} ${it.s || ''} ${it.t || ''}${it.s === 'Pearls' ? ' Gems' : ''}`, h: '#/item/' + id, i: CAT_ICON[it.c] || 'box', img: it.ic && D.item_icons?.[it.ic], k: (it.n + ' ' + it.k).toLowerCase()});
   D.enemies.forEach((e, i) => PAL.push({t: e.n, s: 'Enemy · Lv ' + lv(eLv(e)), h: '#/enemy/' + i, i: 'skull', k: (e.n + ' ' + e.bases.join(' ')).toLowerCase()}));
   Object.keys(X.maps).forEach(m => PAL.push({t: mname(m), s: 'Map · ' + m, h: '#/map/' + m, i: 'map', k: (mname(m) + ' ' + m).toLowerCase()}));
   Object.entries(D.quests).forEach(([q, x]) => PAL.push({t: x.t || q, s: 'Quest · ' + q, h: '#/quest/' + q, i: 'scroll', k: ((x.t || '') + ' ' + q).toLowerCase()}));
+  for (const x of PAL) { x.w = palWords(x.t); x.g = palWords(x.kind || x.s.split(' ·')[0]); x.c = x.k.slice(x.t.length + 1); }
+}
+// The words of a name or of what is typed, written one way: no accents, ' or marks; Ⅱ and ii = 2; lvl, level = lv; letters and numbers apart (lv8 = lv 8)
+const PAL_NUM = {ii: '2', iii: '3', iv: '4', vi: '6', level: 'lv', lvl: 'lv'};
+const palWords = s => (s.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f'’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().match(/\p{N}+|\p{L}+/gu) || []).map(w => PAL_NUM[w] || w);
+// one letter wrong, missing, extra or swapped (two in long words), against the start of the word too, so it works while typing
+function palClose1(a, b) {
+  const max = a.length > 7 ? 2 : 1;
+  if (a[0] !== b[0] || b.length < a.length - max) return false;
+  let p2 = null, p = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) {
+      c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1]));
+      if (p2 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1);
+    }
+    p2 = p; p = c;
+  }
+  return Math.min(...p.slice(Math.max(0, a.length - max))) <= max;
+}
+// how far a result is from the words typed (0 = all as written), in any order; null when one of them is not there
+function palFar(x, q, loose) {
+  let far = 0;
+  for (const w of q) {
+    const num = /^\d/.test(w);
+    let best = 99;
+    for (const n of x.w) {
+      const d = n === w ? 0 : n.startsWith(w) ? 1 : num ? 99 : w.length > 2 && n.includes(w) ? 3 : loose && w.length > 3 && palClose1(w, n) ? 6 : 99;
+      if (d < best) best = d;
+    }
+    if (best > 2 && x.g.some(n => n.startsWith(w))) best = 2;             // its kind: gem, sword, enemy, map, quest
+    if (best > 4 && w.length > 1 && x.c.includes(w)) best = 4;            // its code in the files
+    if (best === 99) return null;
+    far += best;
+  }
+  return far;
+}
+function palFind(text) {
+  let q = palWords(text);
+  const main = q.filter(w => !['lv', 'the', 'of', 'a'].includes(w)), raw = text.toLowerCase(), all = q.join(' ');
+  const small = q.filter(w => !main.includes(w));                         // not needed, but who has them comes first
+  if (main.length) q = main;
+  if (!q.length) return PAL.filter(x => x.k.includes(raw)).slice(0, 60);
+  const look = loose => PAL.map(x => [x, x.k.includes(raw) && raw.length > 1 ? 0 : palFar(x, q, loose)]).filter(r => r[1] != null);
+  let l = look(false);
+  if (l.length < 3) l = look(true);
+  return l.map(([x, f]) => [x, f - (x.w.join(' ').startsWith(all) ? 1 : 0) + (small.every(w => x.w.includes(w)) ? 0 : 1)]).sort((a, b) => a[1] - b[1] || a[0].t.length - b[0].t.length || a[0].t.localeCompare(b[0].t, 'en', {numeric: true})).slice(0, 60).map(r => r[0]);
 }
 function palRender() {
   const q = $('#palq').value.trim().toLowerCase();
-  palHits = !q ? [] : PAL.filter(x => x.k.includes(q)).sort((a, b) => (!a.k.startsWith(q)) - (!b.k.startsWith(q)) || a.t.length - b.t.length).slice(0, 60);
+  palHits = q ? palFind(q) : [];
   palSel = Math.min(palSel, Math.max(0, palHits.length - 1));
   $('#palres').innerHTML = !q ? '<div class="empty">Type to search items, enemies, maps and quests.</div>'
     : palHits.length ? palHits.map((x, i) => `<div class="it${i === palSel ? ' on' : ''}" data-pi="${i}">${x.img ? `<img class="ii" src="${x.img}" alt="">` : icon(x.i)}<span>${esc(x.t)}</span><small>${esc(x.s)}</small></div>`).join('')
