@@ -33,7 +33,7 @@ function opState(slots) {
   const g = opPerson(), learned = {};
   const has = OP.pas === 'none' ? new Set() : OP.pas === 'all' || !g?.sk ? null : new Set(g.sk);
   for (const r of D.skills?.list || []) if (r.k === 3 && (has ? has.has(r.x) : skReal(r))) learned[r.c + '|' + r.o] = true;
-  const s = {slots: {}, plv: OP.lv, sup: learned, pas: learned, game: g ? {at: OP.who, ...g} : null, shot: null, hpc: null, buf: {}, dbf: {}, twin: false, slayer: false, undead: false, any: true};
+  const s = {slots: {}, plv: OP.lv, sup: learned, pas: learned, game: g ? {at: OP.who, ...g} : null, shot: null, hpc: null, buf: {}, dbf: {}, twin: false, any: true};
   for (const [k] of DC_SLOTS) s.slots[k] = slots?.[k] || dcEmpty();
   return s;
 }
@@ -103,6 +103,7 @@ function opFoes() {
         if (seen.has(key) || (one ? lv !== +OP.flv : !byGr && (lv < OP.lo || lv > OP.hi))) continue;
         seen.add(key);
         const f = dcFoe(sk, lv);
+        if (f) f.fam = D.calc.fam?.[n] || 0;
         if (f && (one || opTg() !== 'real' || !DC_ELEM.includes(OP.el) || opWeak(f, OP.el))) out.push({n, lv, sk, ...f});
       }
     }
@@ -116,7 +117,7 @@ function opRows(foes) {
   for (const f of foes) {
     const ps = f.parts.length > 1 ? f.parts.slice(1) : f.parts;
     for (const p of ps) {
-      const v = [f.VIT - opPct(OPB.def, f.VIT), f.SPR - opPct(OPB.mdef, f.SPR), f.eva, ...OP_RES.map((k, j) => (p[k] || 0) - OPB.el[j])], k = v.join();
+      const v = [f.VIT - opPct(OPB.def, f.VIT), f.SPR - opPct(OPB.mdef, f.SPR), f.eva, ...OP_RES.map((k, j) => (p[k] || 0) - OPB.el[j]), f.fam], k = v.join();
       const r = m.get(k), w = 1 / ps.length / foes.length;
       if (r) r.w += w; else m.set(k, {v, w});
     }
@@ -135,7 +136,7 @@ function opWeakVal(foes, k) {
 function opNeutral(rows, weak, foes) {
   const add = weak.map(k => [3 + OP_RES.indexOf(k), opWeakVal(foes, k)]), m = new Map();
   for (const r of rows) {
-    const v = r.v.map((x, j) => j < 3 ? x : -OPB.el[j - 3]); for (const [j, x] of add) v[j] += x;
+    const v = r.v.map((x, j) => j < 3 || j === 10 ? x : -OPB.el[j - 3]); for (const [j, x] of add) v[j] += x;
     const k = v.join(), o = m.get(k); if (o) o.w += r.w; else m.set(k, {v, w: r.w});
   }
   return [...m.values()];
@@ -158,7 +159,7 @@ function opSample(rows, n) {
   const t = out.reduce((x, r) => x + r.w, 0);
   return out.map(r => ({v: r.v, w: r.w / t}));
 }
-const opCols = rows => ({n: rows.length, w: Float64Array.from(rows, r => r.w), c: Array.from({length: 10}, (_, j) => Float64Array.from(rows, r => r.v[j]))});
+const opCols = rows => ({n: rows.length, w: Float64Array.from(rows, r => r.w), c: Array.from({length: 11}, (_, j) => Float64Array.from(rows, r => r.v[j]))});
 
 // ---------- one skill, made ready for many evaluations ----------
 const OP_CH = [1, 1, 2, 6, 24, 120, 720, 5040];
@@ -183,17 +184,18 @@ function opPlain(c, el = false) {
   return {ts: [...m.values()], plain: true, mg, w: mg ? [0, 0, 0, 0, 0, 0] : w.map(v => f32(wt[v] ?? v / 10)), kind: -1, kv: 0, ei: -1, ev: 0, mv: 0, p: mg ? 128 : 0, k0: 1, k1: 1, h: 1, holy: false, an: 0, ct: 0, gx: 0, div: 0, ch: [1], f0: [1], f1: [1], n: 1};
 }
 // rows that are equal for a kind and an element (enemy VIT, evasion and the sum of the two resistances) are joined once;
-// kind 4 = magic: SPR in place of VIT, and no resistance but the element's
-function opMerged(R, kind, e) {
-  const k = kind * 8 + e + 1, C = R.m || (R.m = []);
+// kind 4 = magic: SPR in place of VIT, and no resistance but the element's. fam: the family that makes a difference (Slayer,
+// Holy Light), whose enemies are kept apart (is)
+function opMerged(R, kind, e, fam = 0) {
+  const k = fam * 64 + kind * 8 + e + 1, C = R.m || (R.m = []);
   if (C[k]) return C[k];
   const c = R.c, rk = kind < 3 ? c[3 + kind] : null, re = e >= 0 && e < 4 ? c[6 + e] : null, m = new Map(), st = c[kind === 4 ? 1 : 0];
   for (let i = 0; i < R.n; i++) {
-    const z = (rk ? rk[i] : 0) + (re ? re[i] : 0), key = st[i] + '|' + c[2][i] + '|' + z, o = m.get(key);
-    if (o) o[3] += R.w[i]; else m.set(key, [st[i], c[2][i], z, R.w[i]]);
+    const z = (rk ? rk[i] : 0) + (re ? re[i] : 0), is = fam && c[10][i] === fam ? 1 : 0, key = st[i] + '|' + c[2][i] + '|' + z + '|' + is, o = m.get(key);
+    if (o) o[3] += R.w[i]; else m.set(key, [st[i], c[2][i], z, R.w[i], is]);
   }
   const l = [...m.values()], f = j => Float64Array.from(l, x => x[j]);
-  return C[k] = {n: l.length, vit: f(0), eva: f(1), res: f(2), w: f(3)};
+  return C[k] = {n: l.length, vit: f(0), eva: f(1), res: f(2), w: f(3), is: f(4)};
 }
 // average damage of one use. b: {st, atk, mag, hitB, crit, A, pAtk, fs} as dcChar gives them; the same steps as dcHit / dcMagic,
 // with the average of the random parts (spread n or n − 1, critical × 1.5, the multiplier between its two values)
@@ -203,11 +205,11 @@ function opDmg(b, s, R, int = b.st[2]) {
   let t = 0;
   if (s.mg) {
     const G = D.formulas?.mg; if (!G) return 0;
-    const e = s.ei < 0 ? 0 : s.ei, Q = opMerged(R, 4, e), a = (b.A[3] || 0) + s.mv + (e < 4 ? b.A[4 + e] : 0) + s.ev, M0 = b.mag + b.st[2], M = M0 + opPct(b.bf.mag, M0);
+    const e = s.ei < 0 ? 0 : s.ei, Q = opMerged(R, 4, e, s.holy ? 9 : 0), a = (b.A[3] || 0) + s.mv + (e < 4 ? b.A[4 + e] : 0) + s.ev, M0 = b.mag + b.st[2], M = M0 + opPct(b.bf.mag, M0);
     const one = s.h > 1;
     for (let i = 0; i < Q.n; i++) {
       const m = Math.max(G.mlo, Math.min(G.mhi, f32(f32(a - Q.res[i]) * G.k)));
-      let base = s.p; if (!s.holy) { const hi = f32(s.p * G.hi), lo = f32(s.p * G.lo); base = f32(f32(M - Q.vit[i]) * G.f + s.p); base = base > hi ? hi : base < lo ? lo : base; }
+      let base = s.p; if (!s.holy || Q.is[i]) { const hi = f32(s.p * G.hi), lo = f32(s.p * G.lo); base = f32(f32(M - Q.vit[i]) * G.f + s.p); base = base > hi ? hi : base < lo ? lo : base; }
       const n = Math.max(0, Math.trunc(Math.min(9999, f32(f32(base * m) + base)))), x = f32(n * G.sp), top = n >= 3 && x < 1 ? 2 : x, lo = n - Math.max(0, Math.ceil(top) - 1);
       const ph = Math.max(0, Math.min(1, 0.9 + 0.001 * (my - Q.eva[i]) + b.hitB));
       t += Q.w[i] * ph * (dcTimes(n, one ? 1 : s.k1) + dcTimes(lo, one ? 1 : s.k0)) / 2;
@@ -221,16 +223,16 @@ function opDmg(b, s, R, int = b.st[2]) {
   let at = b0 + b.pAtk; for (const v of b.fs) at += Math.trunc(f32(f32(Math.trunc(b0) * f32(v / 100)) * f32(0.01)));      // Final Stand at full HP: stage 1 of 100
   at = f32(at + opPct(b.bf.atk, b0));
   if (s.df) { const d0 = b.def + S[1]; at = f32(d0 + opPct(b.bf.own, d0)); }      // Shield Splitter: DEF + VIT in place of everything
-  const own = s.r && s.r[0] !== 'hit' ? x => Math.trunc(x + dcOwnAdd(s.r, x, OP_OWN)) : x => x;
+  const add = s.r && s.r[0] !== 'hit', own = (x, y) => add || y ? Math.trunc(y ? f32(x + (add ? dcOwnAdd(s.r, x, OP_OWN) : 0) + dcSlay(x)) : x + dcOwnAdd(s.r, x, OP_OWN)) : x;
   const kind = s.kind >= 0 ? s.kind : b.A[1] > b.A[0] && b.A[1] >= b.A[2] ? 1 : b.A[2] > b.A[0] ? 2 : 0;
   let e = s.ei; if (e < 0) { let best = 0; for (let j = 0; j < 4; j++) if (b.A[4 + j] > best) { best = b.A[4 + j]; e = j; } }
-  const Q = opMerged(R, kind, e), n = Q.n, W2 = Q.w, V = Q.vit, E = Q.eva, Z = Q.res;
+  const Q = opMerged(R, kind, e, b.kill), n = Q.n, W2 = Q.w, V = Q.vit, E = Q.eva, Z = Q.res;
   const av = b.A[kind] + s.kv + (e >= 0 && e < 4 ? b.A[4 + e] : 0) + s.ev, pc = Math.max(0, Math.min(1, b.crit)), h = s.h;
   const p0 = 0.9 + 0.001 * my + b.hitB + (s.r?.[0] === 'hit' ? s.r[1] / 100 : 0);
   for (let i = 0; i < n; i++) {
     let m = f32(0.01 * (av - Z[i])); if (m > 1) m = 1; else if (m < -0.5) m = -0.5;
     const d = Math.min(9999, f32(f32(at - f32(0.5 * V[i])) * f32(1 + m))); if (d < 1) continue;
-    const a1 = Math.trunc(d), c1 = Math.trunc(f32(d * 1.5)), a = own(a1), c2 = own(c1), al = own(a1 >= 3 ? a1 - 1 : a1), cl = own(c1 >= 3 ? c1 - 1 : c1);      // each hit is n or n − 1, whole numbers
+    const a1 = Math.trunc(d), c1 = Math.trunc(f32(d * 1.5)), y = Q.is[i], a = own(a1, y), c2 = own(c1, y), al = own(a1 >= 3 ? a1 - 1 : a1, y), cl = own(c1 >= 3 ? c1 - 1 : c1, y);      // each hit is n or n − 1, whole numbers
     let ph = p0 - 0.001 * E[i]; if (ph > 1) ph = 1; else if (ph < 0) ph = 0;
     // L of the h hits land: each is worth its own whole number after the multiplier for L hits
     let q = 0; for (let L = 1; L <= h; L++) {
@@ -296,7 +298,7 @@ const opTest = id => /^[?(]|^Debug /.test(iname(id)) || !iname(id);
 const opMax = id => D.enhance?.[id]?.length || 0;
 function opPiece(sl) {
   const it = dcItem(sl), e = it.e;
-  return {id: sl.id, sl, it, t: e.t, g: e.g || 0, y: e.y || 0, no: e.no || [], st: it.stats.slice(2, 8), atk: it.atk || 0, mag: it.mag || 0, hit: it.hit || 0, crit: it.crit || 0, d: (it.def || 0) + (it.res || 0), def: it.def || 0, res: it.res || 0, hp: it.stats[0] || 0, mp: it.stats[1] || 0,
+  return {id: sl.id, sl, it, kill: e.s === 'w' ? e.a[4] || 0 : 0, t: e.t, g: e.g || 0, y: e.y || 0, no: e.no || [], st: it.stats.slice(2, 8), atk: it.atk || 0, mag: it.mag || 0, hit: it.hit || 0, crit: it.crit || 0, d: (it.def || 0) + (it.res || 0), def: it.def || 0, res: it.res || 0, hp: it.stats[0] || 0, mp: it.stats[1] || 0,
     A: e.s === 'w' ? [it.kinds[0], it.kinds[2], it.kinds[1], it.kinds[3], it.el[0], it.el[3], it.el[2], it.el[1]].map(v => Math.max(0, Math.min(255, v || 0))) : null, key: sl.own || sl.from ? dcOwnKey(sl.own || sl.from) : ''};
 }
 // one of the player's copies. Fully Upgraded: the same copy with the levels it still lacks. The levels it has stay, and so does its element (a copy
@@ -323,7 +325,7 @@ function opPieces(slot, src = OP.src) {
   const seen = new Set(), out = [];
   for (const [id, e] of Object.entries(D.calc?.eq || {})) {
     if (!fit(e) || opTest(id) || !inGame(id) || !opCan(id)) continue;
-    const p = opPiece({...dcEmpty(), id, lv: opMax(id)}), k = iname(id) + '|' + JSON.stringify([p.st, p.atk, p.mag, p.hit, p.crit, p.A, p.g, p.d]);
+    const p = opPiece({...dcEmpty(), id, lv: opMax(id)}), k = iname(id) + '|' + JSON.stringify([p.st, p.atk, p.mag, p.hit, p.crit, p.A, p.g, p.d, p.kill]);
     if (!opBare(p, slot) && !seen.has(k)) { seen.add(k); out.push(p); }
   }
   return OP.apr === 'on' && (slot === 'sh' || slot.startsWith('ar')) ? out.concat(opAppraised(fit)) : out;
@@ -394,8 +396,10 @@ function opProtReady(foes) {
 const opProt = (def, res) => { const k = v => Math.max(0, Math.min(3000, Math.round(v))); return OPT.d[k(def)] + OP_MAG * 1.275 / 0.5 * OPT.r[k(res)]; };
 // of a whole set, for the weapons that share it
 const opTough = (jobs, s) => jobs.reduce((t, j) => { const b = opBuild(j.B, j.w, opShield(j.w) ? s : {...s, sh: null}); return t + opProt(b.def + b.st[1], b.res + b.st[3]); }, 0) / jobs.length;
-// two accessories that cannot be worn together: the same type, a ring and earrings, a helm and glasses… (item table row 1211)
-const opClash = (a, b) => !!a && !!b && (a.no.includes(b.y) || b.no.includes(a.y) || a.id === b.id);
+// two accessories that cannot be worn together: the same type, a ring and earrings, a helm and glasses… (item table row 1211). The game only
+// asks the one that is put on (0x3b74a0: it takes off the other when its type is in the list of the new one), so both have to shut the other out:
+// a Troll Helm and glasses go together when the helm is put on last
+const opClash = (a, b) => !!a && !!b && (a.id === b.id || (a.no.includes(b.y) && b.no.includes(a.y)));
 // accessories are only compared with others of the same type and the same clashes
 function opFrontAc(ps, S, tough = false) {
   const m = new Map();
@@ -433,7 +437,7 @@ function opBuild(B, w, set) {
   for (let j = 0; j < 6; j++) st[j] += w.st[j];
   for (const p of l) { for (let j = 0; j < 6; j++) st[j] += p.st[j]; atk += p.atk; mag += p.mag; hit += p.hit; crit += p.crit; g += p.g; def += p.def; res += p.res; }
   for (let j = 0; j < 6; j++) st[j] = Math.max(0, st[j]);
-  return {st, int: Math.max(0, B.st[2] + OP_INT * (st[2] - B.st[2])), def, res, atk: Math.max(0, atk), mag: Math.max(0, mag), hitB: hit / 100 + B.bf.hit, crit: 0.0078125 + crit / 255 + B.pCrit / 100 + B.bf.crit, A: w.A, pAtk: B.pAtk, fs: B.fs, ct: B.ct, bf: B.bf, g};
+  return {st, int: Math.max(0, B.st[2] + OP_INT * (st[2] - B.st[2])), def, res, atk: Math.max(0, atk), mag: Math.max(0, mag), hitB: hit / 100 + B.bf.hit, crit: 0.0078125 + crit / 255 + B.pCrit / 100 + B.bf.crit, A: w.A, pAtk: B.pAtk, fs: B.fs, ct: B.ct, bf: B.bf, g, kill: w.kill};
 }
 const OP_ARMOR = ['sh', 'ar2', 'ar3', 'ar4', 'ar5'];
 const opShield = w => DC_SHIELD_TYPES.has(w.t);
@@ -796,16 +800,17 @@ function opDefaults() {
 const opBurden = g => g / 100 >= 3.3 ? 'Heavy' : g / 100 <= 1.6 ? 'Light' : 'Medium';      // 0x5f92b4: 3.3 and 1.6 seconds
 const opName = p => esc(iname(p.id) + (p.sl.own ? dcMark(p.sl) : p.sl.lv ? `+${p.sl.lv}` : '')) + (p.sl.from && (p.sl.from.up || 0) < p.sl.lv ? ` <small class="opnowlv">now +${p.sl.from.up || 0}</small>` : '');
 const opUp = p => p.sl.own || !p.sl.lv ? '' : p.sl.el ? `${p.sl.elv} ${p.sl.el}${p.sl.lv - p.sl.elv ? ` + ${p.sl.lv - p.sl.elv} Normal` : ''}` : `${p.sl.lv} Normal`;
-function opPieceHtml(label, p, k) {
+function opPieceHtml(label, p, k, other) {
   const sw = k ? `<button class="opchg" data-opsw="${k}" aria-expanded="${OPR.open === k}">Change <span>▾</span></button>` : '';
   if (!p) return `<div class="dceq none"><div class="dceq-h"><span>${label}</span>${sw}</div><span class="sub">${OP.src === 'mine' ? 'None Among Your Items' : 'Nothing Adds Damage'}</span></div>`;
+  const last = other && other.no.includes(p.y), F = OPR.foesOf || [], kills = p.kill && F.length ? F.filter(f => f.fam === p.kill).length / F.length : null;
   const u = EQ(p.id).u || [], up = opUp(p), of = p.sl.own || p.sl.from, where = of && !of.apr && of.at !== OP.who ? of.at : '';
   return `<div class="dceq${k && OPR.swap?.[k] ? ' opnew' : ''}"><div class="dceq-h"><span>${label}</span>${sw}</div><a class="dcpb" href="#/item/${p.id}">${iimg(p.id)}<b>${opName(p)}</b></a>
     ${p.A && up ? `<div class="opup">${p.sl.el && D.icons?.[DC_ELEM_IC[p.sl.el]] ? `<img src="${D.icons[DC_ELEM_IC[p.sl.el]]}" alt="">` : ''}Upgrades: <b>${esc(up)}</b></div>` : ''}
     ${of?.apr ? `<div class="opup" title="The appraiser draws three of the eight stats at random. The numbers are the middle of what each can be.">Appraised With: <b>${esc(opAprTxt(of))}</b></div>` : ''}<div class="dcsum sub">${esc(dcSum(p.it))}</div>
-    ${where || u[2] ? `<div class="dceq-x">${where ? `<span class="pill">In: ${esc(where)}</span>` : ''}${u[2] ? `<span class="pill" title="Likely: this item asks for the skill class to be mastered">Needs ${esc(opClassName(u[2]))} Mastered</span>` : ''}</div>` : ''}</div>`;
+    ${where || u[2] || last || kills != null ? `<div class="dceq-x">${last ? `<span class="pill" title="The other one takes it off when it is put on after it">Put On Last</span>` : ''}${kills != null ? `<span class="pill">Slayer: ${dcNum(kills * 100, 0)}% of the Enemies Picked</span>` : ''}${where ? `<span class="pill">In: ${esc(where)}</span>` : ''}${u[2] ? `<span class="pill" title="Likely: this item asks for the skill class to be mastered">Needs ${esc(opClassName(u[2]))} Mastered</span>` : ''}</div>` : ''}</div>`;
 }
-const opSetHtml = (w, set) => `<div class="dceqs">${w ? opPieceHtml('Weapon', w) : ''}${DC_SLOTS.slice(1).filter(([k]) => k !== 'sh' || set.sh).map(([k, l]) => opPieceHtml(l, set[k], k) + (OPR.open === k ? opSwapHtml(k, l) : '')).join('')}</div>`;
+const opSetHtml = (w, set) => `<div class="dceqs">${w ? opPieceHtml('Weapon', w) : ''}${DC_SLOTS.slice(1).filter(([k]) => k !== 'sh' || set.sh).map(([k, l]) => opPieceHtml(l, set[k], k, {ac1: set.ac2, ac2: set.ac1}[k]) + (OPR.open === k ? opSwapHtml(k, l) : '')).join('')}</div>`;
 // what every weapon of the view does with a set, as a share of what it does with another one
 function opShare(V, a, b) {
   const l = OPR.shared ? OPR.shared.ws : [{k: 0, w: V.cur.w}], v = (x, s) => { const j = OPR.jobsOf(x.k, x.w); return opScore(opBuild(j.B, x.w, opShield(x.w) ? s : {...s, sh: null}), j.S, OPR.full); };

@@ -19,7 +19,7 @@ const cbVal = (r, k) => r.dm.v[DC_V.indexOf(k)] || 0;
 const cbPart = r => r.g === 1 && !r.cm ? 'Finisher' : CB_GROUP[r.g] || '?';
 // ---------- who hits, and with what ----------
 function cbState(sl, g, at, lv) {
-  const has = g?.sk ? new Set(g.sk) : null, pas = {}, st = {slots: {}, plv: g?.lv || lv || 80, sup: pas, pas, game: g ? {at, ...g} : null, shot: null, hpc: null, buf: {}, dbf: {}, twin: false, slayer: false, undead: false, any: true};
+  const has = g?.sk ? new Set(g.sk) : null, pas = {}, st = {slots: {}, plv: g?.lv || lv || 80, sup: pas, pas, game: g ? {at, ...g} : null, shot: null, hpc: null, buf: {}, dbf: {}, twin: false, undead: false, any: true};
   for (const x of D.skills?.list || []) if (x.k === 3 && (has ? has.has(x.x) : skReal(x))) pas[x.c + '|' + x.o] = true;
   for (const [k] of DC_SLOTS) st.slots[k] = sl[k] || dcEmpty();
   if (st.slots.sh.id && !DC_SHIELD_TYPES.has(EQ(st.slots.w.id)?.t)) st.slots.sh = dcEmpty();
@@ -47,7 +47,7 @@ function cbSetups(c) {
   // the other weapons of this class, in the hands of the Avatar (or of the first character)
   const me = ppl.includes('Avatar') ? 'Avatar' : ppl[0];
   if (me) for (const o of own.filter(x => !x.on)) { const w = dcOwnSlot(o); out.push({key: 'own|' + dcOwnKey(o), at: me, name: `${me}: ${nm(w)}`, sl: w, st: state({...slots(me), w}, DCI.people[me], me), sk: DCI.people[me].sk}); }
-  if (DC.slots.w.id && cbIs(DC.slots.w.id, c) && !DC.slots.w.own) out.push({key: 'calc', at: '', name: `Damage Calculator: ${nm(DC.slots.w)}`, sl: DC.slots.w, st: {...DC, buf: {}, dbf: {}, twin: false, slayer: false}, sk: DC.game?.sk});
+  if (DC.slots.w.id && cbIs(DC.slots.w.id, c) && !DC.slots.w.own) out.push({key: 'calc', at: '', name: `Damage Calculator: ${nm(DC.slots.w)}`, sl: DC.slots.w, st: {...DC, buf: {}, dbf: {}, twin: false}, sk: DC.game?.sk});
   return out;
 }
 // an enemy of the player's level with nothing special: the middle VIT of all of them, no weakness and no resistance

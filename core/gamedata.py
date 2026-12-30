@@ -1653,6 +1653,8 @@ def build(fs, progress=lambda m: None):
             cur['size'] = x['params'][0]
         elif cur is not None and x['id'] == 332 and x['params']:
             cur['wpn'] = x['params'][0]
+        elif cur is not None and x['id'] == 340 and x['params']:
+            cur['fam'] = x['params'][0]         # what Slayer weapons (item 1301[4]) look at: 1 Human … 13 Incorruptus, 99 none (0x5aa4fc)
 
     # ---------------- status ----------------
     progress('Reading enemies…')
@@ -1759,7 +1761,7 @@ def build(fs, progress=lambda m: None):
 
     # ---------------- enemies (grouped by name, one variant per distinct drop table) ----------------
     groups = {}
-    calc_st, calc_foes, calc_pn, calc_mons, calc_ail = {}, {}, {}, {}, {}
+    calc_st, calc_foes, calc_pn, calc_mons, calc_ail, calc_fam = {}, {}, {}, {}, {}, {}
 
     # body part names: function point (131) -> the cfp TARGET_FP that lists it (TGFP_SET) -> its 121 name text
     cfp_tg = {}
@@ -1905,6 +1907,8 @@ def build(fs, progress=lambda m: None):
                 # Damage Calculator "By Monster": each stats table of the monster with every place it is met
                 # (field map, quest or boss) and the levels there; any level its brackets cover can be picked
                 sk = '%s:%d' % skey
+                if 'fam' in vi:
+                    calc_fam.setdefault(name, set()).add(vi['fam'])
                 calc_st.setdefault(sk, [[b['lv'], b['s'], b.get('parts', [])] for b in st['br'] if 's' in b])
                 if sk not in calc_pn:
                     calc_pn[sk] = part_names(st)
@@ -2742,6 +2746,7 @@ def build(fs, progress=lambda m: None):
         skills=sk_all,
         skill_icons=build_skill_icons(fs, {r['ic'] for r in sk_all.get('list', []) if r.get('ic', -1) >= 0}),
         calc=dict(eq=calc_equipment(eqraw, items), st=calc_st, pn=calc_pn, ail=calc_ail, lv=player_levels(fs),
+                  fam={n: min(f) for n, f in calc_fam.items() if len(f) == 1},
                   foes={n: {q: {k: sorted(v) for k, v in d.items()} for q, d in qs.items()} for n, qs in calc_foes.items()},
                   mons={n: {k: {p: sorted(v) for p, v in d.items()} for k, d in ks.items()} for n, ks in calc_mons.items()}),
     )

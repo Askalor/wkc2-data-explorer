@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **3D Maps (Test)**: Quest, next to Map. Opens the map as the quest finds it when it begins: time of day or weather, parts of the map open or closed, where the party starts, its NPCs, and the enemies at their spawn points.
 
 ### Changed
+- **Damage Calculator** and **Damage Optimizer**: Slayer weapons count by themselves, with the family of each enemy read from the game (+10% on physical hits, nothing on spells), and Holy Light knows which enemies are Undead.
+- **Damage Calculator**: an accessory takes off the one it cannot be worn with, as in the game. **Damage Optimizer**: a pair that only works in one order (Troll Helm over glasses) is allowed, and says which one to put on last.
 - **Search** (Ctrl + K): the words can come in any order and be incomplete, Lv. and accents or apostrophes can be left out, 2 also finds Ⅱ, and small typing mistakes are forgiven (Gem 8, Vellgander 3, Ring Leader 3).
 - **Damage Optimizer**: Balanced leaves out armor that is too weak for its place counting its VIT as DEF and its SPR as RES, as the rest of the score already did.
 - **3D Maps (Test)**: drawn with the game's own shaders, and with the light, fog and colors of each area of the map (they change as the camera moves to another area).

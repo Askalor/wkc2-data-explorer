@@ -21,7 +21,8 @@ function dcLoad() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(DC_KEY + (window.WKVER || '')) || 'null'); } catch (e) { s = null; }
   DC = Object.assign({slots: {}, plv: 80, sup: {},
-    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', mlv: 0, slayer: false, undead: false, pas: {}, hpc: null, tab: 'eq', part: 0, buf: {}, dbf: {}, twin: false}, s || {});
+    foe: 'Fire Giant', q: '', lv: 0, tmode: 'q', mfoe: 'Fire Giant', mlv: 0, pas: {}, hpc: null, tab: 'eq', part: 0, buf: {}, dbf: {}, twin: false}, s || {});
+  const [x, y] = ['ac1', 'ac2'].map(k => EQ(DC.slots[k]?.id)); if (x?.no?.includes(y?.y) && y.no.includes(x.y)) DC.slots.ac2 = dcEmpty();      // kept by an older version
   delete DC.hpl; delete DC.mode; delete DC.base;          // older saves: the stats were chosen among four ways
   for (const [k] of DC_SLOTS) DC.slots[k] = Object.assign({id: '', lv: 0, el: '', elv: 0, broken: false}, DC.slots[k] || {});
   // an older save may hold a shield with a weapon that cannot take one
@@ -105,6 +106,14 @@ function dcFit(slot) {
   return Object.entries(D.calc?.eq || {}).filter(([id, e]) => names.has(iname(id)) && (slot === 'w' ? e.s === 'w' : slot === 'sh' ? e.s === 'sh' : slot.startsWith('ac') ? e.s === 'ac' : e.s === 'ar' && e.p === +slot.slice(2))).map(([id]) => id);
 }
 // short text of what a slot's item adds
+// an accessory just put on takes off the other one when its list has that one's type (item row 1211; the game's own rule, 0x3b74a0…0x3b7948)
+let DCX = null;      // what it took off: [slot, its name, the name of the new one], shown until the next change
+function dcAcOff(k) {
+  const o = {ac1: 'ac2', ac2: 'ac1'}[k], a = o && DC.slots[k]?.id, b = o && DC.slots[o]?.id;
+  DCX = null;
+  if (!a || !b || !(EQ(a)?.no || []).includes(EQ(b)?.y)) return;
+  DC.slots[o] = dcEmpty(); DCX = [o, iname(b), iname(a)];
+}
 function dcSum(it) {
   if (!it) return '';
   const e = it.e;
@@ -116,6 +125,7 @@ function dcSum(it) {
     it.hit ? `Hit ${it.hit > 0 ? '+' : ''}${it.hit}` : '', it.crit ? `Critical +${dcNum(it.crit / 255 * 100, 2)}%` : '',
     e.s === 'w' ? Object.entries({Slash: it.kinds[0], Strike: it.kinds[2], Thrust: it.kinds[1]}).filter(([, v]) => v).map(([n, v]) => `${n} ${v}`).join(' ') : '',
     e.s === 'w' ? it.el.map((v, j) => v ? `${DC_ELEM[j]} +${v}` : '').filter(Boolean).join(' ') : '',
+    KILLER_NAMES[it.slay] ? `Slayer (${KILLER_NAMES[it.slay]}) +10%` : '',
   ].filter(Boolean).join(' · ');
 }
 // type filter of the picker: a weapon's class (the one its skills go by, DC_WCLASS: Axe holds Axes and Cudgels), the weight
@@ -544,6 +554,9 @@ function dcMultTxt(sk) {
   return a === b ? `× ${r(a)}` : `× ${r(a)} to ${r(b)} (random)`;
 }
 
+// Slayer weapons, physical hits only (the magic routine 0x58f254 never asks for it)
+const dcSlay = x => f32(x * f32(1.1) - x), dcKills = (c, foe) => c.slay > 0 && c.slay === foe.fam;
+
 // one physical hit of a skill (0x5aac48 → 0x5abb74 → 0x567e1c). kind = the first of Slash / Strike / Thrust / Magic the
 // skill has a value for, else Slash; element = the first of Fire … Holy it has, else the attacker's highest element
 function dcHit(c, foe, part, sk, atkB) {
@@ -559,13 +572,14 @@ function dcHit(c, foe, part, sk, atkB) {
   const d = Math.min(9999, f32(base * f32(1 + m)));
   const cr = f32(d * 1.5);                         // critical: after the 9,999 cap
   // 0x567e1c: below 0 → 0, truncated; spread for physical hits: n or n − 1 when n ≥ 3 (0x5630f8 with x = 0);
-  // then the bonuses of the chosen result (0x58f760): Slayer adds 0.1 × D, truncated
+  // then the bonuses of the chosen result (0x58f760), truncated at the end
   const fix = x => Math.max(0, Math.trunc(x));
   // Twin Blades (二刀流): + whole part of D × value 1 ÷ 100 (0x58fa98 → 0x5a2048, D = the hit as dealt, normal or
-  // critical, after the spread: f30 from 0x567e1c); Slayer adds 0.1 × D; the sum is truncated
-  const tw = dcTwin();
+  // critical, after the spread: f30 from 0x567e1c); Slayer: + D × 1.1 − D when the weapon's family
+  // (item 1301[4]) is the enemy's (chara_visual 340; 0x55b558); the sum is truncated
+  const tw = dcTwin(), kill = dcKills(c, foe);
   const own = {...dcOwn0(), ...DC.own, hp: dcHpLeft(c) / c.hpMax};
-  const slay = x => { let t = x + dcOwnAdd(sk.dm.r, x, own); if (tw) t += Math.trunc(f32(x * f32(tw / 100))); if (DC.slayer) t = f32(t + f32(0.1 * x)); return Math.trunc(t); };
+  const slay = x => { let t = x + dcOwnAdd(sk.dm.r, x, own); if (tw) t += Math.trunc(f32(x * f32(tw / 100))); if (kill) t = f32(t + dcSlay(x)); return Math.trunc(t); };
   const n = fix(d), nc = fix(cr);
   const [k0, k1] = dcMult(sk), h = sk.dm.h || 1;
   const r = {m, kind, elem, base, k: [k0, k1], n: dcTimes(slay(n), k1), lo: dcTimes(slay(n >= 3 ? n - 1 : n), k0),
@@ -601,7 +615,7 @@ function dcMagic(c, foe, part, sk) {
   const p = sk.dm.p, M36 = c.magB, M40 = foe.M40 ?? foe.SPR;
   const holy = sk.i === 0xfdd256c2 || sk.i === 0x64db0778;
   let base;
-  if (holy && !DC.undead) base = p;
+  if (holy && foe.fam !== 9) base = p;
   else {
     base = f32(f32(M36 - M40) * G.f + p);
     const hi = f32(p * G.hi), lo = f32(p * G.lo);
@@ -668,7 +682,7 @@ function dcRender() {
   const qpick = pick;
   if (byMon) pick = mv ? {sk: mv.sk} : null;
   const foe0 = pick ? dcFoe(pick.sk, byMon ? +DC.mlv : +DC.lv) : null;
-  const foe = foe0 ? {...foe0, B80: foe0.VIT - dcDefDown(foe0.VIT, 'def'), M40: foe0.SPR - dcDefDown(foe0.SPR, 'mdef')} : null;
+  const foe = foe0 ? {...foe0, fam: D.calc.fam?.[byMon ? DC.mfoe : DC.foe], B80: foe0.VIT - dcDefDown(foe0.VIT, 'def'), M40: foe0.SPR - dcDefDown(foe0.SPR, 'mdef')} : null;
   const num = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('en-US');
   const pct = x => num(x * 100, 2) + '%';
 
@@ -688,6 +702,7 @@ function dcRender() {
     if (e && 'du' in e && e.s === 'w') extra += `<label title="Durability 0: the weapon's ATK, MAG ATK, critical bonus and enhancement stat bonuses are halved (game code: weapon vt96 / vt168 / vt176)"><input type="checkbox" data-dbr="${k}"${sl.broken ? ' checked' : ''}> Broken (Durability 0)</label>`;
     const sum = dcSum(it);
     const shut = k === 'sh' && !sl.id && DC.slots.w.id && !DC_SHIELD_TYPES.has(EQ(DC.slots.w.id)?.t);
+    if (DCX?.[0] === k && !sl.id) extra += `<span class="sub">${esc(DCX[1])} came off: it cannot be worn with ${esc(DCX[2])}</span>`;
     return `<div class="dceq${sl.id ? '' : ' none'}${DCP?.k === k ? ' on' : ''}"><div class="dceq-h"><span>${esc(label)}</span>${sl.id ? `<a href="javascript:void 0" data-dclr="${k}" title="Remove">✕</a>` : ''}</div>
       ${shut ? `<span class="sub">Not with ${/^[AEIOU]/.test(D.items[DC.slots.w.id]?.t || '') ? 'an' : 'a'} ${esc(D.items[DC.slots.w.id]?.t || 'weapon of this type')}</span>`
         : `<button class="dcpb" data-dpk="${k}">${sl.id ? iimg(sl.id) + `<b>${esc(iname(sl.id) + (sl.own ? dcMark(sl) : ''))}</b>` : '<span class="sub">+ Pick an Item</span>'}</button>`}
@@ -721,7 +736,6 @@ function dcRender() {
     : !sk ? 'Pick a weapon to choose one of its skills.' : '';
   const res = why ? null : sk.dm.mg ? dcMagicRes(c, foe, pick, sk) : dcPhysRes(c, foe, pick, sk);
   const foeBox = foe ? `<div class="dcfoe">${['HP', ...DC_STATS].map(k => `<span>${k}<b>${fmtN(foe[k])}</b></span>`).join('')}</div>` : '';
-  const slayN = KILLER_NAMES[c.slay];
 
   // ---- the page: tabs on the left, target and damage always in view on the right ----
   const nEq = DC_SLOTS.filter(([k]) => DC.slots[k].id).length, nB = dcBuffOn().length + (dcTwin() ? 1 : 0), nD = dcDebuffOn().length;
@@ -746,7 +760,7 @@ function dcRender() {
           : `<label><span>Enemy</span><input list="dl-foe" data-dfoe value="${esc(DC.foe)}" placeholder="Type or pick…"></label>
           ${qs.length ? `<label class="s"><span>Level</span><select data-dlvl>${lvOpts}</select></label><label class="w"><span>Quest</span><select data-dq>${qOpts}</select></label>` : ''}`}</div>
         ${foeBox}
-        ${slayN ? `<label class="dcchk" title="Slayer weapons deal 10% more to their family (game code: 0x5aa4fc). Which family each enemy belongs to is not mapped yet."><input type="checkbox" data-dslay${DC.slayer ? ' checked' : ''}> Enemy is ${/^[AEIOU]/.test(slayN) ? 'an' : 'a'} ${esc(slayN)} (Slayer +10%)</label>` : ''}</div>
+        ${KILLER_NAMES[foe?.fam] ? `<p class="sub">Family: ${KILLER_NAMES[foe.fam]}${dcKills(c, foe) ? ' · <b class="dcok">Slayer +10%</b>' : c.slay ? ` · Your weapon slays ${KILLER_NAMES[c.slay]}` : ''}</p>` : ''}</div>
       <div class="dcbox">${why ? `<div class="dch"><h3>Damage</h3></div><p class="sub">${why}</p>` : dcResHtml(c, res, sk)}</div>
     </aside></div>`;
   if (oldTop && el.querySelector('.dcpl')) el.querySelector('.dcpl').scrollTop = oldTop;
@@ -756,7 +770,7 @@ function dcRender() {
   // the picker: typing only redraws the list, so the text box keeps the cursor
   const wirePick = () => {
     const h = el.querySelector('.dcph'); if (!h || !DCP) return;
-    const k = DCP.k, set = v => { DC.slots[k] = v; DCP = null; re(); };
+    const k = DCP.k, set = v => { DC.slots[k] = v; DCP = null; dcAcOff(k); re(); };
     h.querySelectorAll('[data-dpo]').forEach(a => a.onclick = () => { const o = DCI.items.find(y => dcOwnKey(y) === a.dataset.dpo); if (o) set(dcOwnSlot(o)); });
     h.querySelectorAll('[data-dpi]').forEach(a => a.onclick = () => set({...dcEmpty(), id: a.dataset.dpi}));
     h.querySelectorAll('[data-dpf]').forEach(b => b.onclick = () => { DCP.f = b.dataset.dpf; h.innerHTML = dcPickHtml(k); wirePick(); });
@@ -808,7 +822,6 @@ function dcRender() {
   q('[data-dmon]', i => i.onchange = () => { if (D.calc?.mons?.[i.value.trim()]) { DC.mfoe = i.value.trim(); DC.mlv = 0; } re(); });
   q('[data-dmlv]', i => i.onchange = () => { DC.mlv = Math.trunc(+i.value) || 0; re(); });
   q('[data-dlvl]', s => s.onchange = () => { DC.lv = +s.value; re(); });
-  q('[data-dslay]', s => s.onchange = () => { DC.slayer = s.checked; re(); });
   q('[data-dsk]', b => b.onclick = () => { DC.sk = b.dataset.dsk; re(); });
   q('[data-dskt]', b => b.onclick = () => {
     // the other tab opens on the skill last used there
@@ -818,7 +831,6 @@ function dcRender() {
     if (to) { DC.sk = to.key; re(); }
   });
   q('[data-ocr]', b => b.onclick = () => ocrRun(b.dataset.ocr === 'clip'));
-  q('[data-dund]', s => s.onchange = () => { DC.undead = s.checked; re(); });
   q('[data-dtwin]', s => s.onchange = () => { DC.twin = s.checked; re(); });
   q('[data-dbuf]', s => s.onchange = () => { if (s.value) DC.buf[s.dataset.dbuf] = s.value; else delete DC.buf[s.dataset.dbuf]; re(); });
   q('[data-ddbf]', s => s.onchange = () => { DC.dbf = DC.dbf || {}; if (s.value) DC.dbf[s.dataset.ddbf] = s.value; else delete DC.dbf[s.dataset.ddbf]; re(); });
@@ -875,7 +887,8 @@ function dcPhysRes(c, foe, pick, sk) {
       <div>Base = ${num(A.atk)} − 0.5 × ${foe.B80 !== foe.VIT ? `(VIT ${foe.VIT} − ${foe.VIT - foe.B80} Debuffs)` : `VIT ${foe.VIT}`} = ${num(e0.base)}</div>
       <div>m = 0.01 × (your ${e0.kind} + the skill's ${e0.kind}${e0.elem ? ` + your ${e0.elem} + the skill's ${e0.elem}` : ''} − the part's values for both${dcElemDown(e0.elem) ? ` + ${dcElemDown(e0.elem)} (${e0.elem} Defence Debuff)` : ''}), kept between −0.5 and +1</div>
       <div>Damage = Base × (1 + m), at most 9,999 · Critical × 1.5 · Then n or n − 1</div>${dcTwin() ? `
-      <div>Then + the whole part of ${dcTwin()}% of it (Twin Blades)${DC.slayer ? ' and + 10% (Slayer)' : ''}</div>` : ''}
+      <div>Then + the whole part of ${dcTwin()}% of it (Twin Blades)</div>` : ''}${dcKills(c, foe) ? `
+      <div>Then + 10% of it (Slayer)</div>` : ''}
       <div>Then the skill's multiplier: ${esc(dcMultTxt(sk))} (whole part, at most 9,999)</div>${(sk.dm.h || 1) > 1 ? `
       <div>Each hit rolls its own critical: a critical hit counts as landed and gets the same multiplier, so with some critical and some normal hits the total is the sum of each hit's own value</div>` : ''}</div>`};
 }
@@ -902,14 +915,13 @@ function dcMagicRes(c, foe, pick, sk) {
     const pn = D.calc?.pn?.[pick.sk]?.[i];
     return {n: pn || (i === 0 ? 'Whole Body' : 'Part ' + (i + 1)), r: rtxt, m: h.m, h: 1, a: h.lo === h.n ? fmtN(h.n) : fmtN(h.lo) + '–' + fmtN(h.n), b: null};
   });
-  const holyBox = e0.holy ? `<label class="dcchk" title="Holy Light uses the full formula only on targets of type 9 (Undead, the same family number as Slayer weapons); on any other target it deals its power × (1 + m). Game code: 0x58f3e8 / 0x5ab9f8"><input type="checkbox" data-dund${DC.undead ? ' checked' : ''}> Enemy is Undead</label>` : '';
-  const formula = e0.holy && !DC.undead
+  const formula = e0.holy && foe.fam !== 9
     ? `<div>Holy Light on a target that is not Undead: Damage = Power ${sk.dm.p} × (1 + m) = ${num(e0.base * (1 + e0.m))} (your MAG does not count)</div>`
     : `<div>Base = (MAG ${fmtN(c.magB)} − enemy SPR ${foe.SPR}${foe.M40 !== foe.SPR ? ` + ${foe.SPR - foe.M40} (Debuffs)` : ''}) × ${G.f} + Power ${sk.dm.p}, kept between ${G.lo} × Power and ${fmtN(G.hi)} × Power = ${num(e0.base)}</div>
       <div>Damage = Base × (1 + m), at most 9,999</div>`;
   const tiles = [['Power', sk.dm.p], ['Your MAG', fmtN(c.magB), c.magB !== c.menuMag ? `MAG on the Status screen: ${fmtN(c.menuMag)}` : ''],
     ['Enemy SPR', `${foe.SPR}${foe.M40 !== foe.SPR ? ` → ${foe.M40}` : ''}`]];
-  return {tiles, parts: rows, extra: holyBox, line: `Multiplier ${dcMultTxt(sk).replace(' (random)', '')} · MP ${sk.mp}`, det: `<p class="sub">One hit of ${esc(sk.n)}, with the buffs you chose and no other statuses. Spells cannot be critical hits or be blocked
+  return {tiles, parts: rows, line: `Multiplier ${dcMultTxt(sk).replace(' (random)', '')} · MP ${sk.mp}`, det: `<p class="sub">One hit of ${esc(sk.n)}, with the buffs you chose and no other statuses. Spells cannot be critical hits or be blocked
       (game code: runtime effects 12, 19 and 20 are queued, not 13 or 14 — <code>0x58da64</code>); effect 19 (<code>0x58a508</code>) rolls the same hit chance as weapons. The body part's element value changes the damage.</p>
     <div class="fbox"><div>MAG = MAG ATK ${fmtN(c.mag)} (weapon and accessories) + INT ${c.st.INT} = ${fmtN(c.menuMag)}${c.magB !== c.menuMag ? ` · With Buffs ${fmtN(c.magB)}` : ''}</div>${formula}
       <div>m = ${G.k} × (your Magic + the spell's Magic + your ${e0.elem} + the spell's ${e0.elem} − the part's values for both${dcElemDown(e0.elem) ? ` + ${dcElemDown(e0.elem)} (${e0.elem} Defence Debuff)` : ''}), kept between ${G.mlo} and +${G.mhi}</div>
@@ -925,9 +937,9 @@ function dcResHtml(c, r, sk) {
     ${p ? `<div class="dcbig"><div><span>${esc(p.n)}${p.h > 1 ? ` · ${p.h} Hits` : ''}</span><b>${p.a}</b></div>${p.b ? `<div class="cr"><span>Critical</span><b>${p.b}</b></div>` : ''}</div>
       ${p.l ? dcMore(`<div class="dcfew"><div>${p.l[0]}</div><div>${p.l[1]}</div></div>`, 'If Fewer Hits Land') : ''}` : ''}
     <div class="dct3">${r.tiles.map(([n, v, t]) => `<div${t ? ` title="${esc(t)}"` : ''}><span>${n}</span><b>${v}</b></div>`).join('')}</div>
-    ${hp}${r.extra || ''}
+    ${hp}
     ${P.length > 1 ? `<div class="dcparts">${P.map((x, j) => `<button data-dpart="${j}"${j === i ? ' class="on"' : ''} title="${esc(x.r || 'No resistances')}"><span>${esc(x.n)}</span><em class="${x.m > 0 ? 'weak' : x.m < 0 ? 'strong' : ''}">${x.m > 0 ? '+' : ''}${dcNum(x.m * 100, 0)}%</em><b>${x.a}</b></button>`).join('')}</div>` : ''}
-    ${dcMore(`<p class="sub">Uses: ${esc(r.line)}</p>${r.det}<p class="note">Not included: combo bonus, statuses and passives other than the ones chosen here, Slayer (unless checked), extra effects of skills, Magic Damage Up statuses (no player skill gives them). The enemy's level in each quest is read from the quest's enemy table (<code>ene_grp</code> row 521, 4th value; game code <code>0x23e964</code> → <code>0x23d884</code> → <code>0x3a41a4</code>).</p>`, 'How It Is Worked Out')}`;
+    ${dcMore(`<p class="sub">Uses: ${esc(r.line)}</p>${r.det}<p class="note">Not included: combo bonus, statuses and passives other than the ones chosen here, extra effects of skills, Magic Damage Up statuses (no player skill gives them). The enemy's level in each quest is read from the quest's enemy table (<code>ene_grp</code> row 521, 4th value; game code <code>0x23e964</code> → <code>0x23d884</code> → <code>0x3a41a4</code>).</p>`, 'How It Is Worked Out')}`;
 }
 // the passives in one line; the list to change them opens under it
 function dcPassHtml(c) {
