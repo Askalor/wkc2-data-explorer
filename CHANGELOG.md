@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Tabs**, as in a web browser: + (Ctrl + T) opens a new one, and a middle click or Ctrl + click on any link opens it in a tab behind the current one. Each tab keeps its place, filters and its own Back and Forward. Drag to reorder, middle click or Ctrl + W to close, Ctrl + Shift + T to reopen, Ctrl + Tab to switch.
 - **Aggro Window** (overlay): how much aggro each player has on the enemy you are targeting, highest first, read live from the game. Each bar is split in the two kinds of aggro: the one that falls slowly, then, lighter, the one that falls fast.
 - **Damage Meter** and **Aggro Window**: Bar Style (Classic, Glass, Slim, Slanted, Fade, Knight, Neon, Capsule, Aurora) and Light (six lights inside the bars, two of them moving) and Effects (Trail, Edge Runner, Flow, Sparks, Leader, Hit Flash, Mist, Bright End, Stars, Rolling Numbers: any number of them, over any style), and My Color, a fixed color for your own bar in both windows, in the settings of each window.
 - **3D Maps (Test)**: houses, trees, statues and rocks cast shadows, with the direction and color of the map's own light, and water mirrors the scene around it.

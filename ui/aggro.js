@@ -35,7 +35,7 @@ function aggroUI(el) {
 // ---------- page in the app ----------
 if (typeof P !== 'undefined') {
   P.aggroWindow = () => {
-    crumbs([['Overlays', '#/'], ['Aggro Window', '#/tools/aggro']]);
+    crumbs([['Overlays', '#/'], ['Aggro Window', '#/tools/aggrowin']]);
     setTimeout(() => {
       const el = $('#agbox');
       if (!el) return;

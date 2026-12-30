@@ -326,7 +326,7 @@ const NAV = [
   {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather'], ['Enemies', '#/enemies'], ['Quests', '#/quests']]},
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Overlays', i: 'layers', items: [['Wishlist', '#/wishlist'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy'], ['Aggro Window', '#/tools/aggro']]},
+  {t: 'Overlays', i: 'layers', items: [['Wishlist', '#/wishlist'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy'], ['Aggro Window', '#/tools/aggrowin']]},
   {t: 'Tools', i: 'tool', items: [['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer', 'Beta'], ['Skill Tree', '#/tools/skilltree'], ['Combos', '#/tools/combos'], ['Town Calculator', '#/tools/georama']]},
   {t: 'Misc', i: 'file', items: [['Game Formulas', '#/tools/formulas'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
@@ -392,7 +392,7 @@ P.home = () => {
     ${card('#/wishlist', icon('star'), 'Wishlist', 'What You Want to Make and the Materials Still Missing')}
     ${card('#/tools/meter', icon('tool'), 'Damage Meter', 'Who Dealt, Took and Healed How Much, While You Play')}
     ${card('#/tools/enemy', icon('tool'), 'Enemy Window', 'Level, HP and Body Parts of Your Target, While You Play')}
-    ${card('#/tools/aggro', icon('tool'), 'Aggro Window', 'How Much Aggro Each Player Has on Your Target, While You Play')}
+    ${card('#/tools/aggrowin', icon('tool'), 'Aggro Window', 'How Much Aggro Each Player Has on Your Target, While You Play')}
   </div>
   ${sec('Tools', '', 'var(--violet)')}<div class="cards">
     ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
@@ -2616,7 +2616,7 @@ function route() {
       : a === 'tools' && b === 'skilltree' ? P.skillTree()
       : a === 'tools' && b === 'meter' ? P.meter()
       : a === 'tools' && b === 'enemy' ? P.enemyWindow()
-      : a === 'tools' && b === 'aggro' ? P.aggroWindow()
+      : a === 'tools' && b === 'aggrowin' ? P.aggroWindow()
       : a === 'tools' && b === 'aggro' ? P.aggro()
       : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()
@@ -2628,6 +2628,7 @@ function route() {
   }
   $('#view').innerHTML = html;
   $('#view').scrollTop = 0;
+  if (typeof tabsDraw === 'function') tabsDraw();
 }
 // ======================================================================
 // back / forward (own history stack, so the buttons know when to be enabled)
@@ -2668,9 +2669,9 @@ window.addEventListener('hashchange', () => {
   if (!m && h !== NAVH.cur) { NAVH.back.push({h: NAVH.cur, s: navState()}); NAVH.fwd = []; }
   NAVH.moving = null; NAVH.cur = h;
   navButtons();
-  if (m) { NAVR = m.s; Object.assign(TABS, m.s.tabs); EDROP = m.s.drop ? {...m.s.drop} : null; }
+  if (m?.s) { NAVR = m.s; Object.assign(TABS, m.s.tabs); EDROP = m.s.drop ? {...m.s.drop} : null; }
   try { route(); } finally { NAVR = null; }
-  if (m) navRestore(m.s);
+  if (m?.s) navRestore(m.s);
 });
 $('#back').innerHTML = icon('left', 'currentColor');
 $('#fwd').innerHTML = icon('right', 'currentColor');
@@ -2736,6 +2737,7 @@ $('#openbtn').onclick = () => { location.hash = '#/'; location.reload(); };     
 const GAME_VER = {US: 'US Version', EU: 'European Version', JP: 'Japanese Version'};
 async function showSetup(err, ver) {
   D = null; renderFoot(); crumbs([]);
+  if (typeof tabsDraw === 'function') tabsDraw();
   $('#openbtn').hidden = true;
   const vs = await API.get_versions();
   $('#view').innerHTML = `<div class="setup vers"><h1>Choose the Game Version</h1>
