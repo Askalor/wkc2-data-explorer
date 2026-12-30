@@ -382,7 +382,10 @@ Enemies return 0 for all five (`0xc1ea28`…). Target `+212` (evasion bonus) is 
 - **What a reaction interrupts** (`0x25afac`, 2026-12-29). Unit `+0x242` = id of the action it is executing (written by `0x247b60` and, while casting, `0x25a004`; record from `0x26901c`).
   - Executing an action and size above 0 → no reaction (`0x25cb3c`…`0x25cb58`), unless the hit gives Paralysis, Sleep, Shackle or KO (mask 0x36 of the record's status bits, `0x25c9ec`…`0x25ca34`; bits at `0x1417020`). Confirmed. This is why large enemies are not seen to stagger.
   - Size 0: an attack that is part of a combo always interrupts (record bit 36 = attacker's action flag 2, set when it has more than one command, `0x2702c8`). A single attack interrupts a cast (unit `+0x240` bit 0x40, always set by `0x25a004`)
-    and an action whose record has flag 4 of `+0x86`, set when its phase (`+0xc2`) is 2 or it ended (`0x271b34`) — Likely "after the hit came out". A motion with flag 0x100 / 0x200 of its record `+0x32` is never interrupted.
+    but not an action that is coming out: that needs flag 4 of the record's `+0x86`, set only when the shared state of the action (`+0xc2`, from byte `+5` of the 8-byte entry `0x577794`) is 2 = refused (`0x271b34`) or when it is over. Confirmed.
+    States: 1 accepted (`0x58675c`, `0x5819e0`), 2 refused, 3 results written (`0x57f1d8`, `0x588900`), 4 cancelled (`0x57f2e4`, `0x588064`). A motion with flag 0x100 / 0x200 of its record `+0x32` is never interrupted.
+  - **Knockback / Down** (levels 3 and 4, 1 s; both use the time of Knockback): when a single command is about to be carried out (`0x586550`), a user with either is refused (state 2, dropped by `0x57ef24`), except commands with the effect `0xb84b6513` (`0x4263a4`).
+    It also ends チャージ and 魔法詠唱. A combo (`0x581798`) only looks at コンボ封印. Confirmed (code), not tested in game.
   - The interrupted action is cancelled (`0x25cd00`…`0x25cd70`: flag 4 of `+0x34`, `0x23973c`).
 - Models can switch reactions off with `SET_FLAG "NOT_DMG_REACTION"` / `"NOT_REACTION_IN_ACTION"` in their `.cfg` (`0x1e7180`); none of 32 enemy models checked has them (not every model was looked at). Most have the motions 小ダメ, 中ダメ, 大ダメ, 吹飛 / 一時ダウン.
 

@@ -2216,11 +2216,11 @@ P.stagger = () => {
       {l: 'Enemy Size', v: r => r.z, h: r => STG_WHO[r.z]}], atk,
       {sort: 0, ph: 'Find an enemy or an attack', limit: 40, filter: {fn: (r, v) => r.z === +v, opts: [['', 'Every Size'], ...STG_WHO.map((n, i) => [String(i), n])]}})}
     ${sec('What a Stagger Interrupts', '', 'var(--violet)')}
-    ${tb(['Target', 'While Casting', 'While Attacking', 'Otherwise'], [['<b>You and Small Enemies</b>', 'Interrupted', 'Interrupted by a combo. By a single attack, only after the hit has come out <span class="pill">Likely</span>', 'Flinches'],
+    ${tb(['Target', 'While Casting', 'While Attacking', 'Otherwise'], [['<b>You and Small Enemies</b>', 'Interrupted', 'Interrupted by a combo, never by a single attack', 'Flinches'],
       ['<b>Your Knight and Large Enemies</b>', 'Not interrupted', 'Not interrupted', 'Flinches']])}
-    <p class="sub">Paralysis, Sleep, Shackle and KO interrupt every size.</p>
+    <p class="sub">Paralysis, Sleep, Shackle and KO interrupt every size. For about a second after a ${stgName(3)} or ${stgName(4)} reaction (Knockback or Down), an attack or spell about to begin is cancelled, whatever the size.</p>
     <p class="note">Read from the game code. Level of an attack: <code>battle_cmd</code> row <code>690</code> with the size tables (<code>0x5a59d8</code>; size = <code>chara_visual</code> row <code>330</code>). Chance to ignore it: <code>0x5a69b0</code>.
-      Reaction: <code>0x26767c</code>. What is interrupted: <code>0x25afac</code>. The attacks of each enemy are the ones its AI script can choose (<code>/data/rc/script/think_v5</code>). Not tested in game yet.</p>`);
+      Reaction: <code>0x26767c</code>. What is interrupted: <code>0x25afac</code>, <code>0x586550</code>. The attacks of each enemy are the ones its AI script can choose (<code>/data/rc/script/think_v5</code>). Not tested in game yet.</p>`);
 };
 const fPct = (x, d = 2) => (Math.round(x * 100 * 10 ** d) / 10 ** d) + '%';
 // damage formula of a skill (its HPダメージ effect): stat weights (row 180, × battle_base 0x9fdcef7b) or, for a spell,
