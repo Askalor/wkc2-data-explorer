@@ -1,4 +1,4 @@
-/* the small windows over the game that share ui/panel.js: Damage Meter and Enemy */
+/* the small windows over the game that share ui/panel.js: Damage Meter, Enemy and Aggro */
 :root{--bg:#11151d;--line:#262e3e;--text:#e7e9ee;--mute:#8b93a5;--dim:#5f6779;--green:#3fbf7f;--gold:#e0b45c;--red:#e5675a}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}

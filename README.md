@@ -54,7 +54,7 @@ The app is **read-only**: it never modifies game files. Editing support (a moddi
 - **Skills** — every skill wheel with the damage formula of each skill, plus Buffs and Debuffs.
 - **Georama** — residents, houses, job, scenery and foundation parts, Polyn costs, statue bonuses and packs.
 - **Crafting recipes** — results, materials, required upgrade level (e.g. *Adamant Greathammer +5*) and cost.
-- **Overlays** — the wishlist, a **Damage Meter** (damage, damage taken, healing and MP of each player) and an **Enemy Window** (level, HP and body parts of your target), small windows over the game.
+- **Overlays** — the wishlist, a **Damage Meter** (damage, damage taken, healing and MP of each player), an **Enemy Window** (level, HP and body parts of your target) and an **Aggro Window** (aggro of each player on your target), small windows over the game.
 - **Three versions** — US, European and Japanese, chosen when the app opens and kept separate.
 - **Tools and Misc**
   - **Damage Calculator** — your equipment, stats, a skill and an enemy at its quest level: hit, critical and damage on each body part.
@@ -192,6 +192,7 @@ Highlights — see [docs/ROADMAP.md](docs/ROADMAP.md) for the full list.
 - [x] Live inventory from RPCS3, Wishlist and overlay
 - [x] Damage Meter over the game
 - [x] Enemy Window over the game (level, HP, body parts)
+- [x] Aggro Window over the game (aggro of each player on your target)
 - [ ] Map viewer with spawn and gathering positions
 - [ ] Compare two versions of the game data (e.g. original vs. modded)
 - [ ] Editing and repacking — a modding toolkit

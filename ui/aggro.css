@@ -1,0 +1,10 @@
+/* Aggro: its window over the game (aggro.html) and its page in the app */
+.ag{padding:0 7px 7px}
+.ag-n{padding:3px 8px 6px;font-weight:700;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-l{position:relative}
+/* the rows slide to their new place when the order changes */
+.ag-p{position:absolute;left:0;right:0;height:2em;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 8px;border-radius:3px;overflow:hidden;background:#1a202c;font-weight:700;transition:top .25s}
+.ag-p i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;transition:width .15s}
+.ag-p span,.ag-p b{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-p b{flex:none;font-variant-numeric:tabular-nums}
+.ag-none{color:var(--dim);padding:5px 8px}

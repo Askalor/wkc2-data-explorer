@@ -34,7 +34,7 @@ from core.vfs import GameFS, find_usrdir, read_sfo       # noqa: E402
 from core.live import (LiveReader, keep_on_top, set_opacity, hotkey_thread, tool_window, allow_focus,  # noqa: E402
                        window_rect, move_window, monitor_of, bring_front, cursor_pos, set_rect)
 from core import wishlist                      # noqa: E402
-from core import foe, meter                    # noqa: E402
+from core import aggro, foe, meter                    # noqa: E402
 
 _APPDATA = os.environ.get('APPDATA') or os.path.expanduser('~')
 CONF_DIR = os.path.join(_APPDATA, 'WKC2DataExplorer')
@@ -47,6 +47,7 @@ OV_TITLE, OV_W, OV_H, OV_HEAD = 'WKC2 Overlay', 300, 320, 38    # overlay window
 OV_MIN, OV_MAX = (240, 160), (900, 1000)                         # sizes the player can drag it to
 DM_TITLE, DM_W, DM_H = 'WKC2 Damage Meter', 300, 420              # the damage meter's window: its height is the most it grows to
 EN_TITLE, EN_W, EN_H = 'WKC2 Enemy', 300, 420                     # the enemy window: the same
+AG_TITLE, AG_W, AG_H = 'WKC2 Aggro', 300, 420                     # the aggro window: the same
 WE_TITLE, WE_W, WE_H = 'WKC2 Wishlist', 560, 600                  # the wishlist window opened by the overlay's +
 
 
@@ -292,7 +293,9 @@ class Api:
         self._dmp.fit_h = 120
         self._enp = Panel(self, 'enemy', EN_TITLE, (EN_W, EN_H), False, ['l', 24, 'b', 200])
         self._enp.fit_h, self._enp.whole = 76, True
-        self._foe = None                             # the enemy window's reader
+        self._agp = Panel(self, 'aggro', AG_TITLE, (AG_W, AG_H), False, ['r', 24, 'b', 200])
+        self._agp.fit_h, self._agp.whole = 76, True
+        self._foe = self._aggro = None               # the readers of the enemy and aggro windows
         self._feed, self._names = None, ({}, {}, {}, {})     # damage meter: its reader; names of quests, skills and enemies; bosses
 
     # ---------- settings ----------
@@ -454,9 +457,13 @@ class Api:
     def enemy_view(self):
         return self._foe.view() if self._foe else dict(state='unsupported', foe=None)
 
-    # ---------- what the damage meter and the enemy window share (ui/panel.js); key: meter or enemy ----------
+    # ---------- aggro window (core/aggro.py): the targeted enemy's hate for each player ----------
+    def aggro_view(self):
+        return self._aggro.view() if self._aggro else dict(state='unsupported', foe=None)
+
+    # ---------- what the damage meter, the enemy and the aggro window share (ui/panel.js); key: meter, enemy or aggro ----------
     def _panel(self, key):
-        return self._enp if key == 'enemy' else self._dmp
+        return dict(enemy=self._enp, aggro=self._agp).get(key, self._dmp)
 
     def panel_settings(self, key):
         p = self._panel(key)
@@ -675,8 +682,8 @@ class Api:
 
     def _overlay_loop(self):
         """every second: show the overlays that are on while the game is on screen, hide them otherwise"""
-        while any(p.win is not None for p in (self._ovp, self._dmp, self._enp)):
-            for p in (self._ovp, self._dmp, self._enp):
+        while any(p.win is not None for p in (self._ovp, self._dmp, self._enp, self._agp)):
+            for p in (self._ovp, self._dmp, self._enp, self._agp):
                 try:
                     with self._live_lock:
                         allowed = self._conf.get('live', True) and not self._hidden
@@ -1194,7 +1201,8 @@ def _overlay(webview, api, main_window):
         sw, sh = webview.screens[0].width, webview.screens[0].height
     except Exception:
         sw, sh = 1920, 1080
-    for p, page, x0 in ((api._ovp, 'overlay.html', None), (api._dmp, 'meter.html', 24), (api._enp, 'enemy.html', 24)):
+    for p, page, x0 in ((api._ovp, 'overlay.html', None), (api._dmp, 'meter.html', 24), (api._enp, 'enemy.html', 24),
+                        (api._agp, 'aggro.html', None)):
         w, h = p.dims()
         h = OV_HEAD if p.get('small', False) else h if p.fit_h is None else p.fit_h
         x, y = sw - w - 24 if x0 is None else x0, 90
@@ -1223,8 +1231,8 @@ def _overlay(webview, api, main_window):
     api._we.events.closed += we_closed
 
     def closed():
-        wins = (api._ovp.win, api._dmp.win, api._enp.win, getattr(api, '_we', None))
-        api._ovp.win = api._dmp.win = api._enp.win = api._we = None
+        wins = (api._ovp.win, api._dmp.win, api._enp.win, api._agp.win, getattr(api, '_we', None))
+        api._ovp.win = api._dmp.win = api._enp.win = api._agp.win = api._we = None
         for w_ in wins:
             try:
                 w_ and w_.destroy()
@@ -1239,6 +1247,10 @@ def _overlay(webview, api, main_window):
     api._foe = foe.Feed(lambda: api._conf.get('live', True) and api._enp.get('', False),
                         lambda: (api._dd or {}).get('foe'))
     api._foe.start()
+    api._aggro = foe.Feed(lambda: api._conf.get('live', True) and api._agp.get('', False),
+                          lambda: (api._dd or {}).get('foe'),
+                          lambda read: aggro.Aggro(read, lambda: dict(api._feed.m.tint)))
+    api._aggro.start()
 
 
 if __name__ == '__main__':

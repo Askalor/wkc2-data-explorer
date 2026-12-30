@@ -1,6 +1,6 @@
 'use strict';
 // ======================================================================
-// The small windows over the game that share one look: Damage Meter (meter.html) and Enemy (enemy.html): title bar,
+// The small windows over the game that share one look: Damage Meter (meter.html), Enemy (enemy.html) and Aggro (aggro.html): title bar,
 // settings, size, corner grip. panelWindow(key, title, ui, extra): ui has show(v), live(v), height(), every (ms).
 // ======================================================================
 const $ = s => document.querySelector(s);

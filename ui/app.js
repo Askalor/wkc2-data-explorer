@@ -326,7 +326,7 @@ const NAV = [
   {t: 'World', i: 'globe', items: [['Maps', '#/maps'], ['Gathering Points', '#/gather'], ['Enemies', '#/enemies'], ['Quests', '#/quests']]},
   {t: 'Skills', i: 'book', items: [['Sword', '#/skills/1'], ['Longsword', '#/skills/2'], ['Axe', '#/skills/3'], ['Spear', '#/skills/4'], ['Bow', '#/skills/5'], ['Staff', '#/skills/6'], ['Elemental Magic', '#/skills/7'], ['Divine Magic', '#/skills/8'], ['Buffs', '#/skills/buffs'], ['Debuffs', '#/skills/debuffs']]},
   {t: 'Georama', i: 'house', items: [['Town Stats', '#/georama/stats'], ['Georama Levels', '#/georama/levels'], ['Residents', '#/georama/residents'], ['Houses', '#/georama/houses'], ['Job Parts', '#/georama/jobs'], ['Scenery Parts', '#/georama/scenery'], ['Foundation Parts', '#/georama/foundation'], ['Statues', '#/georama/statues']]},
-  {t: 'Overlays', i: 'layers', items: [['Wishlist', '#/wishlist'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy']]},
+  {t: 'Overlays', i: 'layers', items: [['Wishlist', '#/wishlist'], ['Damage Meter', '#/tools/meter'], ['Enemy Window', '#/tools/enemy'], ['Aggro Window', '#/tools/aggro']]},
   {t: 'Tools', i: 'tool', items: [['Damage Calculator', '#/tools/damage'], ['Damage Optimizer', '#/tools/optimizer', 'Beta'], ['Skill Tree', '#/tools/skilltree'], ['Combos', '#/tools/combos'], ['Town Calculator', '#/tools/georama']]},
   {t: 'Misc', i: 'file', items: [['Game Formulas', '#/tools/formulas'], ['Aggro', '#/tools/aggro'], ['3D Print', '#/tools/print'], ['Model Export', '#/tools/export'], ['3D Maps (Test)', '#/tools/map3d/g01'], ['Loaded Files', '#/tools/files'], ['Table Inspector', '#/tools/inspector']]},
 ];
@@ -392,6 +392,7 @@ P.home = () => {
     ${card('#/wishlist', icon('star'), 'Wishlist', 'What You Want to Make and the Materials Still Missing')}
     ${card('#/tools/meter', icon('tool'), 'Damage Meter', 'Who Dealt, Took and Healed How Much, While You Play')}
     ${card('#/tools/enemy', icon('tool'), 'Enemy Window', 'Level, HP and Body Parts of Your Target, While You Play')}
+    ${card('#/tools/aggro', icon('tool'), 'Aggro Window', 'How Much Aggro Each Player Has on Your Target, While You Play')}
   </div>
   ${sec('Tools', '', 'var(--violet)')}<div class="cards">
     ${card('#/tools/damage', icon('tool'), 'Damage Calculator', 'Hit, Critical and Damage Against an Enemy')}
@@ -2615,6 +2616,7 @@ function route() {
       : a === 'tools' && b === 'skilltree' ? P.skillTree()
       : a === 'tools' && b === 'meter' ? P.meter()
       : a === 'tools' && b === 'enemy' ? P.enemyWindow()
+      : a === 'tools' && b === 'aggro' ? P.aggroWindow()
       : a === 'tools' && b === 'aggro' ? P.aggro()
       : a === 'tools' && b === 'formulas' ? P.formulas()
       : a === 'tools' && b === 'files' ? P.files()

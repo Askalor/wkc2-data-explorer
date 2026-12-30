@@ -127,12 +127,8 @@ class Foe:
         self.cfp[k] = (tg, fp, dflt)
         return self.cfp[k]
 
-    def view(self, data):
-        """the targeted enemy, or the last one while nothing else is targeted; None without one.
-        data: D.foe of the app (names of enemies and parts, what breaking a part does)"""
-        self.away = self._guest(data)
-        if not self.away:
-            self.guest, self.rules = Guest(self.read), {}
+    def current(self):
+        """the object (its first bytes) of the targeted enemy, or of the last one while nothing else is targeted; None without one"""
         now = self._target()
         obj = self._object(now) if now else 0
         if obj:
@@ -142,6 +138,16 @@ class Foe:
         o = self.read(obj, 676) if obj else None
         if not o:
             self.cid = 0
+        return o
+
+    def view(self, data):
+        """the targeted enemy, or the last one while nothing else is targeted; None without one.
+        data: D.foe of the app (names of enemies and parts, what breaking a part does)"""
+        self.away = self._guest(data)
+        if not self.away:
+            self.guest, self.rules = Guest(self.read), {}
+        o = self.current()
+        if not o:
             return None
         base, hp = struct.unpack('>I', o[20:24])[0], struct.unpack('>I', o[48:52])[0]
         top, mtop = struct.unpack('>HH', o[672:676])
@@ -316,13 +322,13 @@ class Guest:
 
 
 class Feed(threading.Thread):
-    """reads the enemy 10 times a second while on() says so; view() is what the page shows"""
+    """reads the enemy 10 times a second while on() says so; view() is what the page shows. make: Foe, or core.aggro.Aggro"""
 
-    def __init__(self, on, data):
+    def __init__(self, on, data, make=Foe):
         super().__init__(daemon=True)
         self.on, self.data, self.state, self.now = on, data, 'off', None
         self.r = LiveReader()
-        self.f = Foe(lambda a, n: self.r.p.read(a, n) if self.r.p else None)
+        self.f = make(lambda a, n: self.r.p.read(a, n) if self.r.p else None)
 
     def run(self):
         check, err = 0, None
