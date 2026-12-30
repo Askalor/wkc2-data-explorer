@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Combos**: Build Your Own Combo (click the skills in order and see each hit, the total and whether the final hit comes), an optional Enemy (level and body part), and the bonus of each position under every skill.
 - **Stagger** (Misc): what decides a stagger, the chance to ignore it with each kind of armor, what every skill does to small and large enemies, what every enemy attack does to you and to your Knight, and what a stagger interrupts.
 - **Skills** and **Skill Tree**: the AC a skill costs inside a combo.
-- **Damage Optimizer**: Minimum HP and Minimum MP.
+- **Damage Optimizer**: Minimum HP and Minimum MP, Twin Blades and the four Seekers among the buffs. The Seekers are in the **Damage Calculator** too.
 - **Aggro Window** (overlay): how much aggro each player has on the enemy you are targeting, highest first, read live from the game. Each bar is split in the two kinds of aggro: the one that falls slowly, then, lighter, the one that falls fast.
 - **Damage Meter** and **Aggro Window**: Bar Style (Classic, Glass, Slim, Slanted, Fade, Knight, Neon, Capsule, Aurora) and Light (six lights inside the bars, two of them moving) and Effects (Trail, Edge Runner, Flow, Sparks, Leader, Hit Flash, Mist, Bright End, Stars, Rolling Numbers: any number of them, over any style), and My Color, a fixed color for your own bar in both windows. They are on the page of each window, with a simulated fight beside them.
 - **3D Maps (Test)**: houses, trees, statues and rocks cast shadows, with the direction and color of the map's own light, and water mirrors the scene around it.

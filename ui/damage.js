@@ -337,6 +337,7 @@ function dcChar() {
     if (r.b.hp?.k === 'atk') fs.push(r.b.hp.v);
   }
   const bf = dcBuffOn();
+  for (const x of bf) if (x.d.el) A[x.d.el] += x.b.v[0];
   const bHit = bf.reduce((t, x) => x.d.hit ? f32(t + x.d.hit[0] * f32(x.b.v[x.d.hit[1]] / 100)) : t, 0);
   const bCrit = bf.reduce((t, x) => x.d.crit ? f32(t + f32(x.b.v[x.d.crit[1]] / 100)) : t, 0);
   const r = {its, st, gear, lvb, pg, hpMax, mpMax, atk, mag, menuMag: mag + st.INT, menuAtk, pAtk, fs, hitB: f32(hitB + bHit), bHit, bf,
@@ -395,6 +396,10 @@ const DC_BUFF = {
   '命中率UP、回避率DOWN': {l: 'Hit Up, Evasion Down', ic: 'hit_up eva_down', hit: [1, 0]},
   '回避率UP、命中率DOWN': {l: 'Evasion Up, Hit Down', ic: 'eva_up hit_down', hit: [-1, 1]},
   'クリティカル率UP': {l: 'Critical Up', ic: '', crit: [1, 0]},
+  // the four Seekers: + value 1 to that element's attack in the damage block (0x59fe74), next to the weapon's own, so it also counts
+  // when a skill with no element takes the weapon's best one
+  '炎属性値UP': {l: 'Fire Attack Up', ic: '', el: 'Fire'}, '水属性値UP': {l: 'Water Attack Up', ic: '', el: 'Water'},
+  '風属性値UP': {l: 'Wind Attack Up', ic: '', el: 'Wind'}, '土属性値UP': {l: 'Earth Attack Up', ic: '', el: 'Earth'},
 };
 // the skills that apply each status, strongest first, one entry per name
 function dcBuffSkills() {
@@ -440,9 +445,9 @@ function dcBuffHtml(c) {
   const keys = Object.keys(DC_BUFF).filter(j => g[j]);
   return `<div class="dch"><h3>Buffs on You</h3>${dcTip('One skill per status: the same status does not stack (the stronger one stays), different statuses add up. Each % is taken from the value without buffs, then the flat value is added.')}</div>
     <div class="dcbfs">${keys.map(j => dcStRow(j, DC_BUFF[j], g[j], DC.buf[j], 'data-dbuf')).join('')}${dcTwinSkill() ? `<label class="dcbf${!dcTwinOk() ? ' off' : DC.twin ? ' on' : ''}"${dcTwinOk() ? '' : ' title="Needs a Sword, Cleaver or Shortsword"'}><span class="dcbi">${skIco(dcTwinSkill())}</span><input type="checkbox" data-dtwin${!dcTwinOk() ? ' disabled' : DC.twin ? ' checked' : ''}> <b>${esc(dcTwinSkill().n)}</b> <span class="sub">(${esc(dcTwinSkill().bf.find(b => b.j === '二刀流').a)}; ${dcTwinOk() ? 'Sword Skill' : 'Needs a Sword, Cleaver or Shortsword'})</span></label>` : ''}</div>
-    ${dcMore(`<p class="note">Only the buffs that change ATK, MAG, hit or critical. Game code: <code>0x565ce8</code> (which buffs stack),
+    ${dcMore(`<p class="note">Only the buffs that change ATK, MAG, hit, critical or an element. Game code: <code>0x565ce8</code> (which buffs stack),
       <code>0x59f620</code> / <code>0x59f4bc</code> (ATK), <code>0x59ef08</code> / <code>0x59ed8c</code> (MAG), <code>0x59ea94</code> / <code>0x59e9d0</code> (hit),
-      <code>0x59e760</code> (critical), <code>0x58fa98</code> → <code>0x5a2048</code> (Twin Blades: + the whole part of 30% of each physical hit, normal or critical, added like Slayer).${WEB ? '' : ' See <a href="#/skills/buffs">Buffs</a>.'}</p>`)}`;
+      <code>0x59e760</code> (critical), <code>0x59fe74</code> (element attack), <code>0x58fa98</code> → <code>0x5a2048</code> (Twin Blades: + the whole part of 30% of each physical hit, normal or critical, added like Slayer).${WEB ? '' : ' See <a href="#/skills/buffs">Buffs</a>.'}</p>`)}`;
 }
 // debuffs on the target (core.gamedata status_text, d = 1). The target's callback 0x59f2f4 lowers its defence B80
 // (DEF + VIT; monsters have DEF 0) by 0x59f06c and its magic defence M40 (MAG DEF + SPR) by 0x59eb1c: each amount =

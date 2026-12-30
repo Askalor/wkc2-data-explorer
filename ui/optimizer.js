@@ -47,7 +47,8 @@ const opItems = () => OP.goal !== 'skills', opTg = () => opItems() ? 'plain' : O
 // by one hit (value 5 = 1: Terra Firma, Full Brace) is left out: it does not last through a fight. So are the skills that
 // players cannot learn (Inspire, Dark Thrust, Bind Shot…: not in the skill menu, skReal)
 const OP_BUFF = {
-  ...Object.fromEntries(Object.entries(DC_BUFF).filter(([, d]) => (d.atk || d.mag || d.hit || d.crit)[0] > 0)),
+  ...Object.fromEntries(Object.entries(DC_BUFF).filter(([, d]) => d.el || (d.atk || d.mag || d.hit || d.crit)[0] > 0)),
+  '二刀流': {l: 'Twin Blades', ic: '', twin: 1},
   'クロックUP': {l: 'Haste', ic: '', haste: 1},
   ...DC_DEBUFF, '回避率DOWN': {k: 'eva', l: 'Evasion Down', ic: 'eva_down'}};
 function opBuffSkills() {
@@ -67,10 +68,10 @@ const opBufOf = () => OP.buf || {};      // the ones picked in the table; nothin
 let OPBC = {};
 function opBuffSum(c) {
   if (OPBC[c]) return OPBC[c];
-  const g = opBuffSkills(), o = {atk: [], mag: [], own: [], hit: 0, crit: 0, haste: 1, def: [], mdef: [], el: OP_RES.map(() => 0), eva: 0, n: 0, l: []};
+  const g = opBuffSkills(), o = {atk: [], mag: [], own: [], hit: 0, crit: 0, haste: 1, def: [], mdef: [], el: OP_RES.map(() => 0), eva: 0, n: 0, l: [], ela: [0, 0, 0, 0], tw: 0};
   for (const [j, key] of Object.entries(opBufOf())) {
-    const x = (g[j] || []).find(y => y.key === key), d = OP_BUFF[j]; if (!x) continue;
-    const v = x.b.v; o.n++; if (opBufShown(c, j)) o.l.push(x.n);
+    const x = (g[j] || []).find(y => y.key === key), d = OP_BUFF[j]; if (!x || d.twin && c !== x.c) continue;      // Twin Blades: only with a weapon of its own class
+    const v = x.b.v; o.n++; if (d.el) o.ela[['Fire', 'Water', 'Wind', 'Earth'].indexOf(d.el)] += v[0]; if (d.twin) o.tw = v[0]; if (opBufShown(c, j)) o.l.push(x.n);
     if (d.atk) o.atk.push([v[d.atk[1]], v[d.atk[2]] || 0]); if (d.mag) o.mag.push([v[d.mag[1]], v[d.mag[2]] || 0]);
     if (d.own) o.own.push([d.own[0] * v[d.own[1]], d.own[0] * (v[d.own[2]] || 0)]);
     if (d.hit) o.hit += v[d.hit[1]] / 100; if (d.crit) o.crit += v[d.crit[1]] / 100; if (d.haste) o.haste -= v[0] / 100;
@@ -223,7 +224,7 @@ function opDmg(b, s, R, int = b.st[2]) {
   let at = b0 + b.pAtk; for (const v of b.fs) at += Math.trunc(f32(f32(Math.trunc(b0) * f32(v / 100)) * f32(0.01)));      // Final Stand at full HP: stage 1 of 100
   at = f32(at + opPct(b.bf.atk, b0));
   if (s.df) { const d0 = b.def + S[1]; at = f32(d0 + opPct(b.bf.own, d0)); }      // Shield Splitter: DEF + VIT in place of everything
-  const add = s.r && s.r[0] !== 'hit', own = (x, y) => add || y ? Math.trunc(y ? f32(x + (add ? dcOwnAdd(s.r, x, OP_OWN) : 0) + dcSlay(x)) : x + dcOwnAdd(s.r, x, OP_OWN)) : x;
+  const add = s.r && s.r[0] !== 'hit', tw = b.bf.tw, own = (x, y) => { if (!add && !y && !tw) return x; let t = x + (add ? dcOwnAdd(s.r, x, OP_OWN) : 0); if (tw) t += Math.trunc(f32(x * f32(tw / 100))); if (y) t = f32(t + dcSlay(x)); return Math.trunc(t); };
   const kind = s.kind >= 0 ? s.kind : b.A[1] > b.A[0] && b.A[1] >= b.A[2] ? 1 : b.A[2] > b.A[0] ? 2 : 0;
   let e = s.ei; if (e < 0) { let best = 0; for (let j = 0; j < 4; j++) if (b.A[4 + j] > best) { best = b.A[4 + j]; e = j; } }
   const Q = opMerged(R, kind, e, b.kill), n = Q.n, W2 = Q.w, V = Q.vit, E = Q.eva, Z = Q.res;
@@ -437,7 +438,7 @@ function opBuild(B, w, set) {
   for (let j = 0; j < 6; j++) st[j] += w.st[j];
   for (const p of l) { for (let j = 0; j < 6; j++) st[j] += p.st[j]; atk += p.atk; mag += p.mag; hit += p.hit; crit += p.crit; g += p.g; def += p.def; res += p.res; hp += p.hp; mp += p.mp; }
   for (let j = 0; j < 6; j++) st[j] = Math.max(0, st[j]);
-  return {st, int: Math.max(0, B.st[2] + OP_INT * (st[2] - B.st[2])), def, res, hp, mp, atk: Math.max(0, atk), mag: Math.max(0, mag), hitB: hit / 100 + B.bf.hit, crit: 0.0078125 + crit / 255 + B.pCrit / 100 + B.bf.crit, A: w.A, pAtk: B.pAtk, fs: B.fs, ct: B.ct, bf: B.bf, g, kill: w.kill};
+  return {st, int: Math.max(0, B.st[2] + OP_INT * (st[2] - B.st[2])), def, res, hp, mp, atk: Math.max(0, atk), mag: Math.max(0, mag), hitB: hit / 100 + B.bf.hit, crit: 0.0078125 + crit / 255 + B.pCrit / 100 + B.bf.crit, A: B.bf.ela.some(v => v) ? w.A.map((v, j) => j > 3 ? v + B.bf.ela[j - 4] : v) : w.A, pAtk: B.pAtk, fs: B.fs, ct: B.ct, bf: B.bf, g, kill: w.kill};
 }
 const OP_ARMOR = ['sh', 'ar2', 'ar3', 'ar4', 'ar5'];
 const opShield = w => DC_SHIELD_TYPES.has(w.t);
@@ -1059,7 +1060,7 @@ function opRender() {
   q('[data-opk1]', r => r.onclick = () => { const k = r.dataset.opk1; OP.we = DC_ELEM.includes(k) ? k : ''; OP.wk = k && !OP.we ? k : ''; OP.tg = 'neutral'; opSave(); opRun(); });
   q('[data-opw]', b => b.onclick = () => { OPR.cls = +b.dataset.opw; opRender(); });
   q('[data-opcalc]', b => b.onclick = () => {
-    const x = opCurrent(), s = opState(); for (const [j, k] of Object.entries(opBufOf())) if (DC_BUFF[j]) s.buf[j] = k; else if (DC_DEBUFF[j]) s.dbf[j] = k; s.slots.w = x.w.sl;
+    const x = opCurrent(), s = opState(); for (const [j, k] of Object.entries(opBufOf())) if (OP_BUFF[j]?.twin) s.twin = true; else if (DC_BUFF[j]) s.buf[j] = k; else if (DC_DEBUFF[j]) s.dbf[j] = k; s.slots.w = x.w.sl;
     for (const [k] of DC_SLOTS) if (x.set[k]) s.slots[k] = x.set[k].sl;
     Object.assign(DC, {slots: s.slots, plv: s.plv, sup: {...s.sup}, pas: {...s.pas}, game: s.game, shot: null, tab: 'eq', buf: s.buf, dbf: s.dbf, sk: opCalcSkill(x)}); dcSave(); location.hash = '#/tools/damage';
   });
