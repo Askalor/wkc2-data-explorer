@@ -58,7 +58,7 @@ function meterUI(el) {
     if (m) S.menu = S.up = !S.menu;
     else if (f) { S.back = +f.dataset.q; S.fight = f.dataset.f; S.menu = false; }
     else if (t) { S.tab = t.dataset.t; S.menu = false; }
-    else if (o) { S.of = o.dataset.o; window.pywebview?.api.panel_pref('meter', 'of', S.of); }
+    else if (o) { S.of = o.dataset.o; if (!S.demo) window.pywebview?.api.panel_pref('meter', 'of', S.of); }
     else if (b) { S.back += +b.dataset.b; S.fight = ''; }
     else if (p) { const n = p.dataset.n; S.open.has(n) ? S.open.delete(n) : S.open.add(n); }
     else return;
@@ -93,7 +93,8 @@ if (typeof P !== 'undefined') {
       const ui = meterUI(el), here = () => document.body.contains(el);
       const tick = () => { if (here()) API.meter_view(...ui.ask()).then(v => { if (here()) { ui.show(v); setTimeout(tick, 500); } }).catch(() => setTimeout(tick, 2000)); };
       const set = o => { $('#dmon').checked = o.on; $('#dmop').value = o.opacity; $('#dmopv').textContent = o.opacity + '%'; ui.prefs(o); };
-      API.panel_settings('meter').then(o => { set(o); barPicker($('#dmbars'), o, (k, v) => API.panel_pref('meter', k, v).then(set)); });
+      const demo = barPreview($('#dmdemo'), meterUI, here), all = o => { set(o); demo(o); };
+      API.panel_settings('meter').then(o => { all(o); barPicker($('#dmbars'), o, (k, v) => API.panel_pref('meter', k, v).then(all)); });
       $('#dmon').onchange = e => API.panel_pref('meter', 'on', e.target.checked).then(set);
       $('#dmop').oninput = e => { $('#dmopv').textContent = e.target.value + '%'; };
       $('#dmop').onchange = e => API.panel_pref('meter', 'opacity', +e.target.value);
@@ -102,6 +103,7 @@ if (typeof P !== 'undefined') {
     return page(`<h1>Damage Meter</h1>
       <div class="wlhead"><label><input type="checkbox" id="dmon"> Show Over the Game</label>
       <label>Opacity <input type="range" id="dmop" min="20" max="100" step="5"> <b id="dmopv"></b></label></div>
-      <div class="dm dm-page" id="dmbox"></div><div class="bp-page" id="dmbars"></div>`);
+      <div class="bp-cols"><div><div class="dm dm-page" id="dmbox"></div><div class="bp-page" id="dmbars"></div></div>
+        <div class="bp-demo"><div class="bp-t">Preview</div><div class="dm dm-page" id="dmdemo"></div></div></div>`);
   };
 }

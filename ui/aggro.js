@@ -42,7 +42,8 @@ if (typeof P !== 'undefined') {
       const ui = aggroUI(el), here = () => document.body.contains(el);
       const tick = () => { if (here()) API.aggro_view().then(v => { if (here()) { ui.show(v); setTimeout(tick, 250); } }).catch(() => setTimeout(tick, 2000)); };
       const set = o => { $('#agon').checked = o.on; $('#agop').value = o.opacity; $('#agopv').textContent = o.opacity + '%'; ui.prefs(o); };
-      API.panel_settings('aggro').then(o => { set(o); barPicker($('#agbars'), o, (k, v) => API.panel_pref('aggro', k, v).then(set)); });
+      const demo = barPreview($('#agdemo'), aggroUI, here), all = o => { set(o); demo(o); };
+      API.panel_settings('aggro').then(o => { all(o); barPicker($('#agbars'), o, (k, v) => API.panel_pref('aggro', k, v).then(all)); });
       $('#agon').onchange = e => API.panel_pref('aggro', 'on', e.target.checked).then(set);
       $('#agop').oninput = e => { $('#agopv').textContent = e.target.value + '%'; };
       $('#agop').onchange = e => API.panel_pref('aggro', 'opacity', +e.target.value);
@@ -51,6 +52,7 @@ if (typeof P !== 'undefined') {
     return page(`<h1>Aggro Window</h1>
       <div class="wlhead"><label><input type="checkbox" id="agon"> Show Over the Game</label>
       <label>Opacity <input type="range" id="agop" min="20" max="100" step="5"> <b id="agopv"></b></label></div>
-      <div class="dm-page" id="agbox"></div><div class="bp-page" id="agbars"></div>`);
+      <div class="bp-cols"><div><div class="dm-page" id="agbox"></div><div class="bp-page" id="agbars"></div></div>
+        <div class="bp-demo"><div class="bp-t">Preview</div><div class="dm-page" id="agdemo"></div></div></div>`);
   };
 }

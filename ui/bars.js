@@ -1,6 +1,6 @@
 'use strict';
 // ======================================================================
-// The bars of the players in the Damage Meter and Aggro windows: their styles, lights and effects (bars.css) and the picker of the settings.
+// The bars of the players in the Damage Meter and Aggro windows: their styles, lights and effects (bars.css) the picker of their pages in the app and the simulated fight beside it.
 // ======================================================================
 const BARS = [['classic', 'Classic'], ['glass', 'Glass'], ['slim', 'Slim'], ['slanted', 'Slanted'], ['fade', 'Fade'], ['knight', 'Knight'], ['neon', 'Neon'], ['capsule', 'Capsule'], ['aurora', 'Aurora']];
 // the light inside the bars; until one is chosen: Halo in Neon, none in the others
@@ -26,7 +26,7 @@ function barOwn(hex) {
   return [out(x => x * base * .58), out(x => x * base), out(x => x * base + (255 - x * base) * .45), out((_x, i) => p[(i + 1) % 3] * base * .7 + p[i] * base * .3)];
 }
 // the color of a row when the player chose one: own rows take it; who had one like it takes the player's (was) instead
-const barNear = hex => { const v = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), a = v(hex); return DM_COL.findIndex(c => Math.hypot(...v(c[1]).map((x, i) => x - a[i])) < 60); };
+const barNear = hex => { const v = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), a = v(hex); const l = DM_COL.map(c => Math.hypot(...v(c[1]).map((x, i) => x - a[i]))), m = Math.min(...l); return m < 90 ? l.indexOf(m) : -1; };
 const barMine = (c, own, mine, was) => !mine ? c : own ? mine : c === barNear(mine) && was != null ? was : c;
 const barCol = c => c == null ? DM_GREY : typeof c === 'string' ? barOwn(c) : DM_COL[c % DM_COL.length];
 // what a row's style says: color (number, #rrggbb, null = grey), w: length of the bar in %, s: how much of it is the first part, in %
@@ -130,4 +130,34 @@ function barPicker(box, o, set, grown = () => {}) {
     clearTimeout(late); late = setTimeout(() => set('mine', o.mine), 80);
   };
   draw();
+}
+// ---------- the preview: the window itself (make: meterUI, aggroUI) with the numbers of a made-up fight ----------
+// Aggro as in the game (0.05 of the damage and the skill's values; 4.5 and 12 a second), but falling 5 times as fast, so it can be seen
+function barPreview(el, make, here) {
+  const ui = make(el), P = [['You', 0, 1.1], ['Mirelle', 1, 1], ['Torvald', 2, .85], ['Kaede', 3, .55]].map(([n, c, k]) => ({n, c, k, dmg: 0, taken: 0, heal: 0, mp: 0, a: 0, b: 0, sk: {}}));
+  const SK = [['Nightmare', 1.6, 35, 0], ['Slash', .7, 10, 0], ['Eclipse Gate', 1.3, 27, 41]], rnd = Math.random;
+  let mine = '', last = performance.now(), t = 0;
+  ui.demo = true;
+  const hit = p => { const [n, k, a, b] = SK[Math.floor(rnd() * 3)], d = Math.round((1500 + rnd() * 4500) * p.k * k); p.dmg += d; p.sk[n] = (p.sk[n] || 0) + d; p.a += a * 3; p.b += b + d * .05; };
+  for (let i = 0; i < 9; i++) P.forEach(p => { hit(p); p.taken += Math.round(rnd() * 400); p.heal += Math.round(rnd() * 300 * (2 - p.k)); p.mp += Math.round(rnd() * 40); });
+  const rows = (f, sk) => P.map(p => ({name: p.n, n: p[f], c: p.c, d: 0, sk: sk ? Object.entries(p.sk).sort((x, y) => y[1] - x[1]) : []})).filter(r => r.n).sort((x, y) => y.n - x.n);
+  const view = () => {
+    const D = rows('dmg', true), foes = [['Infernus', .7], ['Greaver', .3]].map(([n, k]) => ({id: n, name: n, n: Math.round(D.reduce((s, r) => s + r.n, 0) * k), by: D.map(r => [r.name, Math.round(r.n * k), r.c])}));
+    return {state: 'ok', quest: true, run: 1, now: 1, past: '-', me: 'You', mine, views: [{id: '1', name: 'Simulated Fight', at: 'Preview', fights: [], tabs: {Damage: D, Large: D, Foes: foes, Taken: rows('taken'), Healing: rows('heal'), MP: rows('mp')}}],
+      foe: {id: '1', name: 'Infernus', lv: 77, rows: P.map(p => ({id: p.n, n: p.n, c: p.c, me: p.n === 'You', v: Math.round(p.a + p.b), p: Math.round(p.a)})).sort((x, y) => y.v - x.v)}};
+  };
+  const tick = () => {
+    if (!here()) return;
+    const now = performance.now(), g = Math.min(1, (now - last) / 1000); last = now; t += g;
+    for (const p of P) {
+      p.a = Math.max(0, p.a - 22 * g); p.b = Math.max(0, p.b - 60 * g);
+      if (rnd() < g * .4) hit(p);
+      if (rnd() < g * .1) { p.taken += Math.round(rnd() * 600); p.heal += Math.round(rnd() * 400); p.mp += Math.round(rnd() * 30); }
+    }
+    if (t > 10) { t = 0; const p = P[Math.floor(rnd() * 4)]; if (rnd() < .5) { p.a += 150; p.b += 150; } else { p.a = Math.max(0, p.a - 200); p.b = Math.max(0, p.b - 200); } }
+    if (P[0].dmg > 9e5) P.forEach(q => { q.dmg = Math.round(q.dmg / 10); for (const k in q.sk) q.sk[k] = Math.round(q.sk[k] / 10); });
+    ui.show(view()); setTimeout(tick, 200);
+  };
+  tick();
+  return o => { mine = o.mine || ''; ui.prefs({...o, of: undefined}); };
 }

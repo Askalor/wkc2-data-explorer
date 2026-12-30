@@ -27,7 +27,10 @@ function placeGrip() {
   g.style.transform = `scale(${left ? -1 : 1},${top ? -1 : 1})`;
   g.style.cursor = left === top ? 'nwse-resize' : 'nesw-resize';
 }
+const LOOK = o => JSON.stringify([o.bar, o.light, o.fx]);
+let look = '';
 function prefs(o) {
+  look = LOOK(o);
   small = o.small; FS = o.font; REL = o.rel;
   document.body.classList.toggle('small', small);
   $('#min').innerHTML = CHEV(!small); $('#min').dataset.tip = small ? 'Show' : 'Minimize';
@@ -37,11 +40,12 @@ function prefs(o) {
   if (UI.prefs) UI.prefs(o);
   placeGrip();
 }
-const picker = o => barPicker($('#bars'), o, (k, v) => { API.panel_pref(KEY, k, v).then(o => { prefs(o); size(); }); size(); }, size);
 function start() {
   API = window.pywebview.api;
   API.panel_settings(KEY).then(prefs).then(tick);
-  setInterval(() => API.panel_settings(KEY).then(o => { if (o.rel.join() !== REL.join()) { REL = o.rel; placeGrip(); } }).catch(() => {}), 2000);
+  setInterval(() => API.panel_settings(KEY).then(o => { if (o.rel.join() !== REL.join()) { REL = o.rel; placeGrip(); }
+    if (LOOK(o) !== look) { prefs(o); size(); }      // changed on its page in the app
+   }).catch(() => {}), 2000);
 }
 function panelWindow(key, title, make, extra = '') {
   KEY = key;
@@ -57,7 +61,6 @@ function panelWindow(key, title, make, extra = '') {
   <div class="r"><span>Text Size</span><div class="seg" id="fs"><button data-fs="-1">A−</button><button data-fs="1">A+</button></div><b id="fsv"></b></div>
   <div class="r"><span>Show When</span><div class="seg" id="mode"><button data-m="game" data-tip="While the game window can be seen on a screen, even when another window or screen is active">Game Runs</button><button data-m="active" data-tip="Only while the RPCS3 window is the active window">RPCS3 Active</button></div></div>
   <div class="r"><span>Corner</span><div class="seg" id="corner"><button data-c="tl" data-tip="Top left">↖</button><button data-c="tr" data-tip="Top right">↗</button><button data-c="bl" data-tip="Bottom left">↙</button><button data-c="br" data-tip="Bottom right">↘</button></div></div>
-  <div id="bars"></div>
 </div>
 <div class="dm" id="dm"></div>
 <div id="grip"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M15 6L6 15M15 10.5L10.5 15"/></svg></div>
@@ -85,7 +88,7 @@ function panelWindow(key, title, make, extra = '') {
     tip.style.top = (ev.clientY + 18 + h > innerHeight ? Math.max(2, ev.clientY - h - 8) : ev.clientY + 18) + 'px';
   });
   document.addEventListener('mouseleave', () => { $('#tip').hidden = true; });
-  $('#gear').onclick = () => { if (UI.bars && $('#set').hidden) API.panel_settings(KEY).then(o => { picker(o); size(); }); $('#set').hidden = !$('#set').hidden; $('#dm').hidden = !$('#set').hidden; if (small) $('#min').onclick(); size(); };
+  $('#gear').onclick = () => { $('#set').hidden = !$('#set').hidden; $('#dm').hidden = !$('#set').hidden; if (small) $('#min').onclick(); size(); };
   $('#min').onclick = () => API.panel_small(KEY, !small).then(() => API.panel_settings(KEY)).then(prefs);
   $('#close').onclick = () => API.panel_off(KEY);
   $('#op').oninput = e => { $('#opv').textContent = e.target.value + '%'; };
