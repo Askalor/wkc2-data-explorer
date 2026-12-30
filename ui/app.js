@@ -2427,6 +2427,7 @@ function fCombo(F) {
     <h3>Final Hit (Combo Complete)</h3>
     <div class="fbox"><div>Final Hit = Total Damage of the Combo ÷ Number of Skills</div></div>
     <ul class="flist"><li>It needs <b>at least 4 skills</b> and <b>10 points of one kind or element</b>, adding your weapon's value and the value of every skill (Strike +3, Fire +4…).</li>
+      <li>It also comes, with any number of skills, when Icewyrm Claw, Waterfall or Storm Diver is followed by Crosswind or Windlash.</li>
       <li>It is worth one more average hit: +25% of the whole combo with 4 skills, +14% with 7.</li></ul>
     <h3>Do Not Spam the Button</h3>
     <p>The game counts how many times you press the button between one skill and the next. With 2 presses or more, the next skill loses 20 points of its bonus.</p>

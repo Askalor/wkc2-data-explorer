@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Tabs**, as in a web browser: + (Ctrl + T) opens a new one, and a middle click or Ctrl + click on any link opens it in a tab behind the current one. Each tab keeps its place, filters and its own Back and Forward. Drag to reorder, middle click or Ctrl + W to close, Ctrl + Shift + T to reopen, Ctrl + Tab to switch.
+- **Combos**: Build Your Own Combo (click the skills in order and see each hit, the total and whether the final hit comes), an optional Enemy (level and body part), and the bonus of each position under every skill.
 - **Stagger** (Misc): what decides a stagger, the chance to ignore it with each kind of armor, what every skill does to small and large enemies, what every enemy attack does to you and to your Knight, and what a stagger interrupts.
 - **Skills** and **Skill Tree**: the AC a skill costs inside a combo.
 - **Damage Optimizer**: Minimum HP and Minimum MP.
@@ -31,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Water, waterfalls, fire, glowing lines and moving skies are shown and move. Each model is drawn once for all its copies, so big maps run faster.
 
 ### Fixed
+- **Game Formulas** and **Combos**: the final hit also comes, at any length, when Icewyrm Claw, Waterfall or Storm Diver is followed by Crosswind or Windlash.
 - 3D models: some shader steps ignored their × 2, × 4, ÷ 2 (…) scale, so shine and shadows of characters, enemies and maps were slightly off.
 - 3D Maps: maps with several times of day opened with the light of the last one in the list (Cloudy) instead of Day.
 - 3D Maps: pieces that only exist to cast a shadow, and far versions of some models, were drawn as part of the scene.

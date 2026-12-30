@@ -944,3 +944,5 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .zst .gr{border-left:1px solid var(--line)}
 .stg1{color:var(--text)}.stg2{color:var(--gold)}.stg3{color:#ff9d5c}.stg4{color:#ff6f61}
 .opset .opmin{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}.opset .opmin label{justify-content:space-between;white-space:nowrap;font-size:13px}.opset .opmin input{width:52px}
+.cbf input{width:200px;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;color:var(--text);padding:7px 10px;font:inherit;font-size:14px}.cbclr{align-self:flex-end;padding-bottom:9px;font-size:13px;cursor:pointer}
+.cbsk small em{font-style:normal;color:var(--gold)}.cbown{margin:14px 0}.cbown .cbcard{margin-top:10px}.cbown .cbsk[data-cbx]{cursor:pointer}.cbinfo{margin:10px 0 0}.cbinfo a{cursor:pointer}
