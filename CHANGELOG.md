@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Aggro Window** (overlay): how much aggro each player has on the enemy you are targeting, highest first, read live from the game. Each bar is split in the two kinds of aggro: the one that falls slowly, then, lighter, the one that falls fast.
-- **Damage Meter** and **Aggro Window**: Bar Style (Classic, Glass, Slim, Slanted, Fade, Knight, Neon, Capsule, Aurora) and Light (six lights inside the bars, two of them moving), in the settings of each window.
+- **Damage Meter** and **Aggro Window**: Bar Style (Classic, Glass, Slim, Slanted, Fade, Knight, Neon, Capsule, Aurora) and Light (six lights inside the bars, two of them moving) and Effects (Trail, Edge Runner, Flow, Sparks, Leader, Hit Flash, Mist, Bright End, Stars, Rolling Numbers: any number of them, over any style), in the settings of each window.
 - **3D Maps (Test)**: houses, trees, statues and rocks cast shadows, with the direction and color of the map's own light, and water mirrors the scene around it.
 - **3D Maps (Test)**: Time, on the maps with more than one time of day or weather (Morning, Day, Evening, Night, Rain, Cloudy): changes the light, the fog and the sky.
 - **3D Maps (Test)**: the NPCs themselves, with their own clothes, hair, face, colors, height and body and face proportions, and their names over them. NPC Motion (off at first) makes the ones near the camera move.

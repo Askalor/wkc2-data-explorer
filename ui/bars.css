@@ -99,6 +99,33 @@ body.knight{border-color:#6d5a34}
 @keyframes br-breathe2{from{filter:brightness(.8)}to{filter:brightness(1.25)}}
 @keyframes br-breathe{from{opacity:.3}to{opacity:1}}
 
+/* the effects (EFFECTS in bars.js), over any style. .br-x: a copy of the bar's place, for what goes under it or past its edges.
+   Their times fit in 288 s, see barTime */
+.br-b.br-x{background:none;border-color:transparent;box-shadow:none!important;overflow:visible;animation:none!important;pointer-events:none}
+.br-b.br-x::before,.br-b.br-x::after{display:none!important}
+.br-b.br-tr{display:none;background:#fff;opacity:.6;transition:none}
+.f-trail .br:not(.off) .br-tr{display:block}
+.br-b s,.br-sp,.br-pt{display:none;position:absolute}
+.br-b s{inset:0;z-index:1;border-radius:inherit}
+.f-edge .bf-edge{display:block;padding:2px;background:conic-gradient(from var(--a),transparent 0 70%,var(--h) 86%,#fff 95%,transparent);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:bf-edge 3.6s linear var(--t,0s) infinite}
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes bf-edge{to{--a:360deg}}
+.f-flow .bf-flow{display:block;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--h) 60%,transparent),transparent,color-mix(in srgb,var(--h) 60%,transparent),transparent);background-size:200% 100%;animation:bf-flow 6s linear var(--t,0s) infinite}
+@keyframes bf-flow{to{background-position:-200% 0}}
+.f-mist .bf-mist{display:block;background:radial-gradient(60px 22px at 20% 30%,#fff5,transparent),radial-gradient(80px 20px at 55% 80%,#fff4,transparent),radial-gradient(70px 24px at 88% 25%,#fff5,transparent);background-size:240px 100%;animation:bf-mist 9s linear var(--t,0s) infinite}
+@keyframes bf-mist{to{background-position:240px 0}}
+.f-stars .bf-stars{display:block;background:radial-gradient(1.3px 1.3px at 12% 30%,#fff,#fff0),radial-gradient(1px 1px at 28% 72%,#fff,#fff0),radial-gradient(1.6px 1.6px at 47% 38%,#fff,#fff0),radial-gradient(1px 1px at 63% 78%,#fff,#fff0),radial-gradient(1.4px 1.4px at 79% 26%,#fff,#fff0),radial-gradient(1px 1px at 92% 60%,#fff,#fff0);background-size:120px 100%;animation:bf-stars 2.25s ease-in-out var(--t,0s) infinite alternate}
+.f-stars .bf-stars+.bf-stars{background-position:55px 0;animation-delay:calc(var(--t,0s) - 2.25s)}
+@keyframes bf-stars{from{opacity:.1}to{opacity:1}}
+.f-sparks .br-sp{display:block;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 6px 1px var(--h);opacity:0;animation:bf-sparks var(--d) linear calc(var(--t,0s) + var(--q)) infinite}
+@keyframes bf-sparks{0%{transform:none;opacity:0}15%{opacity:.95}100%{transform:translate(26px,-20px);opacity:0}}
+.f-end .br-pt{display:block;right:-9px;top:50%;width:18px;height:max(150%,18px);transform:translateY(-50%);background:radial-gradient(closest-side,#fff,var(--h) 35%,transparent);opacity:.8}
+.f-lead .br-first .br-b:not(.br-x){animation:bf-lead 1.8s ease-in-out var(--t,0s) infinite alternate}
+@keyframes bf-lead{from{filter:drop-shadow(0 0 1px var(--c)) brightness(1)}to{filter:drop-shadow(0 0 8px var(--c)) brightness(1.18)}}
+.f-lead .br-first>span::before{content:"♛";margin-right:6px;color:#ffcf6b}
+.f-flash .br-b.br-hit{animation:bf-hit .45s ease-out!important}
+@keyframes bf-hit{from{filter:brightness(2.1)}to{filter:none}}
+
 /* the picker */
 .bp-t{margin:8px 0 5px;color:var(--mute);font-size:12px}
 .bp{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -108,4 +135,7 @@ body.knight{border-color:#6d5a34}
 .bp button{display:flex;align-items:center}
 .bp .br{flex:1;min-width:0;margin-bottom:0;pointer-events:none}
 .bp .br b{color:inherit}
+.bp-x{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;color:var(--text);font-size:12px}
+.bp-x label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.bp-x input{flex:none;margin:0;accent-color:#3d7cf5}
 .bp-page{max-width:520px;margin-top:14px}

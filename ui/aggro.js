@@ -4,7 +4,7 @@
 // Used by its window over the game (aggro.html) and by its page in the app (Overlays → Aggro Window).
 // ======================================================================
 function aggroUI(el) {
-  const S = {v: null};
+  const S = {v: null}, fill = barRows(el);
   const draw = () => {
     const f = S.v?.foe;
     if (!f) { if (!el.querySelector('.ag-none')) el.innerHTML = '<div class="ag"><div class="ag-none">No Target</div></div>'; return; }
@@ -15,20 +15,9 @@ function aggroUI(el) {
     f.rows.forEach((r, i) => {
       let p = old.get(r.id);
       old.delete(r.id);
-      if (!p) {
-        p = document.createElement('div');
-        p.dataset.id = r.id;
-        p.innerHTML = barIn('', '', '');
-        p.dataset.t = barTime();
-        box.append(p);
-      }
+      if (!p) { p = document.createElement('div'); p.dataset.id = r.id; box.append(p); }
       // the hate that falls slowly, then (lighter) the one that falls fast; one color while the parts are not known
-      const w = 100 * r.v / top, part = r.p == null || !r.v ? 100 : 100 * r.p / r.v;
-      p.className = 'br ag-p' + barClass(w, part);
-      p.style.cssText = `--i:${i};` + barVars(r.c, w, part) + p.dataset.t;
-      p.querySelector('em').textContent = i + 1;
-      p.querySelector('span').textContent = r.n;
-      p.querySelector('b').textContent = r.v.toLocaleString('en-US');
+      fill(p, f.id + r.id, {v: r.v, fmt: n => n.toLocaleString('en-US'), c: r.c, w: 100 * r.v / top, s: r.p == null || !r.v ? 100 : 100 * r.p / r.v, i, name: r.n, cls: 'ag-p', css: `--i:${i};`});
     });
     old.forEach(p => p.remove());
   };

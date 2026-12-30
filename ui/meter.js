@@ -12,13 +12,19 @@ const DM_TABS = [['Damage', 'Damage'], ['Taken', 'Taken'], ['Healing', 'Healing'
 function meterUI(el) {
   const E = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const N = v => Number(v).toLocaleString('en-US');
+  const fill = barRows(el);
   const T = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   // back: quest shown (0 = newest), fight: encounter shown ('' = the whole quest), menu: the list of quests and encounters is open
   const S = {tab: 'Damage', of: 'Damage', back: 0, fight: '', menu: false, open: new Set(), v: null, past: [], key: '', sig: '', run: 0};
-  const list = (rows, foes, dps) => {
-    const top = Math.max(1, ...rows.map(r => r.n));
-    return `<div class="dm-list"><div class="dm-in">${rows.map((r, i) => `<div class="br dm-p${barClass(r.n)}" data-n="${E(r.id || r.name)}" style="${barVars(foes ? null : r.c, 100 * r.n / top) + barTime()}">${barIn(i + 1, E(r.name), N(r.n) + (dps ? ` · ${N(r.d)} DPS` : ''))}</div>` +
-      (S.open.has(r.id || r.name) ? `<div class="dm-s">${(foes ? r.by : r.sk).map(([n, x, c], _i, l) => `<div><i style="width:${100 * x / l[0][1]}%${foes ? `;background:${DM_COL[c % DM_COL.length][0]}` : ''}"></i><span>${E(n)}</span><b>${N(x)}</b></div>`).join('')}</div>` : '')).join('')}</div></div>`;
+  const subs = (r, foes) => (foes ? r.by : r.sk).map(([n, x, c], _i, l) => `<div><i style="width:${100 * x / l[0][1]}%${foes ? `;background:${DM_COL[c % DM_COL.length][0]}` : ''}"></i><span>${E(n)}</span><b>${N(x)}</b></div>`).join('');
+  const list = rows => `<div class="dm-list"><div class="dm-in">${rows.map(r => `<div data-n="${E(r.id || r.name)}"></div>${S.open.has(r.id || r.name) ? '<div class="dm-s"></div>' : ''}`).join('')}</div></div>`;
+  // the numbers, in the rows made by list
+  const put = (rows, foes, dps, key) => {
+    const top = Math.max(1, ...rows.map(r => r.n)), at = el.querySelectorAll('.dm-in>[data-n]');
+    rows.forEach((r, i) => {
+      fill(at[i], key + (r.id || r.name), {v: r.n, fmt: n => N(n) + (dps ? ` · ${N(r.d)} DPS` : ''), c: foes ? null : r.c, w: 100 * r.n / top, i, name: r.name, cls: 'dm-p'});
+      if (S.open.has(r.id || r.name)) at[i].nextElementSibling.innerHTML = subs(r, foes);
+    });
   };
   const menu = (vs, f) => `<div class="dm-list dm-menu${S.up ? ' up' : ''}"><div class="dm-in">${vs.map((q, i) => `<h4><span>${E(q.name || 'Now')}</span><span>${E(q.at)}</span></h4>` +
     [{id: '', name: 'Whole Quest'}, ...q.fights].map(x => `<button data-q="${i}" data-f="${E(x.id)}"${i === S.back && x.id === (f ? f.id : '') ? ' class="on"' : ''}><em>${x.boss ? DM_SKULL : ''}</em><span>${E(x.name)}</span><b>${x.id ? T(x.n) : ''}</b></button>`).join('')).join('')}</div></div>`;
@@ -30,11 +36,16 @@ function meterUI(el) {
     S.sig = sig;
     const of = f ? DM_OF1 : DM_OF, on = of.some(([k]) => k === S.of) ? S.of : 'Damage', key = S.tab === 'Damage' ? on : S.tab;
     const foes = key === 'Foes', y = el.querySelector('.dm-list')?.scrollTop || 0, same = !!el.querySelector('.dm-menu') === S.menu;
-    el.innerHTML = `<div class="dm-tabs">${DM_TABS.map(([k, t]) => `<button data-t="${k}"${k === S.tab ? ' class="on"' : ''}>${t}</button>`).join('')}</div>` +
-      (S.menu ? menu(vs, f) : (S.tab === 'Damage' ? `<div class="dm-of">${of.map(([k, t]) => `<button data-o="${k}"${k === on ? ' class="on"' : ''}>${t}</button>`).join('')}</div>` : '') +
-        list(q ? (f || q).tabs[key] || [] : [], foes, f && key === 'Damage')) +
-      (more > 0 || q?.name || q?.fights.length ? `<div class="dm-foot"><button data-b="1"${S.back < more ? '' : ' disabled'}>‹</button><button class="dm-q" data-list="1">${f?.boss ? DM_SKULL : ''}<span>${f ? `${E(f.name)} · ${T(f.n)}` : q.name ? `${E(q.name)} · ${E(q.at)}` : 'Now'}</span>` +
-        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="${S.menu ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'}"/></svg></button><button data-b="-1"${S.back ? '' : ' disabled'}>›</button></div>` : '');
+    const rows = q ? (f || q).tabs[key] || [] : [], foot = more > 0 || q?.name || q?.fights.length ? `<div class="dm-foot"><button data-b="1"${S.back < more ? '' : ' disabled'}>‹</button><button class="dm-q" data-list="1">${f?.boss ? DM_SKULL : ''}<span>${f ? `${E(f.name)} · ${T(f.n)}` : q.name ? `${E(q.name)} · ${E(q.at)}` : 'Now'}</span>` +
+        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="${S.menu ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'}"/></svg></button><button data-b="-1"${S.back ? '' : ' disabled'}>›</button></div>` : '';
+    // the same rows are kept while only their numbers change
+    const shape = JSON.stringify([S.menu ? vs : rows.map(r => r.id || r.name), S.tab, on, !!f, S.menu, !!foot, [...S.open]]), kept = shape === S.shape && !S.menu;
+    S.shape = shape;
+    if (kept) { if (foot) el.lastElementChild.outerHTML = foot; }
+    else el.innerHTML = `<div class="dm-tabs">${DM_TABS.map(([k, t]) => `<button data-t="${k}"${k === S.tab ? ' class="on"' : ''}>${t}</button>`).join('')}</div>` +
+      (S.menu ? menu(vs, f) : (S.tab === 'Damage' ? `<div class="dm-of">${of.map(([k, t]) => `<button data-o="${k}"${k === on ? ' class="on"' : ''}>${t}</button>`).join('')}</div>` : '') + list(rows)) + foot;
+    if (!S.menu) put(rows, foes, f && key === 'Damage', [q?.id, q?.at, key, f?.id, ''].join());
+    if (kept) return;
     S.up = false;
     if (same) el.querySelector('.dm-list').scrollTop = y;
     else if (S.menu) { const l = el.querySelector('.dm-menu'); l.scrollTop = l.querySelector('.on')?.offsetTop - l.offsetTop - l.offsetHeight / 3; }
