@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **3D Maps (Test)**: Quest, next to Map. Opens the map as the quest finds it when it begins: time of day or weather, parts of the map open or closed, where the party starts, its NPCs, and the enemies at their spawn points.
 
 ### Changed
+- **Damage Optimizer**: Balanced leaves out armor that is too weak for its place counting its VIT as DEF and its SPR as RES, as the rest of the score already did.
 - **3D Maps (Test)**: drawn with the game's own shaders, and with the light, fog and colors of each area of the map (they change as the camera moves to another area).
   Water, waterfalls, fire, glowing lines and moving skies are shown and move. Each model is drawn once for all its copies, so big maps run faster.
 

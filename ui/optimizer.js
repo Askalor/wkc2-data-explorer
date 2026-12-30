@@ -329,10 +329,11 @@ function opPieces(slot, src = OP.src) {
   return OP.apr === 'on' && (slot === 'sh' || slot.startsWith('ar')) ? out.concat(opAppraised(fit)) : out;
 }
 // Balanced: armor with less than half the protection (DEF + RES ÷ 2) of the best piece of its place is not a choice (user, 2026-12-26: boots of DEF 48
-// make no sense in the last quests, whatever they deal)
+// make no sense in the last quests, whatever they deal). The piece's VIT counts as DEF and its SPR as RES, as in opTough (user, 2026-12-29)
+const opSolid = p => p.def + p.st[1] + 0.5 * (p.res + p.st[3]);
 function opPool(slot) {
   const l = opPieces(slot); if (OP.bal === 'dmg' || !slot.startsWith('ar')) return l;
-  const d = p => p.def + 0.5 * p.res, top = l.reduce((t, p) => Math.max(t, d(p)), 0); return l.filter(p => d(p) >= top / 2);
+  const top = l.reduce((t, p) => Math.max(t, opSolid(p)), 0); return l.filter(p => opSolid(p) >= top / 2);
 }
 // appraised armor and shields of rank G (D.apr, 0x4249ec): DEF, RES and three of the eight stats, each at the middle of its range.
 // Every choice of three among STR … DEX is tried; the copy does not have the item's own bonuses. Two pieces with the same ranges
@@ -820,7 +821,7 @@ function opSwaps(V, k) {
   const l = opPool(ac ? 'ac' : k).filter(p => !(ac && opClash(p, other))).map(p => ({p, d: opShare(V, {...V.full, [k]: p}, V.full), t: opTough(jobs, {...V.full, [k]: p})})).sort((a, b) => Math.abs(b.d - a.d) > 1e-6 ? b.d - a.d : b.t - a.t);
   if (ac) for (const x of l) { if (seen.has(x.p.id) || low && opShort(jobs, {...V.full, [k]: x.p}, need) > 0) continue; seen.add(x.p.id); out.push(x); if (out.length === 8) break; }
   else {
-    const t0 = opTough(jobs, V.full) || 1, own = p => p ? p.def + 0.5 * p.res : 0, w = OP.bal === 'dmg' ? 0.1 : 1, mage = jobs.some(j => j.S.some(s => s.mg));
+    const t0 = opTough(jobs, V.full) || 1, own = p => p ? opSolid(p) : 0, w = OP.bal === 'dmg' ? 0.1 : 1, mage = jobs.some(j => j.S.some(s => s.mg));
     const ok = l.filter(x => x.d >= 1 - OP.lose / 100 && !seen.has(x.p.id)).map(x => ({...x, u: x.d - 1 + w * (x.t - t0) / t0})), kinds = new Set();
     for (const x of [...ok.slice(0, 1), ...ok.slice(1).sort((a, b) => b.u - a.u)]) {
       if (!mage && x.p.st[2] > 0 && x.p.st[2] >= Math.max(...x.p.st)) continue;      // pieces made for INT: only for a mage
